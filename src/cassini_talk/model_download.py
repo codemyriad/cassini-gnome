@@ -35,6 +35,13 @@ class DownloadInterrupted(OSError):
     pass
 
 
+def recording_reserve(total):
+    """D7 Q5: a download never eats into the recorder's capped disk reserve."""
+    from .recording_details import disk_reserve
+
+    return disk_reserve(total)
+
+
 @dataclass(frozen=True)
 class SpacePlan:
     download_bytes: int
@@ -287,7 +294,7 @@ class ModelStore:
         while not directory.exists() and directory != directory.parent:
             directory = directory.parent
         usage = self.disk_usage(directory)
-        reserve = max(1024**3, usage.total // 50)
+        reserve = recording_reserve(usage.total)
         return SpacePlan(
             download_bytes,
             installed_bytes,
@@ -303,7 +310,7 @@ class ModelStore:
         while not directory.exists() and directory != directory.parent:
             directory = directory.parent
         usage = self.disk_usage(directory)
-        reserve = max(1024**3, usage.total // 50)
+        reserve = recording_reserve(usage.total)
         remaining, expanded = 0, 0
         if not self.installed(model.id, model.source_sha256, model=model, cancelled=cancelled):
             staging = self.root / ".downloads" / model.id / model.source_sha256

@@ -59,7 +59,7 @@ def shortfall(duration_ms, *, scratch=None, statvfs=None, recordings=()):
     Needed is the rejoin size from the group's metadata extent, plus one second
     for rounding, so no audio is read. The reserve is a 1 GiB floor. The parent
     passes the folders of recordings live at job start; when one is on this
-    volume, the recorder's D7 Q5 reserve max(1 GiB, 2 %) applies instead. A
+    volume, the recorder's D7 Q5 reserve (2 %, between 1 and 2 GiB) applies instead. A
     recording that starts mid-job is covered only by the floor and by the
     recorder's own low-disk handling: an accepted gap.
     """

@@ -8,6 +8,7 @@ faked; rejoin, grouping and window selection are the real code.
 
 import io
 import json
+import math
 import os
 import shutil
 import struct
@@ -327,7 +328,7 @@ def budget(tmp_path, free, recordings=(), statvfs=None):
 
 
 def test_without_a_live_recording_the_budget_keeps_only_the_1_gib_floor(tmp_path):
-    """500 GiB volume: the recorder's 2 % would be 10 GiB, and must not apply."""
+    """500 GiB volume: the recorder's capped 2 GiB reserve must not apply."""
     floor = 1 << 30
     assert budget(tmp_path, NEEDED + floor) is None
     assert budget(tmp_path, NEEDED + floor - 1) == dict(
@@ -340,8 +341,9 @@ def test_without_a_live_recording_the_budget_keeps_only_the_1_gib_floor(tmp_path
 def test_a_live_recording_on_the_same_volume_keeps_the_recorder_reserve(tmp_path):
     from cassini_talk.recording_details import disk_reserve
 
+    assert disk_reserve(75 << 30) == math.ceil((75 << 30) * 0.02)  # 2 % of 75 GiB beats 1 GiB.
     reserve = disk_reserve(500 << 30)
-    assert reserve == 10 << 30  # 2 % of 500 GiB beats 1 GiB.
+    assert reserve == 2 << 30  # D-1212: 2 % of 500 GiB is 10 GiB, capped at 2 GiB.
     live = tmp_path / "Recording-live"
     live.mkdir()
     assert budget(tmp_path, NEEDED + reserve, [str(live)]) is None

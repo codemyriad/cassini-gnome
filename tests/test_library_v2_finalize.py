@@ -251,12 +251,13 @@ def test_low_disk_publishes_nothing_and_keeps_every_wav(tmp_path):
     sid, directory = simple_session(tmp_path, 1.0)
     before = sources_intact(directory)
     with pytest.raises(fin.LowDisk) as raised:
-        finalize(tmp_path, sid, statvfs=lambda _p: Stat(free=10 << 30))  # 2 % of 500 GiB is the reserve
-    assert raised.value.needed > 10 << 30
+        finalize(tmp_path, sid, statvfs=lambda _p: Stat(free=1 << 30))  # the 1 GiB floor alone
+    assert raised.value.needed > 1 << 30
     assert root_files(tmp_path) == [] and sources_intact(directory) == before
     assert meeting_json(directory) is None
     clean_state(tmp_path)
-    assert finalize(tmp_path, sid, statvfs=lambda _p: Stat(free=11 << 30)).name
+    # D-1212: the floor does not scale with the volume, so 2.46 GB free publishes on 4 TiB.
+    assert finalize(tmp_path, sid, statvfs=lambda _p: Stat(free=2_462_420_992, total=4 << 40)).name
 
 
 @pytest.mark.parametrize("where", ["encode", "tags", "journal"])
