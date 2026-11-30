@@ -28,7 +28,7 @@ from .. import library_schema, meeting_store, portable
 from ..library_files import regular
 from ..meeting_time import user_start
 from ..portable_writer import WORDS_MIME, chunk_set, file_tags, rewrite_tags
-from ..recording_details import disk_reserve
+from ..recording_details import RESERVE_FLOOR
 from ..recording_session import METADATA_LIMIT, strict_json
 from ..strings import text
 from . import edit, journal, mixdown, names, publish, xschema
@@ -93,11 +93,15 @@ def _known_zone(name):
     return True
 
 
-def space_needed(total_samples, choice, statvfs_result):
-    """§4.2: the mixdown estimate (the encoded mix plus its staged copy) plus 10 %, plus the D7 Q5 reserve."""
+def space_needed(total_samples, choice):
+    """§4.2: the mixdown estimate (the encoded mix plus its staged copy) plus 10 %, plus the D7 Q5 floor.
+
+    The floor (1 GiB), not the recorder's volume-scaled reserve: publishing
+    writes a small Opus file and then frees the WAVs it replaces (D-1212).
+    """
     seconds = total_samples / mixdown.RATE
     estimate = 2 * (seconds * choice["bitrateBps"] / 8 + HEADER_ALLOWANCE)
-    return int(estimate * 1.1) + disk_reserve(statvfs_result.f_blocks * statvfs_result.f_frsize)
+    return int(estimate * 1.1) + RESERVE_FLOOR
 
 
 def read_session(directory):
@@ -311,7 +315,7 @@ def finalize(root, session_id, *, untitled=None, zone=None, now=None, statvfs=os
         raise mixdown.EmptyRecording("No audio samples were recorded")
     choice = mixdown.encode_choice(timeline.spans)
     usage = statvfs(layout.root)
-    needed = space_needed(mixdown.total_samples(timeline.spans), choice, usage)
+    needed = space_needed(mixdown.total_samples(timeline.spans), choice)
     free = usage.f_bavail * usage.f_frsize
     if free < needed:
         raise LowDisk(needed, free)

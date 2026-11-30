@@ -26,7 +26,7 @@ def wait_for_completion(predicate, message="Native preparation did not emit fini
             source.destroy()
 
 
-def test_space_estimate_keeps_larger_of_gib_or_two_percent_reserve(tmp_path):
+def test_space_estimate_keeps_two_percent_reserve_between_one_and_two_gib(tmp_path):
     gib = 1024**3
 
     def stats(total, free):
@@ -35,6 +35,9 @@ def test_space_estimate_keeps_larger_of_gib_or_two_percent_reserve(tmp_path):
     assert space_left(tmp_path, 1024, stats(10 * gib, gib + 1024 * 60 * 29)) == (29, False)
     assert space_left(tmp_path, 1024, stats(100 * gib, 2 * gib)) == (0, True)
     assert space_left(tmp_path, 1024, stats(10 * gib, gib - 1)) == (0, True)
+    # D-1212: a ~1 TB disk keeps 2 GiB back, not 19 GB, so 2.46 GB free still records.
+    assert space_left(tmp_path, 1024, stats(963 * 10**9, 2_462_420_992)) == (5125, False)
+    assert space_left(tmp_path, 1024, stats(4 * 1024 * gib, 2 * gib)) == (0, True)
 
 
 def test_native_named_tracks_remain_protocol_compatible_and_checkpointed(tmp_path):

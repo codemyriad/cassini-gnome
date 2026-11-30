@@ -53,9 +53,17 @@ class ACMeter:
         return changed
 
 
+RESERVE_FLOOR = 1024**3
+RESERVE_CAP = 2 * 1024**3
+
+
 def disk_reserve(total):
-    """D7 Q5: the space Cassini never fills, the larger of 1 GiB and 2 % of the volume."""
-    return max(1024**3, math.ceil(total * 0.02))
+    """D7 Q5: the space Cassini never fills while recording.
+
+    2 % of the volume, at least 1 GiB and at most 2 GiB (D-1212). Without the
+    cap a 1 TB disk kept 19 GB back, so freeing gigabytes still read as full.
+    """
+    return min(RESERVE_CAP, max(RESERVE_FLOOR, math.ceil(total * 0.02)))
 
 
 def space_left(path, byte_rate=48000 * 4, statvfs=None):

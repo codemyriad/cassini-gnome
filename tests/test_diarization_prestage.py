@@ -601,10 +601,10 @@ def test_scratch_budget_shortfall_and_low_memory_skip_cleanly_without_disturbing
     )
     session.checkpoint()
 
-    # 1) Live recording on same 500 GiB volume requires max(1 GiB, 2%) = 10 GiB reserve.
-    #    Give 9 GiB free -> above 1 GiB floor, but BELOW 10 GiB recorder reserve!
+    # 1) Live recording on same 500 GiB volume requires the recorder reserve, capped at 2 GiB (D-1212).
+    #    Give 1.5 GiB free -> above 1 GiB floor, but BELOW the 2 GiB recorder reserve!
     def tight_live_statvfs(_path):
-        return SimpleNamespace(f_bavail=9 << 30, f_frsize=1, f_blocks=500 << 30)
+        return SimpleNamespace(f_bavail=3 << 29, f_frsize=1, f_blocks=500 << 30)
 
     cached = []
     opts = dict(

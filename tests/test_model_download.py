@@ -275,6 +275,14 @@ def test_low_space_refuses_before_any_artifact_or_notice_request(remote, tmp_pat
     assert not (client.root / ID / REVISION).exists()
 
 
+def test_large_volume_reserve_is_capped_at_two_gib(remote, tmp_path):
+    gib = 1024**3
+    client = store(tmp_path, remote, disk_usage=lambda _: SimpleNamespace(total=4096 * gib, free=3 * gib))
+    model = remote.model().model(ID, REVISION)
+    assert client.plan(model).reserve_bytes == 2 * gib  # D-1212: not 2 % (82 GiB).
+    assert client.plan_new(1, 1).reserve_bytes == 2 * gib
+
+
 def test_notice_interruption_preserves_verified_decoded_file_for_retry(remote, tmp_path):
     client = store(tmp_path, remote)
     remote.notice_mode = "truncate"
