@@ -66,9 +66,6 @@ def local_zone():
     The app should pass its own zone; this fallback reads TZ, the /etc/localtime link and
     /etc/timezone, in that order, and ends at UTC.
     """
-    from zoneinfo import available_timezones
-
-    known = available_timezones()
     candidates = [os.environ.get("TZ", "").lstrip(":")]
     try:
         target = os.readlink("/etc/localtime")
@@ -80,7 +77,20 @@ def local_zone():
             candidates.append(stream.read(256).strip())
     except OSError:
         pass
-    return next((zone for zone in candidates if zone in known), "UTC")
+    return next((zone for zone in candidates if _known_zone(zone)), "UTC")
+
+
+def _known_zone(name):
+    """Load one candidate instead of walking the whole zoneinfo tree (available_timezones())."""
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    if not name or name.startswith("/") or name in ("localtime", "posixrules"):
+        return False
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return False
+    return True
 
 
 def space_needed(total_samples, choice, statvfs_result):

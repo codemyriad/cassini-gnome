@@ -430,6 +430,11 @@ def _sort(meeting):
     )
 
 
+_SHARED_LIMIT = 4
+_shared_scanners = {}
+_shared_lock = threading.Lock()
+
+
 class LibraryScanner:
     """Reusable scanner with incremental rows and per-file stat-keyed caches.
 
@@ -451,9 +456,28 @@ class LibraryScanner:
 
     @classmethod
     def for_meeting(cls, directory):
+        """The process-wide scanner of the meeting's Library root.
+
+        Background callers (queueing a write-down, live details, renames) share
+        one scanner per root: its lock makes concurrent scans single-flight and
+        its stat-keyed caches spare the next caller re-parsing and re-hashing
+        every published Opus file (D-1215).
+        """
         from .library_publication import root_for
 
-        return cls(root_for(directory) or Path(directory).parent)
+        root = library_root(root_for(directory) or Path(directory).parent)
+        try:
+            resolved = root.resolve()
+        except (OSError, RuntimeError):
+            return cls(root)
+        with _shared_lock:
+            scanner = _shared_scanners.pop((resolved, cls), None)
+            if scanner is None:
+                scanner = cls(root)
+            _shared_scanners[(resolved, cls)] = scanner  # most recently used last
+            while len(_shared_scanners) > _SHARED_LIMIT:
+                del _shared_scanners[next(iter(_shared_scanners))]
+        return scanner
 
     def scan(self, *, capture_activity=None, changed_directories=None):
         with self._lock:
