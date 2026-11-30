@@ -234,3 +234,37 @@ def test_saving_state_disables_stop_in_cached_dbusmenu_host():
     assert host.cache[3] == dict(label="Saving…", enabled=False, visible=True)
     notifier._event(3, "clicked")
     assert calls == [], "Clicking disabled Saving… menu row must not re-trigger stop-recording"
+
+
+def test_icon_pixmap_and_tooltip_keep_their_shape_and_reuse_one_cached_variant():
+    # D-1214: the pixel array must not be rebuilt byte by byte on every D-Bus read.
+    notifier = live_notifier()
+    notifier.app = SimpleNamespace(get_application_id=lambda: "io.codemyriad.CassiniTalk")
+    notifier.pixels = recording_pixels()
+
+    def prop(name):
+        return notifier._item_property(None, None, ITEM_PATH, ITEM, name)
+
+    idle = prop("IconPixmap")
+    assert idle.get_type_string() == "a(iiay)" and idle.unpack() == []
+    assert prop("ToolTip").unpack() == ("io.codemyriad.CassiniTalk-symbolic", [], notifier.message, "")
+
+    notifier.recording = True
+    notifier.message = "Recording, 00:00:01"
+    reference = GLib.Variant("a(iiay)", [(24, 24, notifier.pixels)])
+    first = prop("IconPixmap")
+    assert first.get_type_string() == "a(iiay)"
+    assert first.equal(reference) and first.get_data_as_bytes().get_data() == reference.get_data_as_bytes().get_data()
+    assert first.unpack() == [(24, 24, list(notifier.pixels))]
+    assert prop("IconPixmap") is first, "repeated reads reuse the cached variant"
+
+    tooltip = prop("ToolTip")
+    assert tooltip.get_type_string() == "(sa(iiay)ss)"
+    assert tooltip.equal(GLib.Variant("(sa(iiay)ss)", ("", [(24, 24, notifier.pixels)], "Recording, 00:00:01", "")))
+    assert tooltip.get_child_value(1).equal(first)
+
+    notifier.pixels = recording_pixels(24)[::-1]
+    changed = prop("IconPixmap")
+    assert changed is not first and changed.equal(GLib.Variant("a(iiay)", [(24, 24, notifier.pixels)]))
+    for name in ("Category", "Status", "IconName", "OverlayIconPixmap", "AttentionIconPixmap", "XAyatanaLabel"):
+        assert prop(name) is not None
