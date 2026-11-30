@@ -132,6 +132,7 @@ class StatusNotifier:
         self.cancel = Gio.Cancellable()
         self.watch = 0
         self.pixels = recording_pixels()
+        self._pixmap_cache = None  # (pixels, a(iiay) variant)
         self.activation_token = ""
         if connection is not None:
             self._connected(connection)
@@ -335,9 +336,27 @@ class StatusNotifier:
             registered,
         )
 
+    def _pixmaps(self):
+        # D-1214: building "a(iiay)" from a Python list walks every byte through
+        # PyGObject's recursive Variant._create (~260 ms on the main loop per
+        # read). Wrap the bytes once and reuse the variant until pixels change.
+        if not self.recording:
+            return GLib.Variant("a(iiay)", [])
+        cached = getattr(self, "_pixmap_cache", None)
+        if cached is None or cached[0] is not self.pixels:
+            data = GLib.Variant.new_from_bytes(GLib.VariantType("ay"), GLib.Bytes.new(self.pixels), True)
+            pixmap = GLib.Variant.new_tuple(GLib.Variant("i", 24), GLib.Variant("i", 24), data)
+            cached = self._pixmap_cache = (self.pixels, GLib.Variant.new_array(None, [pixmap]))
+        return cached[1]
+
     def _item_property(self, _bus, _sender, _path, _interface, name):
         icon = "" if self.recording else self.app.get_application_id() + "-symbolic"
-        pixmaps = [(24, 24, self.pixels)] if self.recording else []
+        if name == "IconPixmap":
+            return self._pixmaps()
+        if name == "ToolTip":
+            return GLib.Variant.new_tuple(
+                GLib.Variant("s", icon), self._pixmaps(), GLib.Variant("s", self.message), GLib.Variant("s", "")
+            )
         values = {
             "Category": ("s", "ApplicationStatus"),
             "Id": ("s", self.app.get_application_id()),
@@ -348,13 +367,11 @@ class StatusNotifier:
             "Menu": ("o", MENU_PATH),
             "ItemIsMenu": ("b", False),
             "IconName": ("s", icon),
-            "IconPixmap": ("a(iiay)", pixmaps),
             "OverlayIconName": ("s", ""),
             "OverlayIconPixmap": ("a(iiay)", []),
             "AttentionIconName": ("s", ""),
             "AttentionIconPixmap": ("a(iiay)", []),
             "AttentionMovieName": ("s", ""),
-            "ToolTip": ("(sa(iiay)ss)", (icon, pixmaps, self.message, "")),
             "XAyatanaLabel": ("s", self.label),
             "XAyatanaLabelGuide": ("s", self.label_guide),
         }
