@@ -33,8 +33,8 @@
       "amd64_digest": "sha256:53d138f25f6738257c78553d51369b662efc0e0eb1cd1556a2fe0ad5a115be88"
     },
     "registry.opensuse.org/opensuse/tumbleweed:latest": {
-      "digest": "sha256:1c95c1c8993a2d12e82d4f596b3eef0c1de799ebad198919dee79d3abb8b7ae1",
-      "amd64_digest": "sha256:05751a74476c65cc6a056b2eb8ae1047c1f23f9206d2ad370a670879b27b3b96"
+      "digest": "sha256:f43ed2a44fc4eb2293217329e12da462903a35864fa6141c0c28fe810ec1f11c",
+      "amd64_digest": "sha256:65d7630ee340fffc4d99e086481e22888231747b29b99681861aac962c70ab57"
     },
     "archlinux:latest": {
       "digest": "sha256:d4594bb2300cba11f41c2f27923eb56f63d9988909c402f9c95517d1e362c899",
