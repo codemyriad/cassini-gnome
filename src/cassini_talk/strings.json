@@ -7954,25 +7954,31 @@
    "role": "line",
    "boards": [],
    "milestone": "Phase 2 filters (L-34/L-35)",
-   "note": "D99 (L-34). Shown in place of the list when Starred is chosen and nothing is starred. No noun on purpose. L-34/L-35 (D-999, D99): one Library & Search filter set on all four apps (PARITY filter contract).",
+   "note": "D99 (L-34). Shown in place of the list when Starred is chosen and nothing is starred. No noun on purpose. L-34/L-35 (D-999, D99): one Library & Search filter set on all four apps (PARITY filter contract). D115 §4 (D-1199 item 29): Mac uses \"No starred meetings\" (no full stop) centred in the empty Starred list.",
    "status": "draft",
    "l10n": {
     "it": {
-     "text": "Ancora nessuna stella."
+     "text": "Ancora nessuna stella.",
+     "mac": "Nessuna riunione con stella"
     },
     "fr": {
-     "text": "Aucune étoile pour l’instant."
+     "text": "Aucune étoile pour l’instant.",
+     "mac": "Aucune réunion favorite"
     },
     "es": {
-     "text": "Aún no hay nada destacado."
+     "text": "Aún no hay nada destacado.",
+     "mac": "No hay reuniones destacadas"
     },
     "pt-BR": {
-     "text": "Nenhuma estrela ainda."
+     "text": "Nenhuma estrela ainda.",
+     "mac": "Nenhuma reunião com estrela"
     },
     "pt-PT": {
-     "text": "Ainda sem estrelas."
+     "text": "Ainda sem estrelas.",
+     "mac": "Sem reuniões com estrela"
     }
-   }
+   },
+   "mac": "No starred meetings"
   },
   {
    "id": "library.row.starred.a11y",
@@ -38247,6 +38253,93 @@
       "one": "1 voz de fundo",
       "other": "{n} vozes de fundo"
      }
+    }
+   }
+  },
+  {
+   "id": "meeting.showMeetings",
+   "en": "Show Meetings",
+   "platforms": [
+    "mac"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "D115 (D-1199)",
+   "note": "D115 §8 (D-1199 item 35). Small button under meeting.emptySelection when the Mac sidebar is closed; opens the sidebar (floating below 920 pt). Tooltip shows ⌃⌘S.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Mostra riunioni"
+    },
+    "fr": {
+     "text": "Afficher les réunions"
+    },
+    "es": {
+     "text": "Mostrar reuniones"
+    },
+    "pt-BR": {
+     "text": "Mostrar reuniões"
+    },
+    "pt-PT": {
+     "text": "Mostrar reuniões"
+    }
+   }
+  },
+  {
+   "id": "sidebar.show",
+   "en": "Show Sidebar",
+   "platforms": [
+    "mac"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "D115 (D-1199)",
+   "note": "D115 §1 (D-1199 item 21). Tooltip, VoiceOver label, and View menu title for the Mac sidebar toggle when the sidebar is closed.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Mostra barra laterale"
+    },
+    "fr": {
+     "text": "Afficher la barre latérale"
+    },
+    "es": {
+     "text": "Mostrar barra lateral"
+    },
+    "pt-BR": {
+     "text": "Mostrar barra lateral"
+    },
+    "pt-PT": {
+     "text": "Mostrar barra lateral"
+    }
+   }
+  },
+  {
+   "id": "sidebar.hide",
+   "en": "Hide Sidebar",
+   "platforms": [
+    "mac"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "D115 (D-1199)",
+   "note": "D115 §1 (D-1199 item 21). Tooltip, VoiceOver label, and View menu title for the Mac sidebar toggle when the sidebar is open.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Nascondi barra laterale"
+    },
+    "fr": {
+     "text": "Masquer la barre latérale"
+    },
+    "es": {
+     "text": "Ocultar barra lateral"
+    },
+    "pt-BR": {
+     "text": "Ocultar barra lateral"
+    },
+    "pt-PT": {
+     "text": "Ocultar barra lateral"
     }
    }
   }

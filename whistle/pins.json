@@ -18,17 +18,17 @@
       "sha256": "613b3401ad4e78b738b1bfb8fa1548ed5dd61abafe218fe0dc2cb7bf534e6b9a"
     },
     "silero_vad.onnx": {
-      "url": "https://raw.githubusercontent.com/snakers4/silero-vad/7e30209a3e901f9842f81b225f3e93d8199902b1/src/silero_vad/data/silero_vad.onnx",
-      "sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
+      "url": "https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx",
+      "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
     }
   },
   "installed": {
     "whistle.cact": "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
     "libneedle3.so": "cc0dac6c27546a3a715fb704e068f9eac134fcb83cabcb07c5a6bb7975241675",
     "wrapper.whl": "613b3401ad4e78b738b1bfb8fa1548ed5dd61abafe218fe0dc2cb7bf534e6b9a",
-    "silero_vad.onnx": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
+    "silero_vad.onnx": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
   },
-  "vadRevision": "7e30209a3e901f9842f81b225f3e93d8199902b1",
+  "vadRevision": "63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01",
   "onnxruntime": {
     "version": "1.31.0",
     "wheels": {

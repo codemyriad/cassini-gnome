@@ -21,7 +21,7 @@ Source2:        https://huggingface.co/Cactus-Compute/needle3/resolve/93e88ede86
 # cactus-needle 3.2.0 Python wrapper (Apache-2.0)
 Source3:        https://files.pythonhosted.org/packages/e7/13/5f3a1c20b6643e83cd3f55c866217a0d539c343aaaf7de5253ce08ac16bf/cactus_needle-3.2.0-py3-none-any.whl
 # Silero VAD (MIT)
-Source4:        https://raw.githubusercontent.com/snakers4/silero-vad/7e30209a3e901f9842f81b225f3e93d8199902b1/src/silero_vad/data/silero_vad.onnx
+Source4:        https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx
 # ONNX Runtime 1.31.0 (MIT), the PyPI wheel for this distribution's Python,
 # installed unpacked in %%{_libdir}/%%{name}/python instead of depending on
 # the distribution's onnxruntime (whose sympy dependency can pull in

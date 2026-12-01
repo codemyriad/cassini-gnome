@@ -1,56 +1,80 @@
 {
   "version": 1,
-  "note": "D11 full-pipeline golden: pipeline-input-48k.wav -> cassini-fir-48k-16k-v1 -> SpeechGate (Silero v6.2.1) -> Whistle (needle 3.3.0, pinned weights). Resampled samples must match pipeline-resampled-16k.f32 within 1e-6; segments exactly; words exactly (allowing the coordinator to accept a documented single-word divergence caused by float rounding). D26.1: silero-input-hpf-butter2-100hz-v1 filters VAD only; recognition PCM is unchanged.",
+  "note": "D11 full-pipeline golden: pipeline-input-48k.wav -> cassini-fir-48k-16k-v1 -> SpeechGate (Silero v6.3) -> Whistle (needle 3.3.0, pinned weights). Resampled samples must match pipeline-resampled-16k.f32 within 1e-6; segments exactly; words exactly (allowing the coordinator to accept a documented single-word divergence caused by float rounding). D26.1: silero-input-hpf-butter2-100hz-v1 filters VAD only; recognition PCM is unchanged.",
   "input": "pipeline-input-48k.wav",
   "inputSha256": "b7062e41f452236812aa3417a68eb50372a99851ab4a18d1c4f4f99e2e2e3963",
   "segments": [
     {
       "startSample": 13824,
-      "endSample": 58368,
+      "endSample": 57344,
       "reason": "silence",
       "text": "And so my fellow Americans."
     },
     {
       "startSample": 61440,
-      "endSample": 93184,
+      "endSample": 92672,
       "reason": "silence",
       "text": "\"It's not!\""
     },
     {
       "startSample": 95232,
+      "endSample": 143872,
+      "reason": "silence",
+      "text": "What your country can do for you?"
+    },
+    {
+      "startSample": 143872,
       "endSample": 198656,
       "reason": "silence",
-      "text": "What your country can do for you as what you can do for your country."
+      "text": "ask what you can do for your country."
     },
     {
       "startSample": 238080,
-      "endSample": 282112,
+      "endSample": 281600,
       "reason": "silence",
       "text": "And so my fellow Americans."
     },
     {
-      "startSample": 285184,
-      "endSample": 317440,
+      "startSample": 285696,
+      "endSample": 316416,
       "reason": "silence",
-      "text": "\"It is not!\""
+      "text": "\"Eh, not!\""
     },
     {
-      "startSample": 318976,
-      "endSample": 458240,
+      "startSample": 319488,
+      "endSample": 368128,
       "reason": "silence",
-      "text": "What your country can do for you as what you can do for your country. And so my fellow Americans."
+      "text": "Like your country can do for you."
     },
     {
-      "startSample": 461312,
-      "endSample": 493056,
+      "startSample": 368128,
+      "endSample": 415232,
       "reason": "silence",
-      "text": "\"It is not!\""
+      "text": "ask what you can do for your country."
     },
     {
-      "startSample": 495104,
+      "startSample": 415232,
+      "endSample": 457728,
+      "reason": "silence",
+      "text": "And so my fellow Americans."
+    },
+    {
+      "startSample": 461824,
+      "endSample": 492544,
+      "reason": "silence",
+      "text": "\"Eh, not!\""
+    },
+    {
+      "startSample": 495616,
+      "endSample": 543744,
+      "reason": "silence",
+      "text": "What your country can do for you?"
+    },
+    {
+      "startSample": 543744,
       "endSample": 598528,
       "reason": "silence",
-      "text": "What your country can do for you as what you can do for your country."
+      "text": "ask what you can do for your country."
     }
   ],
   "words": [
@@ -96,41 +120,41 @@
     },
     {
       "startMs": 6432,
-      "endMs": 6752,
+      "endMs": 6672,
       "text": "your"
     },
     {
-      "startMs": 6752,
-      "endMs": 7152,
+      "startMs": 6672,
+      "endMs": 7232,
       "text": "country"
     },
     {
-      "startMs": 7152,
+      "startMs": 7232,
       "endMs": 7552,
       "text": "can"
     },
     {
       "startMs": 7552,
-      "endMs": 7792,
+      "endMs": 7712,
       "text": "do"
     },
     {
-      "startMs": 7792,
+      "startMs": 7712,
       "endMs": 8032,
       "text": "for"
     },
     {
       "startMs": 8032,
       "endMs": 8352,
-      "text": "you"
+      "text": "you?"
     },
     {
-      "startMs": 8352,
-      "endMs": 9472,
-      "text": "as"
+      "startMs": 9072,
+      "endMs": 9392,
+      "text": "ask"
     },
     {
-      "startMs": 9472,
+      "startMs": 9392,
       "endMs": 9712,
       "text": "what"
     },
@@ -190,177 +214,167 @@
       "text": "Americans."
     },
     {
-      "startMs": 18144,
-      "endMs": 18304,
-      "text": "\"It"
+      "startMs": 18176,
+      "endMs": 18576,
+      "text": "\"Eh,"
     },
     {
-      "startMs": 18304,
-      "endMs": 18704,
-      "text": "is"
-    },
-    {
-      "startMs": 18704,
-      "endMs": 19104,
+      "startMs": 18656,
+      "endMs": 19056,
       "text": "not!\""
     },
     {
-      "startMs": 20256,
-      "endMs": 20416,
-      "text": "What"
+      "startMs": 20288,
+      "endMs": 20528,
+      "text": "Like"
     },
     {
-      "startMs": 20416,
-      "endMs": 20816,
+      "startMs": 20528,
+      "endMs": 20688,
       "text": "your"
     },
     {
-      "startMs": 20816,
-      "endMs": 21136,
+      "startMs": 20688,
+      "endMs": 21168,
       "text": "country"
     },
     {
-      "startMs": 21136,
-      "endMs": 21536,
+      "startMs": 21168,
+      "endMs": 21488,
       "text": "can"
     },
     {
-      "startMs": 21536,
-      "endMs": 21776,
+      "startMs": 21488,
+      "endMs": 21728,
       "text": "do"
     },
     {
-      "startMs": 21776,
-      "endMs": 22016,
+      "startMs": 21728,
+      "endMs": 21968,
       "text": "for"
     },
     {
-      "startMs": 22016,
-      "endMs": 22416,
-      "text": "you"
+      "startMs": 21968,
+      "endMs": 22368,
+      "text": "you."
     },
     {
-      "startMs": 22416,
-      "endMs": 23456,
-      "text": "as"
+      "startMs": 23008,
+      "endMs": 23408,
+      "text": "ask"
     },
     {
-      "startMs": 23456,
-      "endMs": 23696,
+      "startMs": 23408,
+      "endMs": 23648,
       "text": "what"
     },
     {
-      "startMs": 23696,
-      "endMs": 24016,
+      "startMs": 23648,
+      "endMs": 23968,
       "text": "you"
     },
     {
-      "startMs": 24016,
-      "endMs": 24256,
+      "startMs": 23968,
+      "endMs": 24288,
       "text": "can"
     },
     {
-      "startMs": 24256,
-      "endMs": 24496,
+      "startMs": 24288,
+      "endMs": 24448,
       "text": "do"
     },
     {
-      "startMs": 24496,
-      "endMs": 24656,
+      "startMs": 24448,
+      "endMs": 24688,
       "text": "for"
     },
     {
-      "startMs": 24656,
-      "endMs": 24896,
+      "startMs": 24688,
+      "endMs": 24928,
       "text": "your"
     },
     {
-      "startMs": 24896,
-      "endMs": 25296,
+      "startMs": 24928,
+      "endMs": 25328,
       "text": "country."
     },
     {
-      "startMs": 26256,
-      "endMs": 26576,
+      "startMs": 25952,
+      "endMs": 26512,
       "text": "And"
     },
     {
-      "startMs": 26576,
-      "endMs": 26736,
+      "startMs": 26512,
+      "endMs": 26752,
       "text": "so"
     },
     {
-      "startMs": 26736,
-      "endMs": 27056,
+      "startMs": 26752,
+      "endMs": 27072,
       "text": "my"
     },
     {
-      "startMs": 27056,
-      "endMs": 27456,
+      "startMs": 27072,
+      "endMs": 27472,
       "text": "fellow"
     },
     {
-      "startMs": 27456,
-      "endMs": 28016,
+      "startMs": 27472,
+      "endMs": 27952,
       "text": "Americans."
     },
     {
-      "startMs": 29152,
-      "endMs": 29312,
-      "text": "\"It"
+      "startMs": 29184,
+      "endMs": 29584,
+      "text": "\"Eh,"
     },
     {
-      "startMs": 29312,
-      "endMs": 29632,
-      "text": "is"
-    },
-    {
-      "startMs": 29632,
-      "endMs": 30112,
+      "startMs": 29824,
+      "endMs": 30064,
       "text": "not!\""
     },
     {
-      "startMs": 31264,
-      "endMs": 31424,
+      "startMs": 31296,
+      "endMs": 31456,
       "text": "What"
     },
     {
-      "startMs": 31424,
-      "endMs": 31744,
+      "startMs": 31456,
+      "endMs": 31696,
       "text": "your"
     },
     {
-      "startMs": 31744,
-      "endMs": 32144,
+      "startMs": 31696,
+      "endMs": 32176,
       "text": "country"
     },
     {
-      "startMs": 32144,
-      "endMs": 32544,
+      "startMs": 32176,
+      "endMs": 32496,
       "text": "can"
     },
     {
-      "startMs": 32544,
-      "endMs": 32784,
+      "startMs": 32496,
+      "endMs": 32736,
       "text": "do"
     },
     {
-      "startMs": 32784,
-      "endMs": 33024,
+      "startMs": 32736,
+      "endMs": 32976,
       "text": "for"
     },
     {
-      "startMs": 33024,
-      "endMs": 33424,
-      "text": "you"
+      "startMs": 32976,
+      "endMs": 33376,
+      "text": "you?"
     },
     {
-      "startMs": 33424,
-      "endMs": 34464,
-      "text": "as"
+      "startMs": 34224,
+      "endMs": 34384,
+      "text": "ask"
     },
     {
-      "startMs": 34464,
+      "startMs": 34384,
       "endMs": 34704,
       "text": "what"
     },

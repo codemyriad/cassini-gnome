@@ -28,14 +28,22 @@ from cassini_talk.speech_pipeline import SpeechDetector, segment_ranges  # noqa:
 
 assert {name for _, name in socket.if_nameindex()} == {"lo"}
 root = Path(__file__).resolve().parent
+# Silero VAD v6.3 (D11.6). README.md asserts a, b and e were measured on
+# v6.2.1 (6 segments, 251 frames, max 0.718, filter-off 0 segments); the
+# v6.3 windows are the ones cassini-ux vectors/dc/whistle-reference/v1 pins
+# for the production pipeline. Asserts c and d (filter output) are unchanged.
 EXPECTED = [
-    [105984, 189440, "silence"],
-    [347648, 367616, "silence"],
-    [371200, 413184, "silence"],
-    [416256, 458240, "silence"],
-    [504320, 544256, "silence"],
-    [547328, 589312, "silence"],
+    [16384, 57856, "silence"],
+    [61952, 92160, "silence"],
+    [95744, 198656, "silence"],
+    [240128, 281600, "silence"],
+    [285696, 315904, "silence"],
+    [319488, 458240, "silence"],
+    [461824, 492544, "silence"],
+    [495616, 598528, "silence"],
 ]
+# Filter off, v6.3 still misses most of the speech: 2 short windows instead of 8.
+UNFILTERED = [[17920, 53760, "silence"], [123392, 140288, "silence"]]
 FILES = {
     "dc-quiet-jfk-v1.wav": (
         "071f051241d394587c85463272e9414f133ee18c4bb835d1382b662e4154efda",
@@ -96,10 +104,10 @@ for name, enabled in [("dc-quiet-jfk-v1.wav", False), *((name, True) for name in
         assert count[0] == 604672 and digest.hexdigest() == FILES[name][1], (count, digest.hexdigest())
         if name == "dc-quiet-jfk-v1.wav":
             assert first == [-0.039744045585393906, -0.06441963464021683, -0.05248776078224182]
-            assert abs(sum(p >= 0.5 for p in probabilities) - 251) <= 2
-            assert abs(maximum - 0.718) <= 0.01
+            assert abs(sum(p >= 0.5 for p in probabilities) - 630) <= 2
+            assert abs(maximum - 0.999) <= 0.01
     else:
-        assert actual == [] and maximum < 0.1
+        assert actual == UNFILTERED and abs(maximum - 0.867) <= 0.01, (actual, maximum)
     assert path.read_bytes() == before
     results.append(
         dict(file=name, filter=enabled, segments=actual, inputSHA256=digest.hexdigest(), maxProbability=maximum)
