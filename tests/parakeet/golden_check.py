@@ -50,6 +50,17 @@ def assess(progress, golden_bytes, name):
     return result
 
 
+def reference_words(golden_bytes, name, runner_variant):
+    """The words an accepted assessment was checked against: the golden's or its runner variant's."""
+    sha = hashlib.sha256(golden_bytes).hexdigest()
+    if name not in GOLDENS or sha != GOLDENS[name]:
+        raise ValueError("Parakeet golden SHA256 mismatch")
+    if runner_variant is None:
+        return json.loads(golden_bytes)["words"]
+    (variant,) = [v for v in load_runner_variants() if v["id"] == runner_variant and v["goldenSha256"] == sha]
+    return variant["words"]
+
+
 def assess_words(progress, golden):
     structural = ("startSample", "endSample", "reason")
     actual_segments = [tuple(e["segment"][key] for key in structural) for e in progress]

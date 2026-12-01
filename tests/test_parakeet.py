@@ -161,6 +161,11 @@ def test_runner_variants_replace_reference_timings_only_for_their_pinned_golden(
     assert result["accepted"] and result["runnerVariant"] == variant["id"]
     assert result["maxBoundaryDeltaMs"] == 160 and not result["runnerVariantAssessment"]["differences"]
     assert assess_golden(golden_events()[1], raw)["runnerVariant"] is None
+    reference = checker["reference_words"]
+    assert reference(raw, "parakeet-golden.json", None) == json.loads(raw)["words"]
+    assert reference(raw, "parakeet-golden.json", variant["id"]) == variant["words"]
+    with pytest.raises(ValueError):
+        reference(raw, "parakeet-golden.json", "unknown")
     # The variant keeps D16 strict: one more millisecond, another letter or
     # another input hash fails against both references.
     published = json.loads(raw)["words"]
