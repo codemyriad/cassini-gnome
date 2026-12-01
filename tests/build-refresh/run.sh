@@ -17,6 +17,7 @@ cleanup() {
 }
 trap cleanup EXIT
 cp "$package" "$context/app.deb"
+cp "$source_root/build-aux/ci/apt-install-bounded.sh" "$context/"
 "$source_root/tests/harness-image.sh" depends > "$context/depends"
 # The harness stage (tests/harness-image.sh): built when its tag is new, or loaded from CI's cache.
 # Its base is pinned to one digest (here, or for the whole job by CI's cache key)

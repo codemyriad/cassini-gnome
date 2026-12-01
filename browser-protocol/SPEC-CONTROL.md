@@ -824,6 +824,13 @@ Each status (including a successful result's nested status) adds `browserHealth`
   recordings retain their inventory, normal status and failure handling; health
   does not fabricate a Stop. Once all detected meeting frames recover, new Start
   eligibility returns; an unrelated unready tab does not block a healthy tab.
+  A lost frame recovers when its relay reconnects to this worker on a ready hook
+  (its sources then follow ordinary discovery) or when the browser confirms the
+  frame is gone; a failed repair alone proves neither. Opening the popup retries
+  the repair of that tab's lost frames once, bounded like its main-frame repair.
+  An app Stop (any reason, e.g. `disk`) leaves no lost or pending-request state
+  behind: a live, healthy call tab offers Start again without a reload, and an app
+  refusal of that Start is shown verbatim (`recordRequestResult`) (extension 0.2.39, D-1213).
 
 The isolated relay and MAIN hook exchange protocol-1 readiness tied to the
 worker's current instance. The worker accepts readiness only from its own
@@ -842,6 +849,14 @@ closure clear stale readiness. A browser may forbid injection into a restricted
 frame; failed injection alone is not evidence of a meeting or a reason to warn.
 The manifest's `scripting` and HTTP(S) host permissions cover this repair; they do
 not authorize recording without the existing popup/app command.
+
+Security-challenge frames never host a meeting and reject pages whose native
+functions were replaced, so neither manifest content script runs in them
+(extension 0.2.40, D-1217): `https://*.challenges.cloudflare.com/*`,
+`https://*.hcaptcha.com/*`, `https://www.google.com/recaptcha/*`,
+`https://recaptcha.google.com/recaptcha/*` and `https://www.recaptcha.net/recaptcha/*`. Both entries carry the same
+`exclude_matches`. Repair may still inject the isolated relay there, which
+changes no page global; it never injects the MAIN-world collector or hook.
 
 An app may offer an explicit user action by sending:
 

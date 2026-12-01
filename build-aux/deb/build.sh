@@ -55,7 +55,6 @@ logs=$(test_log_dir "deb-$(image_slug "$BASE")")
 pkg_cache_init
 # shellcheck disable=SC2086 # PKG_CACHE_MOUNTS is a list of run options
 container_run $PKG_CACHE_MOUNTS -v "$PWD:/in:ro$Z" -v "$PWD/dist:/out:rw$Z" ${logs:+-v "$logs:/logs:rw$Z"} -e DEB="$DEB" -e OUT="$OUT" -e NOCHECK="$NOCHECK" "$TAG" sh -ec '
-  . /in/build-aux/ci/retry.sh
   # Keep the Meson test logs, also when a test fails (test_log_dir).
   save_logs() {
     [ -d /logs ] || return 0
@@ -76,7 +75,8 @@ container_run $PKG_CACHE_MOUNTS -v "$PWD:/in:ro$Z" -v "$PWD/dist:/out:rw$Z" ${lo
   dpkg-buildpackage -us -uc -b
   test -f "../$DEB"
   lintian --info --fail-on error "../$DEB"
-  retry apt-get update -qq
+  # package_migration.py installs the package with apt-install-bounded.sh, which
+  # refreshes the indexes itself under the same wall-clock bound.
   CASSINI_TEST_PACKAGE_MIGRATION=1 python3 -I /in/build-aux/ci/package_migration.py deb "../$DEB"
   cassini-talk --help >/dev/null
   python3 -I /in/build-aux/smoke-installed.py
@@ -92,11 +92,9 @@ container_run $PKG_CACHE_MOUNTS -v "$PWD:/in:ro$Z" -v "$PWD/dist:/out:rw$Z" ${lo
 # there with no network, writing the D11 goldens down offline.
 # shellcheck disable=SC2086 # PKG_CACHE_MOUNTS is a list of run options
 container_offline_smoke "$BASE" '
-  . /ci/retry.sh
   printf "path-include=/usr/share/locale/*/LC_MESSAGES/cassini-talk.mo\n" > /etc/dpkg/dpkg.cfg.d/zz-cassini-locales
-  printf "Acquire::Retries \"3\";\nAcquire::http::Timeout \"15\";\n" > /etc/apt/apt.conf.d/80retries
-  retry apt-get update -qq
-  retry apt-get install -y -qq --no-install-recommends "/d/$OUT" >/dev/null
+  # Wall-clock bounded downloads with mirror fallback; the install itself is never retried.
+  bash /ci/apt-install-bounded.sh -qq --no-install-recommends "/d/$OUT" >/dev/null
   rm -rf /var/lib/apt/lists/*
 ' $PKG_CACHE_MOUNTS -v "$PWD/dist:/d:ro$Z" -v "$PWD/build-aux/ci":/ci:ro$Z -e OUT="$OUT" -e DEBIAN_FRONTEND=noninteractive
 ls -l "dist/$OUT"

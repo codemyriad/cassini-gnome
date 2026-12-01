@@ -17,6 +17,7 @@ cleanup() {
 }
 trap cleanup EXIT
 cp "$package" "$package_context/app.deb"
+cp "$source_root/build-aux/ci/apt-install-bounded.sh" "$package_context/"
 browser_binary=$(node -e 'console.log(require(process.argv[1]).chromium.executablePath())' "$source_root/tests/recording/node_modules/playwright")
 browser_cache=$(dirname "$(dirname "$(dirname "$browser_binary")")")
 test -x "$browser_binary"

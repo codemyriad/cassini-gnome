@@ -600,6 +600,7 @@ def test_no_new_cache_saves_on_pull_requests():
 
 
 REFRESH = "RUN apt-get update && apt-get -y --no-install-recommends dist-upgrade"
+BOUNDED_REFRESH = "RUN bash /tmp/apt-install-bounded.sh"
 
 
 def test_harness_images_install_the_app_on_top_of_the_cached_stage():
@@ -613,7 +614,8 @@ def test_harness_images_install_the_app_on_top_of_the_cached_stage():
         text = "\n".join(line for line in (ROOT / path).read_text().splitlines() if not line.startswith("#"))
         harness, separator, current = text.partition("\nFROM ${HARNESS}\n")
         assert separator and "ARG HARNESS=harness\n" in harness and "\nFROM ${BASE} AS harness\n" in harness
-        assert current.startswith(REFRESH) or f"\n{REFRESH}" in current, name
+        refresh = REFRESH if name == "whistle" else BOUNDED_REFRESH
+        assert current.startswith(refresh) or f"\n{refresh}" in current, name
         assert "dist-upgrade" not in harness, name
         if name == "whistle":
             assert "app.deb" not in text
@@ -621,9 +623,10 @@ def test_harness_images_install_the_app_on_top_of_the_cached_stage():
         assert (
             "app.deb" not in harness and 'apt-get satisfy -y --no-install-recommends "$(cat /tmp/depends)"' in harness
         )
-        assert (
-            f"COPY app.deb /tmp/app.deb\n{REFRESH} \\\n    && apt-get install -y --no-install-recommends /tmp/app.deb"
-        ) in current, name
+        # D-1229: one bounded helper downloads the upgrade and app.deb's
+        # dependencies (mirror fallback, wall-clock limits), then installs both.
+        assert "COPY app.deb /tmp/app.deb\n" in current and current.index("COPY app.deb") < current.index(refresh), name
+        assert f"{refresh} --dist-upgrade --no-install-recommends /tmp/app.deb" in current, name
     for script in ROOT.glob("tests/*/run.sh"):
         lines = commands(script)
         for name in re.findall(r'tests/harness-image\.sh" tag ([\w-]+)', script.read_text()):

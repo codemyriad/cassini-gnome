@@ -137,7 +137,11 @@ def install_candidate(kind, candidate, root, env):
         )
         args = ["pacman", "--config", str(config), "-Syu", "--noconfirm"]
     elif kind == "deb":
-        args = ["apt-get", "install", "-y", "--no-install-recommends", str(candidate)]
+        # Wall-clock bounded downloads with mirror fallback, then one
+        # --no-download install that is never retried (D66).
+        helper = Path(__file__).with_name("apt-install-bounded.sh")
+        command("bash", helper, "--no-install-recommends", str(candidate), env=env)
+        return
     elif shutil.which("dnf"):
         args = ["dnf", "-y", "--setopt=install_weak_deps=False", "install", str(candidate)]
     else:

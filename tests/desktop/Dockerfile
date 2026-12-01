@@ -25,9 +25,10 @@ ARG TEST_UID=1000
 ARG TEST_GID=1000
 ENV DEBIAN_FRONTEND=noninteractive
 COPY app.deb /tmp/app.deb
-RUN apt-get update && apt-get -y --no-install-recommends dist-upgrade \
-    && apt-get install -y --no-install-recommends /tmp/app.deb \
-    && rm -rf /var/lib/apt/lists/* /tmp/app.deb \
+# Mirror stalls fail over and fail fast: build-aux/ci/apt-install-bounded.sh.
+COPY apt-install-bounded.sh /tmp/apt-install-bounded.sh
+RUN bash /tmp/apt-install-bounded.sh --dist-upgrade --no-install-recommends /tmp/app.deb \
+    && rm -rf /var/lib/apt/lists/* /tmp/app.deb /tmp/apt-install-bounded.sh \
     && if ! getent group "$TEST_GID" >/dev/null; then groupadd -g "$TEST_GID" qa; fi \
     && useradd -o -u "$TEST_UID" -g "$TEST_GID" -d /home/qa qa && mkdir -p /home/qa \
     && chown "$TEST_UID:$TEST_GID" /home/qa
