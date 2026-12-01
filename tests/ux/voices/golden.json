@@ -4,7 +4,7 @@
   "decision": "D25",
   "input": {
     "s11Golden": "../diarization/golden.json",
-    "s11GoldenSHA256": "221668f7db8d3435e6f2bfc22bdce291031387b3b5a219717fc967511782625a",
+    "s11GoldenSHA256": "b1cdb7493e3c6c876a4e3e944add045ddd471672153a16bc1bcc87322ea1cc88",
     "file": "two-speaker.wav",
     "sha256": "df49da0c9455ed507c04af0ad3819ad9619d42b7d08b7b016607687ced03f184",
     "pcmSHA256": "2726c250b0998b9a28c3cf442e34025e41fe2d568fdcbdbdfce2df6a9cff500e",

@@ -52,7 +52,7 @@ Comment: Not in the source tree: the offline writing-down artifacts are
 Files: whistle/silero_vad.onnx
 Copyright: 2020-present Silero Team
 License: MIT
-Comment: Not in the source tree: Silero VAD v6.2.1, from
+Comment: Not in the source tree: Silero VAD v6.3, from
  https://github.com/snakers4/silero-vad at the revision pinned, with its
  sha256, in whistle/pins.json; fetched at build time and installed
  unmodified in /usr/share/cassini-talk/whistle.

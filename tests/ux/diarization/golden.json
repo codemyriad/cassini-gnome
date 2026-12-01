@@ -30,7 +30,7 @@
     "engine": "Whistle",
     "engineVersion": "Needle 3.3.0",
     "weightsSHA256": "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
-    "sileroSHA256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "sileroSHA256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
     "pythonORT": "1.31.0",
     "language": null
   },

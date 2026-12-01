@@ -53,7 +53,15 @@ for filename in ("parakeet-golden.json", "parakeet-pipeline-golden.json"):
         assert "onnxruntime_pybind11_state" in maps[0]
         progress_events = [e for e in events if e["type"] == "progress"]
         assessment = assess(progress_events, raw, filename)
-        result = dict(golden=filename, childPid=child.pid, ready=client.ready, completed=completed, **assessment)
+        # Keep the actual output in the report, so a golden mismatch (or a
+        # pinned model/VAD bump) can be diagnosed and regenerated from it.
+        actual = dict(
+            actualSegments=[dict(e["segment"], inputSha256=e["inputSha256"]) for e in progress_events],
+            actualWords=[w for e in progress_events for w in e["words"]],
+        )
+        result = dict(
+            golden=filename, childPid=child.pid, ready=client.ready, completed=completed, **assessment, **actual
+        )
         report["cases"].append(result)
     assert child.poll() == 0, child.returncode
 assert len(set(children)) == 2

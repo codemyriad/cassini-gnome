@@ -98,6 +98,7 @@ with WhistleClient(args.bundle, timeout=120) as client:
                 model=pins["installed"]["whistle.cact"],
                 library=pins["installed"]["libneedle3.so"],
             ),
+            cpu=cpu.get("model name"),
         )
         if not assessment["accepted"]:
             failures.append(filename)

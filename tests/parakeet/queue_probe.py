@@ -16,7 +16,7 @@ for name in ("bundle", "model", "runtime", "modules", "output"):
     parser.add_argument("--" + name, required=True, type=Path)
 args = parser.parse_args()
 sys.path.insert(0, str(args.modules))
-from golden_check import assess, punctuation_match  # noqa: E402
+from golden_check import assess, punctuation_match, reference_words  # noqa: E402
 from queue_models import Models  # noqa: E402
 
 from cassini_talk.meeting_store import read_metadata  # noqa: E402
@@ -96,11 +96,14 @@ finally:
     queue.executor.shutdown(wait=True)
 
 checks = []
-for session, original in zip(sessions, before, strict=True):
+assert len(assessments) == len(sessions)
+for session, original, assessment in zip(sessions, before, assessments, strict=True):
     metadata = read_metadata(session.directory)
     assert metadata["transcript"]["status"] == "done" and metadata["transcript"]["model"] == MODEL_TAG, metadata
     body = json.loads((session.directory / "transcript.json").read_text())
-    expected = golden["words"]
+    # Stored words against the reference this job's live output was accepted
+    # with (the golden, or this CPU class's recorded runner variant).
+    expected = reference_words(golden_bytes, "parakeet-golden.json", assessment["runnerVariant"])
     assert len(body["items"]) == len(expected) == 66
     for actual, word in zip(body["items"], expected, strict=True):
         assert punctuation_match(actual["text"], word["text"])

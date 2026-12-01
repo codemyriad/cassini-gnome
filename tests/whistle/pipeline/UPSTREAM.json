@@ -2,16 +2,36 @@
   "source": "drmeyers:~/dev/cassini-coordination/ux-draft/whistle",
   "commit": "815fa89dcd4cb100d66d6d374f2d6569311265fd",
   "sha256": {
-    "SHA256SUMS": "7e0e568305d54a93bdb81662d047d673ebd41bd155a1b215d88a4c3da52cb44e",
+    "SHA256SUMS": "13211bba8266d140369a5754923b2e109b3adda381a97038006abb94493e1339",
     "fir-48k-16k.json": "52423b160d7d18e1c535a0750cc615e7df27c33f9e56f0f2b6bd7f27fd204e74",
-    "pipeline-golden.json": "494ac5fa60d385b3d7da9c4632157b5e492da13e9794ff31ce9dff85b670b7de",
+    "pipeline-golden.json": "a79c8d291b68a776b170bde4eaf7b5116a4cd07016120ee2d5392daa6ad63211",
     "pipeline-input-48k.wav": "b7062e41f452236812aa3417a68eb50372a99851ab4a18d1c4f4f99e2e2e3963",
     "pipeline-resampled-16k.f32": "1fb2707f7556fd1d2431b29cfe15e2118cea334fe55278be8c47298833ff5263",
     "segmentation-input.wav": "1d93aacf85e8ef17c804ff11d910c24a4f38631ae267a49da056fd89fcb227dd",
-    "whistle-golden.json": "eda6baa7678bcd5e33436836e70aa84766b5d13f16f61104ebf7f4d33e3a5350"
+    "whistle-golden.json": "83cdc7f8e38da04eecdb3c6b9cd34067bc78968b67b1c4a9978eb665a09031f5"
   },
   "additionalSource": {
     "commit": "7e7000f1d5815725b622c7729328cdce71dfd4bb",
     "note": "Coordinator-authorised GNOME regeneration of D26.1 WebRTC VAD input only"
+  },
+  "waveZero": {
+    "source": "https://github.com/codemyriad/cassini-ux",
+    "commit": "ea365e28f06faf19a15a4aafaafe6e3de31b82bf",
+    "decision": "D11.6",
+    "note": "pipeline-golden.json, whistle-golden.json and SHA256SUMS re-vendored from vectors/whistle for Silero VAD v6.3 (D-1222); inputs unchanged"
+  },
+  "gnomeWordTimings": {
+    "decision": "D11.6",
+    "files": [
+      "pipeline-golden.json"
+    ],
+    "upstreamSha256": "972a254da82b2e80bcb60586a3d4412597d66520ac2cdbb8692bac4ca39009b9",
+    "pipeline": "GNOME WhistleClient worker (production thread count) on linux-x86_64 CI; segments, segment input hashes and word texts identical to cassini-ux ea365e28; only four word boundaries differ (max 160 ms, beyond D11.3's 80 ms)",
+    "note": "cassini-ux ea365e28 generated these words with 2 threads on a different CPU; GNOME's previous Whistle goldens reproduced exactly on CI. whistle-golden.json stays verbatim (80 ms, within D11.3)."
+  },
+  "runnerVariants": {
+    "decision": "D11.3, D11.6",
+    "file": "../whistle-runner-variants.json",
+    "note": "Whole Whistle outputs recorded on Intel Xeon 6975P-C (pipeline-golden.json: words 27/49 read \"Ask/\"It's, boundaries up to 160 ms) and Xeon 8370C (whistle-golden.json word 13 'you!'), with identical segment boundaries and input hashes, pinned in golden_check.py. Shared goldens unchanged; needs coordinator sign-off as a D11.4/D11.5-style GNOME exception."
   }
 }
