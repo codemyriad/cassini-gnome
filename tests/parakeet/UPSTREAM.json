@@ -2,9 +2,9 @@
   "coordinator": "7177f1f7cd3876a379042ac8bd2905a4c57a8422",
   "sha256": {
     "pins.json": "6aea80f4368a38d73289fbf739cf1a7d5d1d50cea18034f5de18af3cb792d697",
-    "SHA256SUMS": "4914e5b2397fad345dbd05ce64381b6c36af1d98c7540f0dfea7b54ef39732e7",
-    "parakeet-golden.json": "e2fa5face1ff7b0e0f621c67d3503189d68d02f6b1a997b86b38d6004172f2be",
-    "parakeet-pipeline-golden.json": "7244fe382633c447ac0cad72f8fef97d6c4bb0e292bb639b79db4cb349fc6833",
+    "SHA256SUMS": "a43164c024a380dc28f65d0f0a87ed9aadbc4e5d384cd59d7a10bb725c4c31e4",
+    "parakeet-golden.json": "07c7d1f01bfc156cac9a37b03af98de941c851008eb88c92359a5a01634382e9",
+    "parakeet-pipeline-golden.json": "7d267ef19f66193c96491e3ea4693c19ab28f843cc37903af2f3cf479e5c4e6e",
     "parakeet-text-exceptions.json": "48bdab951cca0bf5aa59e607e341e7c903b266e43a610d68647141b334f952b3",
     "tools/capi_golden.py": "f5dae686ddd1191dc6bba15ac377461fe81bebf05003c5846f7ec6ed58d693d6",
     "tools/decode.c": "c6801179ccd07917b51d060169bb117731021d23b55e89c885e470b37be28c13",
@@ -24,6 +24,6 @@
     "decision": "D11.6",
     "sileroSha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
     "segmentsFrom": "codemyriad/cassini-ux ea365e28f06faf19a15a4aafaafe6e3de31b82bf vectors/parakeet (segment boundaries and inputSha256 identical)",
-    "pipeline": "GNOME ParakeetClient worker with the D86 parakeet-ultra-0.6b-int8-v2 model; pinned runtime unchanged"
+    "pipeline": "GNOME ParakeetClient worker with the D86 parakeet-ultra-0.6b-int8-v2 model; pinned runtime unchanged; words from linux-x86_64 CI runners (AMD EPYC Genoa, Intel Xeon), identical across all five package jobs"
   }
 }

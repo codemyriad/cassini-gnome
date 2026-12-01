@@ -5,8 +5,8 @@ import hashlib
 import json
 
 GOLDENS = {
-    "parakeet-golden.json": "e2fa5face1ff7b0e0f621c67d3503189d68d02f6b1a997b86b38d6004172f2be",
-    "parakeet-pipeline-golden.json": "7244fe382633c447ac0cad72f8fef97d6c4bb0e292bb639b79db4cb349fc6833",
+    "parakeet-golden.json": "07c7d1f01bfc156cac9a37b03af98de941c851008eb88c92359a5a01634382e9",
+    "parakeet-pipeline-golden.json": "7d267ef19f66193c96491e3ea4693c19ab28f843cc37903af2f3cf479e5c4e6e",
 }
 
 

@@ -104,17 +104,17 @@
     },
     {
       "startMs": 1824,
-      "endMs": 2064,
+      "endMs": 1984,
       "text": "my"
     },
     {
-      "startMs": 2064,
+      "startMs": 1984,
       "endMs": 2464,
       "text": "fellow"
     },
     {
       "startMs": 2464,
-      "endMs": 3264,
+      "endMs": 3184,
       "text": "Americans."
     },
     {
@@ -203,12 +203,12 @@
       "text": "country."
     },
     {
-      "startMs": 15120,
-      "endMs": 15440,
+      "startMs": 15040,
+      "endMs": 15360,
       "text": "And"
     },
     {
-      "startMs": 15440,
+      "startMs": 15360,
       "endMs": 15600,
       "text": "so,"
     },
@@ -224,7 +224,7 @@
     },
     {
       "startMs": 16480,
-      "endMs": 17200,
+      "endMs": 17280,
       "text": "Americans"
     },
     {
@@ -304,11 +304,11 @@
     },
     {
       "startMs": 24736,
-      "endMs": 24896,
+      "endMs": 24976,
       "text": "your"
     },
     {
-      "startMs": 24896,
+      "startMs": 24976,
       "endMs": 25456,
       "text": "country."
     },
@@ -359,7 +359,7 @@
     },
     {
       "startMs": 31776,
-      "endMs": 32336,
+      "endMs": 32176,
       "text": "country"
     },
     {
