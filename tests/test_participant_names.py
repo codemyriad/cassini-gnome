@@ -128,3 +128,82 @@ def test_a_saved_voice_match_never_renames_a_call_name():
     assert may_recognise("track-a", {})
     # Me and The others keep their existing behaviour.
     assert may_recognise("others", dict(name="The others", provenance="source"))
+
+
+def test_a_saved_voice_only_suggests_for_a_call_named_participant(tmp_path):
+    """A queue match never renames Bob nor links his audio to the saved voice Alice."""
+    from durable import Finished
+    from test_voice_queue import Models
+    from test_voice_store import embedding
+
+    from cassini_talk.recording_session import RecordingSession
+    from cassini_talk.transcription import TranscriptionQueue
+    from cassini_talk.voice_store import VoiceStore, sample_window
+
+    session = RecordingSession(tmp_path, source="browser")
+    session.add_track("span-b", "Bob", "remote", 16000, 1, label_source="dom", source_track_id="receiver-b")
+    session.append("span-b", b"\1\0" * 80000, 0)
+    session.append("span-b", b"\1\0" * 80000, 5000)
+    session.finish()
+    directory = session.directory
+    store = VoiceStore(tmp_path / "private")
+    store.refresh()
+    key = "Received-12345678-1234-4234-8234-123456789abc"
+    store.commit_job(key, {"guest": dict(embedding=embedding(), seconds=8)}, 0)
+    store.remember(key, "guest", "Alice")
+    finished = Finished()
+
+    class Client:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def start(self):
+            return self
+
+        def cancel(self):
+            pass
+
+        def close(self):
+            pass
+
+        def process_tracks(self, tracks, notify):
+            notify(
+                dict(
+                    type="progress",
+                    trackId=tracks[0]["id"],
+                    trackOrder=0,
+                    language="en",
+                    etaMinutes=1,
+                    words=[dict(text="Hello", startMs=0, endMs=9000)],
+                )
+            )
+            return dict(diagnostics=[])
+
+        def voiceprints(self, tracks, options, heartbeat):
+            (track,) = tracks
+            return {track["speaker"]: dict(embedding=embedding(), seconds=8, windows=[dict(startMs=200, endMs=8200)])}
+
+    queue = TranscriptionQueue(
+        lambda _: None,
+        finished,
+        bundle=tmp_path,
+        root=tmp_path,
+        client_factory=Client,
+        diarization_models=Models(),
+        voice_models=Models(),
+        voice_store=store,
+    )
+    try:
+        assert queue.enqueue(directory)
+        finished.wait(1)
+    finally:
+        queue.close()
+    metadata = read_metadata(directory)
+    assert metadata["transcript"]["status"] == "done"
+    (speaker,) = metadata["speakers"]
+    assert (speaker["id"], speaker["name"], speaker["provenance"]) == ("track-receiver-b", "Bob", "source")
+    assert store.meeting(directory)["speakers"]["track-receiver-b"]["match"]["state"] == "suggested"
+    assert not store.has_match(directory, "track-receiver-b")
+    (alice,) = store.snapshot()["voices"]
+    assert directory.name not in alice["meetings"]
+    assert sample_window(store.meeting(directory), alice["id"]) is None

@@ -1932,10 +1932,10 @@ class TranscriptionQueue:
                         # commit_job evaluates this under the same metadata lock
                         # held through naming, so a concurrent Clear cannot race it.
                         # D112 (L-86): no voiceprint is kept for a background voice.
+                        # D-1220: nor an automatic link for a call-named participant
+                        # (it still gets a suggestion), the same rule as apply_names.
                         protected = {
-                            s["id"]
-                            for s in read_metadata(directory)["speakers"]
-                            if s.get("provenance") == "user" or s.get("nameCleared") or s.get("background")
+                            s["id"] for s in read_metadata(directory)["speakers"] if not may_recognise(s["id"], s)
                         }
                         return prints.keys() - protected
 
