@@ -25,5 +25,10 @@
     "sileroSha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
     "segmentsFrom": "codemyriad/cassini-ux ea365e28f06faf19a15a4aafaafe6e3de31b82bf vectors/parakeet (segment boundaries and inputSha256 identical)",
     "pipeline": "GNOME ParakeetClient worker with the D86 parakeet-ultra-0.6b-int8-v2 model; pinned runtime unchanged; words from linux-x86_64 CI runners (AMD EPYC Genoa, Intel Xeon), identical across all five package jobs"
+  },
+  "runnerVariants": {
+    "decision": "D16 §10, D11.6",
+    "file": "parakeet-runner-variants.json",
+    "note": "Hosted runners give two deterministic Parakeet timing outputs up to 160 ms apart (CPU class); the second runner class's whole word list for parakeet-golden.json is recorded with job evidence and pinned in golden_check.py. Texts are identical; D16's 80 ms and punctuation rules still apply to it."
   }
 }

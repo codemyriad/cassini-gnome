@@ -232,7 +232,8 @@ if args.whistle or args.engines:
         for case in result["cases"]:
             print(
                 f"{case['golden']}: {case['segments']} segments exact, {case['words']} words, "
-                f"text exact {case['wordTextMatches']}, max word time difference {case['maxBoundaryDeltaMs']} ms"
+                f"text exact {case['wordTextMatches']}, max word time difference {case['maxBoundaryDeltaMs']} ms, "
+                f"runner variant {case['runnerVariant']}"
             )
         print("writing-down smoke test passed offline (D11.3)")
 

@@ -121,3 +121,66 @@ def test_d11_5_only_accepts_the_hash_bound_word_and_segment_text(tmp_path, monke
 
     with pytest.raises(ValueError, match="SHA256"):
         checker["load_text_exceptions"](bad)
+
+
+def test_runner_variants_accept_only_the_recorded_whole_output_of_their_pinned_golden(tmp_path):
+    import copy
+    import hashlib
+    import json
+
+    import pytest
+
+    checker = runpy.run_path(str(Path(__file__).parent / "whistle/golden_check.py"))
+    root = Path(__file__).parent / "whistle/pipeline"
+    variants = checker["load_runner_variants"]()
+    assert {v["golden"] for v in variants} == {"pipeline-golden.json", "whistle-golden.json"}
+    contract = checker["load_text_exceptions"]()["enginePins"]
+    engine = dict(
+        version=contract["engineVersion"], model=contract["modelSha256"], library=contract["linuxX86_64LibneedleSha256"]
+    )
+    for variant in variants:
+        raw = (root / variant["golden"]).read_bytes()
+        # Bound to the vendored golden bytes, recorded on CI, same counts.
+        assert hashlib.sha256(raw).hexdigest() == variant["goldenSha256"]
+        assert variant["evidence"] and all("/actions/runs/" in url for url in variant["evidence"])
+        golden = json.loads(raw)
+        hashes = [hashlib.sha256(f"segment-{i}".encode()).hexdigest() for i in range(len(golden["segments"]))]
+        words = copy.deepcopy(variant["words"])
+        segments = [dict(s, text=t) for s, t in zip(golden["segments"], variant["segmentTexts"], strict=True)]
+        # Segment texts are the variant's words, segment by segment, as in the golden.
+        cursor = 0
+        for segment, text in zip(golden["segments"], variant["segmentTexts"], strict=True):
+            count = len(segment["text"].split())
+            assert text == " ".join(w["text"] for w in words[cursor : cursor + count])
+            cursor += count
+        assert cursor == len(words)
+
+        def check(w=words, s=segments, data=raw, name=variant["golden"], actual_hashes=hashes, expected=hashes):
+            return checker["assess_pipeline"](w, s, data, name, actual_hashes, expected, engine)
+
+        result = check()
+        assert result["accepted"] and result["runnerVariant"] == variant["id"]
+        assert not result["exactSegments"] and not result["wordTextMatches"]
+        assert check(golden["words"], golden["segments"])["runnerVariant"] is None
+        other = "whistle-golden.json" if variant["golden"] == "pipeline-golden.json" else "pipeline-golden.json"
+        assert not check(name=other)["accepted"]
+        assert not check(data=json.dumps(golden).encode())["accepted"]
+        assert not check(actual_hashes=["b" * 64] * len(hashes))["accepted"]
+        index = next(i for i, (a, b) in enumerate(zip(words, golden["words"], strict=True)) if a["text"] != b["text"])
+        # Golden words in a variant segment text, or variant words in golden
+        # segment texts, are neither output.
+        assert not check(s=golden["segments"])["accepted"]
+        altered = copy.deepcopy(words)
+        altered[index]["text"] = "something"
+        assert not check(w=altered)["accepted"]
+        altered = copy.deepcopy(words)
+        altered[-1]["endMs"] += 81 + abs(altered[-1]["endMs"] - golden["words"][-1]["endMs"])
+        assert not check(w=altered)["accepted"]
+        altered = copy.deepcopy(segments)
+        altered[0]["startSample"] += 1
+        assert not check(s=altered)["accepted"]
+        assert not check(w=words[:-1])["accepted"]
+    bad = tmp_path / "variants.json"
+    bad.write_bytes((Path(__file__).parent / "whistle/whistle-runner-variants.json").read_bytes() + b" ")
+    with pytest.raises(ValueError, match="SHA256"):
+        checker["load_runner_variants"](bad)

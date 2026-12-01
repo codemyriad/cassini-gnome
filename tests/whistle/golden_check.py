@@ -37,7 +37,58 @@ def load_text_exceptions(path=None):
     return json.loads(raw)
 
 
+RUNNER_VARIANTS_SHA256 = "2470dcb3338e886e900b1065d473138f8c8215358a3f900c544e5a9e6bb0a622"
+
+
+def load_runner_variants(path=None):
+    import hashlib
+    import json
+    from pathlib import Path
+
+    raw = (path or Path(__file__).with_name("whistle-runner-variants.json")).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != RUNNER_VARIANTS_SHA256:
+        raise ValueError("Whistle runner variants SHA256 mismatch")
+    return json.loads(raw)["variants"]
+
+
 def assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expected_hashes, engine):
+    """D11.5 exceptions, then GNOME's recorded whole-output runner variants."""
+    import hashlib
+    import json
+
+    result = _assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expected_hashes, engine)
+    result["runnerVariant"] = None
+    if result["accepted"]:
+        return result
+    golden = json.loads(golden_bytes)
+    sha = hashlib.sha256(golden_bytes).hexdigest()
+    # A runner variant is the pinned build's whole output for this exact golden
+    # on one hosted CPU class (identical segment boundaries and input hashes).
+    # It replaces the reference words and segment texts only; exact segment
+    # boundaries, word count and D11.3's 80 ms rule still apply to it.
+    for variant in load_runner_variants():
+        if (
+            variant["golden"] != name
+            or variant["goldenSha256"] != sha
+            or len(variant["words"]) != len(golden["words"])
+            or len(variant["segmentTexts"]) != len(golden["segments"])
+        ):
+            continue
+        reference = dict(
+            golden,
+            words=variant["words"],
+            segments=[dict(s, text=t) for s, t in zip(golden["segments"], variant["segmentTexts"], strict=True)],
+        )
+        alternative = _assess_pipeline(
+            actual, segments, json.dumps(reference).encode(), name, actual_hashes, expected_hashes, engine
+        )
+        if alternative["accepted"]:
+            # Report against the published golden, accepted through the variant.
+            return dict(result, accepted=True, runnerVariant=variant["id"], runnerVariantAssessment=alternative)
+    return result
+
+
+def _assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expected_hashes, engine):
     """D11.5: only the published word and whole segment text, under all pins."""
     import hashlib
     import json

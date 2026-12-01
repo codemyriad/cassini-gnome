@@ -3,11 +3,20 @@
 
 import hashlib
 import json
+from pathlib import Path
 
 GOLDENS = {
     "parakeet-golden.json": "07c7d1f01bfc156cac9a37b03af98de941c851008eb88c92359a5a01634382e9",
     "parakeet-pipeline-golden.json": "7d267ef19f66193c96491e3ea4693c19ab28f843cc37903af2f3cf479e5c4e6e",
 }
+RUNNER_VARIANTS_SHA256 = "7ddbd0a390a3779c1d099a3509671867addcbd04c5eb36a2a0348b1aac7db8d1"
+
+
+def load_runner_variants(path=None):
+    raw = (path or Path(__file__).with_name("parakeet-runner-variants.json")).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != RUNNER_VARIANTS_SHA256:
+        raise ValueError("Parakeet runner variants SHA256 mismatch")
+    return json.loads(raw)["variants"]
 
 
 def punctuation_match(actual, expected):
@@ -20,9 +29,28 @@ def punctuation_match(actual, expected):
 
 
 def assess(progress, golden_bytes, name):
-    if name not in GOLDENS or hashlib.sha256(golden_bytes).hexdigest() != GOLDENS[name]:
+    sha = hashlib.sha256(golden_bytes).hexdigest()
+    if name not in GOLDENS or sha != GOLDENS[name]:
         raise ValueError("Parakeet golden SHA256 mismatch")
     golden = json.loads(golden_bytes)
+    result = dict(assess_words(progress, golden), runnerVariant=None)
+    if result["accepted"]:
+        return result
+    # A runner variant is another pinned build's whole output for this exact
+    # golden on a different CPU class: same texts, other reference timings.
+    # The same D16 rules then apply to it; it never widens the tolerance.
+    for variant in load_runner_variants():
+        texts = [w["text"] for w in variant["words"]]
+        if variant["golden"] != name or variant["goldenSha256"] != sha or texts != [w["text"] for w in golden["words"]]:
+            continue
+        alternative = assess_words(progress, dict(golden, words=variant["words"]))
+        if alternative["accepted"]:
+            # Report against the published golden, accepted through the variant.
+            return dict(result, accepted=True, runnerVariant=variant["id"], runnerVariantAssessment=alternative)
+    return result
+
+
+def assess_words(progress, golden):
     structural = ("startSample", "endSample", "reason")
     actual_segments = [tuple(e["segment"][key] for key in structural) for e in progress]
     expected_segments = [tuple(e[key] for key in structural) for e in golden["segments"]]

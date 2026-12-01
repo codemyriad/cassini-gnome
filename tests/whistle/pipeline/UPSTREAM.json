@@ -28,5 +28,10 @@
     "upstreamSha256": "972a254da82b2e80bcb60586a3d4412597d66520ac2cdbb8692bac4ca39009b9",
     "pipeline": "GNOME WhistleClient worker (production thread count) on linux-x86_64 CI; segments, segment input hashes and word texts identical to cassini-ux ea365e28; only four word boundaries differ (max 160 ms, beyond D11.3's 80 ms)",
     "note": "cassini-ux ea365e28 generated these words with 2 threads on a different CPU; GNOME's previous Whistle goldens reproduced exactly on CI. whistle-golden.json stays verbatim (80 ms, within D11.3)."
+  },
+  "runnerVariants": {
+    "decision": "D11.3, D11.6",
+    "file": "../whistle-runner-variants.json",
+    "note": "Whole Whistle outputs recorded on Intel Xeon 6975P-C (pipeline-golden.json: words 27/49 read \"Ask/\"It's, boundaries up to 160 ms) and Xeon 8370C (whistle-golden.json word 13 'you!'), with identical segment boundaries and input hashes, pinned in golden_check.py. Shared goldens unchanged; needs coordinator sign-off as a D11.4/D11.5-style GNOME exception."
   }
 }

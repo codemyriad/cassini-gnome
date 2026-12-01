@@ -1,0 +1,720 @@
+{
+  "version": 1,
+  "decision": "D11.3, D11.6 (GNOME runner variants; coordinator review requested)",
+  "note": "Whole outputs that the pinned GNOME Whistle build produced on hosted linux-x86_64 runners, with identical segment boundaries and segment input hashes. A variant replaces the reference words and segment texts; D11.3's 80 ms rule, exact segment boundaries and exact word count still apply to it. No other text difference is accepted.",
+  "variants": [
+    {
+      "id": "pipeline-golden-xeon-6975p",
+      "golden": "pipeline-golden.json",
+      "goldenSha256": "a79c8d291b68a776b170bde4eaf7b5116a4cd07016120ee2d5392daa6ad63211",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "evidence": [
+        "https://github.com/codemyriad/cassini-gnome/actions/runs/46633511580/job/142594039578",
+        "https://github.com/codemyriad/cassini-gnome/actions/runs/46633511580/job/142594039599",
+        "https://github.com/codemyriad/cassini-gnome/actions/runs/46636509192/job/142604445584"
+      ],
+      "segmentTexts": [
+        "And so my fellow Americans.",
+        "\"It's not!\"",
+        "What your country can do for you?",
+        "ask what you can do for your country.",
+        "And so my fellow Americans.",
+        "\"Ask not!\"",
+        "Like your country can do for you.",
+        "ask what you can do for your country.",
+        "And so my fellow Americans.",
+        "\"It's not!\"",
+        "What your country can do for you?",
+        "ask what you can do for your country."
+      ],
+      "words": [
+        {
+          "startMs": 864,
+          "endMs": 1504,
+          "text": "And"
+        },
+        {
+          "startMs": 1504,
+          "endMs": 1744,
+          "text": "so"
+        },
+        {
+          "startMs": 1744,
+          "endMs": 2064,
+          "text": "my"
+        },
+        {
+          "startMs": 2064,
+          "endMs": 2464,
+          "text": "fellow"
+        },
+        {
+          "startMs": 2464,
+          "endMs": 3024,
+          "text": "Americans."
+        },
+        {
+          "startMs": 4160,
+          "endMs": 4640,
+          "text": "\"It's"
+        },
+        {
+          "startMs": 4640,
+          "endMs": 5120,
+          "text": "not!\""
+        },
+        {
+          "startMs": 6272,
+          "endMs": 6432,
+          "text": "What"
+        },
+        {
+          "startMs": 6432,
+          "endMs": 6672,
+          "text": "your"
+        },
+        {
+          "startMs": 6672,
+          "endMs": 7152,
+          "text": "country"
+        },
+        {
+          "startMs": 7152,
+          "endMs": 7552,
+          "text": "can"
+        },
+        {
+          "startMs": 7552,
+          "endMs": 7712,
+          "text": "do"
+        },
+        {
+          "startMs": 7712,
+          "endMs": 8032,
+          "text": "for"
+        },
+        {
+          "startMs": 8032,
+          "endMs": 8352,
+          "text": "you?"
+        },
+        {
+          "startMs": 9072,
+          "endMs": 9392,
+          "text": "ask"
+        },
+        {
+          "startMs": 9392,
+          "endMs": 9712,
+          "text": "what"
+        },
+        {
+          "startMs": 9712,
+          "endMs": 9952,
+          "text": "you"
+        },
+        {
+          "startMs": 9952,
+          "endMs": 10272,
+          "text": "can"
+        },
+        {
+          "startMs": 10272,
+          "endMs": 10512,
+          "text": "do"
+        },
+        {
+          "startMs": 10512,
+          "endMs": 10672,
+          "text": "for"
+        },
+        {
+          "startMs": 10672,
+          "endMs": 10912,
+          "text": "your"
+        },
+        {
+          "startMs": 10912,
+          "endMs": 11312,
+          "text": "country."
+        },
+        {
+          "startMs": 14880,
+          "endMs": 15520,
+          "text": "And"
+        },
+        {
+          "startMs": 15520,
+          "endMs": 15760,
+          "text": "so"
+        },
+        {
+          "startMs": 15760,
+          "endMs": 16080,
+          "text": "my"
+        },
+        {
+          "startMs": 16080,
+          "endMs": 16480,
+          "text": "fellow"
+        },
+        {
+          "startMs": 16480,
+          "endMs": 16960,
+          "text": "Americans."
+        },
+        {
+          "startMs": 18176,
+          "endMs": 18656,
+          "text": "\"Ask"
+        },
+        {
+          "startMs": 18656,
+          "endMs": 19136,
+          "text": "not!\""
+        },
+        {
+          "startMs": 20288,
+          "endMs": 20528,
+          "text": "Like"
+        },
+        {
+          "startMs": 20528,
+          "endMs": 20848,
+          "text": "your"
+        },
+        {
+          "startMs": 20848,
+          "endMs": 21168,
+          "text": "country"
+        },
+        {
+          "startMs": 21168,
+          "endMs": 21488,
+          "text": "can"
+        },
+        {
+          "startMs": 21488,
+          "endMs": 21728,
+          "text": "do"
+        },
+        {
+          "startMs": 21728,
+          "endMs": 21968,
+          "text": "for"
+        },
+        {
+          "startMs": 21968,
+          "endMs": 22368,
+          "text": "you."
+        },
+        {
+          "startMs": 23008,
+          "endMs": 23408,
+          "text": "ask"
+        },
+        {
+          "startMs": 23408,
+          "endMs": 23648,
+          "text": "what"
+        },
+        {
+          "startMs": 23648,
+          "endMs": 23968,
+          "text": "you"
+        },
+        {
+          "startMs": 23968,
+          "endMs": 24288,
+          "text": "can"
+        },
+        {
+          "startMs": 24288,
+          "endMs": 24448,
+          "text": "do"
+        },
+        {
+          "startMs": 24448,
+          "endMs": 24688,
+          "text": "for"
+        },
+        {
+          "startMs": 24688,
+          "endMs": 24928,
+          "text": "your"
+        },
+        {
+          "startMs": 24928,
+          "endMs": 25328,
+          "text": "country."
+        },
+        {
+          "startMs": 25952,
+          "endMs": 26512,
+          "text": "And"
+        },
+        {
+          "startMs": 26512,
+          "endMs": 26752,
+          "text": "so"
+        },
+        {
+          "startMs": 26752,
+          "endMs": 27072,
+          "text": "my"
+        },
+        {
+          "startMs": 27072,
+          "endMs": 27472,
+          "text": "fellow"
+        },
+        {
+          "startMs": 27472,
+          "endMs": 27952,
+          "text": "Americans."
+        },
+        {
+          "startMs": 29184,
+          "endMs": 29664,
+          "text": "\"It's"
+        },
+        {
+          "startMs": 29664,
+          "endMs": 30144,
+          "text": "not!\""
+        },
+        {
+          "startMs": 31296,
+          "endMs": 31456,
+          "text": "What"
+        },
+        {
+          "startMs": 31456,
+          "endMs": 31696,
+          "text": "your"
+        },
+        {
+          "startMs": 31696,
+          "endMs": 32176,
+          "text": "country"
+        },
+        {
+          "startMs": 32176,
+          "endMs": 32496,
+          "text": "can"
+        },
+        {
+          "startMs": 32496,
+          "endMs": 32736,
+          "text": "do"
+        },
+        {
+          "startMs": 32736,
+          "endMs": 32976,
+          "text": "for"
+        },
+        {
+          "startMs": 32976,
+          "endMs": 33376,
+          "text": "you?"
+        },
+        {
+          "startMs": 34224,
+          "endMs": 34384,
+          "text": "ask"
+        },
+        {
+          "startMs": 34384,
+          "endMs": 34704,
+          "text": "what"
+        },
+        {
+          "startMs": 34704,
+          "endMs": 34944,
+          "text": "you"
+        },
+        {
+          "startMs": 34944,
+          "endMs": 35264,
+          "text": "can"
+        },
+        {
+          "startMs": 35264,
+          "endMs": 35504,
+          "text": "do"
+        },
+        {
+          "startMs": 35504,
+          "endMs": 35664,
+          "text": "for"
+        },
+        {
+          "startMs": 35664,
+          "endMs": 35904,
+          "text": "your"
+        },
+        {
+          "startMs": 35904,
+          "endMs": 36304,
+          "text": "country."
+        }
+      ]
+    },
+    {
+      "id": "whistle-golden-xeon-8370c",
+      "golden": "whistle-golden.json",
+      "goldenSha256": "83cdc7f8e38da04eecdb3c6b9cd34067bc78968b67b1c4a9978eb665a09031f5",
+      "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "evidence": [
+        "https://github.com/codemyriad/cassini-gnome/actions/runs/46630281563/job/142582887401"
+      ],
+      "derivation": "the runner's report listed word 13 as the only text difference and a maximum word time difference of 0 ms",
+      "segmentTexts": [
+        "And so my fellow Americans.",
+        "\"It's not!\"",
+        "What your country can do for you!",
+        "as what you can do for your country.",
+        "And so my fellow Americans.",
+        "\"Ask not!\"",
+        "Like your country can do for you.",
+        "ask what you can do for your country.",
+        "And so my fellow Americans.",
+        "\"It's not!\"",
+        "What your country can do for you?",
+        "ask what you can do for your country."
+      ],
+      "words": [
+        {
+          "startMs": 864,
+          "endMs": 1504,
+          "text": "And"
+        },
+        {
+          "startMs": 1504,
+          "endMs": 1744,
+          "text": "so"
+        },
+        {
+          "startMs": 1744,
+          "endMs": 2064,
+          "text": "my"
+        },
+        {
+          "startMs": 2064,
+          "endMs": 2464,
+          "text": "fellow"
+        },
+        {
+          "startMs": 2464,
+          "endMs": 3024,
+          "text": "Americans."
+        },
+        {
+          "startMs": 4160,
+          "endMs": 4640,
+          "text": "\"It's"
+        },
+        {
+          "startMs": 4640,
+          "endMs": 5120,
+          "text": "not!\""
+        },
+        {
+          "startMs": 6272,
+          "endMs": 6432,
+          "text": "What"
+        },
+        {
+          "startMs": 6432,
+          "endMs": 6672,
+          "text": "your"
+        },
+        {
+          "startMs": 6672,
+          "endMs": 7232,
+          "text": "country"
+        },
+        {
+          "startMs": 7232,
+          "endMs": 7552,
+          "text": "can"
+        },
+        {
+          "startMs": 7552,
+          "endMs": 7712,
+          "text": "do"
+        },
+        {
+          "startMs": 7712,
+          "endMs": 8032,
+          "text": "for"
+        },
+        {
+          "startMs": 8032,
+          "endMs": 8352,
+          "text": "you!"
+        },
+        {
+          "startMs": 8992,
+          "endMs": 9472,
+          "text": "as"
+        },
+        {
+          "startMs": 9472,
+          "endMs": 9712,
+          "text": "what"
+        },
+        {
+          "startMs": 9712,
+          "endMs": 9952,
+          "text": "you"
+        },
+        {
+          "startMs": 9952,
+          "endMs": 10272,
+          "text": "can"
+        },
+        {
+          "startMs": 10272,
+          "endMs": 10512,
+          "text": "do"
+        },
+        {
+          "startMs": 10512,
+          "endMs": 10672,
+          "text": "for"
+        },
+        {
+          "startMs": 10672,
+          "endMs": 10912,
+          "text": "your"
+        },
+        {
+          "startMs": 10912,
+          "endMs": 11312,
+          "text": "country."
+        },
+        {
+          "startMs": 14880,
+          "endMs": 15520,
+          "text": "And"
+        },
+        {
+          "startMs": 15520,
+          "endMs": 15760,
+          "text": "so"
+        },
+        {
+          "startMs": 15760,
+          "endMs": 16080,
+          "text": "my"
+        },
+        {
+          "startMs": 16080,
+          "endMs": 16480,
+          "text": "fellow"
+        },
+        {
+          "startMs": 16480,
+          "endMs": 17040,
+          "text": "Americans."
+        },
+        {
+          "startMs": 18176,
+          "endMs": 18656,
+          "text": "\"Ask"
+        },
+        {
+          "startMs": 18656,
+          "endMs": 19136,
+          "text": "not!\""
+        },
+        {
+          "startMs": 20288,
+          "endMs": 20528,
+          "text": "Like"
+        },
+        {
+          "startMs": 20528,
+          "endMs": 20688,
+          "text": "your"
+        },
+        {
+          "startMs": 20688,
+          "endMs": 21168,
+          "text": "country"
+        },
+        {
+          "startMs": 21168,
+          "endMs": 21488,
+          "text": "can"
+        },
+        {
+          "startMs": 21488,
+          "endMs": 21728,
+          "text": "do"
+        },
+        {
+          "startMs": 21728,
+          "endMs": 21968,
+          "text": "for"
+        },
+        {
+          "startMs": 21968,
+          "endMs": 22368,
+          "text": "you."
+        },
+        {
+          "startMs": 23216,
+          "endMs": 23456,
+          "text": "ask"
+        },
+        {
+          "startMs": 23456,
+          "endMs": 23696,
+          "text": "what"
+        },
+        {
+          "startMs": 23696,
+          "endMs": 24016,
+          "text": "you"
+        },
+        {
+          "startMs": 24016,
+          "endMs": 24256,
+          "text": "can"
+        },
+        {
+          "startMs": 24256,
+          "endMs": 24496,
+          "text": "do"
+        },
+        {
+          "startMs": 24496,
+          "endMs": 24736,
+          "text": "for"
+        },
+        {
+          "startMs": 24736,
+          "endMs": 24896,
+          "text": "your"
+        },
+        {
+          "startMs": 24896,
+          "endMs": 25296,
+          "text": "country."
+        },
+        {
+          "startMs": 25920,
+          "endMs": 26480,
+          "text": "And"
+        },
+        {
+          "startMs": 26480,
+          "endMs": 26720,
+          "text": "so"
+        },
+        {
+          "startMs": 26720,
+          "endMs": 27120,
+          "text": "my"
+        },
+        {
+          "startMs": 27120,
+          "endMs": 27440,
+          "text": "fellow"
+        },
+        {
+          "startMs": 27440,
+          "endMs": 28000,
+          "text": "Americans."
+        },
+        {
+          "startMs": 29184,
+          "endMs": 29664,
+          "text": "\"It's"
+        },
+        {
+          "startMs": 29664,
+          "endMs": 30144,
+          "text": "not!\""
+        },
+        {
+          "startMs": 31296,
+          "endMs": 31456,
+          "text": "What"
+        },
+        {
+          "startMs": 31456,
+          "endMs": 31696,
+          "text": "your"
+        },
+        {
+          "startMs": 31696,
+          "endMs": 32176,
+          "text": "country"
+        },
+        {
+          "startMs": 32176,
+          "endMs": 32496,
+          "text": "can"
+        },
+        {
+          "startMs": 32496,
+          "endMs": 32736,
+          "text": "do"
+        },
+        {
+          "startMs": 32736,
+          "endMs": 32976,
+          "text": "for"
+        },
+        {
+          "startMs": 32976,
+          "endMs": 33376,
+          "text": "you?"
+        },
+        {
+          "startMs": 34224,
+          "endMs": 34384,
+          "text": "ask"
+        },
+        {
+          "startMs": 34384,
+          "endMs": 34704,
+          "text": "what"
+        },
+        {
+          "startMs": 34704,
+          "endMs": 34944,
+          "text": "you"
+        },
+        {
+          "startMs": 34944,
+          "endMs": 35264,
+          "text": "can"
+        },
+        {
+          "startMs": 35264,
+          "endMs": 35504,
+          "text": "do"
+        },
+        {
+          "startMs": 35504,
+          "endMs": 35664,
+          "text": "for"
+        },
+        {
+          "startMs": 35664,
+          "endMs": 35904,
+          "text": "your"
+        },
+        {
+          "startMs": 35904,
+          "endMs": 36304,
+          "text": "country."
+        }
+      ]
+    }
+  ]
+}

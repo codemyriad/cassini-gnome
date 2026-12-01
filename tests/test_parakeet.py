@@ -136,6 +136,51 @@ def test_parakeet_conformance_keeps_letters_case_and_non_ascii_punctuation_stric
     assert assess_golden(events, raw)["accepted"] is accepted
 
 
+def test_runner_variants_replace_reference_timings_only_for_their_pinned_golden(tmp_path):
+    import runpy
+
+    checker = runpy.run_path(str(HERE / "golden_check.py"))
+    variants = checker["load_runner_variants"]()
+    assert variants
+    for variant in variants:
+        # Every variant is live: bound to a current golden, same texts, and
+        # actually needed (beyond D16's 80 ms of the published timings).
+        raw = (HERE / variant["golden"]).read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == variant["goldenSha256"] == checker["GOLDENS"][variant["golden"]]
+        golden = json.loads(raw)
+        assert [w["text"] for w in variant["words"]] == [w["text"] for w in golden["words"]]
+        assert variant["evidence"] and all("/actions/runs/" in url for url in variant["evidence"])
+    raw, events = golden_events()
+    variant = next(v for v in variants if v["golden"] == "parakeet-golden.json")
+    cursor = 0
+    for event in events:
+        count = len(event["words"])
+        event["words"] = [dict(w) for w in variant["words"][cursor : cursor + count]]
+        cursor += count
+    result = assess_golden(events, raw)
+    assert result["accepted"] and result["runnerVariant"] == variant["id"]
+    assert result["maxBoundaryDeltaMs"] == 160 and not result["runnerVariantAssessment"]["differences"]
+    assert assess_golden(golden_events()[1], raw)["runnerVariant"] is None
+    # The variant keeps D16 strict: one more millisecond, another letter or
+    # another input hash fails against both references.
+    published = json.loads(raw)["words"]
+    index = next(i for i, (a, b) in enumerate(zip(variant["words"], published, strict=True)) if a != b)
+    flat = [w for event in events for w in event["words"]]
+    flat[index]["endMs"] += 81
+    assert not assess_golden(events, raw)["accepted"]
+    flat[index]["endMs"] -= 81
+    flat[index]["text"] = flat[index]["text"].upper()
+    events_text = [dict(e, segment=dict(e["segment"], text=" ".join(w["text"] for w in e["words"]))) for e in events]
+    assert not assess_golden(events_text, raw)["accepted"]
+    flat[index]["text"] = variant["words"][index]["text"]
+    events[0]["inputSha256"] = "0" * 64
+    assert not assess_golden(events, raw)["accepted"]
+    bad = tmp_path / "variants.json"
+    bad.write_bytes((HERE / "parakeet-runner-variants.json").read_bytes() + b" ")
+    with pytest.raises(ValueError, match="SHA256"):
+        checker["load_runner_variants"](bad)
+
+
 def test_conformance_never_uses_the_whistle_as_ask_exception_or_draft_parakeet_exceptions():
     import runpy
 
