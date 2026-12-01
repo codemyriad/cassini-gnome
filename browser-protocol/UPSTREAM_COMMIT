@@ -1,26 +1,26 @@
-tree 22a17a37cbae97a7fad51ef5088b507f60752017
-parent bacd40317025b08231f3133347a1f2fcb72efb4e
-parent 848dae6b3c7bb416656b1848185d5fce248598f4
-author Silvio Tomatis <silviot@gmail.com> 1795562302 +0100
-committer GitHub <noreply@github.com> 1795562302 +0100
+tree 65e434899804bf116dd5674be6864b45c35f2cff
+parent 1265769bdb755cf4dcf51f00df7b3a61d7185818
+parent b23b73673b47d73f5f0d3a21f0ca85b35ba64aac
+author Silvio Tomatis <silviot@gmail.com> 1796058610 +0100
+committer GitHub <noreply@github.com> 1796058610 +0100
 gpgsig -----BEGIN PGP SIGNATURE-----
  
- wsFcBAABCAAQBQJrBhs+CRC1aQ7uu5UhlAAAP/MQAE12VaMvfVu9jpFWUV7/rKfK
- 5pz/K29PSHsC5QyrNoCHK8jRhPqp1XNhl4jKToFwVhVNiHDJX5nPwyaE58Fr99Mi
- PvCTxz7maAFcbm5EUX1xis22n21IZPhhTNmubIlgkHNCjjHYGbsMXB56x4Ekd1cy
- 7SlpA2nbPukCAfc98HU/eVCTqtrgrZvlB/fOpmJl6fekcQ2eT4gm5+OM7DJYpDEQ
- AsGRCh2pGjEJEWH6PBjcHEYYxK0KmV6p0SZSUBE6hJp6tH58/XEeRQYF4au23opU
- pseE6ZGEBxp1gJwR+OhVr12aRlkUj+xepGO3jfzZ7ZvdDGdSP/q03CSKadop1nen
- eKKm89Iftx7pyIxmvqUWr5Py5MqAuWXWvE5n5vgFQ7QzQMr11J9RqLKTtQWvnQeU
- 808MNitOnLjH/qambwiH6do1+Md7hPxaWx5jvzTao30XVORyGVFCjBIq1N9migfs
- RjnecxFWA+Um10mJCvvOC8BsY/Isf1eXZ7rUTlIqSJUkDwLZG3z1CIeLuYlvEJaf
- 3s+3WjiAlpk4UQjRz7mc4945k4PWd5YjGMTqKM4Oe5qkaslVJcbyTJ/exDAYX+Sm
- 1Ree8+ka3NIBbGB1YVPvNIibqdc4UfQMQYWjzpzLNvDJN+8Er980J2kiZRXU0fRl
- HQ/n+gkNix3nfN0Z1uau
- =YjZa
+ wsFcBAABCAAQBQJrDa3yCRC1aQ7uu5UhlAAAXHcQAKdjRQgLnCPsXxxF7ZZhbW1X
+ 5m2JnCjXv7VIQ/4h3MfJpkiQzlSNa1HpOl58+gcZOghDHDpPpTZjzEIOQMtWJ3K1
+ YFwFg0G5GT70GoPeIuHy6ACPlN7Lisixq/MNJby6FdfoSei/8AxdcTlgxCJdIKun
+ Cq3KorsQt53DXcdQXv6DEg6xbsCZ0Jw7ZH4CBAnAmk1ECagkv6E/SatcdIcEv/gV
+ 32uIRpAab/rxhlGt5DM4ZVU8Fo6UD9W+sL+JrQARZq5M6ur1e+rNAf8LnyRRgy7r
+ xFrd1ipyFgh0zmeqTSlNuCyfxiDlNQDbwRyyoV1e3itXQsyskoVDx+X95T4B9fhf
+ Y0SMZxbULye3kuodHBbDVguFeIGiICUKSL/YD60UcpYY5/FT+RyeV9wxGwfB7hqX
+ uRknU2r2dUwVj/HYLkN5TEslPIGD3UWRxHTk0cK6ARy63fsqIe/I0KmVKvG2SUiv
+ +lO9A8eY6o3VreKoq/aUNNrV0mUYYGfzArQ3gtcKazWkwnyXF10oSr0Dlk8DyaF9
+ 327rvQ+uRLYwUinsR+3YFvseAHsUFM/ilAHIlEVyJ0Z2ElFCPXKQiOe/0OReFkty
+ Xw0iUZmuGiMHRGteMIIlXKOm8LJZW9h+/gZGjtXzF2mUS76ksgTuyDBSbCV9rAK+
+ HN9GbR2WqyM+KaEocCHw
+ =JP73
  -----END PGP SIGNATURE-----
  
 
-Merge pull request #113 from codemyriad/fix/popup-settle-notify-and-e1-0.2.38
+Merge pull request #116 from codemyriad/participate/d-1217
 
-Notify popups on record-request settle/expiry and remove fixed sleeps in popup tests (0.2.38)
+Keep extension hooks out of security-challenge frames (0.2.40)

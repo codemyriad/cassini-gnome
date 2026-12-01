@@ -293,6 +293,15 @@ microphone, speaker, installed app or real Library. The 15 s bounds
 limit observed worker/discovery/audio waits; there are no fixed settling sleeps.
 The test runs in `npm test` and is portable to the bundled Chromium on macOS.
 
+## Security-challenge frames
+
+`node tests/challenge-frames.mjs` loads the extension with a disposable signing key and routes a
+meeting page holding an ordinary embedded frame and Cloudflare Turnstile, hCaptcha and reCAPTCHA
+challenge frames, all fulfilled locally. It checks that challenge frames have no collector or hook
+global, no added `then` on stream/stats prototypes and native WebRTC/WebAudio functions, while the
+meeting and embedded frames keep both scripts (D-1217). It proves the manifest exclusion in
+Chromium, not that a live challenge passes; that stays a manual check against the troubleshooter.
+
 The VM `relay-readiness` tests exercise incompatible hooks, stale instance replies,
 invalidated-relay cleanup (including exactly one stop on invalidated disconnect),
 restricted injection, per-frame lost readiness and the

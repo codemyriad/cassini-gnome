@@ -95,7 +95,11 @@ function attachFrame(frame) {
 function tabReadiness(tabId) {
   const current = [...frames].filter(f => f.tabId === tabId && !f.obsolete);
   const relevant = current.filter(f => f.sourceCount > 0);
-  const lost = [...lostMeetings.values()].some(f => f.tabId === tabId);
+  // A lost frame stays lost until it is gone (browser-confirmed) or the same frame's
+  // relay is back on a hook that answered this worker. A reconnected, ready relay is
+  // reachable again: reporting its sources is discovery's job, not a reload's (D-1213).
+  const lost = [...lostMeetings.values()].some(l => l.tabId === tabId &&
+    !current.some(f => f.frameId === l.frameId && relayReady(f)));
   if (!lost && !relevant.length) return null;
   const ready = !lost && relevant.every(relayReady);
   const unavailable = relevant.some(f => f.relayAlive && !f.checking && !f.hookReady);
@@ -113,7 +117,7 @@ function requireTrackReadiness(tabId) {
 }
 function browserHealth() {
   const candidates = new Set([...lostMeetings.values()].map(f => f.tabId).concat([...frames].filter(f => !f.obsolete && f.sourceCount > 0).map(f => f.tabId)));
-  const tabs = [...candidates].slice(0, 100).map(tabReadiness);
+  const tabs = [...candidates].map(tabReadiness).filter(Boolean).slice(0, 100);
   const state = tabs.some(t => t.state === "reloadRequired") ? "reloadRequired" : tabs.some(t => t.state === "checking") ? "checking" : tabs.length ? "ready" : "idle";
   return {worker:"ready", nativeControl:appControl.port ? "connected" : "disconnected",
     extensionVersion, extensionInstance, ...companionDiagnostics, state, tabs};
@@ -213,6 +217,17 @@ async function connectTabOnDemand(tabId) {
   } catch { return "failed"; }
   const frame = mainFrame(tabId);
   return frame && relayReady(frame) ? "connected" : live() ? "relay-only" : "none";
+}
+// Opening the popup retries each lost frame of this tab once more (bounded): a frame
+// Chrome confirms removed is forgotten, and a re-injected relay supersedes the loss.
+// Without this, one failed repair at disconnect time asked for a reload for the
+// rest of a still-live call (D-1213).
+async function retryLostFrames(tabId) {
+  if (sessions.has(tabId) || pendingStartFor(tabId)) return;
+  const lost = [...lostMeetings.values()].filter(f => f.tabId === tabId);
+  if (!lost.length) return;
+  try { await raceWithTimeout(Promise.all(lost.map(f => repairTab(tabId, f.frameId))), ON_DEMAND_CONNECT_MS); }
+  catch { /* Readiness below still reports what is known. */ }
 }
 let repairingTabs;
 function repairOpenTabs() {
@@ -1065,6 +1080,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       // refreshes read worker state alone and never run scripts in the meeting tab.
       const fresh = scoped && message.fresh === true;
       const repair = fresh ? await connectTabOnDemand(message.tabId) : null;
+      if (fresh) await retryLostFrames(message.tabId);
       const result={...(scoped ? popupTabStatus(message.tabId) : status()),browserHealth:browserHealth()};
       if (scoped) {
         const frame=mainFrame(message.tabId),readiness=tabReadiness(message.tabId);

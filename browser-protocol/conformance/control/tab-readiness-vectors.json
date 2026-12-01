@@ -144,5 +144,31 @@
       }
     },
     "expectReloadWarning": true
+  },
+  {
+    "name": "lost-frame-recovered-after-app-stop",
+    "status": {
+      "type": "status",
+      "recording": false,
+      "tabId": 2,
+      "path": null,
+      "message": "Saved on this computer.",
+      "browserHealth": {
+        "worker": "ready",
+        "nativeControl": "connected",
+        "extensionVersion": "0.2.39",
+        "extensionInstance": "extension-load-1",
+        "state": "ready",
+        "tabs": [
+          {
+            "tabId": 2,
+            "state": "ready",
+            "hookSeen": true,
+            "relayAlive": true
+          }
+        ]
+      }
+    },
+    "expectReloadWarning": false
   }
 ]

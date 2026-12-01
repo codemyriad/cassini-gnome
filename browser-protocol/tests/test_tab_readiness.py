@@ -12,7 +12,7 @@ class TabReadinessTests(unittest.TestCase):
         schema = json.loads((ROOT / 'schemas/control-extension.schema.json').read_text())
         validator = Draft202012Validator(schema)
         vectors = json.loads((ROOT / 'conformance/control/tab-readiness-vectors.json').read_text())
-        self.assertEqual(len(vectors), 6)
+        self.assertEqual(len(vectors), 7)
         for vector in vectors:
             with self.subTest(vector=vector['name']):
                 status = vector['status']
