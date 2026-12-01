@@ -138,9 +138,17 @@ def unavailable_reason(bundle=None):
 
 
 def track_speaker(track):
+    """Speaker id, name and provenance of one capture track.
+
+    D-1220: a browser participant track (Nextcloud Talk) carries the name the
+    call showed for it; that names its speaker, with provenance `source` (the
+    name came from the capture source, as Me's and The others' do).
+    """
     if track["kind"] in ("microphone", "local"):
         return "me", text("common.me"), "source"
     if track["kind"] != "system":
+        if track.get("name"):
+            return "track-" + track["id"], track["name"], "source"
         return "track-" + track["id"], None, "unnamed"
     return "others", text("common.theOthers"), "source"
 
@@ -226,7 +234,9 @@ def prepare_tracks(meeting, *, diagnostics=None, silent=None):
     speakers = {}
     for index, track in enumerate(meeting.tracks):
         identity = track.source_track_id or track_identity(track)
-        speaker, name, provenance = track_speaker(dict(id=identity, kind=track.kind))
+        speaker, name, provenance = track_speaker(
+            dict(id=identity, kind=track.kind, name=getattr(track, "participant_name", None))
+        )
         if len(speaker) > 256:
             raise ValueError("Capture speaker identifier exceeds metadata limit")
         tracks.append(
@@ -253,6 +263,9 @@ def prepare_tracks(meeting, *, diagnostics=None, silent=None):
             )
         )
         speakers.setdefault(speaker, dict(id=speaker, name=name, provenance=provenance, colourIndex=index))
+        if name is not None and speakers[speaker]["name"] is None:
+            # A later span of the same source may be the one that carries its call name.
+            speakers[speaker].update(name=name, provenance=provenance)
         # D56: no samples is fewer than 32 non-zero frames; nothing reads such a file.
         if not track.frames or silent is not None and silent(track):
             tracks[-1]["silent"] = True
@@ -359,6 +372,20 @@ def recorded_silent_tracks(metadata):
     return frozenset(i for i in listed if isinstance(i, str)) if isinstance(listed, list) else frozenset()
 
 
+def may_recognise(identifier, previous):
+    """Whether a saved-voice match may name this meeting.json speaker entry.
+
+    Never over a name the person typed or cleared, a background voice, or
+    (D-1220) the name the call itself showed for a participant's track.
+    """
+    return (
+        previous.get("provenance") != "user"
+        and not (previous.get("provenance") == "source" and identifier not in ("me", "others"))
+        and not previous.get("nameCleared")
+        and not previous.get("background")
+    )
+
+
 def voice_group(identifier):
     """The D11 group of a D24 `<group>~n` voice id, or None for any other id."""
     group, separator, ordinal = identifier.rpartition("~")
@@ -434,7 +461,16 @@ def update_progress_metadata(
                 reset[identifier] = previous
                 continue
             merged[identifier] = dict(previous, **planned)
-            if previous.get("provenance") in ("user", "recognised", "unnamed"):
+            if previous.get("provenance") in ("user", "recognised", "unnamed") and not (
+                # D-1220: a call name fills a speaker nobody named or cleared (a
+                # recording transcribed before names were read gets them on Transcribe again).
+                identifier not in ("me", "others")
+                and planned.get("provenance") == "source"
+                and planned.get("name") is not None
+                and previous.get("provenance") == "unnamed"
+                and previous.get("name") is None
+                and not previous.get("nameCleared")
+            ):
                 merged[identifier] = previous
         for identifier, previous in existing.items():
             group = voice_group(identifier)
@@ -1877,12 +1913,7 @@ class TranscriptionQueue:
                             entries = {s["id"]: dict(s) for s in current["speakers"]}
                             for identifier, name in names.items():
                                 previous = entries.get(identifier, {})
-                                if (
-                                    previous.get("provenance") != "user"
-                                    and not previous.get("nameCleared")
-                                    and not previous.get("background")
-                                    and identifier in speakers
-                                ):
+                                if may_recognise(identifier, previous) and identifier in speakers:
                                     speakers[identifier] = dict(
                                         speakers[identifier], name=name, provenance="recognised"
                                     )
@@ -1901,10 +1932,10 @@ class TranscriptionQueue:
                         # commit_job evaluates this under the same metadata lock
                         # held through naming, so a concurrent Clear cannot race it.
                         # D112 (L-86): no voiceprint is kept for a background voice.
+                        # D-1220: nor an automatic link for a call-named participant
+                        # (it still gets a suggestion), the same rule as apply_names.
                         protected = {
-                            s["id"]
-                            for s in read_metadata(directory)["speakers"]
-                            if s.get("provenance") == "user" or s.get("nameCleared") or s.get("background")
+                            s["id"] for s in read_metadata(directory)["speakers"] if not may_recognise(s["id"], s)
                         }
                         return prints.keys() - protected
 

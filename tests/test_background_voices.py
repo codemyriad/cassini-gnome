@@ -203,9 +203,14 @@ def test_save_summary_is_one_toast_for_everything_that_changed(changes, expected
 
 
 def test_auto_naming_never_names_or_enrols_a_background_voice():
+    from cassini_talk.transcription import may_recognise
+
     source = (ROOT / "src/cassini_talk/transcription.py").read_text()
-    assert 'not previous.get("background")' in source
-    assert 's.get("provenance") == "user" or s.get("nameCleared") or s.get("background")' in source
+    # apply_names (naming) and auto_eligible (enrolment) share one rule.
+    assert "if may_recognise(identifier, previous)" in source
+    assert 'if not may_recognise(s["id"], s)' in source
+    assert not may_recognise("track-a", dict(name=None, provenance="unnamed", background=True))
+    assert not may_recognise("others", dict(name="The others", provenance="source", background=True))
 
 
 def test_meeting_reader_defaults_older_speakers_to_not_background():
