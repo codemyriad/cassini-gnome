@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "decision": "D11.5",
+  "decision": "D11.5, D11.7",
   "platform": "any",
   "enginePins": {
     "engineVersion": "3.3.0",
@@ -12,21 +12,38 @@
   "exceptions": [
     {
       "golden": "whistle-golden.json",
-      "goldenSha256": "eda6baa7678bcd5e33436836e70aa84766b5d13f16f61104ebf7f4d33e3a5350",
-      "segmentIndex": 5,
-      "startSample": 318976,
-      "endSample": 458240,
-      "segmentInputSha256": "6c404deaebdb28fe1719303645a7dbf4fb2f56dac5254ae79aa4ef5aec5e95e0",
-      "wordIndex": 37,
+      "goldenSha256": "83cdc7f8e38da04eecdb3c6b9cd34067bc78968b67b1c4a9978eb665a09031f5",
+      "segmentIndex": 2,
+      "startSample": 95232,
+      "endSample": 143872,
+      "segmentInputSha256": "cc6616476be32cea4f19bf99c92beba4fb57347e341716dcebe62f2203364751",
+      "wordIndex": 13,
+      "expectedWord": "you?",
+      "actualWord": "you!",
+      "expectedSegmentText": "What your country can do for you?",
+      "actualSegmentText": "What your country can do for you!",
+      "allowedWords": [
+        "you?",
+        "you!"
+      ]
+    },
+    {
+      "golden": "whistle-golden.json",
+      "goldenSha256": "83cdc7f8e38da04eecdb3c6b9cd34067bc78968b67b1c4a9978eb665a09031f5",
+      "segmentIndex": 3,
+      "startSample": 143872,
+      "endSample": 190464,
+      "segmentInputSha256": "55a2216f949b76488d3d2397e6572fc77eceb9190d7ed3f2d18831bedd746955",
+      "wordIndex": 14,
       "expectedWord": "as",
       "actualWord": "ask",
-      "expectedSegmentText": "What your country can do for you as what you can do for your country. And so my fellow Americans.",
-      "actualSegmentText": "What your country can do for you ask what you can do for your country. And so my fellow Americans.",
+      "expectedSegmentText": "as what you can do for your country.",
+      "actualSegmentText": "ask what you can do for your country.",
       "allowedWords": [
         "as",
         "ask"
       ]
     }
   ],
-  "note": "D11.5 widens D11.4 to every platform: the same word flips between 'as' and 'ask' depending on the CPU (Mac M4, hosted Mac ARM/Intel, hosted Ubuntu x86_64), with identical segment input hashes. A run may read either word at this one position; everything else stays exact. Original goldens unchanged; D11.3 timing rules apply."
+  "note": "D11.5 widens D11.4 to every platform: CPU-dependent word flips with identical segment input hashes. D11.7 rebinds the rules to the Silero VAD v6.3 golden (D11.6): 'as'/'ask' is now segment 3, flat word 14 (was segment 5, word 37, in the retired v6.2.1 golden eda6baa7...), and 'you?'/'you!' on segment 2, flat word 13, was read on hosted Intel Xeon Platinum 8370C (cassini-gnome#490). A run may read either allowed word at each listed position, independently; everything else stays exact. Goldens unchanged; D11.3 timing rules apply."
 }

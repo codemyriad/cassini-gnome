@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/codemyriad/cassini-ux",
-  "commit": "ea365e28f06faf19a15a4aafaafe6e3de31b82bf",
+  "commit": "1adfe3debb602b6ba4011cbd692da62070f5c09b",
   "paths": {
     "format-vectors.json": "tests/ux/format-vectors.json",
     "states-vectors.json": "tests/ux/states-vectors.json",
@@ -97,7 +97,8 @@
     "library-vectors/round-trip/legacy-import-time-date.expected.json": "ux/library-vectors/round-trip/legacy-import-time-date.expected.json",
     "library-vectors/round-trip/background-voice.meeting.json": "ux/library-vectors/round-trip/background-voice.meeting.json",
     "library-vectors/round-trip/background-voice.opus": "ux/library-vectors/round-trip/background-voice.opus",
-    "library-vectors/round-trip/background-voice.expected.json": "ux/library-vectors/round-trip/background-voice.expected.json"
+    "library-vectors/round-trip/background-voice.expected.json": "ux/library-vectors/round-trip/background-voice.expected.json",
+    "whistle/whistle-text-exceptions.json": "tests/whistle/whistle-text-exceptions.json"
   },
   "sha256": {
     "format-vectors.json": "e418d48c7e551a90756699f42e939c7dd918f444deb302e4410af312afc32279",
@@ -159,7 +160,7 @@
     "voices/golden.json": "99a4ee62facb290b4480ee1cbe14dd19a4ba4a2612c0b636e2be87a4be223085",
     "voices/vectors.json": "30901226d9413060d7834f92665e26b908e8d91a3f2f66d8d457ce84e4bc4847",
     "voices/verify.py": "6f30910aad10d84fa8c207c45b4e90cbb583007d0619645d71bbb34c26869641",
-    "dc/README.md": "744757b0b80fd75129dbac76d7b5798f14094a49afc0299d35e26607729edd01",
+    "dc/README.md": "7a2aa2390c5008425638ffa4bf5d410de3d1d91b78a56bccabcf3f211c56ef46",
     "dc/dc-quiet-jfk-v1.wav": "071f051241d394587c85463272e9414f133ee18c4bb835d1382b662e4154efda",
     "dc/dc-quiet-jfk-v1-control.wav": "e31ed958621a39baf1d33dab6d10798695b8319e78fcaa1cb672cdb43c5f7830",
     "library-v2/name-vectors.json": "ea88624249550fabb92a2f5d7b03bfaa6424e8b10a7245431cf3c15da03709ff",
@@ -195,7 +196,8 @@
     "library-vectors/round-trip/legacy-import-time-date.expected.json": "fb9d4ff933f95e1ed90d030849d93bf91bf644963cf35ca4eaabea397c7cdc64",
     "library-vectors/round-trip/background-voice.meeting.json": "096bb4a74dadbaa338472c856d1ec1531dcb9696fc78c6761260ae8e07f4736a",
     "library-vectors/round-trip/background-voice.opus": "6f5ca216158372e23ac3a717c086b2a6f6dd6185416ff34065fce801e0f61caa",
-    "library-vectors/round-trip/background-voice.expected.json": "e2af2c02c5a0be577701f04bdb38aab4bebbbf88243334e189cba6ab3feb15d5"
+    "library-vectors/round-trip/background-voice.expected.json": "e2af2c02c5a0be577701f04bdb38aab4bebbbf88243334e189cba6ab3feb15d5",
+    "whistle/whistle-text-exceptions.json": "1269c38a44fa1f8c6498f06f9cbd43e5f972ef010f0da19431352ef6c7f1b554"
   },
   "sourcePaths": {
     "LIBRARY-RULES.md": "contract/LIBRARY-RULES.md",
@@ -293,6 +295,7 @@
     "library-vectors/round-trip/legacy-import-time-date.expected.json": "vectors/library-vectors/round-trip/legacy-import-time-date.expected.json",
     "library-vectors/round-trip/background-voice.meeting.json": "vectors/library-vectors/round-trip/background-voice.meeting.json",
     "library-vectors/round-trip/background-voice.opus": "vectors/library-vectors/round-trip/background-voice.opus",
-    "library-vectors/round-trip/background-voice.expected.json": "vectors/library-vectors/round-trip/background-voice.expected.json"
+    "library-vectors/round-trip/background-voice.expected.json": "vectors/library-vectors/round-trip/background-voice.expected.json",
+    "whistle/whistle-text-exceptions.json": "vectors/whistle/whistle-text-exceptions.json"
   }
 }

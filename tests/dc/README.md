@@ -56,13 +56,18 @@ The asserts apply to GNOME and Mac, which share D11. iOS and Android use other r
 
 | # | Assert |
 | --- | --- |
-| a | Filter off: 0 segments, max probability < 0.1 (measured 0.077). |
-| b | Filter on: segments exactly `[startSample, endSample, reason]`: [105984,189440,silence] [347648,367616,silence] [371200,413184,silence] [416256,458240,silence] [504320,544256,silence] [547328,589312,silence] |
+| a | Filter off: segments exactly [17920,53760,silence] [123392,140288,silence], max probability 0.867 ± 0.01. The filter-off run still misses most of the speech (2 short windows, against 8 with the filter). |
+| b | Filter on: segments exactly `[startSample, endSample, reason]`: [16384,57856,silence] [61952,92160,silence] [95744,198656,silence] [240128,281600,silence] [285696,315904,silence] [319488,458240,silence] [461824,492544,silence] [495616,598528,silence] (the windows in `whistle-reference/v1/pipeline-outputs.json`). |
 | c | The control file with the filter on gives identical segments (DC invariance). |
 | d | Filtered VAD-input float32 LE sha256 (604672 samples) = eeaeee543bc328acf6f0c4557e8aba86652e0144d9763264e1e5d62a3d13f968. The first three samples are −0.039744045585393906, −0.06441963464021683, −0.05248776078224182. The control's hash is 6ece4c5cacfc2456cb79d0aa1b16f4aa3912fef6697912e633886d7b0da545ab. |
-| e | Soft: 251 of 1181 frames at or above 0.5 (±2); max 0.718 ± 0.01. |
+| e | Soft: 630 of 1181 frames at or above 0.5 (±2); max 0.999 ± 0.01. |
 
 If (d) fails on Swift while (b) passes, report it; the contract may relax to segment equality.
+
+Asserts a, b and e are measured with Silero VAD v6.3 (D11.6; ORT 1.31.0, GNOME `tests/dc/probe.py`,
+`cassini-gnome#490`). Under v6.2.1 they were: (a) 0 segments, max 0.077; (b) 6 segments [105984,189440]
+[347648,367616] [371200,413184] [416256,458240] [504320,544256] [547328,589312]; (e) 251 frames, max 0.718.
+Asserts c and d test the filter, not the model, and are unchanged.
 
 Golden change: the JFK pipeline-golden.json segment 1 startSample moves from 14336 to 13824 (−32 ms); the other 7
 segments are unchanged. GNOME and Mac land this bump together.
@@ -82,13 +87,15 @@ segments are unchanged. GNOME and Mac land this bump together.
     `level` element.
 - **Mac:** `SpeechPipeline.swift` `SpeechDetector`: add the state in `reset()` and filter in `probability()` before
   `cassini_vad_probability`. `mono.f32` stays raw. Meter: `RecordingSink.swift` levels.
-- **iOS:** the VAD threshold is 0.18, and the VAD runs through sherpa's wrapper (SpeechFeed).
+- **iOS:** the VAD threshold is 0.30 (0.18 before D11.6), and the VAD runs through sherpa's wrapper (SpeechFeed).
   - Put the same filter, with state carried across the 28 s windows, on the samples fed to the VAD only.
   - WordGate measures raw sample magnitude, so a DC as small as 0.0005 counts every sample as active. Give it AC
     measures (mean removed per word window) or the filtered samples.
   - Meter and waveform: AC RMS.
   - Assert "0 segments without the filter becomes >0 with it" on the vector; the exact segments don't apply.
-- **Android:** sherpa Vad (threshold 0.18) in IncrementalRecognizer windows.
+    Under v6.3 the desktop filter-off run already finds 2 short windows (assert a), so if iOS does too, report
+    it rather than relaxing the assert locally.
+- **Android:** sherpa Vad (threshold 0.30; 0.18 before D11.6) in IncrementalRecognizer windows.
   - Same filter, with the state held outside a per-window Vad.
   - Its own Opus captures are already DC-free (libopus dc_reject), but AAC captures (API 26–28) and imported files
     are not.

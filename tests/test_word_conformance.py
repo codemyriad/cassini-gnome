@@ -2,6 +2,8 @@
 import runpy
 from pathlib import Path
 
+import pytest
+
 assess = runpy.run_path(str(Path(__file__).parent / "whistle/golden_check.py"))["assess_words"]
 
 
@@ -18,73 +20,101 @@ def test_d11_3_accepts_at_most_one_frame_only_with_identical_inputs():
     assert assess(expected, expected, hashes, hashes)["exactWords"]
 
 
-def _rule_for_current_golden(checker, golden, raw, hashes):
-    """D11.5's published rule, rebound to the vendored golden when D11.6 replaced the one it names.
-
-    The vendored exception is SHA-bound to its golden's bytes, so a regenerated golden makes it
-    inert; the matching logic is then exercised on the same flip ("as"/"ask") in the new golden.
-    """
-    import copy
-    import hashlib
-
-    contract = checker["load_text_exceptions"]()
-    rule = contract["exceptions"][0]
-    if hashlib.sha256(raw).hexdigest() == rule["goldenSha256"]:
-        return None, rule
-    word = next(i for i, w in enumerate(golden["words"]) if w["text"] == rule["expectedWord"])
-    start_ms = golden["words"][word]["startMs"]
-    segment = next(
-        i for i, s in enumerate(golden["segments"]) if s["startSample"] // 16 <= start_ms < s["endSample"] // 16
-    )
-    expected_text = golden["segments"][segment]["text"]
-    assert expected_text.split().count(rule["expectedWord"]) == 1, expected_text
-    rebound = dict(
-        rule,
-        goldenSha256=hashlib.sha256(raw).hexdigest(),
-        segmentIndex=segment,
-        startSample=golden["segments"][segment]["startSample"],
-        endSample=golden["segments"][segment]["endSample"],
-        segmentInputSha256=hashes[segment],
-        wordIndex=word,
-        expectedSegmentText=expected_text,
-        actualSegmentText=" ".join(
-            rule["actualWord"] if part == rule["expectedWord"] else part for part in expected_text.split(" ")
-        ),
-    )
-    return dict(copy.deepcopy(contract), exceptions=[rebound]), rebound
-
-
-def test_d11_5_only_accepts_the_hash_bound_word_and_segment_text(tmp_path, monkeypatch):
+def _rule_case(checker, rule):
+    """A run that reads the rule's actual word, with the rule's segment input hash."""
     import copy
     import hashlib
     import json
 
-    checker = runpy.run_path(str(Path(__file__).parent / "whistle/golden_check.py"))
-    published = checker["load_text_exceptions"]()
-    root = Path(__file__).parent / "whistle/pipeline"
-    raw = (root / published["exceptions"][0]["golden"]).read_bytes()
+    contract = checker["load_text_exceptions"]()
+    raw = (Path(__file__).parent / "whistle/pipeline" / rule["golden"]).read_bytes()
     golden = json.loads(raw)
     hashes = [hashlib.sha256(f"segment-{i}".encode()).hexdigest() for i in range(len(golden["segments"]))]
-    rebound, rule = _rule_for_current_golden(checker, golden, raw, hashes)
-    contract = rebound or published
-    hashes[rule["segmentIndex"]] = rule["segmentInputSha256"]
+    for other in contract["exceptions"]:
+        hashes[other["segmentIndex"]] = other["segmentInputSha256"]
     engine = dict(
         version=contract["enginePins"]["engineVersion"],
         model=contract["enginePins"]["modelSha256"],
         library=contract["enginePins"]["linuxX86_64LibneedleSha256"],
     )
-    word, segment = rule["wordIndex"], rule["segmentIndex"]
     words, segments = copy.deepcopy(golden["words"]), copy.deepcopy(golden["segments"])
-    words[word]["text"] = rule["actualWord"]
-    segments[segment]["text"] = rule["actualSegmentText"]
+    words[rule["wordIndex"]]["text"] = rule["actualWord"]
+    segments[rule["segmentIndex"]]["text"] = rule["actualSegmentText"]
+    return raw, golden, hashes, engine, words, segments
+
+
+def test_vendored_text_exceptions_bind_to_the_vendored_whistle_golden():
+    import array
+    import hashlib
+    import json
+    import sys
+    import wave
+
+    checker = runpy.run_path(str(Path(__file__).parent / "whistle/golden_check.py"))
+    contract = checker["load_text_exceptions"]()
+    pins = json.loads((Path(__file__).parent.parent / "whistle/pins.json").read_text())
+    assert contract["enginePins"]["engineVersion"] == pins["engineVersion"]
+    assert contract["enginePins"]["modelSha256"] == pins["installed"]["whistle.cact"]
+    assert contract["enginePins"]["linuxX86_64LibneedleSha256"] == pins["installed"]["libneedle3.so"]
+    # D11.7: both rules apply to the v6.3 golden GNOME vendors (none is stale).
+    assert {(r["expectedWord"], r["actualWord"]) for r in contract["exceptions"]} == {("as", "ask"), ("you?", "you!")}
+    for rule in contract["exceptions"]:
+        raw = (Path(__file__).parent / "whistle/pipeline" / rule["golden"]).read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == rule["goldenSha256"]
+        golden = json.loads(raw)
+        segment = golden["segments"][rule["segmentIndex"]]
+        assert (segment["startSample"], segment["endSample"]) == (rule["startSample"], rule["endSample"])
+        assert segment["text"] == rule["expectedSegmentText"]
+        assert golden["words"][rule["wordIndex"]]["text"] == rule["expectedWord"]
+        # The rule's hash is the one pipeline_probe.py computes: float32 LE of PCM16 / 32768.
+        with wave.open(str(Path(__file__).parent / "whistle/pipeline" / golden["input"])) as audio:
+            pcm = array.array("h", audio.readframes(audio.getnframes()))
+        samples = array.array("f", (x / 32768 for x in pcm[rule["startSample"] : rule["endSample"]]))
+        if sys.byteorder != "little":
+            samples.byteswap()
+        assert hashlib.sha256(samples.tobytes()).hexdigest() == rule["segmentInputSha256"]
+
+
+def test_d11_5_accepts_both_flips_together_and_the_former_8370c_runner_output():
+    import copy
+    import json
+
+    checker = runpy.run_path(str(Path(__file__).parent / "whistle/golden_check.py"))
+    rules = checker["load_text_exceptions"]()["exceptions"]
+    raw, golden, hashes, engine, words, segments = _rule_case(checker, rules[0])
+    for rule in rules[1:]:
+        words[rule["wordIndex"]]["text"] = rule["actualWord"]
+        segments[rule["segmentIndex"]]["text"] = rule["actualSegmentText"]
+    result = checker["assess_pipeline"](words, segments, raw, rules[0]["golden"], hashes, hashes, engine)
+    assert result["accepted"] and result["exceptionApplied"] and result["runnerVariant"] is None
+    # The Xeon 8370C output that #490 recorded as a whole-output runner variant
+    # (only word 13 'you!') is now accepted by the shared rule, on any CPU.
+    rule = next(r for r in rules if r["actualWord"] == "you!")
+    words, segments = copy.deepcopy(golden["words"]), copy.deepcopy(golden["segments"])
+    words[rule["wordIndex"]]["text"] = "you!"
+    segments[rule["segmentIndex"]]["text"] = rule["actualSegmentText"]
+    for cpu in (None, "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz"):
+        result = checker["assess_pipeline"](words, segments, raw, rule["golden"], hashes, hashes, engine, cpu=cpu)
+        assert result["accepted"] and result["exceptionApplied"] and result["runnerVariant"] is None
+    assert not checker["assess_pipeline"](
+        words, segments, json.dumps(golden).encode(), rule["golden"], hashes, hashes, engine
+    )["accepted"]
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_d11_5_only_accepts_the_hash_bound_word_and_segment_text(tmp_path, index):
+    import copy
+    import hashlib
+    import json
+
+    checker = runpy.run_path(str(Path(__file__).parent / "whistle/golden_check.py"))
+    rule = checker["load_text_exceptions"]()["exceptions"][index]
+    raw, golden, hashes, engine, words, segments = _rule_case(checker, rule)
+    word, segment = rule["wordIndex"], rule["segmentIndex"]
 
     def check(w=words, s=segments, data=raw, name=rule["golden"], actual_hashes=hashes, identity=engine):
         return checker["assess_pipeline"](w, s, data, name, actual_hashes, hashes, identity)
 
-    if rebound:
-        # A stale rule never applies to a golden it was not published for.
-        assert not check()["accepted"] and not check()["exceptionApplied"]
-        monkeypatch.setitem(checker["assess_pipeline"].__globals__, "load_text_exceptions", lambda: rebound)
     result = check()
     assert result["accepted"] and result["exceptionApplied"] and result["textConforms"]
     assert not result["wordTextMatches"] and not result["exactWords"] and not result["exactSegments"]
@@ -117,8 +147,6 @@ def test_d11_5_only_accepts_the_hash_bound_word_and_segment_text(tmp_path, monke
     assert hashlib.sha256(exception_file.read_bytes()).hexdigest() == checker["TEXT_EXCEPTIONS_SHA256"]
     bad = tmp_path / "bad.json"
     bad.write_bytes(exception_file.read_bytes() + b" ")
-    import pytest
-
     with pytest.raises(ValueError, match="SHA256"):
         checker["load_text_exceptions"](bad)
 
@@ -128,14 +156,13 @@ def test_runner_variants_accept_only_the_recorded_whole_output_of_their_pinned_g
     import hashlib
     import json
 
-    import pytest
-
     checker = runpy.run_path(str(Path(__file__).parent / "whistle/golden_check.py"))
     root = Path(__file__).parent / "whistle/pipeline"
     variants_file = Path(__file__).parent / "whistle/whistle-runner-variants.json"
     assert hashlib.sha256(variants_file.read_bytes()).hexdigest() == checker["RUNNER_VARIANTS_SHA256"]
     variants = checker["load_runner_variants"]()
-    assert {v["golden"] for v in variants} == {"pipeline-golden.json", "whistle-golden.json"}
+    # The Xeon 8370C whistle-golden 'you!' variant moved to the shared D11.7 rule.
+    assert {v["golden"] for v in variants} == {"pipeline-golden.json"}
     pins = json.loads((Path(__file__).parent.parent / "whistle/pins.json").read_text())
     expected_pins = dict(
         engineVersion=pins["engineVersion"],
@@ -193,8 +220,7 @@ def test_runner_variants_accept_only_the_recorded_whole_output_of_their_pinned_g
         assert not check(cpu=None)["accepted"]
         assert not check(cpu="")["accepted"]
         assert not check(cpu="AMD EPYC 7763 64-Core Processor")["accepted"]
-        other_cpu = next(v["cpu"] for v in variants if v["id"] != variant["id"])
-        assert not check(cpu=other_cpu)["accepted"]
+        assert not check(cpu="Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz")["accepted"]
         other = "whistle-golden.json" if variant["golden"] == "pipeline-golden.json" else "pipeline-golden.json"
         assert not check(name=other)["accepted"]
         assert not check(data=json.dumps(golden).encode())["accepted"]
