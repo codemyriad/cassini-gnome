@@ -1,66 +1,94 @@
 {
   "version": 1,
   "decision": "D16",
-  "note": "D16 golden (fork engine), same input and D11 segmentation as whistle-golden.json, segment boundaries identical; recognised per segment by the unmodified dist parakeet-ultra-0.6b-int8-v2 with codemyriad sherpa-onnx v1.13.7-cassini.8 (C API). Word times = segment start (floor ms) + per-word ms from token timestamps: a token beginning with U+2581 or U+0020 starts a word; start = round(ts*1000) of the word's first piece; end = max round((ts+dur)*1000) over pieces holding a Unicode letter or number (punctuation stays attached but never extends the word); round half away from zero, in double from the engine's float32. Conformance: segments, segment inputSha256 and word count exact; words exact up to trailing , . ? ! (D16); startMs/endMs within 80 ms (D11.3) once hashes match. D26.1: silero-input-hpf-butter2-100hz-v1 filters VAD only; recognition PCM is unchanged. D86: regenerated through the GNOME ParakeetClient worker with the sherpa-onnx#4179 encoder revision; runtime, recognition PCM and segmentation are unchanged.",
+  "note": "D16 golden (fork engine), same input and D11 segmentation as whistle-golden.json, segment boundaries identical; recognised per segment by the unmodified dist parakeet-ultra-0.6b-int8-v2 with codemyriad sherpa-onnx v1.13.7-cassini.8 (C API). Word times = segment start (floor ms) + per-word ms from token timestamps: a token beginning with U+2581 or U+0020 starts a word; start = round(ts*1000) of the word's first piece; end = max round((ts+dur)*1000) over pieces holding a Unicode letter or number (punctuation stays attached but never extends the word); round half away from zero, in double from the engine's float32. Conformance: segments, segment inputSha256 and word count exact; words exact up to trailing , . ? ! (D16); startMs/endMs within 80 ms (D11.3) once hashes match. D26.1: silero-input-hpf-butter2-100hz-v1 filters VAD only; recognition PCM is unchanged. D86: regenerated through the GNOME ParakeetClient worker with the sherpa-onnx#4179 encoder revision; runtime, recognition PCM and segmentation are unchanged. D11.6: regenerated with Silero VAD v6.3 through the GNOME ParakeetClient worker; segments and input hashes equal cassini-ux ea365e28 (D-1222), words are the D86 encoder's.",
   "input": "segmentation-input.wav",
   "inputSha256": "1d93aacf85e8ef17c804ff11d910c24a4f38631ae267a49da056fd89fcb227dd",
   "sampleRate": 16000,
   "segments": [
     {
       "startSample": 13824,
-      "endSample": 58368,
+      "endSample": 57344,
       "reason": "silence",
-      "text": "And so, my fellow Americans",
-      "inputSha256": "949668835d7c21ad5ffb0f3d14793f96f0d5285af0fd9f12b106b589d27cfd67"
+      "text": "And so, my fellow Americans.",
+      "inputSha256": "9eecd5362594533db881ff4e72ddbbade61f40aa7a53086a6f48ad0daa7fdf16"
     },
     {
       "startSample": 61440,
-      "endSample": 93184,
+      "endSample": 92672,
       "reason": "silence",
       "text": "Ask not.",
-      "inputSha256": "7c9d72f3aca7ec324afba674d378d2e615aa3f26005207f32e55b4600cc760aa"
+      "inputSha256": "3d4971866e7ea2b74ecbc3986b0b0c6f19b9f5936b9a0173e2952763100c9b76"
     },
     {
       "startSample": 95232,
-      "endSample": 198656,
+      "endSample": 143872,
       "reason": "silence",
-      "text": "What your country can do for you, ask what you can do for your country.",
-      "inputSha256": "d09c42c87ce39a339efa1db93944a9b219ab72aba70c215ce2388e6bab6dc5e7"
+      "text": "what your country can do for you.",
+      "inputSha256": "cc6616476be32cea4f19bf99c92beba4fb57347e341716dcebe62f2203364751"
+    },
+    {
+      "startSample": 143872,
+      "endSample": 190464,
+      "reason": "silence",
+      "text": "Ask what you can do for your country.",
+      "inputSha256": "55a2216f949b76488d3d2397e6572fc77eceb9190d7ed3f2d18831bedd746955"
     },
     {
       "startSample": 238080,
-      "endSample": 282112,
+      "endSample": 281600,
       "reason": "silence",
       "text": "And so, my fellow Americans",
-      "inputSha256": "9b9380ba120824a524a265b1983ad525caa7b588631a4ee89f4bc04cc487a658"
+      "inputSha256": "500da68bc6f6b8d5dbfb498052f910e5341553335144005d977b73d25f4c8745"
     },
     {
-      "startSample": 285184,
-      "endSample": 317440,
-      "reason": "silence",
-      "text": "Ask not",
-      "inputSha256": "eb294e15633ba7d3a55f4f70696262c0d31a49e715679a4cb5e962f874651e05"
-    },
-    {
-      "startSample": 318976,
-      "endSample": 458240,
-      "reason": "silence",
-      "text": "What your country can do for you, ask what you can do for your country. And so, my fellow Americans,",
-      "inputSha256": "6c404deaebdb28fe1719303645a7dbf4fb2f56dac5254ae79aa4ef5aec5e95e0"
-    },
-    {
-      "startSample": 461312,
-      "endSample": 493056,
+      "startSample": 285696,
+      "endSample": 316416,
       "reason": "silence",
       "text": "Ask not.",
-      "inputSha256": "f5adbff0944f72f592e35d889c64ec28161d91d9edf0601c856f8f337266e236"
+      "inputSha256": "963ab7d942f0934c02b806a2e2d4e8e11ddfcddac46f34662ab38f31e404a84c"
     },
     {
-      "startSample": 495104,
+      "startSample": 319488,
+      "endSample": 367616,
+      "reason": "silence",
+      "text": "what your country can do for you.",
+      "inputSha256": "c653f47ff955fcb05cdaa8bcdb000408b1f7a501c3bca7812f8cf4a27885ee06"
+    },
+    {
+      "startSample": 367616,
+      "endSample": 414720,
+      "reason": "silence",
+      "text": "Ask what you can do for your country.",
+      "inputSha256": "55b8cf24b9908c3e3c8039a63873c1eb15525a02e81eede4cf5a7364e7b56550"
+    },
+    {
+      "startSample": 414720,
+      "endSample": 457728,
+      "reason": "silence",
+      "text": "And so, my fellow Americans",
+      "inputSha256": "6ed1e998ba88938b75cbbd25f75ccefe19c56180b429df81b2c3e34a9327e41c"
+    },
+    {
+      "startSample": 461824,
+      "endSample": 492544,
+      "reason": "silence",
+      "text": "Ask not.",
+      "inputSha256": "1e2fda31aad1768552b5eefa9e78d208f30ae97cdf61155a5e0cabcb4c402400"
+    },
+    {
+      "startSample": 495616,
+      "endSample": 543744,
+      "reason": "silence",
+      "text": "what your country can do for you.",
+      "inputSha256": "77bbd003feab35c2297296eea899661320e654efe79752ed3bd370bdc5bf60fb"
+    },
+    {
+      "startSample": 543744,
       "endSample": 598528,
       "reason": "silence",
-      "text": "What your country can do for you, ask what you can do for your country.",
-      "inputSha256": "a2ead921cd5c72c5513eddc966e6ee03cbf58150fda8bb39b8fa9ef8dbf04fb4"
+      "text": "Ask what you can do for your country.",
+      "inputSha256": "235633c95b0660a252b25eb079807e1ccebb4984511d5a55ea64e321e2c1fcad"
     }
   ],
   "words": [
@@ -86,8 +114,8 @@
     },
     {
       "startMs": 2464,
-      "endMs": 3344,
-      "text": "Americans"
+      "endMs": 3264,
+      "text": "Americans."
     },
     {
       "startMs": 4160,
@@ -101,8 +129,8 @@
     },
     {
       "startMs": 6112,
-      "endMs": 6512,
-      "text": "What"
+      "endMs": 6272,
+      "text": "what"
     },
     {
       "startMs": 6512,
@@ -116,11 +144,11 @@
     },
     {
       "startMs": 7312,
-      "endMs": 7632,
+      "endMs": 7552,
       "text": "can"
     },
     {
-      "startMs": 7632,
+      "startMs": 7552,
       "endMs": 7872,
       "text": "do"
     },
@@ -132,15 +160,15 @@
     {
       "startMs": 8192,
       "endMs": 8512,
-      "text": "you,"
+      "text": "you."
     },
     {
-      "startMs": 8912,
-      "endMs": 9472,
-      "text": "ask"
+      "startMs": 9152,
+      "endMs": 9552,
+      "text": "Ask"
     },
     {
-      "startMs": 9472,
+      "startMs": 9552,
       "endMs": 9792,
       "text": "what"
     },
@@ -156,31 +184,31 @@
     },
     {
       "startMs": 10272,
-      "endMs": 10512,
+      "endMs": 10432,
       "text": "do"
     },
     {
-      "startMs": 10512,
-      "endMs": 10752,
+      "startMs": 10432,
+      "endMs": 10672,
       "text": "for"
     },
     {
-      "startMs": 10752,
-      "endMs": 10992,
+      "startMs": 10672,
+      "endMs": 10912,
       "text": "your"
     },
     {
-      "startMs": 10992,
-      "endMs": 11792,
+      "startMs": 10912,
+      "endMs": 11392,
       "text": "country."
     },
     {
-      "startMs": 15040,
-      "endMs": 15360,
+      "startMs": 15120,
+      "endMs": 15440,
       "text": "And"
     },
     {
-      "startMs": 15360,
+      "startMs": 15440,
       "endMs": 15600,
       "text": "so,"
     },
@@ -196,76 +224,76 @@
     },
     {
       "startMs": 16480,
-      "endMs": 17360,
+      "endMs": 17200,
       "text": "Americans"
     },
     {
-      "startMs": 18144,
-      "endMs": 18784,
+      "startMs": 18176,
+      "endMs": 18816,
       "text": "Ask"
     },
     {
-      "startMs": 18784,
-      "endMs": 19104,
-      "text": "not"
+      "startMs": 18816,
+      "endMs": 19136,
+      "text": "not."
     },
     {
-      "startMs": 20096,
-      "endMs": 20496,
-      "text": "What"
+      "startMs": 20128,
+      "endMs": 20288,
+      "text": "what"
     },
     {
-      "startMs": 20496,
-      "endMs": 20816,
+      "startMs": 20528,
+      "endMs": 20768,
       "text": "your"
     },
     {
-      "startMs": 20816,
-      "endMs": 21376,
+      "startMs": 20768,
+      "endMs": 21328,
       "text": "country"
     },
     {
-      "startMs": 21376,
-      "endMs": 21616,
+      "startMs": 21328,
+      "endMs": 21568,
       "text": "can"
     },
     {
-      "startMs": 21616,
-      "endMs": 21936,
+      "startMs": 21568,
+      "endMs": 21888,
       "text": "do"
     },
     {
-      "startMs": 21936,
-      "endMs": 22256,
+      "startMs": 21888,
+      "endMs": 22208,
       "text": "for"
     },
     {
-      "startMs": 22256,
-      "endMs": 22576,
-      "text": "you,"
+      "startMs": 22208,
+      "endMs": 22528,
+      "text": "you."
     },
     {
-      "startMs": 22976,
-      "endMs": 23456,
-      "text": "ask"
+      "startMs": 23136,
+      "endMs": 23536,
+      "text": "Ask"
     },
     {
-      "startMs": 23456,
+      "startMs": 23536,
       "endMs": 23776,
       "text": "what"
     },
     {
       "startMs": 23776,
-      "endMs": 24096,
+      "endMs": 24016,
       "text": "you"
     },
     {
-      "startMs": 24096,
-      "endMs": 24336,
+      "startMs": 24016,
+      "endMs": 24256,
       "text": "can"
     },
     {
-      "startMs": 24336,
+      "startMs": 24256,
       "endMs": 24496,
       "text": "do"
     },
@@ -276,88 +304,88 @@
     },
     {
       "startMs": 24736,
-      "endMs": 24976,
+      "endMs": 24896,
       "text": "your"
     },
     {
-      "startMs": 24976,
-      "endMs": 25776,
+      "startMs": 24896,
+      "endMs": 25456,
       "text": "country."
     },
     {
-      "startMs": 26016,
-      "endMs": 26336,
+      "startMs": 26080,
+      "endMs": 26400,
       "text": "And"
     },
     {
-      "startMs": 26336,
-      "endMs": 26576,
+      "startMs": 26400,
+      "endMs": 26640,
       "text": "so,"
     },
     {
-      "startMs": 26816,
-      "endMs": 27056,
+      "startMs": 26800,
+      "endMs": 27040,
       "text": "my"
     },
     {
-      "startMs": 27056,
-      "endMs": 27536,
+      "startMs": 27040,
+      "endMs": 27520,
       "text": "fellow"
     },
     {
-      "startMs": 27536,
-      "endMs": 28416,
-      "text": "Americans,"
+      "startMs": 27520,
+      "endMs": 28240,
+      "text": "Americans"
     },
     {
-      "startMs": 29152,
-      "endMs": 29792,
+      "startMs": 29184,
+      "endMs": 29824,
       "text": "Ask"
     },
     {
-      "startMs": 29792,
-      "endMs": 30112,
+      "startMs": 29824,
+      "endMs": 30144,
       "text": "not."
     },
     {
-      "startMs": 31104,
-      "endMs": 31504,
-      "text": "What"
+      "startMs": 31136,
+      "endMs": 31296,
+      "text": "what"
     },
     {
-      "startMs": 31504,
-      "endMs": 31824,
+      "startMs": 31536,
+      "endMs": 31776,
       "text": "your"
     },
     {
-      "startMs": 31824,
-      "endMs": 32304,
+      "startMs": 31776,
+      "endMs": 32336,
       "text": "country"
     },
     {
-      "startMs": 32304,
-      "endMs": 32624,
+      "startMs": 32336,
+      "endMs": 32576,
       "text": "can"
     },
     {
-      "startMs": 32624,
-      "endMs": 32864,
+      "startMs": 32576,
+      "endMs": 32896,
       "text": "do"
     },
     {
-      "startMs": 32864,
-      "endMs": 33184,
+      "startMs": 32896,
+      "endMs": 33216,
       "text": "for"
     },
     {
-      "startMs": 33184,
-      "endMs": 33504,
-      "text": "you,"
+      "startMs": 33216,
+      "endMs": 33536,
+      "text": "you."
     },
     {
-      "startMs": 33904,
+      "startMs": 34144,
       "endMs": 34544,
-      "text": "ask"
+      "text": "Ask"
     },
     {
       "startMs": 34544,

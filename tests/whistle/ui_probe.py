@@ -175,7 +175,9 @@ try:
             "both FIFO jobs finish",
         )
         model = window.meeting_page.meeting
-        assert len(model.words) == 136 and {s.name for s in model.speakers} == {"Me", "The others"}
+        # Every track is the D11 pipeline input, so each yields the golden's words.
+        golden_words = len(json.loads((root / "tests/whistle/pipeline/pipeline-golden.json").read_text())["words"])
+        assert len(model.words) == 2 * golden_words and {s.name for s in model.speakers} == {"Me", "The others"}
         assert all(s.provenance == "source" for s in model.speakers)
         captions = [w.get_label() for w in walk(window.meeting_page.speakers) if isinstance(w, Gtk.Label)]
         assert "Me" in captions and "The others" in captions, captions
@@ -185,7 +187,9 @@ try:
         assert min(w.start_ms for w in model.words if w.speaker == "me") == 500 + first_word_ms
         assert min(w.start_ms for w in model.words if w.speaker == "others") == first_word_ms
         other = next(m for m in window.snapshot.meetings if m.directory == browser.directory)
-        assert len(other.words) == 204 and other.speaker_names == ("Speaker 1", "Speaker 2", "Me"), other.speaker_names
+        assert len(other.words) == 3 * golden_words and other.speaker_names == ("Speaker 1", "Speaker 2", "Me"), (
+            other.speaker_names
+        )
         assert [s.id for s in other.speakers] == ["track-alice", "track-bob", "me"]
         assert hashes(native.directory) == native_hash and hashes(browser.directory) == browser_hash
         first_child = app.transcriber.client.process
