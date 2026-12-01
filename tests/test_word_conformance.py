@@ -18,31 +18,73 @@ def test_d11_3_accepts_at_most_one_frame_only_with_identical_inputs():
     assert assess(expected, expected, hashes, hashes)["exactWords"]
 
 
-def test_d11_5_only_accepts_the_hash_bound_word_and_segment_text(tmp_path):
+def _rule_for_current_golden(checker, golden, raw, hashes):
+    """D11.5's published rule, rebound to the vendored golden when D11.6 replaced the one it names.
+
+    The vendored exception is SHA-bound to its golden's bytes, so a regenerated golden makes it
+    inert; the matching logic is then exercised on the same flip ("as"/"ask") in the new golden.
+    """
+    import copy
+    import hashlib
+
+    contract = checker["load_text_exceptions"]()
+    rule = contract["exceptions"][0]
+    if hashlib.sha256(raw).hexdigest() == rule["goldenSha256"]:
+        return None, rule
+    word = next(i for i, w in enumerate(golden["words"]) if w["text"] == rule["expectedWord"])
+    start_ms = golden["words"][word]["startMs"]
+    segment = next(
+        i for i, s in enumerate(golden["segments"]) if s["startSample"] // 16 <= start_ms < s["endSample"] // 16
+    )
+    expected_text = golden["segments"][segment]["text"]
+    assert expected_text.split().count(rule["expectedWord"]) == 1, expected_text
+    rebound = dict(
+        rule,
+        goldenSha256=hashlib.sha256(raw).hexdigest(),
+        segmentIndex=segment,
+        startSample=golden["segments"][segment]["startSample"],
+        endSample=golden["segments"][segment]["endSample"],
+        segmentInputSha256=hashes[segment],
+        wordIndex=word,
+        expectedSegmentText=expected_text,
+        actualSegmentText=" ".join(
+            rule["actualWord"] if part == rule["expectedWord"] else part for part in expected_text.split(" ")
+        ),
+    )
+    return dict(copy.deepcopy(contract), exceptions=[rebound]), rebound
+
+
+def test_d11_5_only_accepts_the_hash_bound_word_and_segment_text(tmp_path, monkeypatch):
     import copy
     import hashlib
     import json
 
     checker = runpy.run_path(str(Path(__file__).parent / "whistle/golden_check.py"))
-    contract = checker["load_text_exceptions"]()
-    rule = contract["exceptions"][0]
+    published = checker["load_text_exceptions"]()
     root = Path(__file__).parent / "whistle/pipeline"
-    raw = (root / rule["golden"]).read_bytes()
+    raw = (root / published["exceptions"][0]["golden"]).read_bytes()
     golden = json.loads(raw)
-    hashes = ["a" * 64] * len(golden["segments"])
+    hashes = [hashlib.sha256(f"segment-{i}".encode()).hexdigest() for i in range(len(golden["segments"]))]
+    rebound, rule = _rule_for_current_golden(checker, golden, raw, hashes)
+    contract = rebound or published
     hashes[rule["segmentIndex"]] = rule["segmentInputSha256"]
     engine = dict(
         version=contract["enginePins"]["engineVersion"],
         model=contract["enginePins"]["modelSha256"],
         library=contract["enginePins"]["linuxX86_64LibneedleSha256"],
     )
+    word, segment = rule["wordIndex"], rule["segmentIndex"]
     words, segments = copy.deepcopy(golden["words"]), copy.deepcopy(golden["segments"])
-    words[37]["text"] = "ask"
-    segments[5]["text"] = rule["actualSegmentText"]
+    words[word]["text"] = rule["actualWord"]
+    segments[segment]["text"] = rule["actualSegmentText"]
 
     def check(w=words, s=segments, data=raw, name=rule["golden"], actual_hashes=hashes, identity=engine):
         return checker["assess_pipeline"](w, s, data, name, actual_hashes, hashes, identity)
 
+    if rebound:
+        # A stale rule never applies to a golden it was not published for.
+        assert not check()["accepted"] and not check()["exceptionApplied"]
+        monkeypatch.setitem(checker["assess_pipeline"].__globals__, "load_text_exceptions", lambda: rebound)
     result = check()
     assert result["accepted"] and result["exceptionApplied"] and result["textConforms"]
     assert not result["wordTextMatches"] and not result["exactWords"] and not result["exactSegments"]
@@ -51,21 +93,23 @@ def test_d11_5_only_accepts_the_hash_bound_word_and_segment_text(tmp_path):
     assert not check(name="pipeline-golden.json")["accepted"]
     assert not check(data=json.dumps(golden).encode())["accepted"]
     assert not check(identity=dict(engine, library="wrong"))["accepted"]
-    assert not check(actual_hashes=["b" * 64] * len(hashes))["accepted"]
+    altered_hashes = list(hashes)
+    altered_hashes[segment] = "b" * 64
+    assert not check(actual_hashes=altered_hashes)["accepted"]
     altered = copy.deepcopy(words)
-    altered[36]["text"] = "another"
+    altered[word - 1]["text"] = "another"
     assert not check(w=altered)["accepted"]
     altered = copy.deepcopy(words)
-    altered[37]["text"] = "asks"
+    altered[word]["text"] = "asks"
     assert not check(w=altered)["accepted"]
     altered = copy.deepcopy(words)
-    altered[37]["startMs"] += 81
+    altered[word]["startMs"] += 81
     assert not check(w=altered)["accepted"]
     altered = copy.deepcopy(segments)
-    altered[5]["startSample"] += 1
+    altered[segment]["startSample"] += 1
     assert not check(s=altered)["accepted"]
     altered = copy.deepcopy(segments)
-    altered[5]["text"] += " extra"
+    altered[segment]["text"] += " extra"
     assert not check(s=altered)["accepted"]
     assert not check(w=words[:-1])["accepted"]
     assert not check(w=golden["words"])["accepted"]

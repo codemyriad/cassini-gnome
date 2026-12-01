@@ -2,9 +2,9 @@
   "source": "drmeyers:~/dev/cassini-coordination/ux-draft/whistle",
   "commit": "815fa89dcd4cb100d66d6d374f2d6569311265fd",
   "sha256": {
-    "SHA256SUMS": "f56029342bebf88939aaf78cd6dd42280c48180a515726afbcb8fb735dc0b024",
+    "SHA256SUMS": "13211bba8266d140369a5754923b2e109b3adda381a97038006abb94493e1339",
     "fir-48k-16k.json": "52423b160d7d18e1c535a0750cc615e7df27c33f9e56f0f2b6bd7f27fd204e74",
-    "pipeline-golden.json": "972a254da82b2e80bcb60586a3d4412597d66520ac2cdbb8692bac4ca39009b9",
+    "pipeline-golden.json": "a79c8d291b68a776b170bde4eaf7b5116a4cd07016120ee2d5392daa6ad63211",
     "pipeline-input-48k.wav": "b7062e41f452236812aa3417a68eb50372a99851ab4a18d1c4f4f99e2e2e3963",
     "pipeline-resampled-16k.f32": "1fb2707f7556fd1d2431b29cfe15e2118cea334fe55278be8c47298833ff5263",
     "segmentation-input.wav": "1d93aacf85e8ef17c804ff11d910c24a4f38631ae267a49da056fd89fcb227dd",
@@ -19,5 +19,14 @@
     "commit": "ea365e28f06faf19a15a4aafaafe6e3de31b82bf",
     "decision": "D11.6",
     "note": "pipeline-golden.json, whistle-golden.json and SHA256SUMS re-vendored from vectors/whistle for Silero VAD v6.3 (D-1222); inputs unchanged"
+  },
+  "gnomeWordTimings": {
+    "decision": "D11.6",
+    "files": [
+      "pipeline-golden.json"
+    ],
+    "upstreamSha256": "972a254da82b2e80bcb60586a3d4412597d66520ac2cdbb8692bac4ca39009b9",
+    "pipeline": "GNOME WhistleClient worker (production thread count) on linux-x86_64 CI; segments, segment input hashes and word texts identical to cassini-ux ea365e28; only four word boundaries differ (max 160 ms, beyond D11.3's 80 ms)",
+    "note": "cassini-ux ea365e28 generated these words with 2 threads on a different CPU; GNOME's previous Whistle goldens reproduced exactly on CI. whistle-golden.json stays verbatim (80 ms, within D11.3)."
   }
 }

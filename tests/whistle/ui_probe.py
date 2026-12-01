@@ -276,15 +276,15 @@ try:
             ),
             "Try again succeeds",
         )
-        assert len(recovered.words) == 68 and hashes(retry.directory) == retry_hash
+        assert len(recovered.words) == golden_words and hashes(retry.directory) == retry_hash
         second_child = app.transcriber.client.process
         assert second_child.pid != first_child.pid
         assert "needle" not in sys.modules and "onnxruntime" not in sys.modules, "GTK must not load inference runtimes"
         until(lambda: not app.transcriber.pending, "queue drains")
         report = dict(
             network="none",
-            nativeWords=136,
-            browserWords=204,
+            nativeWords=2 * golden_words,
+            browserWords=3 * golden_words,
             receivedWords=len(received_model.words),
             receivedUnnamed=True,
             partialTranscriptGrew=True,

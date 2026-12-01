@@ -125,11 +125,11 @@
     },
     {
       "startMs": 6672,
-      "endMs": 7232,
+      "endMs": 7152,
       "text": "country"
     },
     {
-      "startMs": 7232,
+      "startMs": 7152,
       "endMs": 7552,
       "text": "can"
     },
@@ -230,11 +230,11 @@
     },
     {
       "startMs": 20528,
-      "endMs": 20688,
+      "endMs": 20848,
       "text": "your"
     },
     {
-      "startMs": 20688,
+      "startMs": 20848,
       "endMs": 21168,
       "text": "country"
     },
