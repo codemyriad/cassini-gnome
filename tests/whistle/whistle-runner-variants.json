@@ -1,13 +1,18 @@
 {
   "version": 1,
   "decision": "D11.3, D11.6 (GNOME runner variants; coordinator review requested)",
-  "note": "Whole outputs that the pinned GNOME Whistle build produced on hosted linux-x86_64 runners, with identical segment boundaries and segment input hashes. A variant replaces the reference words and segment texts; D11.3's 80 ms rule, exact segment boundaries and exact word count still apply to it. No other text difference is accepted.",
+  "note": "Whole outputs that the pinned GNOME Whistle build produced on hosted linux-x86_64 runners, with identical segment boundaries and segment input hashes. A variant applies only when the pinned engine/model/library and recorded CPU model match, replacing the reference words and segment texts; D11.3's 80 ms rule, exact segment boundaries and exact word count still apply to it. No other text difference is accepted.",
   "variants": [
     {
       "id": "pipeline-golden-xeon-6975p",
       "golden": "pipeline-golden.json",
       "goldenSha256": "a79c8d291b68a776b170bde4eaf7b5116a4cd07016120ee2d5392daa6ad63211",
       "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "enginePins": {
+        "engineVersion": "3.3.0",
+        "modelSha256": "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+        "linuxX86_64LibneedleSha256": "cc0dac6c27546a3a715fb704e068f9eac134fcb83cabcb07c5a6bb7975241675"
+      },
       "evidence": [
         "https://github.com/codemyriad/cassini-gnome/actions/runs/46633511580/job/142594039578",
         "https://github.com/codemyriad/cassini-gnome/actions/runs/46633511580/job/142594039599",
@@ -365,6 +370,11 @@
       "golden": "whistle-golden.json",
       "goldenSha256": "83cdc7f8e38da04eecdb3c6b9cd34067bc78968b67b1c4a9978eb665a09031f5",
       "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "enginePins": {
+        "engineVersion": "3.3.0",
+        "modelSha256": "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+        "linuxX86_64LibneedleSha256": "cc0dac6c27546a3a715fb704e068f9eac134fcb83cabcb07c5a6bb7975241675"
+      },
       "evidence": [
         "https://github.com/codemyriad/cassini-gnome/actions/runs/46630281563/job/142582887401"
       ],

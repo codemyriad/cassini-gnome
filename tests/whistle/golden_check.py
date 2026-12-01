@@ -37,7 +37,15 @@ def load_text_exceptions(path=None):
     return json.loads(raw)
 
 
-RUNNER_VARIANTS_SHA256 = "2470dcb3338e886e900b1065d473138f8c8215358a3f900c544e5a9e6bb0a622"
+RUNNER_VARIANTS_SHA256 = "59365beb836ae0311ca192ed6db5f0da5828691874d2e8d7dc9fb5f329c7a2dd"
+
+
+def _engine_matches(engine, pins):
+    return engine == dict(
+        version=pins["engineVersion"],
+        model=pins["modelSha256"],
+        library=pins["linuxX86_64LibneedleSha256"],
+    )
 
 
 def load_runner_variants(path=None):
@@ -51,7 +59,7 @@ def load_runner_variants(path=None):
     return json.loads(raw)["variants"]
 
 
-def assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expected_hashes, engine):
+def assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expected_hashes, engine, cpu=None):
     """D11.5 exceptions, then GNOME's recorded whole-output runner variants."""
     import hashlib
     import json
@@ -64,12 +72,19 @@ def assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expecte
     sha = hashlib.sha256(golden_bytes).hexdigest()
     # A runner variant is the pinned build's whole output for this exact golden
     # on one hosted CPU class (identical segment boundaries and input hashes).
-    # It replaces the reference words and segment texts only; exact segment
-    # boundaries, word count and D11.3's 80 ms rule still apply to it.
+    # Enforce the variant's engine/model/library pins and recorded CPU scope
+    # before substituting the reference; exact segment boundaries, word count
+    # and D11.3's 80 ms rule still apply to it.
     for variant in load_runner_variants():
         if (
             variant["golden"] != name
             or variant["goldenSha256"] != sha
+            or not _engine_matches(engine, variant["enginePins"])
+            or not isinstance(cpu, str)
+            or not cpu
+            or cpu != variant["cpu"]
+            or not expected_hashes
+            or actual_hashes != expected_hashes
             or len(variant["words"]) != len(golden["words"])
             or len(variant["segmentTexts"]) != len(golden["segments"])
         ):
@@ -99,11 +114,7 @@ def _assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expect
     normalized = [dict(segment) for segment in segments]
     pins = contract["enginePins"]
     applied = False
-    if (
-        engine
-        == dict(version=pins["engineVersion"], model=pins["modelSha256"], library=pins["linuxX86_64LibneedleSha256"])
-        and actual_hashes == expected_hashes
-    ):
+    if _engine_matches(engine, pins) and actual_hashes == expected_hashes:
         for rule in contract["exceptions"]:
             i, word = rule["segmentIndex"], rule["wordIndex"]
             if not (
