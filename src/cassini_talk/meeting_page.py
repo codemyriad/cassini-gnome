@@ -2035,7 +2035,13 @@ class MeetingPage(Adw.NavigationPage):
             if speaker.provenance == "source"
             else text("meeting.speakerCaption." + caption)
         )
-        if speaker.provenance == "recognised" and speaker.id not in matches:
+        if (
+            speaker.provenance == "recognised"
+            and speaker.id not in matches
+            or speaker.provenance == "source"
+            and speaker.id not in ("me", "others")
+        ):
+            # D-1220: a participant name the call showed needs no caption (neither yours nor unnamed).
             provenance = ""
         description = (
             text("speakers.row.a11y", name=speaker.name, provenance=provenance, when=when)

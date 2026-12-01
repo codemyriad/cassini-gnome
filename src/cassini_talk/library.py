@@ -18,7 +18,7 @@ from .library_schema import valid
 from .meeting_state import MeetingError, MeetingState
 from .meeting_text import reading_turns, speaker_turns
 from .meeting_time import import_time, milliseconds, user_start
-from .recording_session import KINDS, METADATA_LIMIT, strict_json
+from .recording_session import KINDS, METADATA_LIMIT, label_text, strict_json
 from .refusals import read as read_refusals
 from .session_events import meeting_sources, read_events
 from .strings import text
@@ -124,6 +124,9 @@ class CaptureTrack:
     # D52.2: session.json half-open gap ranges as stored; None (absent or not a
     # list) means unknown. Lists are not hashable, so the hash leaves them out.
     gaps: list | None = field(default=None, hash=False)
+    # D-1220: the call's display name for a browser participant track, from a
+    # session.json `labelSource: "dom"` label (untrusted page text, cleaned).
+    participant_name: str | None = None
 
     @property
     def pcm_rate(self):
@@ -737,6 +740,7 @@ class LibraryScanner:
                             span.decoded_frames if span.codec == "opus" else None,
                             _anchors(value),
                             gaps=value.get("gaps") if isinstance(value.get("gaps"), list) else None,
+                            participant_name=_participant_name(value, kind),
                         )
                     )
                     stated.append(tracks[-1])
@@ -1179,6 +1183,18 @@ def _kind(value, name):
     return kind
 
 
+def _participant_name(value, kind):
+    """D-1220: a browser track's `dom` label (the participant name the call showed), or None.
+
+    Only `labelSource: "dom"` labels name a person; browser labels are track ids
+    and device labels are the recorder's own Me/The others.
+    """
+    label = value.get("label")
+    if value.get("labelSource") != "dom" or kind in ("microphone", "local", "system") or not isinstance(label, str):
+        return None
+    return " ".join(label_text(" ".join(label[:4096].split())).split())[:200] or None
+
+
 def _anchors(value):
     anchors = value.get("clockAnchors", ())
     if not isinstance(anchors, (list, tuple)):
@@ -1211,6 +1227,7 @@ def _logical_track(spans, logical):
             clock_anchors=(),
             ended=logical.get("ended"),
             spans=tuple(kept),
+            participant_name=next((span.participant_name for span in kept if span.participant_name), None),
             gaps=logical.get("gaps") if isinstance(logical.get("gaps"), list) else None,
         )
     ]
