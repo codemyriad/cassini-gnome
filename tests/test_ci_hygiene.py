@@ -1852,3 +1852,32 @@ def test_ci_image_source_aligns_tumbleweed_before_install_deps():
     assert re.search(r"source\) echo [^;]*build-aux/ci/prepare_tumbleweed\.sh", text)
     checks = (ROOT / "build-aux/check-distros.sh").read_text()
     assert checks.index("prepare_tumbleweed.sh") < checks.index("install-deps.sh --all")
+
+
+# D-1251: GitHub retired the Node 20 Actions runtime. Every first-party action must be on a Node 24
+# major (the first such major per action below); a SHA pin is checked through its "# vX.Y.Z" comment.
+NODE24_MAJORS = {
+    "actions/checkout": 5,
+    "actions/cache": 5,
+    "actions/cache/restore": 5,
+    "actions/cache/save": 5,
+    "actions/upload-artifact": 6,
+    "actions/download-artifact": 7,
+    "actions/setup-node": 5,
+    "actions/setup-python": 6,
+}
+
+
+def test_first_party_actions_are_on_node24_majors():
+    uses = re.compile(r"^\s*(?:-\s+)?uses:\s*(actions/[\w./-]+)@(\S+)(?:\s+#\s*(\S+))?", re.M)
+    files = sorted(WORKFLOWS.glob("*.yml")) + sorted((ROOT / ".github/actions").glob("**/action.y*ml"))
+    seen = 0
+    for path in files:
+        for action, ref, comment in uses.findall(path.read_text()):
+            seen += 1
+            assert action in NODE24_MAJORS, f"{path.name}: {action} has no known Node 24 major"
+            version = comment if re.fullmatch(r"[0-9a-f]{40}", ref) else ref
+            major = re.fullmatch(r"v(\d+)(?:\.\d+)*", version or "")
+            assert major, f"{path.name}: {action}@{ref} has no readable major version"
+            assert int(major[1]) >= NODE24_MAJORS[action], f"{path.name}: {action}@{version} still runs on Node 20"
+    assert seen
