@@ -22,7 +22,7 @@ def assess_words(actual, expected, actual_hashes, expected_hashes, tolerance_ms=
     )
 
 
-TEXT_EXCEPTIONS_SHA256 = "448aeaeaae178621e3296bc9cdc0463172bbdc35525aed74becdef31541c0b56"
+TEXT_EXCEPTIONS_SHA256 = "1269c38a44fa1f8c6498f06f9cbd43e5f972ef010f0da19431352ef6c7f1b554"
 
 
 def load_text_exceptions(path=None):
@@ -37,7 +37,7 @@ def load_text_exceptions(path=None):
     return json.loads(raw)
 
 
-RUNNER_VARIANTS_SHA256 = "59365beb836ae0311ca192ed6db5f0da5828691874d2e8d7dc9fb5f329c7a2dd"
+RUNNER_VARIANTS_SHA256 = "9cda4887500bef78587aac3949d3238d8b91fd63c02699e01de19374bca52047"
 
 
 def _engine_matches(engine, pins):
@@ -104,7 +104,7 @@ def assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expecte
 
 
 def _assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expected_hashes, engine):
-    """D11.5: only the published word and whole segment text, under all pins."""
+    """D11.5, D11.7: only the published words and whole segment text, under all pins."""
     import hashlib
     import json
 
@@ -137,8 +137,11 @@ def _assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expect
                 )
             ):
                 continue
+            # Rules apply independently (D11.7); report any that normalized a flip.
             applied = (
-                words[word]["text"] != rule["expectedWord"] or normalized[i]["text"] != rule["expectedSegmentText"]
+                applied
+                or words[word]["text"] != rule["expectedWord"]
+                or normalized[i]["text"] != rule["expectedSegmentText"]
             )
             words[word]["text"] = rule["expectedWord"]
             normalized[i]["text"] = rule["expectedSegmentText"]
@@ -149,7 +152,7 @@ def _assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expect
     result["exactSegments"] = segments == golden["segments"]
     result["segmentsConform"] = normalized == golden["segments"]
     result["exceptionApplied"] = applied
-    result["textExceptionPolicy"] = "D11.5"
+    result["textExceptionPolicy"] = "D11.5, D11.7"
     result["textExceptionSha256"] = TEXT_EXCEPTIONS_SHA256
     result["accepted"] = result["accepted"] and result["segmentsConform"]
     return result

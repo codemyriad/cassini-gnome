@@ -32,6 +32,6 @@
   "runnerVariants": {
     "decision": "D11.3, D11.6",
     "file": "../whistle-runner-variants.json",
-    "note": "Whole Whistle outputs recorded on Intel Xeon 6975P-C (pipeline-golden.json: words 27/49 read \"Ask/\"It's, boundaries up to 160 ms) and Xeon 8370C (whistle-golden.json word 13 'you!'), with identical segment boundaries and input hashes, pinned in golden_check.py. Shared goldens unchanged; needs coordinator sign-off as a D11.4/D11.5-style GNOME exception."
+    "note": "Whole Whistle output recorded on Intel Xeon 6975P-C (pipeline-golden.json: words 27/49 read \"Ask/\"It's, boundaries up to 160 ms), with identical segment boundaries and input hashes, pinned in golden_check.py. The Xeon 8370C whistle-golden.json word 13 'you!' variant moved to the shared D11.7 rule in whistle-text-exceptions.json (cassini-ux 1adfe3de). Shared goldens unchanged; needs coordinator sign-off as a D11.4/D11.5-style GNOME exception."
   }
 }
