@@ -7,7 +7,10 @@
       "id": "pipeline-golden-xeon-6975p",
       "golden": "pipeline-golden.json",
       "goldenSha256": "a79c8d291b68a776b170bde4eaf7b5116a4cd07016120ee2d5392daa6ad63211",
-      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "cpus": [
+        "Intel(R) Xeon(R) 6975P-C",
+        "Intel(R) Xeon(R) 6973P-C"
+      ],
       "enginePins": {
         "engineVersion": "3.3.0",
         "modelSha256": "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
@@ -16,7 +19,8 @@
       "evidence": [
         "https://github.com/codemyriad/cassini-gnome/actions/runs/46633511580/job/142594039578",
         "https://github.com/codemyriad/cassini-gnome/actions/runs/46633511580/job/142594039599",
-        "https://github.com/codemyriad/cassini-gnome/actions/runs/46636509192/job/142604445584"
+        "https://github.com/codemyriad/cassini-gnome/actions/runs/46636509192/job/142604445584",
+        "https://github.com/codemyriad/cassini-gnome/actions/runs/46804008393/job/143197552787"
       ],
       "segmentTexts": [
         "And so my fellow Americans.",
