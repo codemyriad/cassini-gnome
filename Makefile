@@ -82,7 +82,7 @@ rpm: whistle-cache
 	build-aux/rpm/build.sh
 
 rpm-opensuse: whistle-cache
-	build-aux/rpm/build.sh registry.opensuse.org/opensuse/tumbleweed:latest@sha256:f43ed2a44fc4eb2293217329e12da462903a35864fa6141c0c28fe810ec1f11c
+	build-aux/rpm/build.sh registry.opensuse.org/opensuse/tumbleweed:latest@sha256:65d7630ee340fffc4d99e086481e22888231747b29b99681861aac962c70ab57
 
 arch: whistle-cache
 	build-aux/arch/build.sh

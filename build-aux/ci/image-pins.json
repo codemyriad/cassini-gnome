@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-16",
+  "updated": "2026-12-02",
   "bump_command": "python3 build-aux/ci/pin_images.py --bump",
   "canary_exceptions": [
     ".github/workflows/rpm-canary.yml"
@@ -33,7 +33,7 @@
       "amd64_digest": "sha256:53d138f25f6738257c78553d51369b662efc0e0eb1cd1556a2fe0ad5a115be88"
     },
     "registry.opensuse.org/opensuse/tumbleweed:latest": {
-      "digest": "sha256:f43ed2a44fc4eb2293217329e12da462903a35864fa6141c0c28fe810ec1f11c",
+      "digest": "sha256:65d7630ee340fffc4d99e086481e22888231747b29b99681861aac962c70ab57",
       "amd64_digest": "sha256:65d7630ee340fffc4d99e086481e22888231747b29b99681861aac962c70ab57"
     },
     "archlinux:latest": {
