@@ -38,12 +38,13 @@ SHOTS=(
 )
 # Folders under docs/screenshots that are not renders of the current UI.
 FROZEN=(interjections)
-# The ux-shot.yml packages (same pinned fonts), plus what a bare image lacks.
+# The ux-shot.yml packages (same pinned fonts), plus what the runner image has and a bare one lacks
+# (install-deps.sh). Installed with recommends, as ux-shot.yml does.
 PACKAGES=(gcc libc6-dev openbox x11-utils python3-gi python3-numpy gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gstreamer-1.0
   gstreamer1.0-plugins-base gstreamer1.0-plugins-good meson ninja-build gettext
   libglib2.0-dev-bin libgtk-4-bin desktop-file-utils appstream xvfb xauth xdotool dbus-x11
   locales fontconfig python3-pil python3-pytest at-spi2-core gir1.2-atspi-2.0 libzstd1 fonts-cantarell=0.303.1-4 fonts-inter=4.1+ds-1
-  ca-certificates git python3-venv)
+  ca-certificates git libglib2.0-bin python3-jsonschema python3-rfc3339-validator)
 IMAGE=ubuntu:26.04@sha256:065aa8626841f16057b78b027b464cd59c4fac36c204c72dcbf48d66f5fa8a96
 # The container's wall-clock budget in seconds (the workflow gives the job 60 minutes).
 limit=${CASSINI_RUN_TIMEOUT:-3000}
@@ -112,7 +113,7 @@ render_in_container() {
   container_run -v "$PWD:/src:ro$Z" -v "$out:/out:rw$Z" -e DEBIAN_FRONTEND=noninteractive "$PULLED" \
     timeout --kill-after=30 "$limit" bash -ec '
     trap "chown -R \"\$(stat -c %u:%g /out)\" /out" EXIT
-    bash /src/build-aux/ci/apt-install-bounded.sh -qq --no-install-recommends "$@" >/dev/null
+    bash /src/build-aux/ci/apt-install-bounded.sh -qq "$@" >/dev/null
     locale-gen en_GB.UTF-8 en_US.UTF-8 >/dev/null
     mkdir /build
     tar -C /src -cf - --exclude=./.git --exclude=./.venv --exclude="./_build*" --exclude="./_install*" \
