@@ -176,10 +176,13 @@ def test_runner_variants_accept_only_the_recorded_whole_output_of_their_pinned_g
     )
     for variant in variants:
         raw = (root / variant["golden"]).read_bytes()
-        # Bound to the vendored golden bytes, pinned engine/model/library, CPU, recorded on CI, same counts.
+        # Bound to the vendored golden bytes, pinned engine/model/library, CPUs, recorded on CI, same counts.
         assert hashlib.sha256(raw).hexdigest() == variant["goldenSha256"]
         assert variant["enginePins"] == expected_pins
-        assert isinstance(variant["cpu"], str) and variant["cpu"]
+        cpus = variant.get("cpus") if "cpus" in variant else [variant["cpu"]]
+        assert isinstance(cpus, list) and cpus and all(isinstance(c, str) and c for c in cpus)
+        if variant["id"] == "pipeline-golden-xeon-6975p":
+            assert {"Intel(R) Xeon(R) 6975P-C", "Intel(R) Xeon(R) 6973P-C"} <= set(cpus)
         assert variant["evidence"] and all("/actions/runs/" in url for url in variant["evidence"])
         golden = json.loads(raw)
         hashes = [hashlib.sha256(f"segment-{i}".encode()).hexdigest() for i in range(len(golden["segments"]))]
@@ -201,13 +204,14 @@ def test_runner_variants_accept_only_the_recorded_whole_output_of_their_pinned_g
             actual_hashes=hashes,
             expected=hashes,
             identity=engine,
-            cpu=variant["cpu"],
+            cpu=cpus[0],
         ):
             return checker["assess_pipeline"](w, s, data, name, actual_hashes, expected, identity, cpu=cpu)
 
-        result = check()
-        assert result["accepted"] and result["runnerVariant"] == variant["id"]
-        assert not result["exactSegments"] and not result["wordTextMatches"]
+        for recorded_cpu in cpus:
+            result = check(cpu=recorded_cpu)
+            assert result["accepted"] and result["runnerVariant"] == variant["id"]
+            assert not result["exactSegments"] and not result["wordTextMatches"]
         exact = check(golden["words"], golden["segments"], cpu=None)
         assert exact["accepted"] and exact["runnerVariant"] is None
         # Variant acceptance requires matching engine/model/library pins and recorded CPU.
@@ -221,6 +225,7 @@ def test_runner_variants_accept_only_the_recorded_whole_output_of_their_pinned_g
         assert not check(cpu="")["accepted"]
         assert not check(cpu="AMD EPYC 7763 64-Core Processor")["accepted"]
         assert not check(cpu="Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz")["accepted"]
+        assert not check(cpu="Intel(R) Xeon(R) 6974P-C")["accepted"]
         other = "whistle-golden.json" if variant["golden"] == "pipeline-golden.json" else "pipeline-golden.json"
         assert not check(name=other)["accepted"]
         assert not check(data=json.dumps(golden).encode())["accepted"]

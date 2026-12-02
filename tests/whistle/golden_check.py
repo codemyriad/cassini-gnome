@@ -37,7 +37,7 @@ def load_text_exceptions(path=None):
     return json.loads(raw)
 
 
-RUNNER_VARIANTS_SHA256 = "9cda4887500bef78587aac3949d3238d8b91fd63c02699e01de19374bca52047"
+RUNNER_VARIANTS_SHA256 = "a4ba8b7f489fa1ddc08340dca577593ba920533a84d17f27c7bdf4d01e837b78"
 
 
 def _engine_matches(engine, pins):
@@ -46,6 +46,16 @@ def _engine_matches(engine, pins):
         model=pins["modelSha256"],
         library=pins["linuxX86_64LibneedleSha256"],
     )
+
+
+def _variant_cpus(variant):
+    cpus = variant.get("cpus")
+    if cpus is not None:
+        if not isinstance(cpus, list) or not cpus or not all(isinstance(c, str) and c for c in cpus):
+            return ()
+        return tuple(cpus)
+    cpu = variant.get("cpu")
+    return (cpu,) if isinstance(cpu, str) and cpu else ()
 
 
 def load_runner_variants(path=None):
@@ -82,7 +92,7 @@ def assess_pipeline(actual, segments, golden_bytes, name, actual_hashes, expecte
             or not _engine_matches(engine, variant["enginePins"])
             or not isinstance(cpu, str)
             or not cpu
-            or cpu != variant["cpu"]
+            or cpu not in _variant_cpus(variant)
             or not expected_hashes
             or actual_hashes != expected_hashes
             or len(variant["words"]) != len(golden["words"])
