@@ -57,15 +57,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: echo "CASSINI_PARAKEET_TEST_CACHE=$RUNNER_TEMP/parakeet-models" >> "$GITHUB_ENV"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .whistle-cache
           key: whistle-${{ hashFiles('whistle/pins.json') }}
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .sherpa-cache
           key: sherpa-${{ hashFiles('src/cassini_talk/sherpa-pins.json') }}
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/parakeet-models
           key: parakeet-ultra-v2-50c15b94ea9cb1c2f8dbcdcbc0f15b450169154deeb206923cb5388f60892366
