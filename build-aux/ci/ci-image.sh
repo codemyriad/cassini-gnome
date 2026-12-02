@@ -133,8 +133,11 @@ case ${1:-} in
     trap 'rm -rf "$ctx"' EXIT
     context "$kind" "$ctx"
     echo "build context: $(ls "$ctx" | tr '\n' ' ')"
-    "$CONTAINER_ENGINE" build --pull --label org.opencontainers.image.source=https://github.com/codemyriad/cassini-gnome \
-      --build-arg BASE="$(qualified "$base")" -t "$image" "$ctx"
+    # The pinned digest itself (immutable, so pulling it first replaces --pull), or for a mirrored base whose
+    # registry dropped it, the same digest from the mirror (container_pull, mirror-base.sh).
+    container_pull "$(qualified "$base")"
+    "$CONTAINER_ENGINE" build --label org.opencontainers.image.source=https://github.com/codemyriad/cassini-gnome \
+      --build-arg BASE="$PULLED" -t "$image" "$ctx"
     # No secret may leave in the image: its history and config, then every file, must hold neither a GitHub
     # token pattern nor this job's token itself.
     pattern='gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}'

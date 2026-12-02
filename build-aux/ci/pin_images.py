@@ -56,6 +56,17 @@ IMAGES = (
 
 HARNESS_BASE_IMAGES = ("ubuntu:26.04", "debian:testing")
 
+# Bases whose registry deletes superseded digests within days (D-1234). registry.opensuse.org republishes
+# the multi-arch `tumbleweed:latest` index as a new object for every snapshot and deletes the old one within
+# 1-2 days; the linux/amd64 manifest inside it is also held by a dated build tag (e.g. 20261128.37.341) for
+# about a week. So these are pinned to that linux/amd64 manifest (digest == amd64_digest; CI runs only on
+# x86_64), and .github/workflows/ci-images.yml copies each pin byte for byte into the base mirror
+# (build-aux/ci/mirror-base.sh), which build-aux/container.sh's container_pull falls back to once the
+# registry drops it. Keep in sync with BASE_MIRRORED in build-aux/container.sh.
+MIRRORED_IMAGES = ("registry.opensuse.org/opensuse/tumbleweed:latest",)
+MIRROR_WORKFLOW = ".github/workflows/ci-images.yml"
+MIRROR_STEP_RE = re.compile(r"^\s*run: build-aux/ci/mirror-base\.sh (.+)$", re.M)
+
 # Files whose container image references are managed by --bump and verified by --check.
 IMAGE_TARGETS: dict[str, tuple[str, ...]] = {
     ".github/workflows/build.yml": ("ubuntu:26.04",),
@@ -161,7 +172,19 @@ def load_pins(root: Path = ROOT) -> dict:
         for key in ("digest", "amd64_digest"):
             if not isinstance(entry.get(key), str) or not DIGEST_RE.fullmatch(entry[key]):
                 raise ValueError(f"{PINS_FILE}: {tag}.{key} is not a valid sha256 digest")
+        if tag in MIRRORED_IMAGES and entry["digest"] != entry["amd64_digest"]:
+            raise ValueError(
+                f"{PINS_FILE}: {tag}.digest must be its linux/amd64 manifest (amd64_digest): "
+                "the registry deletes the multi-arch index within days"
+            )
     return data
+
+
+def pin_single_platform(tag: str, entry: dict[str, str]) -> dict[str, str]:
+    """A mirrored base is pinned to its linux/amd64 manifest, not to the short-lived multi-arch index."""
+    if tag in MIRRORED_IMAGES:
+        return {"digest": entry["amd64_digest"], "amd64_digest": entry["amd64_digest"]}
+    return entry
 
 
 def harness_bases_value(pins: dict) -> str:
@@ -434,6 +457,14 @@ def check_repo(root: Path = ROOT) -> list[str]:
 
     problems.extend(_check_rolling_nightly_wiring(root, pins))
 
+    # Every pinned mirrored base is copied into the base mirror by ci-images.yml (and nothing else is).
+    mirror_wf = root / MIRROR_WORKFLOW
+    if mirror_wf.is_file():
+        steps = MIRROR_STEP_RE.findall(mirror_wf.read_text())
+        expected = " ".join(f'"{tag}@{pins["images"][tag]["digest"]}"' for tag in MIRRORED_IMAGES)
+        if steps != [expected]:
+            problems.append(f"{MIRROR_WORKFLOW}: needs exactly one step `run: build-aux/ci/mirror-base.sh {expected}`")
+
     # Scan all workflows and Dockerfiles for any unpinned container:, FROM, or stray :latest image.
     for wf in sorted((root / ".github/workflows").glob("*.yml")):
         rel = wf.relative_to(root).as_posix()
@@ -487,7 +518,7 @@ def check_repo(root: Path = ROOT) -> list[str]:
 
 
 def bump_repo(root: Path = ROOT, resolver=resolve_image) -> None:
-    resolved = {tag: resolver(tag) for tag in IMAGES}
+    resolved = {tag: pin_single_platform(tag, resolver(tag)) for tag in IMAGES}
     pins = {
         "updated": dt.datetime.now(dt.UTC).strftime("%Y-%m-%d"),
         "bump_command": "python3 build-aux/ci/pin_images.py --bump",

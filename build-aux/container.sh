@@ -38,10 +38,46 @@ container_build() {
   "$CONTAINER_ENGINE" build --network host "$@"
 }
 
+# Bases whose registry deletes a pinned digest within days (registry.opensuse.org keeps a Tumbleweed
+# manifest for about a week), and our byte-for-byte copies of them: .github/workflows/ci-images.yml runs
+# build-aux/ci/mirror-base.sh on every pinned digest of these (pin_images.MIRRORED_IMAGES), so the same
+# digest stays pullable here after the upstream registry drops it. A digest names its bytes, so the copy is
+# the pinned image itself, not a rebuild.
+BASE_MIRROR=${CASSINI_BASE_MIRROR:-ghcr.io/codemyriad/cassini-gnome-ci}  # override only to test
+BASE_MIRRORED="registry.opensuse.org/opensuse/tumbleweed:latest"
+
+# The mirror's reference for a pinned digest of a mirrored base; fails for any other image.
+base_mirror_ref() {
+  case $1 in *@sha256:*) ;; *) return 1 ;; esac
+  for base_mirrored in $BASE_MIRRORED; do
+    if [ "${1%@sha256:*}" = "$base_mirrored" ]; then
+      printf '%s@%s\n' "$BASE_MIRROR" "${1##*@}"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Pull IMAGE unless it is already local, as a run would, but retried:
-# registries occasionally time out. Call it before running or building FROM it.
+# registries occasionally time out. Call it before running or building FROM it,
+# and run or build FROM "$PULLED": IMAGE itself, or for a mirrored base whose
+# registry no longer has the digest, the same digest from $BASE_MIRROR.
 container_pull() {
-  "$CONTAINER_ENGINE" image inspect "$1" >/dev/null 2>&1 || retry "$CONTAINER_ENGINE" pull -q "$1"
+  PULLED=$1
+  "$CONTAINER_ENGINE" image inspect "$1" >/dev/null 2>&1 && return 0
+  if pull_mirror=$(base_mirror_ref "$1"); then
+    retry container_pull_either "$1" "$pull_mirror"
+  else
+    retry "$CONTAINER_ENGINE" pull -q "$1"
+  fi
+}
+
+container_pull_either() {  # IMAGE MIRROR: pull IMAGE, else the same digest from MIRROR; sets PULLED
+  PULLED=$1
+  "$CONTAINER_ENGINE" pull -q "$1" && return 0
+  PULLED=$2
+  echo "::warning::$1 did not pull from its registry; using the same digest from $2" >&2
+  "$CONTAINER_ENGINE" image inspect "$2" >/dev/null 2>&1 || "$CONTAINER_ENGINE" pull -q "$2"
 }
 
 # A tag-safe name for an image reference: fedora:44 -> fedora-44,

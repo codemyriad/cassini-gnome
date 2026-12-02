@@ -284,6 +284,29 @@ step via:
 python3 build-aux/ci/pin_images.py --bump   # or: make bump-ci-images
 ```
 
+### Bases whose registry deletes old digests (Tumbleweed)
+
+`registry.opensuse.org` publishes `opensuse/tumbleweed:latest` as a new
+multi-arch index for every snapshot and deletes the previous index within 1–2
+days, so a pin of that index broke `CI build images` (and every Tumbleweed leg)
+every couple of days. The `linux/amd64` manifest inside it is also held by a
+dated build tag (for example `20261128.37.341`), which the registry keeps for
+about a week. Bases listed in `MIRRORED_IMAGES` (`build-aux/ci/pin_images.py`)
+are therefore:
+
+- pinned to that `linux/amd64` manifest (`digest == amd64_digest` in
+  `image-pins.json`; `--bump` does this and `--check` enforces it);
+- copied byte for byte into `ghcr.io/codemyriad/cassini-gnome-ci` as
+  `base-<slug>-<digest prefix>` by the `mirror` job of `ci-images.yml`
+  (`build-aux/ci/mirror-base.sh`), which runs on the `main` push that lands a
+  new pin and every night, and fails if the copy's digest differs from the pin;
+- pulled through `container_pull` (`build-aux/container.sh`), which falls back
+  to the mirror's copy of the same digest when the upstream registry no longer
+  has it, with a `::warning::` on the run.
+
+A re-pin is still `pin_images.py --bump`; it only has to land on `main` within
+about a week of the snapshot, after which the mirror keeps it pullable.
+
 `python3 build-aux/ci/pin_images.py --check` (also enforced in `tests/test_ci_hygiene.py`)
 verifies that every managed workflow, build script, and Dockerfile matches
 `build-aux/ci/image-pins.json`, that PR/main/`full-ci`/`workflow_dispatch` paths

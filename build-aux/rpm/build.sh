@@ -33,10 +33,12 @@ mkdir -p dist
 name_file=.rpm-name-$(image_slug "$BASE")
 logs=$(test_log_dir "rpm-$(image_slug "$BASE")")
 container_pull "$BASE"
+base_image=$PULLED  # $BASE, or the same digest from the base mirror (container.sh)
 pkg_cache_init
 # The build container: a prebuilt image with the BuildRequires already installed (build-aux/ci/ci-image.sh,
-# GHCR) when one exists for these exact inputs, else the base. The clean-install step below always uses $BASE.
+# GHCR) when one exists for these exact inputs, else the base. The clean-install step below always uses the base.
 build_image=$(build-aux/ci/ci-image.sh use rpm "$BASE")
+[ "$build_image" != "$BASE" ] || build_image=$base_image
 # Only the package installs reach the network; each is retried (retry.sh).
 # shellcheck disable=SC2086 # PKG_CACHE_MOUNTS is a list of run options
 container_run $PKG_CACHE_MOUNTS -e VERSION="$VERSION" -e NAME_FILE="$name_file" -e NOCHECK="$NOCHECK" -v "$PWD":/in:ro$Z -v "$PWD/dist":/out:rw$Z ${logs:+-v "$logs:/logs:rw$Z"} "$build_image" sh -ec '
@@ -132,7 +134,7 @@ rpm_name=$(cat "dist/$name_file") && rm -f "dist/$name_file"
 # missing Requires; install the package in a fresh container, then check it
 # there with no network, writing the D11 goldens down offline.
 # shellcheck disable=SC2086 # PKG_CACHE_MOUNTS is a list of run options
-container_offline_smoke "$BASE" '
+container_offline_smoke "$base_image" '
   . /ci/retry.sh
   if command -v dnf >/dev/null 2>&1; then
     mkdir -p /etc/rpm
