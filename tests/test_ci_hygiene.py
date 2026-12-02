@@ -22,6 +22,25 @@ BOUND = 'timeout --kill-after=30 "$limit" '
 LIMIT_CHECK = '[[ $limit =~ ^0*[1-9][0-9]{0,8}$ ]] || { echo "CASSINI_RUN_TIMEOUT must be whole seconds, from 1 to 999999999" >&2; exit 2; }'
 ENTRYPOINT_CHECK = "docker image inspect -f '{{json .Config.Entrypoint}}' "
 LIMIT = re.compile(r"^limit=\$\{CASSINI_RUN_TIMEOUT:-\d+\}\n" + re.escape(LIMIT_CHECK) + "$", re.M)
+# D-1242: the vendored cassini-ux screenshot refresh (never edited here) takes its refresh job's runner and
+# budget from GNOME's entry in the vendored apps.json, through the gate job's outputs.
+REFRESH_WORKFLOW = "screenshot-refresh.yml"
+REFRESH_GNOME = json.loads((ROOT / ".github/screenshot-refresh/apps.json").read_text())["apps"]["gnome"]
+REFRESH_FROM_GATE = {
+    "runs-on": "${{ fromJSON(needs.gate.outputs.runs_on) }}",
+    "timeout-minutes": "${{ fromJSON(needs.gate.outputs.timeout_minutes) }}",
+}
+
+
+def resolve_refresh_gate(workflow_name, key, value):
+    """The vendored refresh job's runs-on / timeout-minutes as GNOME's apps.json entry sets them."""
+    if workflow_name != REFRESH_WORKFLOW or value != REFRESH_FROM_GATE[key]:
+        return value
+    if key == "runs-on":
+        assert len(REFRESH_GNOME["runs_on"]) == 1, REFRESH_GNOME["runs_on"]
+        return REFRESH_GNOME["runs_on"][0]
+    assert isinstance(REFRESH_GNOME["timeout_minutes"], int) and 0 < REFRESH_GNOME["timeout_minutes"] <= 120
+    return str(REFRESH_GNOME["timeout_minutes"])
 
 
 def jobs(workflow):
@@ -39,7 +58,11 @@ def test_every_job_has_a_timeout():
         for workflow in sorted(WORKFLOWS.glob("*.yml"))
         if "\njobs:\n" in workflow.read_text()
         for name, block in jobs(workflow)
-        if not re.search(r"^    uses: ", block, re.M) and not re.search(r"^    timeout-minutes: \d+", block, re.M)
+        if not re.search(r"^    uses: ", block, re.M)
+        and not any(
+            re.fullmatch(r"\d+", resolve_refresh_gate(workflow.name, "timeout-minutes", value))
+            for value in re.findall(r"^    timeout-minutes: (.+)$", block, re.M)
+        )
     ]
     assert missing == []
 
@@ -228,7 +251,8 @@ def job_runs_on_values():
                         if not following.startswith("      "):
                             break
                         value.append(following.strip())
-                    yield workflow.name, job_name, "\n".join(v for v in value if v)
+                    value = "\n".join(v for v in value if v)
+                    yield workflow.name, job_name, resolve_refresh_gate(workflow.name, "runs-on", value)
 
 
 def runs_on_values():
@@ -474,6 +498,11 @@ def test_runner_variables_move_the_intended_jobs():
         ("release.yml", "main-inputs"),
         ("release.yml", "packages"),
         ("release.yml", "publish"),
+        # Vendored from cassini-ux (D-1138): gate and publish are hosted by design; refresh runs on
+        # apps.json's GNOME runs_on (resolve_refresh_gate), a hosted image.
+        (REFRESH_WORKFLOW, "gate"),
+        (REFRESH_WORKFLOW, "refresh"),
+        (REFRESH_WORKFLOW, "publish"),  # holds contents/pull-requests: write: never on the pool
     }
     found = {"CM_RUNNER": set(), "CM_RUNNER_DESKTOP": set()}
     unmoved = set()
