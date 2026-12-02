@@ -20,8 +20,8 @@ WORKFLOW = ROOT / ".github/workflows/screenshot-refresh.yml"
 SCRIPT = ROOT / "build-aux/screenshot-refresh.sh"
 # codemyriad/cassini-ux tools/screenshot-refresh at this commit; re-vendor by copying the four files
 # from there unchanged (its README.md), then bump both pins.
-UPSTREAM_COMMIT = "64e7eefe064d095df43fa8b242ece83b989c3784"
-SHA256SUMS_SHA256 = "2c5db952e6c99fb8b20f50cad5fe8f984a6a550b6cd7180bb5cc8dea445d41b6"
+UPSTREAM_COMMIT = "c7fc3805a4eec647e91c0ddc179a38d4908d6969"
+SHA256SUMS_SHA256 = "2bc2472a4ed42cbc334168849a6d30159a85363bdb4ae7f9f141e5a90cb11ffb"
 PNG = b"\x89PNG\r\n\x1a\n"
 
 

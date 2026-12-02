@@ -38,6 +38,8 @@ TICKET = "D-1138"
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 MANIFEST = "refresh.json"
+SOURCE_TRAILER = "Screenshot-Source"
+SOURCE_RE = re.compile(r"^%s: ([0-9a-f]{40})\s*$" % SOURCE_TRAILER, re.MULTILINE)
 
 
 class GateError(Exception):
@@ -145,6 +147,21 @@ def _usable_since(repo: str, since: str | None, head: str) -> str | None:
     return since
 
 
+def _rendered_source(repo: str, last_shot: str) -> str | None:
+    """The main commit a refresh commit was rendered from, read from its Screenshot-Source trailer.
+
+    A squash or rebase merge of a refresh PR puts the screenshots on top of UI commits that landed after the
+    render, so last_shot's ancestry is not what the pictures show; the rendered commit is. The trailer is in
+    both the refresh commit and the PR body, so it survives merge, squash (commit messages or PR body) and
+    rebase. It counts only if it is an ancestor of last_shot; the last such trailer wins."""
+    message = git(repo, "log", "-1", "--format=%B", last_shot)
+    for source in reversed(SOURCE_RE.findall(message)):
+        if _git_ok(repo, "cat-file", "-e", source + "^{commit}") and \
+                _git_ok(repo, "merge-base", "--is-ancestor", source, last_shot):
+            return source
+    return None
+
+
 def check(repo: str, app: dict, since: str | None = None, ref: str = "HEAD") -> dict:
     if git(repo, "rev-parse", "--is-shallow-repository").strip() == "true":
         raise GateError("shallow clone: fetch the full history (fetch-depth: 0, filter: blob:none)")
@@ -152,9 +169,11 @@ def check(repo: str, app: dict, since: str | None = None, ref: str = "HEAD") -> 
     last_shot = git(repo, "log", "-1", "--format=%H", head, "--", *app["shots"]).strip() or None
     since = _usable_since(repo, since, head)
     command_present = bool(git(repo, "ls-tree", "--name-only", head, "--", app["command"]).strip())
+    rendered = _rendered_source(repo, last_shot) if last_shot else None
     result = {
         "head": head,
         "last_shot": last_shot,
+        "rendered": rendered,
         "since": since,
         "command": app["command"],
         "command_present": command_present,
@@ -164,7 +183,7 @@ def check(repo: str, app: dict, since: str | None = None, ref: str = "HEAD") -> 
     if last_shot is None:
         result.update(stale=True, reason="no commit has touched %s yet" % ", ".join(app["shots"]))
     else:
-        excluded = ["^" + last_shot] + (["^" + since] if since else [])
+        excluded = ["^" + (rendered or last_shot)] + (["^" + since] if since else [])
         listing = git(repo, "rev-list", "--no-merges", "--format=%s", head, *excluded, "--", *app["ui"])
         commits = _parse_rev_list(listing)
         result["ui_commit_count"] = len(commits)
@@ -289,7 +308,9 @@ def pr_body(app: dict, gate: dict, files: list[str]) -> str:
         "## Summary",
         "- Nightly refresh-on-UI-change: `%s` regenerated %d committed screenshot file(s) at main `%s`."
         % (app["command"], len(files), gate["head"][:12]),
-        "- Last screenshot commit: `%s`." % ((gate.get("last_shot") or "none")[:12]),
+        "- Last screenshot commit: `%s`%s." % ((gate.get("last_shot") or "none")[:12],
+                                               " (rendered at `%s`)" % gate["rendered"][:12]
+                                               if gate.get("rendered") else ""),
         "- Why: %s." % gate["reason"],
     ]
     for commit in gate.get("ui_commits", []):
@@ -311,6 +332,8 @@ def pr_body(app: dict, gate: dict, files: list[str]) -> str:
         "",
         "## Checked bug classes",
         "- All N/A: generated screenshots only, no code.",
+        "",
+        "%s: %s" % (SOURCE_TRAILER, gate["head"]),
     ]
     return "\n".join(lines) + "\n"
 
@@ -395,7 +418,8 @@ def publish(repo: str, repository: str, app_id: str, app: dict, artifact: str, b
         return retire_refresh(repo, push_url, repository, branch, base, head, run=run)
     git(repo, "checkout", "-B", branch)
     git(repo, "-c", "user.name=" + BOT_NAME, "-c", "user.email=" + BOT_EMAIL, "-c", "commit.gpgsign=false",
-        "commit", "--quiet", "-m", "%s (main %s)\n\nRefs %s" % (pr_title(app), head[:12], TICKET))
+        "commit", "--quiet", "-m", "%s (main %s)\n\nRefs %s\n%s: %s" % (pr_title(app), head[:12], TICKET,
+                                                                  SOURCE_TRAILER, head))
     if push_url is None:
         return "committed %d file(s) on %s (no push)" % (len(files), branch)
     push(repo, push_url, branch)
