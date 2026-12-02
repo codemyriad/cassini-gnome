@@ -242,6 +242,10 @@ class CassiniApplication(Adw.Application):
                 persist_preference=lambda value: self.recording_settings.set_string("speech-model-preference", value),
                 defer_inspect=True,
             )
+            if os.environ.get("CASSINI_SCREENSHOT_BOARD"):
+                # D-1242: boards look the same on every machine, so the D78 Parakeet suggestion
+                # (RAM and free disk of the host) never shows in them.
+                self.speech_models.capable = lambda: False
             from .diarization_models import DiarizationModels
             from .transcription import bundle_path
 

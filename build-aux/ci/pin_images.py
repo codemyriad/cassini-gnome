@@ -103,6 +103,7 @@ IMAGE_TARGETS: dict[str, tuple[str, ...]] = {
         "alpine:edge",
     ),
     "build-aux/deb/build.sh": ("ubuntu:26.04",),
+    "build-aux/screenshot-refresh.sh": ("ubuntu:26.04",),
     "build-aux/deb/Dockerfile": ("ubuntu:26.04",),
     "build-aux/rpm/build.sh": ("fedora:44",),
     "build-aux/arch/build.sh": ("archlinux:latest",),

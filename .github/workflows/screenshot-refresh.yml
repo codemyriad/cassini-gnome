@@ -1,0 +1,108 @@
+# Vendored from codemyriad/cassini-ux tools/screenshot-refresh (D-1138). Do not edit here: change it in
+# cassini-ux, then copy it and bump the SHA-256 pins (README.md there). Identical in all four app repos.
+#
+# Nightly refresh-on-UI-change for the committed screenshots. The gate reads git history only: on a day with
+# no UI-facing commit after the last screenshot commit (or after the last successful run of this workflow)
+# it ends in seconds and nothing is built. Otherwise the app's own screenshot script runs on the app's usual
+# flat-rate runner (never AWS Device Farm), and a GitHub-hosted job opens or updates the PR
+# screenshot-refresh/<app> with the regenerated files.
+name: Screenshot refresh
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: screenshot-refresh-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+      head: ${{ steps.check.outputs.head }}
+      since: ${{ steps.check.outputs.since }}
+      runs_on: ${{ steps.check.outputs.runs_on }}
+      timeout_minutes: ${{ steps.check.outputs.timeout_minutes }}
+      command: ${{ steps.check.outputs.command }}
+    steps:
+      # History and trees only: no file contents are downloaded and only the gate itself is checked out.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: .github/screenshot-refresh
+          persist-credentials: false
+      - name: Find the last successful refresh run
+        id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(gh run list -R "$GITHUB_REPOSITORY" --workflow screenshot-refresh.yml --branch main \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""' || true)
+          echo "since=$since" >> "$GITHUB_OUTPUT"
+      - name: Any UI-facing commit since the screenshots?
+        id: check
+        env:
+          SINCE: ${{ steps.last.outputs.since }}
+        run: python3 -I .github/screenshot-refresh/refresh_gate.py check --since "$SINCE" --github-output "$GITHUB_OUTPUT"
+  refresh:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ${{ fromJSON(needs.gate.outputs.runs_on) }}
+    timeout-minutes: ${{ fromJSON(needs.gate.outputs.timeout_minutes) }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.head }}
+          submodules: true
+          persist-credentials: false
+      # Optional per-app toolchain setup (JDK, Android SDK, Xcode pin...), kept in the app repo.
+      - name: App setup
+        if: hashFiles('.github/actions/screenshot-refresh-setup/action.yml') != ''
+        uses: ./.github/actions/screenshot-refresh-setup
+      - name: Regenerate the committed screenshots
+        env:
+          COMMAND: ${{ needs.gate.outputs.command }}
+        run: ./"$COMMAND"
+      - name: Collect the changed screenshots
+        run: python3 -I .github/screenshot-refresh/refresh_gate.py collect --out "$RUNNER_TEMP/screenshot-refresh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshot-refresh
+          path: ${{ runner.temp }}/screenshot-refresh/
+          retention-days: 7
+          if-no-files-found: error
+  publish:
+    needs: [gate, refresh]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.head }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: screenshot-refresh
+          path: ${{ runner.temp }}/screenshot-refresh
+      # A PR opened with the default token does not start the app's CI; set SCREENSHOT_REFRESH_TOKEN (a
+      # fine-grained token or GitHub App token with contents and pull-requests write) so it does.
+      - name: Open or update the refresh PR
+        env:
+          GH_TOKEN: ${{ secrets.SCREENSHOT_REFRESH_TOKEN || github.token }}
+          SINCE: ${{ needs.gate.outputs.since }}
+        run: python3 -I .github/screenshot-refresh/refresh_gate.py publish --artifact "$RUNNER_TEMP/screenshot-refresh" --since "$SINCE"

@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "branch": "main",
+  "apps": {
+    "ios": {
+      "label": "iOS",
+      "repository": "codemyriad/cassini-ios",
+      "devices": ["iphone", "ipad"],
+      "shots": ["docs/screenshots"],
+      "ui": [
+        "Cassini",
+        "CassiniShared",
+        "CassiniActivity",
+        "Packages",
+        ":(exclude,glob)Packages/*/Tests/**",
+        "Sources",
+        "contracts",
+        "CassiniUITests/ScreenshotTests.swift",
+        "scripts/screenshots.sh",
+        "scripts/screenshot-refresh.sh",
+        "project.yml"
+      ],
+      "command": "scripts/screenshot-refresh.sh",
+      "runs_on": ["self-hosted", "macOS", "ARM64", "cm-mac-m4"],
+      "timeout_minutes": 150
+    },
+    "android": {
+      "label": "Android",
+      "repository": "codemyriad/cassini-android",
+      "devices": ["phone", "tablet"],
+      "shots": ["ui/src/test/screenshots"],
+      "ui": [
+        "ui/src/main",
+        "ui/src/test/kotlin",
+        "ui/build.gradle.kts",
+        "app/src/main/res",
+        "design",
+        "gradle/libs.versions.toml",
+        "scripts/screenshot-refresh.sh"
+      ],
+      "command": "scripts/screenshot-refresh.sh",
+      "runs_on": ["ubuntu-24.04"],
+      "timeout_minutes": 45
+    },
+    "mac": {
+      "label": "Mac",
+      "repository": "codemyriad/cassini-mac",
+      "devices": ["mac"],
+      "shots": ["docs/screenshots"],
+      "ui": [
+        "Cassini",
+        "Components",
+        "Sources",
+        "Artwork",
+        "UITests",
+        "scripts/screenshot-refresh.sh"
+      ],
+      "command": "scripts/screenshot-refresh.sh",
+      "runs_on": ["macos-15"],
+      "timeout_minutes": 90
+    },
+    "gnome": {
+      "label": "GNOME",
+      "repository": "codemyriad/cassini-gnome",
+      "devices": ["desktop"],
+      "shots": ["docs/screenshots"],
+      "ui": [
+        "src",
+        "data",
+        "po",
+        "ux",
+        "tests/ui",
+        "build-aux/ux-shots.sh",
+        "build-aux/ux-boards.sh",
+        "build-aux/ux-screenshot.sh",
+        "build-aux/screenshot-refresh.sh"
+      ],
+      "command": "build-aux/screenshot-refresh.sh",
+      "runs_on": ["ubuntu-24.04"],
+      "timeout_minutes": 60
+    }
+  }
+}

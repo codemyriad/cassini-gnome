@@ -68,8 +68,21 @@ decisions (D-numbers) and the shared string catalog live in
 [screenshots/](screenshots/) holds the images used by the top-level README.
 They are copies of the CI UX boards (the `ux-boards` artifact of the
 `CI` workflow on `main`, rendered by `build-aux/ux-boards.sh` and the
-`tests/ui/` scripts from synthetic fixtures). To refresh them, download that
-artifact from a green `main` run and copy the matching boards:
+`tests/ui/` scripts from synthetic fixtures).
+
+They refresh themselves (D-1138): every night the `Screenshot refresh`
+workflow (`.github/workflows/screenshot-refresh.yml`, vendored unchanged from
+cassini-ux with its gate in `.github/screenshot-refresh/`) checks whether a
+UI-facing commit landed on `main` since the screenshots last changed. If one
+did, `build-aux/screenshot-refresh.sh` renders the boards in a pinned
+Ubuntu 26.04 container, copies them over the images below, deletes any image
+nothing makes any more, and the workflow opens a `screenshot-refresh/gnome` PR
+labelled `needs-human`. Run the same script locally (needs docker or podman),
+or update from a downloaded `ux-boards` artifact with
+`build-aux/screenshot-refresh.sh --from DIR`. `screenshots/interjections/`
+is a before/after record against a fixed commit
+([transcript-quotes.md](transcript-quotes.md)), so the refresh leaves it
+alone. Each README image copies one board:
 
 | README image | Board |
 |---|---|
