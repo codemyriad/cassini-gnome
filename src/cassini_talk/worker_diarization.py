@@ -142,6 +142,29 @@ def valid_group(group):
     )
 
 
+def eta_minutes(seconds: float) -> int:
+    """D11 rounding for a diarization estimate: whole minutes, rounded up; 0 once nothing is left."""
+    if not math.isfinite(seconds) or seconds <= 0:
+        return 0
+    return math.ceil(seconds / 60)
+
+
+def group_remaining_seconds(duration_ms: int, factor: float, done: int = 0, total: int = 0, elapsed: float = 0.0):
+    """D-1270: time left on one group, which falls as the diarizer reports progress.
+
+    Before the first progress report this is the D11/W7 estimate (duration ×
+    realtime factor). Afterwards the measured pace of this run decides it, so a
+    default factor cannot keep a stale figure on screen for the whole step.
+    """
+    estimate = duration_ms * factor / 1000
+    if type(done) is not int or type(total) is not int or total <= 0 or done <= 0:
+        return estimate
+    fraction = min(1.0, done / total)
+    if elapsed > 0 and math.isfinite(elapsed):
+        return elapsed * (1 - fraction) / fraction
+    return estimate * (1 - fraction)
+
+
 def read_cache(path):
     if not path:
         return {}
@@ -213,6 +236,11 @@ def run(tracks, options, notify, *, statvfs=None, diarization_store=None, warm_d
             exec_order = list(range(len(eligible_groups)))
         outcomes: dict[int, tuple] = {}
         next_emit = 0
+        # Estimated seconds for the groups that run after each one (D-1270).
+        later_seconds = {
+            idx: sum(eligible_groups[j]["durationMs"] for j in exec_order[pos + 1 :]) * factor / 1000
+            for pos, idx in enumerate(exec_order)
+        }
 
         for idx in exec_order:
             group = eligible_groups[idx]
@@ -252,13 +280,14 @@ def run(tracks, options, notify, *, statvfs=None, diarization_store=None, warm_d
                         ),
                     )
                 else:
+                    pace = dict(done=0, total=0, started=None)
 
-                    def heartbeat(group=group, identifier=identifier):
-                        notify(
-                            "diarizing",
-                            groupId=identifier,
-                            etaMinutes=max(1, math.ceil(group["durationMs"] * factor / 60000)),
+                    def heartbeat(group=group, identifier=identifier, pace=pace, later=later_seconds[idx]):
+                        elapsed = time.monotonic() - pace["started"] if pace["started"] is not None else 0.0
+                        left = group_remaining_seconds(
+                            group["durationMs"], factor, pace["done"], pace["total"], elapsed
                         )
+                        notify("diarizing", groupId=identifier, etaMinutes=eta_minutes(left + later))
 
                     with rejoin_with_staged(
                         [by_id[t] for t in group["tracks"]],
@@ -292,10 +321,11 @@ def run(tracks, options, notify, *, statvfs=None, diarization_store=None, warm_d
                             # Mapping stays owned by this block, and all C pointers
                             # are released before closing it. No full PCM copy.
                             samples = np.memmap(stream, dtype="<f4", mode="r", shape=(frames,))
-                            last = time.monotonic()
+                            last = pace["started"] = time.monotonic()
 
-                            def progress(_done, _total):
+                            def progress(done, total, pace=pace):
                                 nonlocal last
+                                pace["done"], pace["total"] = done, total
                                 if time.monotonic() - last >= 1:
                                     heartbeat()
                                     last = time.monotonic()
@@ -347,7 +377,8 @@ def run(tracks, options, notify, *, statvfs=None, diarization_store=None, warm_d
                             first=first == 0,
                             final=first + 512 >= len(turns),
                             reused=reused,
-                            etaMinutes=0,
+                            # Only the groups yet to run are left (D-1270).
+                            etaMinutes=eta_minutes(later_seconds[idx]),
                         )
                     completed.append(emit_id)
                 except Exception as error:
@@ -397,7 +428,7 @@ def complete(
         return summary
     # If a native diarizer crashes after recognition, the parent still has
     # every word and this marker. It can finish the transcript with D11 names.
-    notify("recognised", summary=summary, etaMinutes=1)
+    notify("recognised", summary=summary, etaMinutes=eta_minutes(estimate(tracks, options)))
     try:
         summary["diarization"] = run(
             tracks,

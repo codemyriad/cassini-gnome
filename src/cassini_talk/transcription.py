@@ -1747,11 +1747,14 @@ class TranscriptionQueue:
                 group["final"] = value["final"]
                 if group["final"] and not valid_group(group):
                     raise ValueError("Invalid diarization result")
+                # D-1270: a finished group takes its heartbeat's ETA off the
+                # header and popover, not just off meeting.json.
                 advance_progress(
                     step="speakers",
                     fraction=0.94,
                     audio_done_ms=duration_ms if duration_ms > 0 else None,
                     words_so_far=len(publisher.words),
+                    eta_minutes=value.get("etaMinutes", _KEEP_ETA),
                 )
                 return
             if msg_type == "progress":
