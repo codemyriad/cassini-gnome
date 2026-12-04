@@ -20585,8 +20585,8 @@
     "P2RecordFirst-Desktop"
    ],
    "milestone": "Permission prompt lines (L-68, D105 §6)",
-   "note": "L-68 (D105 §6), awaiting Silvio on D-1095: do not ship until it is decided. Line under the system permission prompt; the prompt title already names Cassini, so the line does not repeat it. Info.plist usage descriptions via InfoPlist.strings. NSMicrophoneUsageDescription; replaces “Cassini records your microphone as a separate local meeting track.”",
-   "status": "pending",
+   "note": "L-68 (D105 §6; settled by D105.1 on D-1095: approved by Alex 17–18 Nov and Silvio 23 Nov). Line under the system permission prompt; the prompt title already names Cassini, so the line does not repeat it. Info.plist usage descriptions via InfoPlist.strings. NSMicrophoneUsageDescription; replaces “Cassini records your microphone as a separate local meeting track.”",
+   "status": "drawn",
    "l10n": {
     "it": {
      "text": "Per quello che dici. Viene trascritto su questo Mac."
@@ -20616,8 +20616,8 @@
     "P2RecordFirst-Desktop"
    ],
    "milestone": "Permission prompt lines (L-68, D105 §6)",
-   "note": "L-68 (D105 §6), awaiting Silvio on D-1095: do not ship until it is decided. Line under the system permission prompt; the prompt title already names Cassini, so the line does not repeat it. Info.plist usage descriptions via InfoPlist.strings. The system-audio usage description the Mac app sets today (“Cassini records selected application or system audio locally when you start recording.”). Same words as recordFirst.sound.plain with “For”.",
-   "status": "pending",
+   "note": "L-68 (D105 §6; settled by D105.1 on D-1095: approved by Alex 17–18 Nov and Silvio 23 Nov). Line under the system permission prompt; the prompt title already names Cassini, so the line does not repeat it. Info.plist usage descriptions via InfoPlist.strings. The system-audio usage description the Mac app sets today (“Cassini records selected application or system audio locally when you start recording.”). Same words as recordFirst.sound.plain with “For”.",
+   "status": "drawn",
    "l10n": {
     "it": {
      "text": "Per gli altri nella tua app per riunioni, così anche loro sono nella registrazione."
@@ -20647,8 +20647,8 @@
     "P2RecordFirst-Desktop"
    ],
    "milestone": "Permission prompt lines (L-68, D105 §6)",
-   "note": "L-68 (D105 §6), awaiting Silvio on D-1095: do not ship until it is decided. Line under the system permission prompt; the prompt title already names Cassini, so the line does not repeat it. Info.plist usage descriptions via InfoPlist.strings. NSMicrophoneUsageDescription. True with iCloud Backup on, since transcription always runs on the device (no “stays on this iPhone” claim, D98).",
-   "status": "pending",
+   "note": "L-68 (D105 §6; settled by D105.1 on D-1095: approved by Alex 17–18 Nov and Silvio 23 Nov). Line under the system permission prompt; the prompt title already names Cassini, so the line does not repeat it. Info.plist usage descriptions via InfoPlist.strings. NSMicrophoneUsageDescription. True with iCloud Backup on, since transcription always runs on the device (no “stays on this iPhone” claim, D98).",
+   "status": "drawn",
    "l10n": {
     "it": {
      "text": "Per quello che dici. Viene trascritto su questo iPhone."
@@ -20676,8 +20676,8 @@
    "role": "description",
    "boards": [],
    "milestone": "Permission prompt lines (L-68, D105 §6)",
-   "note": "L-68 (D105 §6), awaiting Silvio on D-1095: do not ship until it is decided. Line under the system permission prompt; the prompt title already names Cassini, so the line does not repeat it. Info.plist usage descriptions via InfoPlist.strings. iPad variant of permissionPrompt.microphone.iphone (InfoPlist.strings keys can be device-specific: NSMicrophoneUsageDescription~ipad). Named on the notes board, not drawn.",
-   "status": "pending",
+   "note": "L-68 (D105 §6; settled by D105.1 on D-1095: approved by Alex 17–18 Nov and Silvio 23 Nov). Line under the system permission prompt; the prompt title already names Cassini, so the line does not repeat it. Info.plist usage descriptions via InfoPlist.strings. iPad variant of permissionPrompt.microphone.iphone (InfoPlist.strings keys can be device-specific: NSMicrophoneUsageDescription~ipad). Named on the notes board, not drawn.",
+   "status": "drawn",
    "l10n": {
     "it": {
      "text": "Per quello che dici. Viene trascritto su questo iPad."
