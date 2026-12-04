@@ -161,8 +161,9 @@ D105_IDS = (
     "firstRun.changeFolder",
     "firstRun.changeFolder.tooltip",
 )
-# D105 §6: the macOS/iPhone permission-prompt lines stay pending (D-1095) and are never shipped here.
-D105_PENDING = (
+# D105 §6 / D105.1: the macOS/iPhone permission-prompt lines are settled (drawn, D-1095) but belong to the
+# Apple Info.plist usage descriptions only, so GNOME never ships them.
+D105_APPLE_ONLY = (
     "permissionPrompt.microphone.mac",
     "permissionPrompt.systemAudio.mac",
     "permissionPrompt.microphone.iphone",
@@ -209,14 +210,15 @@ def test_every_d105_id_is_used_and_catalogued_in_all_six_languages():
             assert entry["l10n"][lang].get("text", "").strip(), (identifier, lang)
 
 
-def test_pending_permission_prompt_lines_are_not_shipped():
+def test_apple_permission_prompt_lines_are_not_shipped():
     entries = {e["id"]: e for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_text())["entries"]}
     sources = "".join(path.read_text() for path in (ROOT / "src/cassini_talk").rglob("*.py"))
-    for identifier in D105_PENDING:
-        assert entries[identifier]["status"] == "pending", identifier
+    for identifier in D105_APPLE_ONLY:
+        assert entries[identifier]["status"] == "drawn", identifier
+        assert set(entries[identifier]["platforms"]) <= {"mac", "ios"}, identifier
         assert f'"{identifier}"' not in sources, identifier
     milestone = [e["id"] for e in entries.values() if e.get("milestone") == "Permission prompt lines (L-68, D105 §6)"]
-    assert sorted(milestone) == sorted(D105_PENDING)
+    assert sorted(milestone) == sorted(D105_APPLE_ONLY)
 
 
 def test_the_process_is_transcribe_in_english_l69():

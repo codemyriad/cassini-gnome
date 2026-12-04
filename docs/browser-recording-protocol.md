@@ -3,7 +3,9 @@
 The canonical contract, schemas, shared extension and conformance vectors are
 vendored under [browser-protocol](../browser-protocol/README.md). Its exact Git
 revision is recorded in [PINNED_COMMIT](../browser-protocol/PINNED_COMMIT).
-The current pin, `f0927dc6`, ships companion 0.2.40: extension hooks stay out of security-challenge
+The current pin, `37914d50`, ships companion 0.2.40 unchanged; on top of `f0927dc6` it only syncs the vendored
+cassini-ux strings to `fa9713c` (#119, D-1266), makes the 4-person Talk gate wait for all three receiving peers
+(#117, D-1246) and moves upstream CI to Node 24 actions (#118). Since `f0927dc6`, extension hooks stay out of security-challenge
 (Turnstile, reCAPTCHA) frames (#116, D-1217), lost meeting frames recover without a reload after an app Stop
 (0.2.39, #115), popups are notified immediately when record requests
 settle or expire (#113), the popup reports an active call whether or not the

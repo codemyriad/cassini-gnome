@@ -1515,23 +1515,28 @@ export function summarizeRtcTopology(before, after) {
 // getStats is asynchronous. Await each sample before testing it, and return
 // that exact sample. An async waitForFunction predicate can resolve its first
 // Promise to false instead of polling the eventual state.
-export async function waitRtcTopology(page, { previous = null, sending = 'none', receiving = true } = {}) {
+// receivingPeers is the number of distinct peers whose inbound audio must
+// progress in the returned sample. Peers' getStats counters advance
+// independently, so a caller that asserts N receiving peers must wait for N:
+// returning on the first progressing peer raced the 4-person Talk gate (D-1246).
+export async function waitRtcTopology(page, { previous = null, sending = 'none', receiving = true, receivingPeers = 1 } = {}) {
   await (page.bringToFront ? page : page.page()).bringToFront(); // Disposable fixture only.
-  return page.evaluate(async ({ previous, sending, receiving }) => {
+  return page.evaluate(async ({ previous, sending, receiving, receivingPeers }) => {
     const deadline = performance.now() + 30000;
     let latest = [];
     while (performance.now() < deadline) {
       const rows = await cassiniRtcTopology();
       latest = rows;
       const grows = (row, key) => row[key] > (previous ? previous.find(value => value.peer === row.peer)?.[key] ?? Infinity : 0);
-      const received = rows.some(row => row.connected && grows(row, 'inboundPackets'));
+      const received = rows.filter(row => row.connected && grows(row, 'inboundPackets') &&
+        (receivingPeers <= 1 || row.liveReceivers > 0)).length >= receivingPeers;
       const sent = sending === 'none' || rows.some(row => row.connected && grows(row, 'outboundPackets') &&
         (sending !== 'captured' || row.liveCapturedSenders > 0));
       if ((!receiving || received) && sent) return rows;
       await new Promise(resolve => requestAnimationFrame(resolve));
     }
     throw Error('Timed out waiting for real RTC packet progress: ' + JSON.stringify(latest));
-  }, { previous, sending, receiving });
+  }, { previous, sending, receiving, receivingPeers });
 }
 
 // Compare only opaque integer groups produced with one private in-browser table.
