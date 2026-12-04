@@ -228,6 +228,98 @@ def test_transcription_queue_emits_live_step_transitions_and_clears_on_finish(tm
     assert [p.audio_done_ms for p in observed] == sorted(p.audio_done_ms for p in observed)
 
 
+def test_speakers_step_eta_follows_diarizer_and_clears_when_done(tmp_path, monkeypatch):
+    """D-1270: after Words reaches 100% audio, the ETA never stays stale through Speakers & Saving."""
+    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    session = capture(tmp_path)
+    write_metadata(session.directory)
+    completed = Finished()
+    observed: list[TranscriptionProgress] = []
+
+    class FakeDiarizationModels:
+        def request(self, _directory, *, origin):
+            return {"modelPath": "/tmp/fake", "runtimePath": "/tmp/fake", "origin": origin}
+
+        def measured(self, _factor):
+            pass
+
+    class Client:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def start(self):
+            return self
+
+        def close(self):
+            pass
+
+        def process_tracks(self, tracks, notify):
+            notify({"type": "planned", "etaMinutes": 5, "segments": 1})
+            notify(
+                {
+                    "type": "progress",
+                    "trackId": tracks[1]["id"],
+                    "trackOrder": 1,
+                    "language": "en",
+                    "etaMinutes": 3,
+                    "segment": {"startSample": 0, "endSample": 3200},
+                    "words": [{"startMs": 500, "endMs": 680, "text": "again"}],
+                }
+            )
+            summary = {"language": "en", "diagnostics": [], "segments": 1}
+            notify({"type": "recognised", "summary": summary, "etaMinutes": 3})
+            notify({"type": "diarizing", "groupId": "others", "etaMinutes": 3})
+            notify({"type": "diarizing", "groupId": "others", "etaMinutes": 2})
+            notify(
+                {
+                    "type": "diarized",
+                    "groupId": "others",
+                    "durationMs": 600,
+                    "inputSHA256": "a" * 64,
+                    "turns": [],
+                    "first": True,
+                    "final": True,
+                    "reused": False,
+                    "etaMinutes": 0,
+                }
+            )
+            return {**summary, "diarization": {"model": "fake", "params": {}, "groupIds": [], "diagnostics": []}}
+
+    holder: list[TranscriptionQueue] = []
+
+    def on_progress(directory):
+        if (prog := holder[0].progress_for(directory)) is not None:
+            observed.append(prog)
+
+    queue = TranscriptionQueue(
+        Changes(),
+        completed,
+        root=tmp_path,
+        client_factory=Client,
+        diarization_models=FakeDiarizationModels(),
+        progress_changed=on_progress,
+    )
+    holder.append(queue)
+    try:
+        assert queue.enqueue(session.directory)
+        completed.wait(1)
+    finally:
+        queue.close()
+
+    speakers = [p for p in observed if p.step == "speakers"]
+    # All audio is done for the whole Speakers & matching step.
+    assert speakers and len({p.audio_done_ms for p in speakers}) == 1 and speakers[0].audio_done_ms > 0
+    assert [p.eta_minutes for p in speakers] == [3, 3, 2, 0]  # recognised, diarizing ×2, diarized
+    # Diarization finished: the header no longer claims minutes left next to "Audio done: X of X".
+    meeting = _fake_meeting(duration_ms=speakers[-1].audio_done_ms, eta_minutes=3)
+    done = resolve_transcribing_state(meeting, speakers[-1])
+    assert done.audio_done_ms == done.total_ms and done.eta_minutes == 0
+    assert status_line_parts(done.eta_minutes) == (text("states.badge.transcribing.underMinute"), None)
+    assert popover_stat_values(done)["time_left"] == text("format.meetingDuration.underMinute")
+    saving = [p for p in observed if p.step == "saving"]
+    assert saving and all(p.eta_minutes == 0 for p in saving)
+
+
 def test_multitrack_audio_done_uses_combined_work_ratio_and_resume_resets_step(tmp_path, monkeypatch):
     monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
     session = RecordingSession(tmp_path, "Two-track meeting", clock=lambda: 0.0)
