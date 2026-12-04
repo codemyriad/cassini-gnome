@@ -7,6 +7,8 @@ import vm from 'node:vm';
 import {
   installRtcTopologyProbe,
   summarizeRtcCohortComparison,
+  summarizeRtcTopology,
+  waitRtcTopology,
   validatePlatformTopologyFixture,
   parseProbeCliArgs
 } from './rtc-topology-probe.mjs';
@@ -472,4 +474,33 @@ test('probe distinguishes multiple destinations in one context, preserves port i
       {from:'n2',to:'n3',kind:'audio',output:0,input:0}
     ]
   );
+});
+
+// D-1246: nightly run 46800352778 sampled right after one remote peer's
+// getStats counter advanced, before the other two had, and failed the
+// 3-receiving-peer gate although all three were live. Replay that sequence.
+test('waitRtcTopology waits until the requested number of peers receive',async()=>{
+  const row=(peer,inboundPackets,outboundPackets=0,liveCapturedSenders=0)=>
+    ({peer,connected:true,liveCapturedSenders,liveReceivers:1,outboundPackets,inboundPackets});
+  const before=[row(0,0,3,1),row(1,1000),row(2,640),row(3,90)];
+  const samples=[
+    [row(0,0,4,1),row(1,1063),row(2,640),row(3,90)],
+    [row(0,0,5,1),row(1,1070),row(2,645),row(3,90)],
+    [row(0,0,6,1),row(1,1080),row(2,650),row(3,95)],
+  ];
+  const saved={sample:globalThis.cassiniRtcTopology,frame:globalThis.requestAnimationFrame};
+  const page={bringToFront(){},evaluate:(fn,arg)=>fn(arg)};
+  try{
+    globalThis.requestAnimationFrame=resolve=>setImmediate(resolve);
+    let next=0;globalThis.cassiniRtcTopology=async()=>structuredClone(samples[Math.min(next++,samples.length-1)]);
+    const first=await waitRtcTopology(page,{previous:before,sending:'captured'});
+    assert.equal(summarizeRtcTopology(before,first).receivingPeers,1,'the default still returns on the first progressing peer');
+    next=0;
+    const all=await waitRtcTopology(page,{previous:before,sending:'captured',receivingPeers:3});
+    assert.equal(next,3,'two premature samples are skipped');
+    const summary=summarizeRtcTopology(before,all);
+    assert.equal(summary.receivingPeers,3);assert.equal(summary.sendingPeers,1);assert.equal(summary.samePeerConnection,false);
+  }finally{
+    globalThis.cassiniRtcTopology=saved.sample;globalThis.requestAnimationFrame=saved.frame;
+  }
 });

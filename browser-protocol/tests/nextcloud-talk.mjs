@@ -147,7 +147,7 @@ try{
  report.rtcTopologyMuted=await meeting.evaluate(()=>cassiniRtcTopology());
  await meeting.getByRole('button',{name:/^Unmute(?: audio)?(?: \(.*\))?$/i}).first().click();
  const topologyBefore=await waitRtcTopology(meeting,{sending:'captured'});
- report.rtcTopology=summarizeRtcTopology(topologyBefore,await waitRtcTopology(meeting,{previous:topologyBefore,sending:'captured'}));
+ report.rtcTopology=summarizeRtcTopology(topologyBefore,await waitRtcTopology(meeting,{previous:topologyBefore,sending:'captured',receivingPeers:3}));
  assert.ok(report.rtcTopology.sendingPeers>0&&report.rtcTopology.receivingPeers>=3,'4-person Talk measurement requires real bidirectional packet progress with 3 remote peers');
  report.rtcCohortCandidates=await meeting.evaluate(()=>cassiniRtcCohortFacts());
  assert.equal(report.rtcTopology.samePeerConnection,false,'real Talk must exercise split publisher/subscriber PCs');
