@@ -6,8 +6,10 @@ reads only what arrived since its last read (LiveTranscripts.since), so each
 update costs the new lines, not the meeting. It follows the newest line while
 the reader is at the bottom and stays put once they scroll up.
 
-The recording view keeps the newest MAX_ROWS lines; the whole transcript
-comes with Stop's transcription.
+The recording view keeps the newest MAX_ROWS lines and never builds more
+than MAX_ROWS rows per refresh: it asks the store for a bounded snapshot, so
+opening a long recording costs MAX_ROWS rows, not the meeting. The whole
+transcript comes with Stop's transcription.
 """
 
 from bisect import bisect_right
@@ -85,12 +87,16 @@ class LiveTranscriptView(Gtk.Box):
             if self._shown:
                 self.clear()
             return False
-        segments, cursor, reset = live_since(directory, self._cursor)
+        # Bounded snapshot: never more than MAX_ROWS segments per read, however long the
+        # recording (an open or a page switch must not build rows only to drop them).
+        segments, cursor, reset = live_since(directory, self._cursor, MAX_ROWS)
         if reset and self._shown:
             self.clear()
         self._cursor = cursor
         changed = False
-        for segment in segments:
+        # Newest first: once the view is full, anything older than every shown line is skipped
+        # before a widget is built for it.
+        for segment in sorted(segments, reverse=True)[:MAX_ROWS]:
             changed |= self._insert(segment)
         self.set_visible(bool(self._shown))
         return changed

@@ -7,9 +7,12 @@ niced with bounded threads (speech_threads); this gate decides whether it runs
 at all. It looks at how busy everything *else* is, so the follower's own
 recognition never pauses itself:
 
-    free CPUs = available CPUs × (1 − busy share without the recognition child)
+    free CPUs = permitted CPUs × (1 − busy share without the recognition child)
 
-and at MemAvailable. Hysteresis keeps it from flapping: it pauses only after
+measured only on the CPUs this process may run on (its affinity), and, under a
+cgroup CPU quota, also as quota − the cgroup's usage without the child; the
+smaller of the two counts. Idle CPUs elsewhere on the host are no room for
+Cassini. It also looks at MemAvailable. Hysteresis keeps it from flapping: it pauses only after
 two busy samples in a row (or at once when memory is tight) and resumes only
 with clearly more room than it paused at. Paused, capture is untouched; the
 audio stays on disk and Stop's normal transcription finishes the meeting.
@@ -21,6 +24,7 @@ sample (D88: no wall-clock assertions).
 from __future__ import annotations
 
 import logging
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,25 +48,39 @@ RESUME_AFTER = 2
 INTERVAL = 2.0
 
 
+def _ticks_per_second() -> int:
+    try:
+        return int(os.sysconf("SC_CLK_TCK")) or 100
+    except (AttributeError, OSError, ValueError):
+        return 100
+
+
+# /proc/stat and /proc/PID/stat count USER_HZ ticks.
+TICKS_PER_SECOND = _ticks_per_second()
+
+
 @dataclass(frozen=True)
 class Sample:
-    """Cumulative CPU time (clock ticks) and available memory at one instant."""
+    """Cumulative CPU time and available memory at one instant.
+
+    total and idle are clock ticks summed over the *cpus* permitted CPUs (None:
+    the caller's count applies). Under a cgroup CPU quota, *quota* is that quota
+    in CPUs, *quota_usage* the cumulative usage (µs) of the cgroup holding it,
+    and *clock* a monotonic time (µs) taken with it.
+    """
 
     total: int
     idle: int
     worker: int = 0
     worker_pid: int | None = None
     memory_available: int | None = None
+    cpus: int | None = None
+    quota: float | None = None
+    quota_usage: int | None = None
+    clock: int | None = None
 
 
-def _proc_stat(proc: Path) -> tuple[int, int] | None:
-    try:
-        with open(proc / "stat", encoding="ascii") as stream:
-            fields = stream.readline().split()
-    except (OSError, ValueError):
-        return None
-    if not fields or fields[0] != "cpu":
-        return None
+def _cpu_fields(fields: list[str]) -> tuple[int, int] | None:
     try:
         # user nice system idle iowait irq softirq steal; guest time is already in user/nice.
         values = [int(value) for value in fields[1:9]]
@@ -71,6 +89,82 @@ def _proc_stat(proc: Path) -> tuple[int, int] | None:
     if len(values) < 5:
         return None
     return sum(values), values[3] + values[4]
+
+
+def _proc_stat(proc: Path, affinity=None) -> tuple[int, int, int | None] | None:
+    """(total, idle, CPUs counted) over the CPUs in *affinity*, else over the whole host."""
+    try:
+        with open(proc / "stat", encoding="ascii") as stream:
+            lines = [line.split() for line in stream if line.startswith("cpu")]
+    except (OSError, ValueError):
+        return None
+    host = None
+    per_cpu: dict[int, tuple[int, int]] = {}
+    for fields in lines:
+        if not fields:
+            continue
+        name = fields[0]
+        if name == "cpu":
+            host = _cpu_fields(fields)
+        elif name[3:].isdigit() and (values := _cpu_fields(fields)) is not None:
+            per_cpu[int(name[3:])] = values
+    if affinity:
+        permitted = [per_cpu[cpu] for cpu in affinity if cpu in per_cpu]
+        if permitted:
+            return sum(total for total, _ in permitted), sum(idle for _, idle in permitted), len(permitted)
+    if host is None:
+        return None
+    return host[0], host[1], (len(per_cpu) or None)
+
+
+def _affinity():
+    getter = getattr(os, "sched_getaffinity", None)
+    if getter is None:
+        return None
+    try:
+        return frozenset(getter(0))
+    except OSError:
+        return None
+
+
+def _quota_scope(cgroup_root: Path, proc_cgroup: Path) -> tuple[Path, float] | None:
+    """The cgroup (v2) holding the tightest CPU quota over this process, and that quota in CPUs."""
+    candidates = [cgroup_root]
+    try:
+        for line in proc_cgroup.read_text().splitlines():
+            if line.startswith("0::"):
+                root = cgroup_root.resolve()
+                current = (root / line[3:].strip().lstrip("/")).resolve()
+                if current.is_relative_to(root):
+                    while current != root:
+                        candidates.append(current)
+                        current = current.parent
+                break
+    except (OSError, ValueError):
+        pass
+    tightest = None
+    for directory in candidates:
+        try:
+            quota_text, period_text = (directory / "cpu.max").read_text().split()
+            if quota_text == "max":
+                continue
+            quota, period = int(quota_text), int(period_text)
+        except (OSError, ValueError):
+            continue
+        if quota > 0 and period > 0 and (tightest is None or quota / period < tightest[1]):
+            tightest = (directory, quota / period)
+    return tightest
+
+
+def _cgroup_usage(directory: Path) -> int | None:
+    try:
+        with open(directory / "cpu.stat", encoding="ascii") as stream:
+            for line in stream:
+                if line.startswith("usage_usec "):
+                    return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
 
 
 def _worker_ticks(proc: Path, pid: int | None) -> int:
@@ -97,32 +191,71 @@ def _memory_available(proc: Path) -> int | None:
     return None
 
 
-def read_sample(worker_pid: int | None = None, *, proc: Path = Path("/proc")) -> Sample | None:
-    """One sample from procfs, or None when the system does not offer one."""
-    stat = _proc_stat(proc)
+_SELF = object()
+
+
+def read_sample(
+    worker_pid: int | None = None,
+    *,
+    proc: Path = Path("/proc"),
+    affinity=_SELF,
+    cgroup_root: Path = Path("/sys/fs/cgroup"),
+    clock=time.monotonic_ns,
+) -> Sample | None:
+    """One sample from procfs (and cgroupfs), or None when the system does not offer one."""
+    stat = _proc_stat(proc, _affinity() if affinity is _SELF else affinity)
     if stat is None:
         return None
-    total, idle = stat
+    total, idle, cpus = stat
+    quota = quota_usage = now = None
+    scope = _quota_scope(cgroup_root, proc / "self" / "cgroup")
+    if scope is not None and (usage := _cgroup_usage(scope[0])) is not None:
+        quota, quota_usage, now = scope[1], usage, clock() // 1000
     return Sample(
         total=total,
         idle=idle,
         worker=_worker_ticks(proc, worker_pid),
         worker_pid=worker_pid,
         memory_available=_memory_available(proc),
+        cpus=cpus,
+        quota=quota,
+        quota_usage=quota_usage,
+        clock=now,
     )
 
 
 def free_cpus(previous: Sample, current: Sample, cpus: int) -> float | None:
-    """CPUs left by everything but the recognition child between two samples, or None."""
+    """CPUs left by everything but the recognition child between two samples, or None.
+
+    Counted on the permitted CPUs only, and under a quota no more than the quota
+    leaves (the child runs in the same cgroup, so its usage is taken out there too).
+    """
     elapsed = current.total - previous.total
     if elapsed <= 0:
         return None
-    if previous.worker_pid != current.worker_pid:
-        # The child started or changed in between: its time is not comparable.
+    if previous.worker_pid != current.worker_pid or previous.cpus != current.cpus:
+        # The child or the permitted CPUs changed in between: the deltas are not comparable.
         return None
-    busy = elapsed - max(0, current.idle - previous.idle) - max(0, current.worker - previous.worker)
+    worker = max(0, current.worker - previous.worker)
+    busy = elapsed - max(0, current.idle - previous.idle) - worker
     busy = min(max(busy, 0), elapsed)
-    return cpus * (1.0 - busy / elapsed)
+    scope = current.cpus if current.cpus is not None else cpus
+    free = scope * (1.0 - busy / elapsed)
+    if current.quota is not None:
+        if (
+            previous.quota != current.quota
+            or previous.quota_usage is None
+            or current.quota_usage is None
+            or previous.clock is None
+            or current.clock is None
+            or current.clock <= previous.clock
+        ):
+            return None
+        wall = current.clock - previous.clock
+        used = max(0, current.quota_usage - previous.quota_usage) / wall
+        child = worker * 1_000_000 / TICKS_PER_SECOND / wall
+        free = min(free, current.quota - max(0.0, used - child))
+    return max(0.0, free)
 
 
 class LiveTranscriptionGate:

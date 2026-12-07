@@ -162,6 +162,48 @@ with tempfile.TemporaryDirectory() as tmp:
     page.refresh_live()
     assert not page.live_transcript.get_visible() and page.live_transcript.lines == []
 
+    # Review of #505: a long history (opening an 11-hour recording) builds only the newest
+    # MAX_ROWS rows, never one row per segment that is then dropped.
+    from cassini_talk import live_transcript_view
+
+    built = []
+    original_row = live_transcript_view.LiveTranscriptView._row
+
+    def counting_row(segment):
+        built.append(segment)
+        return original_row(segment)
+
+    live_transcript_view.LiveTranscriptView._row = staticmethod(counting_row)
+    try:
+        page.live_transcript.clear()
+        history = 10_000
+        for index in range(history):
+            live_queue.live.add(
+                [live.directory],
+                LiveSegment(index * 1000, "microphone", f"{index:064x}:16000", "microphone", f"Line {index}."),
+            )
+        page.refresh_live()
+        limit = live_transcript_view.MAX_ROWS
+        assert len(built) == limit, len(built)
+        assert len(page.live_transcript.lines) == limit
+        assert page.live_transcript.lines[0][1] == f"Line {history - limit}."
+        assert page.live_transcript.lines[-1][1] == f"Line {history - 1}."
+        # A burst of new lines after that also builds at most MAX_ROWS rows.
+        built.clear()
+        for index in range(history, 2 * history):
+            live_queue.live.add(
+                [live.directory],
+                LiveSegment(index * 1000, "microphone", f"{index:064x}:16000", "microphone", f"Line {index}."),
+            )
+        page.refresh_live()
+        assert len(built) == limit, len(built)
+        assert page.live_transcript.lines[-1][1] == f"Line {2 * history - 1}."
+    finally:
+        live_transcript_view.LiveTranscriptView._row = staticmethod(original_row)
+    live_queue.live.clear(live.directory)
+    page.refresh_live()
+    assert not page.live_transcript.get_visible()
+
     page.rename_button.emit("clicked")
     assert page.title_stack.get_visible_child_name() == "edit"
     page.finish_rename()

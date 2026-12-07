@@ -1186,9 +1186,9 @@ class TranscriptionQueue:
         except OSError:
             return path.absolute()
 
-    def live_since(self, directory, cursor=None):
+    def live_since(self, directory, cursor=None, limit=None):
         """D-1283: the live partial transcript of a recording (see LiveTranscripts.since)."""
-        return self.live.since(directory, cursor)
+        return self.live.since(directory, cursor, limit)
 
     def has_live_transcript(self, directory) -> bool:
         return self.live.has(directory)

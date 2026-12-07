@@ -140,11 +140,116 @@ def test_read_sample_parses_procfs(tmp_path):
     worker.mkdir()
     fields = ["S"] + ["0"] * 10 + ["11", "13"] + ["0"] * 30
     (worker / "stat").write_text("4242 (python3 (worker) x) " + " ".join(fields) + "\n")
-    sample = read_sample(4242, proc=tmp_path)
-    assert sample == Sample(total=621, idle=450, worker=24, worker_pid=4242, memory_available=2048 * 1024)
+    no_cgroup = tmp_path / "no-cgroup"
+    sample = read_sample(4242, proc=tmp_path, affinity=None, cgroup_root=no_cgroup)
+    assert sample == Sample(total=621, idle=450, worker=24, worker_pid=4242, memory_available=2048 * 1024, cpus=1)
     # A vanished child counts as zero; a missing /proc/stat gives no sample.
-    assert read_sample(1, proc=tmp_path).worker == 0
-    assert read_sample(None, proc=tmp_path / "missing") is None
+    assert read_sample(1, proc=tmp_path, affinity=None, cgroup_root=no_cgroup).worker == 0
+    assert read_sample(None, proc=tmp_path / "missing", cgroup_root=no_cgroup) is None
+
+
+def write_stat(proc, busy_cpus, ticks, host_cpus=32):
+    """A /proc/stat after *ticks* per CPU where *busy_cpus* were fully busy and the rest idle."""
+    lines = []
+    for cpu in range(host_cpus):
+        busy = ticks if cpu in busy_cpus else 0
+        lines.append(f"cpu{cpu} {busy} 0 0 {ticks - busy} 0 0 0 0 0 0")
+    total_busy = ticks * len(busy_cpus)
+    head = f"cpu  {total_busy} 0 0 {ticks * host_cpus - total_busy} 0 0 0 0 0 0"
+    (proc / "stat").write_text("\n".join([head, *lines]) + "\n")
+
+
+def test_free_cpus_counts_only_the_permitted_cpus(tmp_path):
+    # Review of #505: 32-CPU host, Cassini limited to CPUs 0-3, all four fully busy;
+    # 28 idle CPUs elsewhere are no room for Cassini.
+    (tmp_path / "meminfo").write_text("MemAvailable: 8000000 kB\n")
+    no_cgroup = tmp_path / "no-cgroup"
+    permitted = {0, 1, 2, 3}
+    write_stat(tmp_path, permitted, 1000)
+    previous = read_sample(None, proc=tmp_path, affinity=permitted, cgroup_root=no_cgroup)
+    write_stat(tmp_path, permitted, 2000)
+    current = read_sample(None, proc=tmp_path, affinity=permitted, cgroup_root=no_cgroup)
+    assert previous.cpus == current.cpus == 4
+    assert free_cpus(previous, current, 4) == pytest.approx(0.0)
+    # The whole host's view would have reported 28 free CPUs.
+    host = read_sample(None, proc=tmp_path, affinity=None, cgroup_root=no_cgroup)
+    write_stat(tmp_path, permitted, 3000)
+    assert free_cpus(host, read_sample(None, proc=tmp_path, affinity=None, cgroup_root=no_cgroup), 32) == (
+        pytest.approx(28.0)
+    )
+    gate = LiveTranscriptionGate(probe=lambda _pid: None, cpus=4)
+    assert gate.observe(free_cpus(previous, current, 4), 8 * GIB) is False
+    # Busy permitted CPUs that are only the recognition child still leave room.
+    child = Sample(total=8000, idle=0, worker=4000, worker_pid=9, cpus=4)
+    start = Sample(total=0, idle=0, worker=0, worker_pid=9, cpus=4)
+    assert free_cpus(start, child, 4) == pytest.approx(2.0)
+    # The permitted set changed between samples: not comparable.
+    assert free_cpus(Sample(total=0, idle=0, cpus=8), child, 4) is None
+
+
+def write_cgroup(root, quota_cpus, usage_usec):
+    scope = root / "user.slice" / "app"
+    scope.mkdir(parents=True, exist_ok=True)
+    (root / "cpu.max").write_text("max 100000\n")
+    (scope / "cpu.max").write_text(f"{quota_cpus * 100000} 100000\n")
+    (scope / "cpu.stat").write_text(f"usage_usec {usage_usec}\nuser_usec 0\nsystem_usec 0\n")
+    return scope
+
+
+def test_free_cpus_under_a_cgroup_quota_counts_the_quota_and_takes_out_the_child(tmp_path):
+    # Review of #505: all 32 CPUs permitted and idle host-wide, but a 4-CPU quota fully used.
+    proc = tmp_path / "proc"
+    (proc / "self").mkdir(parents=True)
+    (proc / "self" / "cgroup").write_text("0::/user.slice/app\n")
+    (proc / "meminfo").write_text("MemAvailable: 8000000 kB\n")
+    cgroup = tmp_path / "cgroup"
+    everything = set(range(32))
+    now = [0]
+
+    def sample(worker_pid=None):
+        return read_sample(worker_pid, proc=proc, affinity=everything, cgroup_root=cgroup, clock=lambda: now[0])
+
+    write_stat(proc, {0, 1, 2, 3}, 100)
+    write_cgroup(cgroup, 4, 0)
+    previous = sample()
+    assert previous.quota == pytest.approx(4.0)
+    # One second later: the cgroup used 4 CPU-seconds.
+    write_stat(proc, {0, 1, 2, 3}, 200)
+    write_cgroup(cgroup, 4, 4_000_000)
+    now[0] = 1_000_000_000
+    current = sample()
+    assert free_cpus(previous, current, 4) == pytest.approx(0.0)
+    gate = LiveTranscriptionGate(probe=lambda _pid: None, cpus=4)
+    assert gate.observe(free_cpus(previous, current, 4), 8 * GIB) is False
+
+    # Half the quota used, all of it the recognition child: the child never pauses itself.
+    ticks = live_resources.TICKS_PER_SECOND
+    start = Sample(total=0, idle=0, worker=0, worker_pid=7, cpus=32, quota=4.0, quota_usage=0, clock=0)
+    after = Sample(
+        total=32 * ticks,
+        idle=30 * ticks,
+        worker=2 * ticks,
+        worker_pid=7,
+        cpus=32,
+        quota=4.0,
+        quota_usage=2_000_000,
+        clock=1_000_000,
+    )
+    assert free_cpus(start, after, 4) == pytest.approx(4.0)
+    # Others use 3 of the 4 quota CPUs (plus 1 for the child): 1 free.
+    others = Sample(
+        total=32 * ticks,
+        idle=28 * ticks,
+        worker=ticks,
+        worker_pid=7,
+        cpus=32,
+        quota=4.0,
+        quota_usage=4_000_000,
+        clock=1_000_000,
+    )
+    assert free_cpus(start, others, 4) == pytest.approx(1.0)
+    # The quota appeared or changed between samples: not comparable.
+    assert free_cpus(Sample(total=0, idle=0, worker_pid=7, cpus=32), after, 4) is None
 
 
 # --- Live transcript store -------------------------------------------------------------------
@@ -175,6 +280,30 @@ def test_live_transcript_orders_by_session_time_dedupes_and_reads_incrementally(
     live.add([folder], segment(0, "again"))
     again, _cursor, reset3 = live.since(folder, cursor2)
     assert reset3 and [s.text for s in again] == ["again"]
+
+
+def test_live_transcript_bounded_snapshot_returns_the_newest_segments_in_session_order(tmp_path):
+    # Review of #505: opening a long recording reads at most *limit* segments.
+    live = LiveTranscripts()
+    folder = tmp_path / "meeting"
+    history = 10_000
+    # Arrival order differs from session order (two tracks interleave late).
+    for index in reversed(range(history)):
+        live.add([folder], segment(index * 10, f"line {index}"))
+    segments, cursor, reset = live.since(folder, None, 300)
+    assert reset and len(segments) == 300
+    assert [item.session_ms for item in segments] == [index * 10 for index in range(history - 300, history)]
+    assert cursor[1] == history
+    assert live.since(folder, cursor, 300)[0] == ()
+    # A later burst bigger than the limit gives its newest *limit* in session order.
+    for index in range(history, history + 1000):
+        live.add([folder], segment(index * 10, f"line {index}"))
+    burst, cursor, reset = live.since(folder, cursor, 300)
+    assert not reset and [item.session_ms for item in burst] == [
+        index * 10 for index in range(history + 700, history + 1000)
+    ]
+    # Unbounded readers still get everything that arrived.
+    assert len(live.since(folder)[0]) == history + 1000
 
 
 def test_live_transcript_links_aliases_and_drops_the_oldest_recordings(tmp_path):

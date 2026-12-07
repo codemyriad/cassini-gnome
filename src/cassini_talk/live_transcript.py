@@ -16,6 +16,7 @@ last read, so an 11-hour recording never makes the UI rebuild what it has.
 
 from __future__ import annotations
 
+import heapq
 import itertools
 import threading
 from bisect import bisect_right
@@ -118,17 +119,29 @@ class LiveTranscripts:
             for key in [key for key, value in self._by_folder.items() if id(value) in drop]:
                 del self._by_folder[key]
 
-    def since(self, directory, cursor=None) -> tuple[tuple[LiveSegment, ...], tuple[int, int], bool]:
+    def since(
+        self, directory, cursor=None, limit: int | None = None
+    ) -> tuple[tuple[LiveSegment, ...], tuple[int, int], bool]:
         """Segments that arrived after *cursor*, the cursor to pass next time, and whether
-        the reader must start over (first read, or a different transcript now)."""
+        the reader must start over (first read, or a different transcript now).
+
+        With *limit*, a reader starting over gets only the newest *limit* segments in
+        session order, and a later read at most the *limit* newest of what arrived, so
+        opening an 11-hour recording costs *limit* segments, not the meeting.
+        """
         serial, seen = cursor if cursor is not None else (0, 0)
         with self._lock:
             transcript = self._by_folder.get(self._key(directory))
             if transcript is None:
                 return (), (0, 0), serial != 0
             reset = transcript.serial != serial
-            start = 0 if reset else seen
-            return tuple(transcript.arrivals[start:]), (transcript.serial, len(transcript.arrivals)), reset
+            next_cursor = (transcript.serial, len(transcript.arrivals))
+            if reset and limit is not None:
+                return tuple(transcript.segments[-limit:] if limit > 0 else ()), next_cursor, True
+            arrived = transcript.arrivals[0 if reset else seen :]
+        if limit is not None and len(arrived) > limit:
+            arrived = sorted(heapq.nlargest(limit, arrived)) if limit > 0 else []
+        return tuple(arrived), next_cursor, reset
 
     def has(self, directory) -> bool:
         with self._lock:
