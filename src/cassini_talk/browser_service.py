@@ -7,6 +7,7 @@ it; audio continues over the existing, independently validated recording host.
 
 import argparse
 import contextlib
+import errno
 import json
 import logging
 import os
@@ -64,6 +65,17 @@ PCM_STALE_AFTER = 45
 # inbound frame proves it alive. Two missed pings plus 5 s of slack.
 HEARTBEAT_INTERVAL = 10
 CONTROL_LOSS_AFTER = 25
+# D-1282: why an automatic Stop ends a recording, in the log's words.
+STOP_CAUSES = {
+    "callEnded": "the meeting reports no other participants",
+    "tabClosed": "the meeting tab was closed",
+    "pageGone": f"the meeting page did not return within {BROWSER_RETURN_GRACE} s",
+}
+# D-1282: accept() failures that mean the listener itself is gone. Any other
+# (EMFILE, ENFILE, ENOBUFS, ECONNABORTED, ...) is retried after a short pause,
+# since an accept that fails at once would otherwise spin the loop.
+LISTENER_BROKEN = frozenset((errno.EBADF, errno.EINVAL, errno.ENOTSOCK))
+ACCEPT_RETRY = 0.1
 
 
 @dataclass(frozen=True)
@@ -501,6 +513,8 @@ class BrowserService:
         self._capture_callbacks = threading.local()  # Resume refusal checkpoints also wait off this lock.
         self.capture_parent, self.tap_factory = capture_parent, tap_factory
         self.applications = {}
+        # serve() step -> the failure it last survived (logged in full once).
+        self._serve_failures = {}
         self.application_pids = {}
         self.paused_pids = {}
         self.application_generations = {}
@@ -1139,6 +1153,15 @@ class BrowserService:
             self.close()
             return dict(shutdown=True)
 
+    def _serve_failure(self, step, error):
+        """Log a survived accept-loop failure: in full once, then only on change."""
+        key = f"{type(error).__name__}: {error}"
+        if self._serve_failures.get(step) == key:
+            LOG.debug("Browser service %s failed again: %s", step, key)
+            return
+        self._serve_failures[step] = key
+        LOG.error("Browser service %s failed; recordings continue", step, exc_info=error)
+
     def close(self):
         self.closed.set()
         listener = getattr(self, "_listener", None)
@@ -1458,6 +1481,11 @@ class BrowserService:
             return
         try:
             if problem or self.closed.is_set():
+                LOG.warning(
+                    "Browser audio connection for recording %s ended%s",
+                    capture.capture_id,
+                    f" with a protocol error: {problem}" if problem else " as the browser service closed",
+                )
                 capture.stop(problem, reason="error" if problem else "appQuit", user_stopped=False)
             else:
                 try:
@@ -3208,6 +3236,12 @@ class BrowserService:
                     elif tab not in browser.missing_since:
                         browser.missing_since[tab] = time.monotonic()
                     elif time.monotonic() - browser.missing_since[tab] >= CALL_END_GRACE:
+                        LOG.warning(
+                            "Stopping browser recording %s on tab %s: %s",
+                            state.get("captureId"),
+                            tab,
+                            STOP_CAUSES["callEnded"],
+                        )
                         browser.scheduled.add(tab)
                         tasks.append((f"{browser.id}:{tab}", "stop", None))
                         browser.missing_since[tab] = float("inf")
@@ -3430,6 +3464,7 @@ class BrowserService:
             else:
                 # Save before waiting for a potentially unreachable extension.
                 reason = action.partition(":")[2] or "user"
+                LOG.warning("Stopping browser recording %s: %s (call lifecycle)", key, STOP_CAUSES.get(reason, reason))
                 capture.stop(reason=reason, user_stopped=False)
                 if identifier is not None:
                     self.command(identifier, "stop", reason=reason, expected_capture=key)
@@ -4104,27 +4139,53 @@ class BrowserService:
                 if ready:
                     ready.set()
                 idle_since = time.monotonic()
+                cause = "it was asked to close"
                 try:
-                    while not self.closed.is_set() and path.parent.is_dir():
+                    while not self.closed.is_set():
+                        if not path.parent.is_dir():
+                            cause = "its socket directory was removed"
+                            break
+                        connection = None
                         try:
                             connection, _ = server.accept()
-                            _, uid, _ = struct.unpack(
-                                "3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-                            )
-                            if uid != os.getuid():
-                                connection.close()
-                                continue
-                            idle_since = time.monotonic()
-                            threading.Thread(target=self.handle, args=(connection,), daemon=True).start()
                         except TimeoutError:
                             pass
-                        except OSError:
+                        except OSError as error:
                             if self.closed.is_set():
                                 break
-                            raise
+                            if error.errno in LISTENER_BROKEN:
+                                cause = f"its listening socket failed: {error}"
+                                raise
+                            # D-1282: a full descriptor table or an aborted
+                            # peer is transient. Exiting here would finish every
+                            # recording this broker owns, mid-meeting.
+                            self._serve_failure("accept", error)
+                            self.closed.wait(ACCEPT_RETRY)
+                        if connection is not None:
+                            self._serve_failures.pop("accept", None)
+                            try:
+                                _, uid, _ = struct.unpack(
+                                    "3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                                )
+                                if uid != os.getuid():
+                                    connection.close()
+                                else:
+                                    idle_since = time.monotonic()
+                                    threading.Thread(target=self.handle, args=(connection,), daemon=True).start()
+                            except Exception as error:
+                                connection.close()
+                                self._serve_failure("admit", error)
                         # UI/PCM traffic may keep accept() busy indefinitely;
                         # call-end, return and transport deadlines must still advance.
-                        self.tick()
+                        try:
+                            self.tick()
+                        except Exception as error:
+                            # D-1282: one bad inventory row or policy bug must
+                            # not take down the broker and every live capture
+                            # with it. The next tick decides again.
+                            self._serve_failure("tick", error)
+                        else:
+                            self._serve_failures.pop("tick", None)
                         if idle_timeout is not None:
                             with self.lock:
                                 active = (
@@ -4135,18 +4196,29 @@ class BrowserService:
                             if active:
                                 idle_since = time.monotonic()
                             elif time.monotonic() - idle_since >= idle_timeout:
+                                cause = "it was idle"
                                 break
+                except BaseException as error:
+                    if isinstance(error, KeyboardInterrupt):
+                        cause = "it was interrupted (SIGINT)"
+                    elif not isinstance(error, OSError) or error.errno not in LISTENER_BROKEN:
+                        cause = f"{type(error).__name__}: {error}"
+                    raise
                 finally:
                     self._listener = None
                     path.unlink(missing_ok=True)
                     with self.lock:
                         captures = list(self.captures.values())
-                    for capture in captures:
-                        if capture.directory is not None and not capture.finished:
-                            try:
-                                capture.stop("Recording service closed", user_stopped=False)
-                            except (OSError, ValueError, TimeoutError):
-                                LOG.exception("Could not finish service-owned capture")
+                    live = [c for c in captures if c.directory is not None and not c.finished]
+                    if live:
+                        LOG.warning("Browser service closing because %s; finishing %d recording(s)", cause, len(live))
+                    else:
+                        LOG.info("Browser service closing because %s", cause)
+                    for capture in live:
+                        try:
+                            capture.stop("Recording service closed", user_stopped=False)
+                        except (OSError, ValueError, TimeoutError):
+                            LOG.exception("Could not finish service-owned capture")
                     self.workers.shutdown(wait=False, cancel_futures=True)
 
 
