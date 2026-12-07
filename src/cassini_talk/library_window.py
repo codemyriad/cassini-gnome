@@ -188,7 +188,7 @@ class LibraryWindow(Adw.ApplicationWindow):
         self._activity_timer = GLib.timeout_add_seconds(1, self._activity_tick)
         self.companion_available_changed()
         self.drawn_from_warm = False
-        self._hydrating = False
+        self._awaiting_first_scan = True
         self.monitor.refresh()
         self.connect("close-request", self._close)
         self.connect(
@@ -682,6 +682,7 @@ class LibraryWindow(Adw.ApplicationWindow):
     def _library_scanned(self, snapshot):
         if hasattr(self, "_stars"):
             LibraryWindow._ensure_star_store(self)
+        self._awaiting_first_scan = False
         self._source_snapshot = snapshot
         self.get_application().meeting_trash.scanned(snapshot, self.monitor.scan_started)
         self._updated(snapshot)
@@ -691,20 +692,18 @@ class LibraryWindow(Adw.ApplicationWindow):
 
         Only the rows, the selection and the open meeting are drawn: the app-level
         observers (writing down, voice sync, recovery, trash) wait for this window's
-        own scan, which follows immediately and replaces this snapshot.
+        own first scan, even if capture activity or timers reproject this snapshot
+        before that scan finishes.
         """
         kept = warm.take(self.monitor.scanner.root) if warm is not None else None
         if kept is None:
             return
+        self._awaiting_first_scan = True
+        self._pending = True  # Still waiting for this window's own scan.
         self._source_snapshot = kept.snapshot
         self._pending_selection = kept.selected_key
-        self._hydrating = True
-        try:
-            self._updated(kept.snapshot)
-        finally:
-            self._hydrating = False
+        self._updated(kept.snapshot)
         self.drawn_from_warm = True
-        self._pending = True  # Still waiting for this window's own scan.
 
     def _keep_warm(self):
         warm = getattr(self.get_application(), "warm_library", None)
@@ -2254,14 +2253,14 @@ class LibraryWindow(Adw.ApplicationWindow):
     def _updated(self, snapshot):
         self._activity_day = (fmt._local(self.now_ms, self.tz).date(), self.tz)
         snapshot = self._project_activity(snapshot)
-        hydrating = getattr(self, "_hydrating", False)
+        awaiting_scan = getattr(self, "_awaiting_first_scan", False)
         if recovery := getattr(self.get_application(), "library_recovery", None):
-            if not hydrating:
+            if not awaiting_scan:
                 recovery.observe(snapshot)
             snapshot = recovery.project(snapshot)
         snapshot = self.get_application().meeting_trash.project(snapshot)
         fresh_scan = snapshot is not self.snapshot
-        if not hydrating:
+        if not awaiting_scan:
             # A kept snapshot is an old observation: phase changes and queued
             # writing down are judged from this window's own first scan.
             self.get_application().observe_library(snapshot, self._observed_phases)
@@ -2345,18 +2344,21 @@ class LibraryWindow(Adw.ApplicationWindow):
         pending_row = any(m.key == self._pending_selection for m in snapshot.meetings)
         if snapshot.unavailable:
             if not pending_row and self._list_signature == ("offline",):
-                self._pending = False
+                if not awaiting_scan:
+                    self._pending = False
                 return
             groups, layout, group_layout_key = (), None, None
         elif not snapshot.meetings and not import_cards:
             if not pending_row and self._list_signature == ("empty",) and not self.search_page:
-                self._pending = False
+                if not awaiting_scan:
+                    self._pending = False
                 return
             groups, layout, group_layout_key = (), None, None
         elif not snapshot.meetings:
             if self._list_signature == ("empty_importing",):
                 LibraryWindow._sync_import_rows(self, active_imports)
-                self._pending = False
+                if not awaiting_scan:
+                    self._pending = False
                 if hasattr(self, "sidebar_header"):
                     self._queue_sidebar_scrolled()
                 return
@@ -2399,7 +2401,8 @@ class LibraryWindow(Adw.ApplicationWindow):
                 finally:
                     self._updating_rows_selection = False
                     self._updated_meeting = None
-                self._pending = False
+                if not awaiting_scan:
+                    self._pending = False
                 LibraryWindow._apply_library_filter(self)
                 if hasattr(self, "sidebar_header"):
                     self._queue_sidebar_scrolled()
@@ -2503,7 +2506,8 @@ class LibraryWindow(Adw.ApplicationWindow):
         finally:
             self._updating_rows_selection = False
         self.loading.set_spinning(False)
-        self._pending = False
+        if not awaiting_scan:
+            self._pending = False
         LibraryWindow._apply_library_filter(self)
         if hasattr(self, "sidebar_header"):
             self._queue_sidebar_scrolled()
