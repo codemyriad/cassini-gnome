@@ -271,8 +271,35 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not window.player.playing and not window.play_button.get_sensitive()
     audio_path.write_bytes(original_audio)
     until(lambda: window.selected.has_audio)
+    kept_key = window.selected.key
     window.close()
     assert not window.player.playing
+    # D-1274: reopening from the menu/indicator while the process stays shows
+    # the Library and the open meeting at once, never the loading spinner.
+    first_sight = []
+
+    def reopened_drawn():
+        reopened = next((w for w in app.get_windows() if isinstance(w, LibraryWindow) and w is not window), None)
+        if reopened is not None and not first_sight:
+            first_sight.append(
+                (
+                    reopened.drawn_from_warm,
+                    reopened.root_box.get_visible_child_name(),
+                    reopened.selected.key if reopened.selected else None,
+                    reopened.meeting_page.meeting.key if reopened.meeting_page else None,
+                )
+            )
+        return reopened
+
+    app.activate()
+    until(lambda: reopened_drawn() is not None)
+    reopened = reopened_drawn()
+    assert first_sight == [(True, "library", kept_key, kept_key)], first_sight
+    assert reopened.loading.get_spinning() is False
+    until(lambda: not reopened._pending)
+    assert reopened.root_box.get_visible_child_name() == "library"
+    assert reopened.selected.key == kept_key and len(reopened.snapshot.meetings) == 9
+    reopened.close()
     os.environ["CASSINI_LIBRARY_DIR"] = str(fixtures / "received-only/root")
     os.environ["CASSINI_SCREENSHOT_ACTIVITY"] = str(fixtures / "received-only/activity.json")
     app.activate()

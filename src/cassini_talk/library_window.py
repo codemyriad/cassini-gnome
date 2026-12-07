@@ -176,12 +176,19 @@ class LibraryWindow(Adw.ApplicationWindow):
         self.root_box.add_named(self.loading, "loading")
         self.root_box.set_visible_child_name("loading")
         self._activity = dict(self._fixture_activity)
-        self.monitor = LibraryMonitor(self._library_scanned, capture_activity=lambda: self._activity)
+        warm = getattr(application, "warm_library", None)
+        self.monitor = LibraryMonitor(
+            self._library_scanned,
+            capture_activity=lambda: self._activity,
+            scanner=warm.scanner if warm is not None else None,
+        )
         self._ensure_star_store()
         # Native clocks, meters and date grouping also need this tick when the
         # optional host browser bridge is unavailable or still being probed.
         self._activity_timer = GLib.timeout_add_seconds(1, self._activity_tick)
         self.companion_available_changed()
+        self.drawn_from_warm = False
+        self._hydrating = False
         self.monitor.refresh()
         self.connect("close-request", self._close)
         self.connect(
@@ -240,6 +247,8 @@ class LibraryWindow(Adw.ApplicationWindow):
         keys.connect("key-pressed", self._trash_key)
         self.add_controller(keys)
         self._refresh_export()
+        # Once every action exists: the kept rows and meeting use them (D-1274).
+        self._draw_warm(warm)
 
     def toast(self, message):
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(message)))
@@ -676,6 +685,33 @@ class LibraryWindow(Adw.ApplicationWindow):
         self._source_snapshot = snapshot
         self.get_application().meeting_trash.scanned(snapshot, self.monitor.scan_started)
         self._updated(snapshot)
+
+    def _draw_warm(self, warm):
+        """D-1274: a reopened window shows the Library its predecessor showed, at once.
+
+        Only the rows, the selection and the open meeting are drawn: the app-level
+        observers (writing down, voice sync, recovery, trash) wait for this window's
+        own scan, which follows immediately and replaces this snapshot.
+        """
+        kept = warm.take(self.monitor.scanner.root) if warm is not None else None
+        if kept is None:
+            return
+        self._source_snapshot = kept.snapshot
+        self._pending_selection = kept.selected_key
+        self._hydrating = True
+        try:
+            self._updated(kept.snapshot)
+        finally:
+            self._hydrating = False
+        self.drawn_from_warm = True
+        self._pending = True  # Still waiting for this window's own scan.
+
+    def _keep_warm(self):
+        warm = getattr(self.get_application(), "warm_library", None)
+        if warm is None:
+            return
+        selected = self.selected.key if self.selected is not None else None
+        warm.keep(self.monitor.scanner.root, self._source_snapshot, selected)
 
     def _library_loaded(self, meeting):
         # A direct Open result is a newer observation than the cached scan.
@@ -2218,15 +2254,20 @@ class LibraryWindow(Adw.ApplicationWindow):
     def _updated(self, snapshot):
         self._activity_day = (fmt._local(self.now_ms, self.tz).date(), self.tz)
         snapshot = self._project_activity(snapshot)
+        hydrating = getattr(self, "_hydrating", False)
         if recovery := getattr(self.get_application(), "library_recovery", None):
-            recovery.observe(snapshot)
+            if not hydrating:
+                recovery.observe(snapshot)
             snapshot = recovery.project(snapshot)
         snapshot = self.get_application().meeting_trash.project(snapshot)
         fresh_scan = snapshot is not self.snapshot
-        self.get_application().observe_library(snapshot, self._observed_phases)
-        self._observed_phases = {
-            m.key: (m.lifecycle, m.capture_state, m.published_file is not None) for m in snapshot.meetings
-        }
+        if not hydrating:
+            # A kept snapshot is an old observation: phase changes and queued
+            # writing down are judged from this window's own first scan.
+            self.get_application().observe_library(snapshot, self._observed_phases)
+            self._observed_phases = {
+                m.key: (m.lifecycle, m.capture_state, m.published_file is not None) for m in snapshot.meetings
+            }
         self.snapshot = snapshot
         # The privacy line names the Library folder in use (firstRun.privacy.computer), so it follows a move.
         privacy = self._privacy_markup()
@@ -3182,6 +3223,7 @@ class LibraryWindow(Adw.ApplicationWindow):
         self._trash_close_flags = (getattr(app, "_capture_close_allowed", False), app._closing_background_windows)
         if app.meeting_trash.flush(self._close_after_trash):
             return True
+        self._keep_warm()
         self.get_application().window_closing(self)
         if self.recording_details_dialog and not self.recording_details_dialog.closed:
             self.recording_details_dialog.force_close()

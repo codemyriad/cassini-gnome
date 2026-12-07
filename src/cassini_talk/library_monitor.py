@@ -15,8 +15,10 @@ LOG = logging.getLogger(__name__)
 
 
 class LibraryMonitor:
-    def __init__(self, callback, root=None, *, capture_activity=None, debounce_ms=250, max_wait_ms=2000):
-        self.scanner = LibraryScanner(root) if root is not None else LibraryCollectionScanner()
+    def __init__(self, callback, root=None, *, capture_activity=None, debounce_ms=250, max_wait_ms=2000, scanner=None):
+        if scanner is None:
+            scanner = LibraryScanner(root) if root is not None else LibraryCollectionScanner()
+        self.scanner = scanner
         self.callback = callback
         self.capture_activity = capture_activity or (lambda: {})
         self.debounce_ms = debounce_ms
