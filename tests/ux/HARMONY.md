@@ -85,8 +85,9 @@ Every badge is a pill (`22 px` tall, `12 px` weight-600 text, `8 px` horizontal 
 
 What the person can do (canvas "States" board):
 - recording: rename, add a note, Stop.
+  On GNOME (D-1283), when the computer has room, the lines recognised so far appear under "Transcript so far" below what is recorded; a busy computer pauses this without touching the capture, and Stop's transcription writes the meeting down as usual.
 - saving: nothing; the audio is already safe.
-- transcribing: play, rename; on iOS and Android, read live draft turns under "Transcript so far" as they arrive, while on macOS and GNOME the transcript area stays empty until transcription finishes because the desktop engine does not stream lines (L-45).
+- transcribing: play, rename; on iOS and Android, read live draft turns under "Transcript so far" as they arrive, while on macOS the transcript area stays empty until transcription finishes because the desktop engine does not stream lines (L-45). GNOME shows the transcript so far (D-1162), and before its first published words the lines it recognised while recording, under "Transcript so far" (D-1283).
 - ready: everything.
 - interrupted: everything, on what was captured. This is history, not an error.
 - received: everything except transcribing it again.
