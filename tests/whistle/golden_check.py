@@ -37,7 +37,7 @@ def load_text_exceptions(path=None):
     return json.loads(raw)
 
 
-RUNNER_VARIANTS_SHA256 = "a4ba8b7f489fa1ddc08340dca577593ba920533a84d17f27c7bdf4d01e837b78"
+RUNNER_VARIANTS_SHA256 = "782e68c6b07a5f14587dbb95926b0d84a2eb6d710e51aaacaaa7cff47bb700e0"
 
 
 def _engine_matches(engine, pins):
