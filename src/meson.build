@@ -201,6 +201,7 @@ talk_sources = files(
   'cassini_talk/strings.json',
   'cassini_talk/library.py',
   'cassini_talk/library_v2_index.py',
+  'cassini_talk/library_warm.py',
   'cassini_talk/library_publication.py',
   'cassini_talk/publication_state.py',
   'cassini_talk/library_recovery.py',

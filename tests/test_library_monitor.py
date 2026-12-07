@@ -436,3 +436,18 @@ def test_monitor_follows_hidden_capture_and_root_publish_without_manual_refresh(
         spin_until(lambda: snapshots[-1].meetings[0].published_missing)
     finally:
         monitor.close()
+
+
+def test_monitor_reuses_a_given_scanner_and_its_caches(tmp_path):
+    """D-1274: a reopened window's monitor scans with the app's warm scanner."""
+    from cassini_talk.library import LibraryScanner
+
+    scanner = LibraryScanner(tmp_path)
+    snapshots = []
+    monitor = LibraryMonitor(snapshots.append, scanner=scanner, debounce_ms=1)
+    try:
+        assert monitor.scanner is scanner
+        monitor.refresh()
+        spin_until(lambda: bool(snapshots))
+    finally:
+        monitor.close()

@@ -168,6 +168,10 @@ class CassiniApplication(Adw.Application):
         from .meeting_trash import MeetingTrash
 
         self.meeting_trash = MeetingTrash(self)
+        from .library_warm import WarmLibrary
+
+        # D-1274: a reopened window draws the last Library at once from a warm scanner.
+        self.warm_library = WarmLibrary()
         self.set_option_context_parameter_string(_("[FILE…]"))
 
         self._add_action("open", self.on_open, ["<primary>o"])
