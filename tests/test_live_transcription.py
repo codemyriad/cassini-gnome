@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from cassini_talk import live_resources, recognition_cache
-from cassini_talk.live_resources import LiveTranscriptionGate, Sample, free_cpus, read_sample
+from cassini_talk.live_resources import LiveTranscriptionGate, QuotaSample, Sample, free_cpus, read_sample
 from cassini_talk.live_transcript import LiveSegment, LiveTranscripts, segment_text
 from cassini_talk.recording_session import RecordingSession
 from cassini_talk.transcription import (
@@ -187,13 +187,24 @@ def test_free_cpus_counts_only_the_permitted_cpus(tmp_path):
     assert free_cpus(Sample(total=0, idle=0, cpus=8), child, 4) is None
 
 
+def write_cgroup_scope(directory, quota_cpus, usage_usec):
+    directory.mkdir(parents=True, exist_ok=True)
+    quota_text = "max" if quota_cpus is None else str(int(quota_cpus * 100000))
+    (directory / "cpu.max").write_text(f"{quota_text} 100000\n")
+    (directory / "cpu.stat").write_text(f"usage_usec {usage_usec}\nuser_usec 0\nsystem_usec 0\n")
+    return directory
+
+
 def write_cgroup(root, quota_cpus, usage_usec):
-    scope = root / "user.slice" / "app"
-    scope.mkdir(parents=True, exist_ok=True)
-    (root / "cpu.max").write_text("max 100000\n")
-    (scope / "cpu.max").write_text(f"{quota_cpus * 100000} 100000\n")
-    (scope / "cpu.stat").write_text(f"usage_usec {usage_usec}\nuser_usec 0\nsystem_usec 0\n")
-    return scope
+    write_cgroup_scope(root, None, 0)
+    return write_cgroup_scope(root / "user.slice" / "app", quota_cpus, usage_usec)
+
+
+def write_worker_stat(proc, pid, ticks):
+    worker = proc / str(pid)
+    worker.mkdir(parents=True, exist_ok=True)
+    fields = ["S"] + ["0"] * 10 + [str(ticks), "0"] + ["0"] * 30
+    (worker / "stat").write_text(f"{pid} (worker) " + " ".join(fields) + "\n")
 
 
 def test_free_cpus_under_a_cgroup_quota_counts_the_quota_and_takes_out_the_child(tmp_path):
@@ -212,7 +223,7 @@ def test_free_cpus_under_a_cgroup_quota_counts_the_quota_and_takes_out_the_child
     write_stat(proc, {0, 1, 2, 3}, 100)
     write_cgroup(cgroup, 4, 0)
     previous = sample()
-    assert previous.quota == pytest.approx(4.0)
+    assert previous.quotas == (QuotaSample("/user.slice/app", 4.0, 0),)
     # One second later: the cgroup used 4 CPU-seconds.
     write_stat(proc, {0, 1, 2, 3}, 200)
     write_cgroup(cgroup, 4, 4_000_000)
@@ -224,15 +235,22 @@ def test_free_cpus_under_a_cgroup_quota_counts_the_quota_and_takes_out_the_child
 
     # Half the quota used, all of it the recognition child: the child never pauses itself.
     ticks = live_resources.TICKS_PER_SECOND
-    start = Sample(total=0, idle=0, worker=0, worker_pid=7, cpus=32, quota=4.0, quota_usage=0, clock=0)
+    start = Sample(
+        total=0,
+        idle=0,
+        worker=0,
+        worker_pid=7,
+        cpus=32,
+        quotas=(QuotaSample("/user.slice/app", 4.0, 0),),
+        clock=0,
+    )
     after = Sample(
         total=32 * ticks,
         idle=30 * ticks,
         worker=2 * ticks,
         worker_pid=7,
         cpus=32,
-        quota=4.0,
-        quota_usage=2_000_000,
+        quotas=(QuotaSample("/user.slice/app", 4.0, 2_000_000),),
         clock=1_000_000,
     )
     assert free_cpus(start, after, 4) == pytest.approx(4.0)
@@ -243,13 +261,86 @@ def test_free_cpus_under_a_cgroup_quota_counts_the_quota_and_takes_out_the_child
         worker=ticks,
         worker_pid=7,
         cpus=32,
-        quota=4.0,
-        quota_usage=4_000_000,
+        quotas=(QuotaSample("/user.slice/app", 4.0, 4_000_000),),
         clock=1_000_000,
     )
     assert free_cpus(start, others, 4) == pytest.approx(1.0)
-    # The quota appeared or changed between samples: not comparable.
-    assert free_cpus(Sample(total=0, idle=0, worker_pid=7, cpus=32), after, 4) is None
+    # The quota appeared, disappeared or changed between samples: not comparable.
+    no_quota = Sample(total=0, idle=0, worker_pid=7, cpus=32)
+    assert free_cpus(no_quota, after, 4) is None
+    assert free_cpus(start, Sample(total=32 * ticks, idle=30 * ticks, worker_pid=7, cpus=32), 4) is None
+
+
+def test_free_cpus_under_nested_cgroup_quotas_takes_the_tightest_remaining_headroom(tmp_path):
+    # Review of #505 round 2: Cassini's idle 4-CPU cgroup sits beneath an 8-CPU parent
+    # fully consumed by siblings; the gate must see ~0 free CPUs and defer recognition.
+    proc = tmp_path / "proc"
+    (proc / "self").mkdir(parents=True)
+    (proc / "self" / "cgroup").write_text("0::/user.slice/app\n")
+    (proc / "meminfo").write_text("MemAvailable: 8000000 kB\n")
+    cgroup = tmp_path / "cgroup"
+    parent = cgroup / "user.slice"
+    app = parent / "app"
+    everything = set(range(32))
+    ticks = live_resources.TICKS_PER_SECOND
+    now = [0]
+
+    def sample(worker_pid=None):
+        return read_sample(worker_pid, proc=proc, affinity=everything, cgroup_root=cgroup, clock=lambda: now[0])
+
+    write_cgroup_scope(cgroup, None, 0)
+    write_cgroup_scope(parent, 8, 0)
+    write_cgroup_scope(app, 4, 0)
+    write_stat(proc, set(range(8)), ticks)
+    previous = sample()
+    assert previous.quotas == (QuotaSample("/user.slice", 8.0, 0), QuotaSample("/user.slice/app", 4.0, 0))
+
+    # One second later: siblings exhaust the 8-CPU parent while Cassini's 4-CPU child is idle.
+    write_cgroup_scope(parent, 8, 8_000_000)
+    write_cgroup_scope(app, 4, 0)
+    write_stat(proc, set(range(8)), 2 * ticks)
+    now[0] = 1_000_000_000
+    current = sample()
+    headroom = free_cpus(previous, current, 4)
+    assert headroom == pytest.approx(0.0)
+    gate = LiveTranscriptionGate(probe=lambda _pid: None, cpus=4)
+    assert gate.observe(headroom, 8 * GIB) is False
+
+    # Recognition child runs inside both scopes: its usage is subtracted in each scope without
+    # double-subtracting, and the smaller remaining headroom wins.
+    write_worker_stat(proc, 7, 0)
+    write_cgroup_scope(parent, 8, 10_000_000)
+    write_cgroup_scope(app, 4, 1_000_000)
+    write_stat(proc, set(range(6)), 3 * ticks)
+    now[0] = 2_000_000_000
+    s0 = sample(worker_pid=7)
+
+    # Siblings use 3.5 CPUs, Cassini non-worker uses 0.5 CPUs, recognition child uses 2.0 CPUs:
+    # parent delta = 6.0 CPUs -> headroom 8.0 - (6.0 - 2.0) = 4.0;
+    # app delta    = 2.5 CPUs -> headroom 4.0 - (2.5 - 2.0) = 3.5.
+    write_worker_stat(proc, 7, 2 * ticks)
+    write_cgroup_scope(parent, 8, 16_000_000)
+    write_cgroup_scope(app, 4, 3_500_000)
+    write_stat(proc, set(range(6)), 4 * ticks)
+    now[0] = 3_000_000_000
+    s1 = sample(worker_pid=7)
+    roomy = free_cpus(s0, s1, 4)
+    assert roomy == pytest.approx(3.5)
+    assert gate.observe(roomy, 8 * GIB) is True
+
+    # Siblings now consume 6.5 CPUs while the recognition child uses 1.5 CPUs in both scopes:
+    # parent delta = 8.0 CPUs -> headroom 8.0 - (8.0 - 1.5) = 1.5;
+    # app delta    = 1.5 CPUs -> headroom 4.0 - (1.5 - 1.5) = 4.0;
+    # minimum headroom is 1.5 (< PAUSE_FREE_CPUS).
+    write_worker_stat(proc, 7, int(3.5 * ticks))
+    write_cgroup_scope(parent, 8, 24_000_000)
+    write_cgroup_scope(app, 4, 5_000_000)
+    write_stat(proc, set(range(8)), 5 * ticks)
+    now[0] = 4_000_000_000
+    s2 = sample(worker_pid=7)
+    tight = free_cpus(s1, s2, 4)
+    assert tight == pytest.approx(1.5)
+    assert LiveTranscriptionGate(probe=lambda _pid: None, cpus=4).observe(tight, 8 * GIB) is False
 
 
 # --- Live transcript store -------------------------------------------------------------------

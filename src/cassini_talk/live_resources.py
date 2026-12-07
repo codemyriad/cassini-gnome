@@ -9,10 +9,11 @@ recognition never pauses itself:
 
     free CPUs = permitted CPUs × (1 − busy share without the recognition child)
 
-measured only on the CPUs this process may run on (its affinity), and, under a
-cgroup CPU quota, also as quota − the cgroup's usage without the child; the
-smaller of the two counts. Idle CPUs elsewhere on the host are no room for
-Cassini. It also looks at MemAvailable. Hysteresis keeps it from flapping: it pauses only after
+measured only on the CPUs this process may run on (its affinity), and, under
+cgroup CPU quotas, also as quota − each quota-bearing cgroup's usage without the
+child; the smallest remaining headroom counts. Idle CPUs elsewhere on the host
+are no room for Cassini. It also looks at MemAvailable. Hysteresis keeps it from
+flapping: it pauses only after
 two busy samples in a row (or at once when memory is tight) and resumes only
 with clearly more room than it paused at. Paused, capture is untouched; the
 audio stays on disk and Stop's normal transcription finishes the meeting.
@@ -60,13 +61,23 @@ TICKS_PER_SECOND = _ticks_per_second()
 
 
 @dataclass(frozen=True)
+class QuotaSample:
+    """One quota-bearing cgroup scope at a sample instant."""
+
+    path: str
+    quota: float
+    usage: int
+
+
+@dataclass(frozen=True)
 class Sample:
     """Cumulative CPU time and available memory at one instant.
 
     total and idle are clock ticks summed over the *cpus* permitted CPUs (None:
-    the caller's count applies). Under a cgroup CPU quota, *quota* is that quota
-    in CPUs, *quota_usage* the cumulative usage (µs) of the cgroup holding it,
-    and *clock* a monotonic time (µs) taken with it.
+    the caller's count applies). Under cgroup CPU quotas, *quotas* lists every
+    quota-bearing cgroup covering this process (self and ancestors) with its
+    quota in CPUs and cumulative usage (µs), and *clock* is a monotonic time
+    (µs) taken with them.
     """
 
     total: int
@@ -75,8 +86,7 @@ class Sample:
     worker_pid: int | None = None
     memory_available: int | None = None
     cpus: int | None = None
-    quota: float | None = None
-    quota_usage: int | None = None
+    quotas: tuple[QuotaSample, ...] = ()
     clock: int | None = None
 
 
@@ -127,23 +137,23 @@ def _affinity():
         return None
 
 
-def _quota_scope(cgroup_root: Path, proc_cgroup: Path) -> tuple[Path, float] | None:
-    """The cgroup (v2) holding the tightest CPU quota over this process, and that quota in CPUs."""
-    candidates = [cgroup_root]
+def _quota_scopes(cgroup_root: Path, proc_cgroup: Path) -> list[tuple[str, Path, float]]:
+    """Every quota-bearing cgroup (v2) covering this process, from root to leaf."""
+    root = cgroup_root.resolve()
+    chain: list[Path] = []
     try:
         for line in proc_cgroup.read_text().splitlines():
             if line.startswith("0::"):
-                root = cgroup_root.resolve()
                 current = (root / line[3:].strip().lstrip("/")).resolve()
                 if current.is_relative_to(root):
                     while current != root:
-                        candidates.append(current)
+                        chain.append(current)
                         current = current.parent
                 break
     except (OSError, ValueError):
         pass
-    tightest = None
-    for directory in candidates:
+    scopes: list[tuple[str, Path, float]] = []
+    for directory in (root, *reversed(chain)):
         try:
             quota_text, period_text = (directory / "cpu.max").read_text().split()
             if quota_text == "max":
@@ -151,9 +161,11 @@ def _quota_scope(cgroup_root: Path, proc_cgroup: Path) -> tuple[Path, float] | N
             quota, period = int(quota_text), int(period_text)
         except (OSError, ValueError):
             continue
-        if quota > 0 and period > 0 and (tightest is None or quota / period < tightest[1]):
-            tightest = (directory, quota / period)
-    return tightest
+        if quota > 0 and period > 0:
+            rel = directory.relative_to(root)
+            scope_path = "/" if rel == Path(".") else f"/{rel.as_posix()}"
+            scopes.append((scope_path, directory, quota / period))
+    return scopes
 
 
 def _cgroup_usage(directory: Path) -> int | None:
@@ -207,10 +219,12 @@ def read_sample(
     if stat is None:
         return None
     total, idle, cpus = stat
-    quota = quota_usage = now = None
-    scope = _quota_scope(cgroup_root, proc / "self" / "cgroup")
-    if scope is not None and (usage := _cgroup_usage(scope[0])) is not None:
-        quota, quota_usage, now = scope[1], usage, clock() // 1000
+    quotas = tuple(
+        QuotaSample(path=path, quota=quota, usage=usage)
+        for path, directory, quota in _quota_scopes(cgroup_root, proc / "self" / "cgroup")
+        if (usage := _cgroup_usage(directory)) is not None
+    )
+    now = clock() // 1000 if quotas else None
     return Sample(
         total=total,
         idle=idle,
@@ -218,8 +232,7 @@ def read_sample(
         worker_pid=worker_pid,
         memory_available=_memory_available(proc),
         cpus=cpus,
-        quota=quota,
-        quota_usage=quota_usage,
+        quotas=quotas,
         clock=now,
     )
 
@@ -227,8 +240,9 @@ def read_sample(
 def free_cpus(previous: Sample, current: Sample, cpus: int) -> float | None:
     """CPUs left by everything but the recognition child between two samples, or None.
 
-    Counted on the permitted CPUs only, and under a quota no more than the quota
-    leaves (the child runs in the same cgroup, so its usage is taken out there too).
+    Counted on the permitted CPUs only, and under cgroup quotas no more than the
+    tightest remaining headroom across self and every quota-bearing ancestor
+    (the child runs inside all of them, so its usage is taken out in each scope).
     """
     elapsed = current.total - previous.total
     if elapsed <= 0:
@@ -241,20 +255,21 @@ def free_cpus(previous: Sample, current: Sample, cpus: int) -> float | None:
     busy = min(max(busy, 0), elapsed)
     scope = current.cpus if current.cpus is not None else cpus
     free = scope * (1.0 - busy / elapsed)
-    if current.quota is not None:
+    if previous.quotas or current.quotas:
         if (
-            previous.quota != current.quota
-            or previous.quota_usage is None
-            or current.quota_usage is None
+            len(previous.quotas) != len(current.quotas)
             or previous.clock is None
             or current.clock is None
             or current.clock <= previous.clock
         ):
             return None
         wall = current.clock - previous.clock
-        used = max(0, current.quota_usage - previous.quota_usage) / wall
         child = worker * 1_000_000 / TICKS_PER_SECOND / wall
-        free = min(free, current.quota - max(0.0, used - child))
+        for before, after in zip(previous.quotas, current.quotas, strict=True):
+            if before.path != after.path or before.quota != after.quota:
+                return None
+            used = max(0, after.usage - before.usage) / wall
+            free = min(free, after.quota - max(0.0, used - child))
     return max(0.0, free)
 
 
