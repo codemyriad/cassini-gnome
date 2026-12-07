@@ -456,6 +456,11 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
 .recording-change-row { padding: 12px 14px; min-height: 20px; border-radius: 0 0 11px 11px; }
 .recording-change-icon { color: var(--cx-ink-2); }
 .recording-change-label { font-size: 11.25pt; font-weight: 500; color: var(--cx-ink); }
+/* D-1283: “Transcript so far” while recording, and on the transcribing page until its first words. */
+.live-transcript-heading { font-size: 9.75pt; font-weight: 700; color: var(--cx-ink-2); }
+.live-transcript-time { font-size: 9.75pt; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; color: var(--cx-ink-2); min-width: 54px; }
+.live-transcript-text { font-size: 11.25pt; color: var(--cx-ink); }
+.meeting-live-transcript { padding: 24px 48px; }
 .recording-change-chevron { color: var(--cx-ink-3); }
 .recording-path-card { background: var(--app-wash-subtle); border-radius: 12px; padding: 12px 14px; }
 .what-is-recorded { font-size: 11.25pt; }

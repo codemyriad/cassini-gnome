@@ -272,6 +272,21 @@ with tempfile.TemporaryDirectory() as temporary:
         assert not page.lines.get_visible()
         assert not page.write_button.get_visible()
 
+        # D-1283: before the first published words, the blank page shows what transcribing while
+        # recording wrote down, in session order; the transcript replaces it with no empty frame.
+        from cassini_talk.live_transcript import LiveSegment
+
+        assert not page.live_transcript.get_visible()
+        live_store = app._ensure_transcriber().live
+        live_store.add([queued.directory], LiveSegment(65000, "system", "b" * 64 + ":16000", "system", "Second line."))
+        live_store.add([queued.directory], LiveSegment(4000, "microphone", "a" * 64 + ":16000", "microphone", "First."))
+        page.refresh_live()
+        assert page.transcribing_blank.get_visible() and page.live_transcript.get_visible()
+        assert page.live_transcript.heading.get_label() == "Transcript so far"
+        assert page.live_transcript.lines == [("00:00:04", "First."), ("00:01:05", "Second line.")]
+        page.refresh_live()  # Nothing new: nothing rebuilt.
+        assert len(page.live_transcript.lines) == 2
+
         running = replace(meeting, transcript="running", eta_minutes=3)
         live_prog = TranscriptionProgress(
             step="words",
@@ -289,6 +304,8 @@ with tempfile.TemporaryDirectory() as temporary:
             assert "· about 3 min left" in labels(page.transcribing_row)
             # D-1162: the transcript so far shows while transcribing, as on Android.
             assert running.turns and not page.transcribing_blank.get_visible() and page.scroller.get_opacity() == 1.0
+            assert not page.live_transcript.get_visible() and page.live_transcript.lines == []
+            live_store.clear(queued.directory)
             # D-1162 (L-85): Stop while transcribing is a plain flat button in the text colour.
             assert page.transcribing_row.stop_button.has_css_class("flat")
             page._set_narrow(True)

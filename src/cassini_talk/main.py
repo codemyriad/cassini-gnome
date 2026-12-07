@@ -1561,6 +1561,25 @@ class CassiniApplication(Adw.Application):
 
                 GLib.idle_add(deliver)
 
+            live_lock = threading.Lock()
+            live_queued = [False]
+
+            def live_changed(_directory):
+                # D-1283: the follower thread reports each new live line; GTK reads them in one batch.
+                with live_lock:
+                    if live_queued[0]:
+                        return
+                    live_queued[0] = True
+
+                def deliver_live():
+                    with live_lock:
+                        live_queued[0] = False
+                    return self._live_transcript_changed(generation)
+
+                GLib.idle_add(deliver_live)
+
+            from .live_resources import LiveTranscriptionGate
+
             self.transcriber = TranscriptionQueue(
                 changed,
                 finished,
@@ -1572,6 +1591,8 @@ class CassiniApplication(Adw.Application):
                 completed=lambda model: GLib.idle_add(self._model_completed, model),
                 progress_changed=progress_changed,
                 mode=self._effective_transcription_mode(),
+                resource_gate=LiveTranscriptionGate(),
+                live_changed=live_changed,
             )
             library_publication.register_publish_observer(self._on_publish_started, failed=self._on_publish_failed)
         return self.transcriber
@@ -1581,6 +1602,15 @@ class CassiniApplication(Adw.Application):
         if transcriber is None or not hasattr(transcriber, "progress_for"):
             return None
         return transcriber.progress_for(getattr(meeting, "directory", meeting))
+
+    def _live_transcript_changed(self, generation):
+        if self._quitting or generation != self._transcription_generation:
+            return False
+        for window in self.get_windows():
+            for page in (getattr(window, "recording_page", None), getattr(window, "meeting_page", None)):
+                if page is not None and not getattr(page, "_closed", False) and hasattr(page, "refresh_live"):
+                    page.refresh_live()
+        return False
 
     def _transcription_progress_changed(self, generation):
         if self._quitting or generation != self._transcription_generation:

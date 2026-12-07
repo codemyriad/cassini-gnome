@@ -143,6 +143,25 @@ with tempfile.TemporaryDirectory() as tmp:
     assert isinstance(change_box.get_first_child(), Gtk.Image)
     assert isinstance(change_box.get_last_child(), Gtk.Image)
     assert page.title_stack.get_visible_child_name() == "view"
+
+    # D-1283: lines recognised while recording appear under "Transcript so far", in session order,
+    # delivered from the follower thread through one idle batch; hidden until the first line.
+    from cassini_talk.live_transcript import LiveSegment
+
+    assert not page.live_transcript.get_visible()
+    live_queue = app._ensure_transcriber()
+    live_queue.live.add([live.directory], LiveSegment(9000, "microphone", "c" * 64 + ":16000", "microphone", "Later."))
+    live_queue.live_changed(live.directory)
+    until(lambda: page.live_transcript.get_visible())
+    assert page.live_transcript.heading.get_label() == "Transcript so far"
+    live_queue.live.add([live.directory], LiveSegment(2000, "system", "d" * 64 + ":16000", "system", "Earlier."))
+    live_queue.live_changed(live.directory)
+    until(lambda: len(page.live_transcript.lines) == 2)
+    assert page.live_transcript.lines == [("00:00:02", "Earlier."), ("00:00:09", "Later.")]
+    live_queue.live.clear(live.directory)
+    page.refresh_live()
+    assert not page.live_transcript.get_visible() and page.live_transcript.lines == []
+
     page.rename_button.emit("clicked")
     assert page.title_stack.get_visible_child_name() == "edit"
     page.finish_rename()
