@@ -164,12 +164,18 @@ def _await_peer_close(connection, cancelled, *, clock=None):
 
 def reusable(connection, path, *, cancelled=None, clock=None):
     """True: retain this listener; False: it retired and released its lock."""
-    from .browser_service import connect, request
+    from .browser_service import BROKER_ABSENT, connect, request
 
     try:
         status, (pid, uid, _gid) = inspect(connection)
+    except TimeoutError:
+        # A listener that accepted but did not answer in time is alive, only
+        # slow (a recording under load): no evidence that it is closing or
+        # idle, so it keeps its lock and must never be waited out (D-1281).
+        LOG.warning("Browser service did not answer its status in time; keeping it")
+        return True
     except OSError:
-        _wait_released(path, cancelled, clock)
+        _wait_released(path, cancelled, clock)  # EOF or reset: it is closing.
         return False
     if busy(status):
         return True  # Active audio never waits for optional installed-build discovery.
@@ -200,12 +206,16 @@ def reusable(connection, path, *, cancelled=None, clock=None):
                 return True
             try:
                 again = connect(path, timeout=0.5)
-            except OSError:
+            except BROKER_ABSENT:
                 _wait_released(path, cancelled, clock)
                 return False
+            except OSError:
+                return True  # Still listening (a full backlog): never retire it unseen.
             resources.enter_context(again)
             try:
                 latest, peer = inspect(again)
+            except TimeoutError:
+                return True  # Alive but slow to answer: keep it, as above.
             except OSError:
                 _wait_released(path, cancelled, clock)
                 return False
