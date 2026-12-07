@@ -144,7 +144,12 @@ class BrowserWatch:
                 self.profiles_changed()
             at, value, error = future.result()
             if error is not None:
-                LOG.error("Browser inventory update failed", exc_info=error)
+                if isinstance(error, TimeoutError):
+                    # A slow or still-closing broker (D-1281): an unanswered
+                    # poll that the next one retries, not a crash.
+                    LOG.warning("Browser inventory update timed out: %s", error)
+                else:
+                    LOG.error("Browser inventory update failed", exc_info=error)
                 with self.lock:
                     if self.lease is not None:
                         self.lease.close()
