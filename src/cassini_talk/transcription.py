@@ -17,6 +17,7 @@ from pathlib import Path
 from . import recognition_cache
 from .library import LibraryScanner, library_root, meeting_id, track_identity, track_rows
 from .library_edits import mutation, transaction
+from .live_transcript import LiveSegment, LiveTranscripts, segment_text
 from .meeting_store import atomic_json, read_metadata, transcript_snapshot, update_metadata
 from .strings import text
 from .transcript_publish import TranscriptPublisher
@@ -549,8 +550,16 @@ class TranscriptionQueue:
         mode=TranscriptionMode.TRANSCRIBE_WHILE_RECORDING,
         follow_stop_timeout=3.0,
         follow_poll_interval_ms=50,
+        resource_gate=None,
+        live_changed=lambda _directory: None,
     ):
         self.changed, self.finished = changed, finished
+        # D-1283: None runs the follower whenever it may (tests, tools); the app passes a
+        # live_resources.LiveTranscriptionGate so it waits for, and pauses without, free room.
+        self.resource_gate = resource_gate
+        # Called on the follower thread when a recording's live transcript grows.
+        self.live_changed = live_changed
+        self.live = LiveTranscripts()
         self.completed = completed
         self.progress_changed = progress_changed
         # Folders of captures running now. G14 keeps the recorder's reserve
@@ -767,6 +776,8 @@ class TranscriptionQueue:
             if self._matches_aliases(self._follow_aliases, directory):
                 self._signal_follower_stop_locked(drain=False, cancel_client=True)
             warm = self._discard_warm_client_locked() if self._matches_aliases(self._warm_aliases, directory) else None
+        self.live.clear(directory)
+        self.live_changed(directory)
         if warm is not None:
             self._close_client_async(warm)
 
@@ -893,6 +904,8 @@ class TranscriptionQueue:
         cache_model = None
         canonical = directory
         aliases = frozenset((directory,))
+        # Fresh entries waiting for their follow-segment event (D-1283 live transcript).
+        fresh_entries: dict[str, dict] = {}
 
         def check_cache_writable():
             with self.lock:
@@ -927,6 +940,9 @@ class TranscriptionQueue:
                 with self.lock:
                     self._idle.notify_all()
                 return
+            if ev_type == "follow-segment":
+                show_segment(event.get("segment"))
+                return
             if ev_type != "follow-cache":
                 return
             entry = event.get("cacheEntry")
@@ -934,6 +950,8 @@ class TranscriptionQueue:
                 return
             key = entry.get("key")
             value = {name: entry.get(name) for name in ("text", "language", "words")}
+            if recognition_cache.valid_entry(key, value) and len(fresh_entries) < 64:
+                fresh_entries[key] = value
             if not cache_budget.try_add(key, value):
                 return
             cache_dirty = True
@@ -945,6 +963,22 @@ class TranscriptionQueue:
                 pass
             with self.lock:
                 self._idle.notify_all()
+
+        def show_segment(segment):
+            if not isinstance(segment, dict):
+                return
+            key, session_ms, track = segment.get("key"), segment.get("sessionMs"), segment.get("track")
+            if not isinstance(key, str) or type(session_ms) is not int or session_ms < 0 or not isinstance(track, str):
+                return
+            entry = fresh_entries.pop(key, None) or cache_entries.get(key)
+            if entry is None:
+                return
+            kind = segment.get("kind") if isinstance(segment.get("kind"), str) else ""
+            live = LiveSegment(session_ms, track, key, kind, segment_text(entry))
+            with self.lock:
+                current = self._follow_generation == generation and not self.closed
+            if current and self.live.add(aliases, live):
+                self.live_changed(directory)
 
         def register_follow_client(candidate):
             nonlocal client
@@ -970,6 +1004,13 @@ class TranscriptionQueue:
             with self.lock:
                 if self._follow_generation == generation:
                     self._follow_aliases = aliases
+            gate = self.resource_gate
+            if gate is not None:
+                # D-1283: start the model only when the computer has room; capture never waits.
+                gate.reset()
+                while not gate.check():
+                    if gate.wait(stop_event) or not self._follow_still_valid(directory, stop_event, generation):
+                        return
             selected = self.models.choice_for_job() if self.models else "whistle"
             if not self._follow_still_valid(directory, stop_event, generation):
                 return
@@ -1064,7 +1105,16 @@ class TranscriptionQueue:
                 finally:
                     client.diarization = None
                 follow_started = True
+                pause_follow = getattr(client, "pause_follow", None) if gate is not None else None
+                paused = False
                 while not stop_event.is_set() and not self.closed:
+                    if pause_follow is not None:
+                        process = getattr(client, "process", None)
+                        allowed = gate.check(getattr(process, "pid", None))
+                        if allowed == paused:
+                            # D-1283: busy now (or room again): pause or resume recognition only.
+                            pause_follow(not allowed)
+                            paused = not allowed
                     event = client.poll_follow_event(timeout=0.05)
                     if event is None:
                         continue
@@ -1135,6 +1185,13 @@ class TranscriptionQueue:
             return path.resolve()
         except OSError:
             return path.absolute()
+
+    def live_since(self, directory, cursor=None, limit=None):
+        """D-1283: the live partial transcript of a recording (see LiveTranscripts.since)."""
+        return self.live.since(directory, cursor, limit)
+
+    def has_live_transcript(self, directory) -> bool:
+        return self.live.has(directory)
 
     def progress_for(self, directory) -> TranscriptionProgress | None:
         if not self._progress:
@@ -1265,6 +1322,7 @@ class TranscriptionQueue:
         with self.lock:
             merged = self._job_aliases.get(token, frozenset((token,))) | extra
             self._job_aliases[token] = merged
+            self.live.link(merged)  # Its own leaf lock: never takes self.lock.
             if getattr(self._context, "directory", None) == token:
                 self._context.aliases = getattr(self._context, "aliases", frozenset()) | merged
 
@@ -1399,6 +1457,8 @@ class TranscriptionQueue:
         self._job_futures.pop(directory, None)
         aliases = self._job_aliases.pop(directory, ())
         self._clear_progress_locked(directory, key=progress_key, aliases=aliases)
+        # D-1283: the job wrote (or failed to write) the real transcript; the preview is done.
+        self.live.clear(directory, *aliases, *((progress_key,) if progress_key is not None else ()))
         self._idle.notify_all()
         return True
 

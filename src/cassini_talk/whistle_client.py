@@ -146,6 +146,17 @@ class WhistleClient:
         except OSError as error:
             raise RuntimeError(self.worker_name + " worker stopped accepting requests") from error
 
+    def pause_follow(self, paused=True):
+        """D-1283: stop (or restart) reading and recognising audio while follow mode stays open."""
+        if not self.is_alive():
+            raise RuntimeError(self.worker_name + " worker is not running")
+        packet = (json.dumps(dict(type="follow-pause" if paused else "follow-resume")) + "\n").encode()
+        try:
+            self.process.stdin.write(packet)
+            self.process.stdin.flush()
+        except OSError as error:
+            raise RuntimeError(self.worker_name + " worker stopped accepting requests") from error
+
     def poll_follow_event(self, timeout=0.05):
         return self._receive_line(timeout, raise_on_timeout=False)
 
@@ -182,7 +193,7 @@ class WhistleClient:
             msg_type = value.get("type")
             if msg_type == "follow-stopped":
                 return value
-            if msg_type in ("follow-cache", "follow-idle"):
+            if msg_type in ("follow-cache", "follow-segment", "follow-idle"):
                 if on_event is not None:
                     on_event(value)
                 continue

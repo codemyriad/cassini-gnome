@@ -14,6 +14,7 @@ from .inline_line import InlineLine
 from .listening_bar import ListeningBar
 from .listening_shortcuts import ListeningShortcuts
 from .listening_timeline import ListeningTimeline
+from .live_transcript_view import LiveTranscriptView
 from .markup_runs import bridge_link_spaces
 from .meeting_text import (
     FollowRows,
@@ -541,6 +542,10 @@ class MeetingPage(Adw.NavigationPage):
             css_classes=["meeting-reading-surface"],
             visible=False,
         )
+        # D-1283: until the first published words, the blank surface shows what transcribing
+        # while recording wrote down, so Stop never flashes an empty page.
+        self.live_transcript = LiveTranscriptView(css_classes=["meeting-live-transcript"])
+        self.transcribing_blank.append(self.live_transcript)
         self.transcript_overlay.add_overlay(self.transcribing_blank)
         self.transcript_overlay.set_measure_overlay(self.transcribing_blank, False)
         self.scroll_fade = _ScrollFade(
@@ -1708,6 +1713,18 @@ class MeetingPage(Adw.NavigationPage):
         GLib.idle_add(lambda: (self.player.seek(word.start_ms), False)[1])
         return True
 
+    def refresh_live(self, blank=None):
+        """D-1283: keep the live partial transcript current while the page is still blank."""
+        view = getattr(self, "live_transcript", None)
+        if view is None:
+            return
+        if blank is None:
+            blank = self.transcribing_blank.get_visible()
+        if blank:
+            view.refresh(getattr(self.window.get_application(), "transcriber", None), self.meeting.directory)
+        elif view.get_visible() or view.lines:
+            view.clear()
+
     def refresh_transcription_progress(self, *, stopping=None):
         meeting = self.meeting
         is_transcribing = meeting.transcript in ("queued", "running")
@@ -1830,6 +1847,7 @@ class MeetingPage(Adw.NavigationPage):
         # Android does; the area stays empty only until the first words arrive.
         blank = is_transcribing and not layout
         self.transcribing_blank.set_visible(blank)
+        self.refresh_live(blank)
         self.scroller.set_opacity(0.0 if blank else 1.0)
         self.scroller.set_can_target(not blank)
         self.scroller.set_can_focus(not blank)

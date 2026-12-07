@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/codemyriad/cassini-ux",
-  "commit": "5bf33de7b35ba77df20e8f2d91617f9c314b749e",
+  "commit": "535e75819961c813b22f41cfb29a163842aeef9f",
   "paths": {
     "format-vectors.json": "tests/ux/format-vectors.json",
     "states-vectors.json": "tests/ux/states-vectors.json",
@@ -105,7 +105,7 @@
     "states-vectors.json": "2b946da58459452cb9fd17cacef58a3f10585a69142796cdd693e2f90fd9f497",
     "LIBRARY-RULES.md": "1525db1ac89d2bf4cbe6ca8c1d2bf8d912bed4011b827ab2bda832c4a18465ea",
     "STATUS-BADGES.md": "ea4ff3050d91db4dd1e3297c3f49ce2df7741e980e29be58e824ef113f04c405",
-    "HARMONY.md": "585b52e4eaaa3f89ff5433b1da237e0ad59923228085291e724a734da9889317",
+    "HARMONY.md": "cf7d0df7daa57366525510bf75f4c96e6d552a86c6f870914618313d835b5758",
     "meeting.schema.json": "dbac151cf4a4e098bf4457b11a8b8b4df283236d0b9b85db254595ab3f05e408",
     "library-vectors/verify.py": "ea37de66091a5eda85804f7570c3c8554acc990091f582dc72ed9a2a6be57226",
     "library-vectors/README.md": "010610a30ae6604b9030217899288e902319ce55c8ec7cdb62999309d270812e",
@@ -135,7 +135,7 @@
     "library-vectors/assets/plain-title.opus": "8d0c09765cb6e6cb6c37b0e9655fbf53e30a3a030ac62e2c12147fd3f078d280",
     "library-vectors/assets/plain-untitled.opus": "6b4d618c42e0b1cc5c8a84fb9e782ebe79bafbe6e23f7b7ff6dfed97a0ee0cc8",
     "library-vectors/assets/build.py": "4fe25ea82f6971f2deae6887d879bfa5e1cdf174a4a2df7cdf934c79cff9c1ad",
-    "strings.json": "649d860a8641a5eccd543366d3733bc04fdcf767f5f0f66234bb501b782c1e0b",
+    "strings.json": "71417cba194b3f3637b0a4553749715ae8959bc380bc4acab183451b5ae4e189",
     "LIBRARY.md": "6cd4063cdd58567c75a4733c8862e9fe0983863df890b86a91e9a9bb17749751",
     "session-events/session.json": "6bcec60cf4024421b57683d86a44d7ffd92efdc84a3e5b67e24cb09fcfb55723",
     "session-events/expected.json": "905ad1966fa3cac23aa348109d4f694a5606ea685f3a5689cc052cf092a8a920",

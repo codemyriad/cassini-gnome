@@ -1228,6 +1228,7 @@ class SessionFollower:
         detector,
         *,
         on_cache_entry,
+        on_segment=None,
         record_trace: bool = False,
         diarization_options: dict | None = None,
         statvfs=None,
@@ -1241,6 +1242,9 @@ class SessionFollower:
         self.model_identity = model_identity
         self.detector = detector
         self.on_cache_entry = on_cache_entry
+        # D-1283: where each recognised segment sits in session time, for the live partial
+        # transcript. Called for fresh and already cached segments alike, after on_cache_entry.
+        self.on_segment = on_segment
         self.diarization_options = diarization_options if isinstance(diarization_options, dict) else None
         self.statvfs = statvfs
         self.tracks: dict[str, TrackFollower] = {}
@@ -1423,6 +1427,8 @@ class SessionFollower:
                     self._cached_keys.add(key)
                     self.segments_decoded += 1
                     self.on_cache_entry(dict(raw, key=key))
+            if key in self._cached_keys and self.on_segment is not None:
+                self.on_segment(dict(key=key, sessionMs=int(ready.session_ms), track=chosen.track_id, kind=chosen.kind))
         return True
 
     def all_drained(self) -> bool:
@@ -1514,16 +1520,23 @@ def run_follow_loop(
     def on_cache(entry):
         emit("follow-cache", directory=directory, cacheEntry=entry)
 
+    def on_segment(segment):
+        emit("follow-segment", directory=directory, segment=segment)
+
     follower = SessionFollower(
         directory,
         model,
         model_identity,
         detector,
         on_cache_entry=on_cache,
+        on_segment=on_segment,
         diarization_options=diarization_options,
     )
     idle_notified = False
     warm_attempted = False
+    # D-1283: the app pauses recognition while the computer is busy. Paused, the loop reads no
+    # audio and runs no model; the capture files keep growing and resume (or Stop) catches up.
+    paused = False
 
     def cleanup_abort():
         follower.close_diarization_staging()
@@ -1584,23 +1597,37 @@ def run_follow_loop(
         )
         return "continue", detector
 
+    def handle_line(line):
+        """None to keep following, else the (next_command, detector) to return."""
+        nonlocal paused, idle_notified
+        if not line:
+            cleanup_abort()
+            return None, detector
+        cmd = json.loads(line)
+        cmd_type = cmd.get("type")
+        if cmd_type == "follow-stop":
+            return finish_follow_stop(cmd)
+        if cmd_type == "quit":
+            cleanup_abort()
+            return "quit", detector
+        if cmd_type in ("follow-pause", "follow-resume"):
+            paused = cmd_type == "follow-pause"
+            idle_notified = False
+            return None
+        cleanup_abort()
+        raise ValueError(f"Unexpected command during follow mode: {cmd_type}")
+
     try:
         while True:
             # Check for stop/quit/preempt commands between every bounded step.
             line = reader.try_readline(0.0)
-            if line is not None:
-                if not line:
-                    cleanup_abort()
-                    return None, detector
-                cmd = json.loads(line)
-                cmd_type = cmd.get("type")
-                if cmd_type == "follow-stop":
-                    return finish_follow_stop(cmd)
-                if cmd_type == "quit":
-                    cleanup_abort()
-                    return "quit", detector
-                cleanup_abort()
-                raise ValueError(f"Unexpected command during follow mode: {cmd_type}")
+            if line is not None and (result := handle_line(line)) is not None:
+                return result
+            if paused:
+                line = reader.try_readline(poll_s)
+                if line is not None and (result := handle_line(line)) is not None:
+                    return result
+                continue
 
             try:
                 follower.refresh()
@@ -1632,19 +1659,8 @@ def run_follow_loop(
 
             # Sleep reactively on stdin until either a command arrives or poll_s elapses.
             line = reader.try_readline(poll_s)
-            if line is not None:
-                if not line:
-                    cleanup_abort()
-                    return None, detector
-                cmd = json.loads(line)
-                cmd_type = cmd.get("type")
-                if cmd_type == "follow-stop":
-                    return finish_follow_stop(cmd)
-                if cmd_type == "quit":
-                    cleanup_abort()
-                    return "quit", detector
-                cleanup_abort()
-                raise ValueError(f"Unexpected command during follow mode: {cmd_type}")
+            if line is not None and (result := handle_line(line)) is not None:
+                return result
     except BaseException:
         cleanup_abort()
         raise

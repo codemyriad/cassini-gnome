@@ -9,6 +9,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 from . import ux_formats as fmt
 from .inline_line import InlineLine
 from .library_window import label, vertical
+from .live_transcript_view import LiveTranscriptView
 from .spectrogram_strip import SpectrogramStrip
 from .strings import text
 
@@ -300,6 +301,10 @@ class RecordingPage(Adw.NavigationPage):
         sources.append(self.change_sources)
         column.append(sources)
 
+        # D-1283: what transcribing while recording has written down so far (hidden until it has words).
+        self.live_transcript = LiveTranscriptView(max_content_height=320)
+        column.append(self.live_transcript)
+
         if hasattr(window, "split") and window.split is not None:
             self._split_collapsed_handler = window.split.connect("notify::collapsed", self._sync_back_button)
         self._sync_back_button()
@@ -525,6 +530,12 @@ class RecordingPage(Adw.NavigationPage):
                 self.lines.append(InlineLine("recording.sourceProblem"))
             # One line per refused side (R79 §3); the fallback line as before.
             self.window.append_refusal_lines(self.lines, refused, signature[2], self.meeting)
+        self.refresh_live()
+
+    def refresh_live(self):
+        """D-1283: add the lines recognised since the last refresh; cheap when there are none."""
+        if not self._closed:
+            self.live_transcript.refresh(getattr(self.app, "transcriber", None), self.meeting.directory)
 
     def flush_edits(self):
         if self._save_timer:

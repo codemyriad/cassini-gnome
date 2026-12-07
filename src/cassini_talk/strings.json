@@ -25636,6 +25636,7 @@
    "id": "transcribing.transcriptSoFar",
    "en": "Transcript so far",
    "platforms": [
+    "gnome",
     "ios",
     "android"
    ],
@@ -25645,7 +25646,7 @@
     "Transcribing-Android"
    ],
    "milestone": "WP5 (L-45)",
-   "note": "L-45: section heading above live draft turns on iOS and Android while transcribing.",
+   "note": "L-45: section heading above live draft turns on iOS and Android while transcribing. D-1283: GNOME uses it above the lines recognised while recording (recording view, when the computer has room to transcribe while recording) and on the transcribing page until its first published words.",
    "status": "drawn",
    "l10n": {
     "it": {

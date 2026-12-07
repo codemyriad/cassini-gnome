@@ -251,6 +251,24 @@ def recording(app, window):
     shoot(window, "04-recording")
 
 
+def recording_live(app, window):
+    """D-1283: the recording view with lines written down while recording."""
+    from cassini_talk.live_transcript import LiveSegment
+
+    chosen = live_recording(app, window)
+    queue = app._ensure_transcriber()
+    lines = (
+        (4000, "microphone", "Thanks for joining. Shall we start with the migration plan?"),
+        (11000, "system", "Yes. The database copy finished last night, so we can switch over on Thursday."),
+        (19500, "microphone", "Great. Who is telling the support team?"),
+    )
+    for index, (ms, track, words) in enumerate(lines):
+        queue.live.add([chosen.directory], LiveSegment(ms, track, f"{index:064x}:16000", track, words))
+    window.recording_page.refresh_live()
+    until(lambda: window.recording_page.live_transcript.get_mapped())
+    shoot(window, "04b-recording-live")
+
+
 def transcribing(app, window):
     open_meeting(window, "Client call, Rossi & Partners")
     shoot(window, "05-transcribing")
@@ -521,6 +539,7 @@ SCREENS = {
     "meeting": ("main", meeting_screen),
     "search": ("main", search),
     "recording": ("recording", recording),
+    "recording-live": ("recording", recording_live),
     "transcribing": ("main", transcribing),
     "speakers": ("main", speakers),
     "preferences": ("main", preferences),
