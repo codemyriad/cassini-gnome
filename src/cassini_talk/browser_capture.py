@@ -186,6 +186,14 @@ class BrowserCapture:
             if not self.stop_requested.is_set():
                 requested_reason = reason or ("error" if problem else "user")
                 self.end_reason = self.end_reason or requested_reason
+                # D-1282: every end says why, whichever path asked for it.
+                LOG.info(
+                    "Recording %s stopping: reason=%s%s%s",
+                    self.capture_id,
+                    self.end_reason,
+                    " (user)" if user_stopped else "",
+                    f", problem={problem}" if problem else "",
+                )
                 self._stop_problem = problem
                 self.user_stopped = user_stopped
                 if self.session_clock is not None:
