@@ -9,6 +9,7 @@ the cassini-ux catalog (flagged on D-1046), so it keeps the gettext title.
 TITLES = {
     "record": "common.record",
     "record_anywhere": "settings.recording.shortcut.title",
+    "mark_moment": "moments.shortcut.label",  # D116: recording or playback position
     "find": "meeting.find.placeholder",
     "import": "import.action",
     "export": "common.exportEllipsis",
@@ -38,6 +39,7 @@ GROUPS = {
         (
             "record",
             "record_anywhere",
+            "mark_moment",
             "find",
             "import",
             "export",

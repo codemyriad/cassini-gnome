@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: CC0-1.0
-"""Build the D112 (L-86, L-87) meeting.json -> .opus -> meeting.json round-trip vectors.
+"""Build the D112 (L-86, L-87) and D116 (D-1289) meeting.json -> .opus -> meeting.json round-trip vectors.
 
 Stdlib only, deterministic, no network, no clock, no app code.
 """
 from __future__ import annotations
 
 import base64
+from collections.abc import Callable
 import gzip
 import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import struct
 
 ROOT = Path(__file__).resolve().parent
+LEGACY_MOMENT_AT_RE = re.compile(r"^Moment at \d+:\d{2}(?::\d{2})?$")
 
 CRC_TABLE = []
 for _b in range(256):
@@ -38,6 +41,7 @@ X_MEETING_KEYS = {
     "recordingDetails",
     "startedAt",
     "startedAtSource",
+    "moments",
 }
 
 
@@ -80,12 +84,56 @@ def encode_chunk_tags(prefix: str, body: dict) -> dict[str, str]:
     }
 
 
-def split_meeting_to_x(meeting_json: dict, *, automatic_title: str | None) -> dict:
-    x_meeting = {k: v for k, v in meeting_json.items() if k in X_MEETING_KEYS}
+def normalize_moments_for_write(
+    moments: list[dict],
+    *,
+    uuid_factory: Callable[[], str] | None = None,
+) -> list[dict]:
+    """D116 writer normalization: assign missing UUIDs, omit placeholder labels, preserve IDs and unknown fields."""
+    normalized: list[dict] = []
+    for moment in moments:
+        raw_id = moment.get("id")
+        if isinstance(raw_id, str) and len(raw_id) > 0:
+            moment_id = raw_id
+        else:
+            if uuid_factory is None:
+                raise ValueError(f"moment missing id requires uuid_factory: {moment!r}")
+            moment_id = uuid_factory()
+
+        out: dict = {"id": moment_id}
+        for key, value in moment.items():
+            if key == "id":
+                continue
+            if key == "label":
+                if isinstance(value, str):
+                    trimmed = value.strip()
+                    if trimmed and trimmed != "Marked moment" and not LEGACY_MOMENT_AT_RE.fullmatch(trimmed):
+                        out["label"] = trimmed
+                continue
+            out[key] = value
+        normalized.append(out)
+    normalized.sort(key=lambda m: m["atMs"])
+    return normalized
+
+
+def split_meeting_to_x(
+    meeting_json: dict,
+    *,
+    automatic_title: str | None,
+    legacy_passthrough_keys: set[str] | None = None,
+    moment_uuid_factory: Callable[[], str] | None = None,
+) -> dict:
+    meeting_keys = X_MEETING_KEYS - (legacy_passthrough_keys or set())
+    x_meeting = {k: v for k, v in meeting_json.items() if k in meeting_keys}
+    if "moments" in x_meeting and isinstance(x_meeting["moments"], list):
+        x_meeting["moments"] = normalize_moments_for_write(
+            x_meeting["moments"],
+            uuid_factory=moment_uuid_factory,
+        )
     passthrough = {
         k: v
         for k, v in meeting_json.items()
-        if k not in X_TOP_KEYS and k not in X_MEETING_KEYS
+        if k not in X_TOP_KEYS and k not in meeting_keys
     }
     origin = "Received" if isinstance(meeting_json.get("received"), dict) else "Recording"
     x_cm: dict = {
@@ -115,6 +163,8 @@ def build_opus(
     recorded_at_local: str | None,
     manifest_started_at: str | None,
     automatic_title: str | None,
+    legacy_passthrough_keys: set[str] | None = None,
+    moment_uuid_factory: Callable[[], str] | None = None,
 ) -> bytes:
     samples = duration_ms * 48
     count = math.ceil((samples + 312) / 960)
@@ -154,7 +204,12 @@ def build_opus(
         manifest_meeting["recordedAtLocal"] = recorded_at_local
 
     x_block: dict = {
-        "codemyriad.io": split_meeting_to_x(meeting_json, automatic_title=automatic_title),
+        "codemyriad.io": split_meeting_to_x(
+            meeting_json,
+            automatic_title=automatic_title,
+            legacy_passthrough_keys=legacy_passthrough_keys,
+            moment_uuid_factory=moment_uuid_factory,
+        ),
     }
     if meeting_json.get("notes"):
         x_block["gocassini.com"] = {"notes": meeting_json["notes"]}
@@ -451,6 +506,364 @@ def build_all() -> dict[str, bytes]:
         "inDateUnknownGroup": True,
     }
 
+    # Vector 4: portable marked moments (D116 / D-1289)
+    moments_meeting = {
+        "version": 1,
+        "revision": 3,
+        "id": "cccccccc-dddd-4eee-8fff-111111111111",
+        "title": "Design review",
+        "titleSource": "user",
+        "notes": [
+            {"atMs": 2000, "text": "Legacy note stays in gocassini.com"},
+        ],
+        "moments": [
+            {
+                "id": "10000000-0000-4000-8000-000000000001",
+                "atMs": 0,
+                "label": "Kickoff",
+            },
+            {
+                "id": "10000000-0000-4000-8000-000000000002",
+                "atMs": 4500,
+            },
+            {
+                "id": "10000000-0000-4000-8000-000000000003",
+                "atMs": 14000,
+                "label": "Action item",
+                "futureMeta": {"source": "ios"},
+            },
+        ],
+        "speakers": [
+            {"id": "spk-1", "name": "Sam", "provenance": "user", "colourIndex": 0},
+            {"id": "spk-2", "name": "Robin", "provenance": "user", "colourIndex": 1},
+        ],
+        "transcript": {
+            "status": "done",
+            "reference": {
+                "kind": "sidecar",
+                "file": "transcript.json",
+                "format": "cassini.words.v1",
+            },
+            "model": "whistle",
+        },
+        "etaMinutes": None,
+        "error": None,
+        "quoteOverride": None,
+        "received": None,
+        "namePrefix": "2026-12-08--10.00-",
+        "namePrefixSource": "recorded",
+    }
+    moments_words = {
+        "format": "cassini.words.v1",
+        "language": "en",
+        "items": [
+            {"speaker": "spk-1", "startMs": 0, "endMs": 3200, "text": "Welcome to the design review."},
+            {"speaker": "spk-2", "startMs": 4500, "endMs": 8500, "text": "Marked moments travel in the Opus file."},
+            {"speaker": "spk-1", "startMs": 14000, "endMs": 17500, "text": "Let us ship the contract first."},
+        ],
+    }
+    moments_manifest_speakers = [
+        {"id": "spk-1", "label": "Sam"},
+        {"id": "spk-2", "label": "Robin"},
+    ]
+    moments_opus = build_opus(
+        meeting_json=moments_meeting,
+        words=moments_words,
+        manifest_speakers=moments_manifest_speakers,
+        duration_ms=20000,
+        created_at_utc="2026-12-08T09:01:00Z",
+        date_tag="2026-12-08T10:00:00+01:00",
+        recorded_at_local="2026-12-08T10:00:00",
+        manifest_started_at="2026-12-08T10:00:00+01:00",
+        automatic_title="Design review",
+    )
+    moments_expected = {
+        "vector": "marked-moments",
+        "decision": "D116 (D-1289, supersedes D53.1 for marked moments)",
+        "rebuiltMeetingJson": moments_meeting,
+        "momentsCount": 3,
+        "momentsAtMsSorted": [0, 4500, 14000],
+        "dedupeWindowMs": 1000,
+        "legacyNotesUntouched": moments_meeting["notes"],
+        "markdownGoldenFile": "marked-moments.md",
+    }
+    moments_markdown = (
+        "# Design review\n"
+        "\n"
+        "Tuesday 8 December 2026, 10:00 · under 1 min\n"
+        "\n"
+        "Speakers: Sam, Robin\n"
+        "\n"
+        "## Transcript\n"
+        "\n"
+        "**Sam** · 00:00:00\n"
+        "Welcome to the design review.\n"
+        "\n"
+        "**Robin** · 00:00:04\n"
+        "Marked moments travel in the Opus file.\n"
+        "\n"
+        "**Sam** · 00:00:14\n"
+        "Let us ship the contract first.\n"
+        "\n"
+        "## Notes\n"
+        "\n"
+        "- 00:00:02 Legacy note stays in gocassini.com\n"
+    ).encode("utf-8")
+
+    # Vector 5: mixed-version passthrough.moments written by a pre-D116 Mac/GNOME edit (D116 / D-1289)
+    passthrough_meeting = {
+        "version": 1,
+        "revision": 5,
+        "id": "dddddddd-eeee-4fff-8000-222222222222",
+        "title": "Mixed-version edit",
+        "titleSource": "user",
+        "notes": [],
+        "moments": [
+            {"atMs": 1200, "futureMeta": {"origin": "legacy-ios"}},
+            {
+                "id": "10000000-0000-4000-8000-000000000010",
+                "atMs": 6000,
+                "label": "Marked moment",
+            },
+            {
+                "id": "10000000-0000-4000-8000-000000000011",
+                "atMs": 12000,
+                "label": "Follow-up",
+            },
+        ],
+        "speakers": [
+            {"id": "spk-1", "name": "Sam", "provenance": "user", "colourIndex": 0},
+        ],
+        "transcript": {
+            "status": "done",
+            "reference": {
+                "kind": "sidecar",
+                "file": "transcript.json",
+                "format": "cassini.words.v1",
+            },
+            "model": "whistle",
+        },
+        "etaMinutes": None,
+        "error": None,
+        "quoteOverride": None,
+        "received": None,
+        "namePrefix": "2026-12-08--11.00-",
+        "namePrefixSource": "recorded",
+        "legacyAppKey": 42,
+    }
+    passthrough_words = {
+        "format": "cassini.words.v1",
+        "language": "en",
+        "items": [
+            {"speaker": "spk-1", "startMs": 1200, "endMs": 5000, "text": "Edited on an older desktop build."},
+        ],
+    }
+    passthrough_manifest_speakers = [{"id": "spk-1", "label": "Sam"}]
+    passthrough_opus = build_opus(
+        meeting_json=passthrough_meeting,
+        words=passthrough_words,
+        manifest_speakers=passthrough_manifest_speakers,
+        duration_ms=15000,
+        created_at_utc="2026-12-08T10:01:00Z",
+        date_tag="2026-12-08T11:00:00+01:00",
+        recorded_at_local="2026-12-08T11:00:00",
+        manifest_started_at="2026-12-08T11:00:00+01:00",
+        automatic_title="Mixed-version edit",
+        legacy_passthrough_keys={"moments"},
+    )
+    passthrough_injected_ids = ["10000000-0000-4000-8000-000000000009"]
+    passthrough_expected = {
+        "vector": "marked-moments-passthrough",
+        "decision": "D116 (D-1289, mixed-version pre-D116 passthrough.moments compatibility)",
+        "rebuiltMeetingJson": passthrough_meeting,
+        "injectedMomentIds": passthrough_injected_ids,
+        "migratedX": split_meeting_to_x(
+            passthrough_meeting,
+            automatic_title="Mixed-version edit",
+            moment_uuid_factory=iter(passthrough_injected_ids).__next__,
+        ),
+    }
+
+    # Vector 6: mark-moment writer/reader behaviour vector (dedupe boundaries, sort, entry points, id/label normalization, remove)
+    m_a = {"id": "20000000-0000-4000-8000-000000000001", "atMs": 0}
+    m_b = {"id": "20000000-0000-4000-8000-000000000002", "atMs": 4500}
+    m_c = {"id": "20000000-0000-4000-8000-000000000003", "atMs": 14000}
+    m_5000 = {"id": "20000000-0000-4000-8000-000000000005", "atMs": 5000}
+    m_4000 = {"id": "20000000-0000-4000-8000-000000000004", "atMs": 4000}
+    m_6000 = {"id": "20000000-0000-4000-8000-000000000006", "atMs": 6000}
+    m_5999 = {"id": "20000000-0000-4000-8000-000000000007", "atMs": 5999}
+    mark_moment_vector = {
+        "version": 1,
+        "decision": "D116 (D-1289)",
+        "dedupeWindowMs": 1000,
+        "markCases": [
+            {
+                "name": "empty-list",
+                "existing": [],
+                "insert": m_5000,
+                "expectedAdded": True,
+                "expectedMoments": [m_5000],
+            },
+            {
+                "name": "out-of-order-insert",
+                "existing": [m_a, m_c],
+                "insert": m_b,
+                "expectedAdded": True,
+                "expectedMoments": [m_a, m_b, m_c],
+            },
+            {
+                "name": "equal-at-ms-deduped",
+                "existing": [m_5000],
+                "insert": {"id": "20000000-0000-4000-8000-000000000099", "atMs": 5000},
+                "expectedAdded": False,
+                "expectedMoments": [m_5000],
+            },
+            {
+                "name": "plus-999ms-deduped",
+                "existing": [m_5000],
+                "insert": {"id": "20000000-0000-4000-8000-000000000098", "atMs": 5999},
+                "expectedAdded": False,
+                "expectedMoments": [m_5000],
+            },
+            {
+                "name": "minus-999ms-deduped",
+                "existing": [m_5000],
+                "insert": {"id": "20000000-0000-4000-8000-000000000097", "atMs": 4001},
+                "expectedAdded": False,
+                "expectedMoments": [m_5000],
+            },
+            {
+                "name": "plus-1000ms-accepted",
+                "existing": [m_5000],
+                "insert": m_6000,
+                "expectedAdded": True,
+                "expectedMoments": [m_5000, m_6000],
+            },
+            {
+                "name": "minus-1000ms-accepted",
+                "existing": [m_5000],
+                "insert": m_4000,
+                "expectedAdded": True,
+                "expectedMoments": [m_4000, m_5000],
+            },
+            {
+                "name": "between-1000ms-and-999ms-deduped",
+                "existing": [m_4000, m_5999],
+                "insert": m_5000,
+                "expectedAdded": False,
+                "expectedMoments": [m_4000, m_5999],
+            },
+            {
+                "name": "between-1000ms-and-1000ms-accepted",
+                "existing": [m_4000, m_6000],
+                "insert": m_5000,
+                "expectedAdded": True,
+                "expectedMoments": [m_4000, m_5000, m_6000],
+            },
+        ],
+        "entryPointCases": [
+            {
+                "name": "turn-context-menu-uses-first-word-start",
+                "source": "turnContextMenu",
+                "turnFirstWordStartMs": 4500,
+                "playheadMs": 12345,
+                "expectedAtMs": 4500,
+            },
+            {
+                "name": "player-bar-uses-playhead",
+                "source": "playerBar",
+                "turnFirstWordStartMs": 4500,
+                "playheadMs": 12345,
+                "expectedAtMs": 12345,
+            },
+            {
+                "name": "desktop-shortcut-playback-uses-playhead",
+                "source": "shortcutPlayback",
+                "turnFirstWordStartMs": 4500,
+                "playheadMs": 12345,
+                "expectedAtMs": 12345,
+            },
+            {
+                "name": "recording-control-uses-recording-position",
+                "source": "recording",
+                "recordingMs": 8200,
+                "expectedAtMs": 8200,
+            },
+        ],
+        "readerNormalizationCases": [
+            {
+                "name": "legacy-marked-moment-label-stripped",
+                "input": {
+                    "id": "30000000-0000-4000-8000-000000000001",
+                    "atMs": 1000,
+                    "label": "Marked moment",
+                },
+                "expectedLabel": None,
+                "requiresIdAssignmentOnWrite": False,
+            },
+            {
+                "name": "legacy-moment-at-mmss-label-stripped",
+                "input": {
+                    "id": "30000000-0000-4000-8000-000000000002",
+                    "atMs": 4000,
+                    "label": "Moment at 0:04",
+                },
+                "expectedLabel": None,
+                "requiresIdAssignmentOnWrite": False,
+            },
+            {
+                "name": "legacy-moment-at-hhmmss-label-stripped",
+                "input": {
+                    "id": "30000000-0000-4000-8000-000000000003",
+                    "atMs": 3723000,
+                    "label": "Moment at 1:02:03",
+                },
+                "expectedLabel": None,
+                "requiresIdAssignmentOnWrite": False,
+            },
+            {
+                "name": "whitespace-only-label-stripped",
+                "input": {
+                    "id": "30000000-0000-4000-8000-000000000004",
+                    "atMs": 8000,
+                    "label": "   ",
+                },
+                "expectedLabel": None,
+                "requiresIdAssignmentOnWrite": False,
+            },
+            {
+                "name": "user-label-preserved",
+                "input": {
+                    "id": "30000000-0000-4000-8000-000000000005",
+                    "atMs": 10000,
+                    "label": "Action item",
+                },
+                "expectedLabel": "Action item",
+                "requiresIdAssignmentOnWrite": False,
+            },
+            {
+                "name": "missing-id-accepted-and-assigned-on-write",
+                "input": {"atMs": 12000},
+                "expectedLabel": None,
+                "requiresIdAssignmentOnWrite": True,
+            },
+        ],
+        "removeCases": [
+            {
+                "name": "remove-by-id",
+                "existing": [m_a, m_b, m_c],
+                "removeId": m_b["id"],
+                "expectedMoments": [m_a, m_c],
+            },
+            {
+                "name": "remove-unknown-id-noop",
+                "existing": [m_a, m_c],
+                "removeId": "99999999-9999-4999-8999-999999999999",
+                "expectedMoments": [m_a, m_c],
+            },
+        ],
+    }
+
     def dump_json(obj: dict) -> bytes:
         return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
@@ -464,6 +877,14 @@ def build_all() -> dict[str, bytes]:
         "legacy-import-time-date.meeting.json": dump_json(legacy_meeting),
         "legacy-import-time-date.opus": legacy_opus,
         "legacy-import-time-date.expected.json": dump_json(legacy_expected),
+        "marked-moments.meeting.json": dump_json(moments_meeting),
+        "marked-moments.opus": moments_opus,
+        "marked-moments.expected.json": dump_json(moments_expected),
+        "marked-moments.md": moments_markdown,
+        "marked-moments-passthrough.meeting.json": dump_json(passthrough_meeting),
+        "marked-moments-passthrough.opus": passthrough_opus,
+        "marked-moments-passthrough.expected.json": dump_json(passthrough_expected),
+        "mark-moment.json": dump_json(mark_moment_vector),
     }
 
 

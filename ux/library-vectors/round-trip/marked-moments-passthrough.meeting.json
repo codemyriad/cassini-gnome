@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "revision": 5,
+  "id": "dddddddd-eeee-4fff-8000-222222222222",
+  "title": "Mixed-version edit",
+  "titleSource": "user",
+  "notes": [],
+  "moments": [
+    {
+      "atMs": 1200,
+      "futureMeta": {
+        "origin": "legacy-ios"
+      }
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000010",
+      "atMs": 6000,
+      "label": "Marked moment"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000011",
+      "atMs": 12000,
+      "label": "Follow-up"
+    }
+  ],
+  "speakers": [
+    {
+      "id": "spk-1",
+      "name": "Sam",
+      "provenance": "user",
+      "colourIndex": 0
+    }
+  ],
+  "transcript": {
+    "status": "done",
+    "reference": {
+      "kind": "sidecar",
+      "file": "transcript.json",
+      "format": "cassini.words.v1"
+    },
+    "model": "whistle"
+  },
+  "etaMinutes": null,
+  "error": null,
+  "quoteOverride": null,
+  "received": null,
+  "namePrefix": "2026-12-08--11.00-",
+  "namePrefixSource": "recorded",
+  "legacyAppKey": 42
+}

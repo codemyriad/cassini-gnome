@@ -12,6 +12,7 @@ from contextlib import contextmanager, suppress
 from copy import deepcopy
 from pathlib import Path
 
+from . import moments
 from .library_publication import root_for
 from .library_v2 import edit, journal, publish, xschema
 from .portable_writer import MANIFEST_MIME, WORDS_MIME, chunk_set
@@ -138,6 +139,10 @@ def commit_metadata(directory, current, changes, *, before_commit=None, words=No
         raise edit.FileAhead("The file is ahead of its session metadata")
     changes = deepcopy(changes)
     updated = dict(current, **changes, revision=max(current["revision"], ours["revision"]) + 1)
+    # D116: moments lifted from a pre-D116 passthrough get ids now, in meeting.json and the file alike.
+    normalized = moments.normalized_changes(updated)
+    changes.update(normalized)
+    updated.update(normalized)
     updated["speakers"] = deepcopy(updated["speakers"])
     if not library_schema.valid(updated):
         raise ValueError("Invalid app-owned metadata update")

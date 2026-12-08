@@ -89,6 +89,8 @@ flow tests/ui/date-button.py dark/date-button.png CASSINI_SCREENSHOT_SCHEME=dark
 flow tests/ui/search.py search-gui.png
 flow tests/ui/starring.py starring.png
 flow tests/ui/starring.py dark/starring.png CASSINI_SCREENSHOT_SCHEME=dark
+flow tests/ui/moments.py moments.png
+flow tests/ui/moments.py dark/moments.png CASSINI_SCREENSHOT_SCHEME=dark
 flow tests/ui/model-notices.py notices-gui.png
 flow tests/ui/settings.py settings-gui.png
 flow tests/ui/companion-click.py companion-click.png

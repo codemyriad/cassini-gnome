@@ -14,6 +14,7 @@
       <object class="AdwShortcutsSection" id="general">
         <child><object class="AdwShortcutsItem" id="record"><property name="accelerator">&lt;Control&gt;r</property></object></child>
         <child><object class="AdwShortcutsItem" id="record_anywhere"><property name="accelerator">&lt;Control&gt;&lt;Alt&gt;r</property></object></child>
+        <child><object class="AdwShortcutsItem" id="mark_moment"><property name="accelerator">&lt;Control&gt;&lt;Shift&gt;m</property></object></child>
         <child><object class="AdwShortcutsItem" id="find"><property name="accelerator">&lt;Control&gt;f</property></object></child>
         <child><object class="AdwShortcutsItem" id="import"><property name="accelerator">&lt;Control&gt;o</property></object></child>
         <child><object class="AdwShortcutsItem" id="export"><property name="accelerator">&lt;Control&gt;&lt;Shift&gt;e</property></object></child>

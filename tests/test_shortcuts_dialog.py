@@ -121,14 +121,14 @@ def test_dialog_lists_exactly_harmony_section_8_in_order():
 
 
 def test_dialog_shows_general_then_listening_each_in_table_order():
-    """D107 §2: two titled groups with HARMONY §8's membership; same 19 rows and keys."""
+    """D107 §2: two titled groups with HARMONY §8's membership; same 20 rows and keys (D116 Mark a moment)."""
     sections = dialog_sections()
     assert [name for name, _ in sections] == list(GROUPS) == ["general", "listening"]
     for name, rows in sections:
         assert tuple(item for item, _ in rows) == GROUPS[name][1], name
         order = [list(TITLES).index(item) for item, _ in rows]
         assert order == sorted(order), f"{name} keeps the table order"
-    assert sum(len(rows) for _, rows in sections) == len(TITLES) == 19
+    assert sum(len(rows) for _, rows in sections) == len(TITLES) == 20
     listening = set(GROUPS["listening"][1])
     assert listening == {
         "play_pause",

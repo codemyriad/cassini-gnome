@@ -11,12 +11,13 @@ from pathlib import Path
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
-from . import import_feedback
+from . import import_feedback, moments
 from . import ux_formats as fmt
 from .capture_activity import BrowserActivity, application_activity
 from .capture_guard import recorder_stopping
 from .folder_player import FolderPlayer
 from .i18n import gettext as _
+from .i18n import number
 from .library import LibrarySnapshot, _sort, meeting_id
 from .library_monitor import LibraryMonitor
 from .listen import ListenController
@@ -38,6 +39,29 @@ def label(value, *classes, **kwargs):
 
 def vertical(spacing=0, **kwargs):
     return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing, **kwargs)
+
+
+def moments_count(count):
+    """L-76 (D116): a marked-moments count on a Library row, plain grey bookmark and number, not a pill."""
+    glyph = Gtk.Box(spacing=3, valign=Gtk.Align.CENTER, css_classes=["row-moments"])
+    glyph.append(
+        Gtk.Image(
+            icon_name="user-bookmarks-symbolic",
+            pixel_size=12,
+            css_classes=["dim-label"],
+            accessible_role=Gtk.AccessibleRole.PRESENTATION,
+        )
+    )
+    glyph.append(
+        Gtk.Label(
+            label=number(count),
+            css_classes=["small", "dim-label", "row-num"],
+            accessible_role=Gtk.AccessibleRole.PRESENTATION,
+        )
+    )
+    glyph.set_accessible_role(Gtk.AccessibleRole.IMG)
+    glyph.update_property([Gtk.AccessibleProperty.LABEL], [plural("moments.rowCount.a11y", count, count=count)])
+    return glyph
 
 
 def star_glyph():
@@ -217,6 +241,7 @@ class LibraryWindow(Adw.ApplicationWindow):
             ("skip-forward", lambda *_: self._skip_selected(10000)),
             ("rate-up", lambda *_: self._step_rate(1)),
             ("rate-down", lambda *_: self._step_rate(-1)),
+            ("mark-moment", self.mark_moment),
         ):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda _action, _param, call=callback: call())
@@ -2035,7 +2060,8 @@ class LibraryWindow(Adw.ApplicationWindow):
             badge.kind if badge else None,
             badge.text if badge and meeting.lifecycle != "recording" else None,
             LibraryWindow._row_display_fields(self, meeting),
-            LibraryWindow.is_starred(self, meeting),
+            moments.count(meeting.metadata),  # D116 / L-76
+            LibraryWindow.is_starred(self, meeting),  # last: _fill_row reads it there
         )
 
     def _active_import_list(self):
@@ -2582,6 +2608,9 @@ class LibraryWindow(Adw.ApplicationWindow):
         else:
             row.reset_property(Gtk.AccessibleProperty.DESCRIPTION)
         duration, secondary = self._row_display_fields(meeting)
+        marked = row._row_signature[-2]
+        if marked:
+            top.append(moments_count(marked))
         if duration:
             top.append(label(duration, "small", "dim-label", "row-num"))
         box.append(top)
@@ -2759,6 +2788,19 @@ class LibraryWindow(Adw.ApplicationWindow):
             return
         if self._ensure_player(meeting):
             self.player.toggle()
+
+    def mark_moment(self):
+        """D116 Ctrl+Shift+M: the recording position while recording, else the open meeting's playhead.
+
+        Disabled while editing text (HARMONY §8) and under a dialog.
+        """
+        if self._text_focused() or self.get_visible_dialog():
+            return False
+        if self.recording_page:
+            return self.recording_page.mark_moment()
+        if self.meeting_page and not self.search_page and self.meeting_page.mark_button.get_visible():
+            return self.meeting_page.mark_moment_at_playhead("shortcutPlayback")
+        return False
 
     def _skip_selected(self, delta_ms):
         if self.recording_page:

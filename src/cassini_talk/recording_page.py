@@ -56,6 +56,7 @@ class RecordingPage(Adw.NavigationPage):
         self.app = window.get_application()
         draft = self.app.comfort.draft(meeting)
         self._save_timer = 0
+        self._narrow_now = False
         self._saving = 0
         self._closed = False
         self._title_dirty = False
@@ -213,6 +214,25 @@ class RecordingPage(Adw.NavigationPage):
         self.stop.update_property([Gtk.AccessibleProperty.LABEL], [text("common.stop")])
         self.stop.connect("clicked", lambda *_: window.stop_meeting(self.meeting))
         live.append(self.stop)
+
+        # D116 (D-1292): Mark a moment, right after Stop; Ctrl+Shift+M does the same.
+        mark_content = Gtk.Box(spacing=7, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        mark_content.append(
+            Gtk.Image(icon_name="bookmark-new-symbolic", accessible_role=Gtk.AccessibleRole.PRESENTATION)
+        )
+        self.mark_label = Gtk.Label(label=text("moments.markDuringRecording"), visible=not self._narrow_now)
+        mark_content.append(self.mark_label)
+        self.mark_button = Gtk.Button(
+            child=mark_content,
+            css_classes=["recording-mark"],
+            valign=Gtk.Align.CENTER,
+            tooltip_text=text("moments.markDuringRecording"),
+        )
+        self.mark_button.update_property([Gtk.AccessibleProperty.LABEL], [text("moments.markDuringRecording")])
+        self.mark_button.update_property([Gtk.AccessibleProperty.KEY_SHORTCUTS], ["Control+Shift+M"])
+        self.mark_button.connect("clicked", lambda *_: self.mark_moment())
+        live.append(self.mark_button)
+        self._marking = 0
         column.append(live)
 
         self.lines = vertical(visible=False)
@@ -314,6 +334,10 @@ class RecordingPage(Adw.NavigationPage):
         """D-1162: the narrow microphone card wraps normally: the title on one line, the text below,
         and Check under it; the level strips need the wide window's room."""
         (outer.add_css_class if narrow else outer.remove_css_class)("narrow")
+        self._narrow_now = narrow
+        if hasattr(self, "mark_label"):
+            # The narrow pane keeps timer, Stop and the bookmark on one row; the name stays in the tooltip.
+            self.mark_label.set_visible(not narrow)
         if not hasattr(self, "mic_row"):
             return
         self.mic_row.set_orientation(Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL)
@@ -369,6 +393,32 @@ class RecordingPage(Adw.NavigationPage):
 
     def elapsed(self):
         return self.app.comfort.elapsed(self.meeting)
+
+    def mark_moment(self):
+        """Mark the recording's current position (D116: the session's elapsed time), off the UI thread."""
+        from .moments import mark_meeting, position_for
+
+        if self._closed or not self.mark_button.get_sensitive():
+            return False
+        at_ms = int(position_for("recording", recording_ms=self.elapsed()))
+        self._marking += 1
+        future = self.app.comfort.editor.submit(mark_meeting, self.meeting.directory, at_ms)
+        future.add_done_callback(lambda f: GLib.idle_add(self._marked, f, at_ms))
+        return True
+
+    def _marked(self, future, at_ms):
+        self._marking -= 1
+        try:
+            added, _moments = future.result()
+        except Exception:  # noqa: BLE001 - the recording goes on; the mark is simply not kept.
+            LOG.warning("Could not mark a moment", exc_info=True)
+            return False
+        if added and not self._closed:
+            self.mark_button.announce(
+                text("moments.markedAt.a11y", position=fmt.position(at_ms)),
+                Gtk.AccessibleAnnouncementPriority.MEDIUM,
+            )
+        return False
 
     def _change_sources(self, *_):
         from .what_is_recorded import WhatIsRecorded
@@ -492,6 +542,7 @@ class RecordingPage(Adw.NavigationPage):
         can_act = self.meeting.lifecycle == "recording" and not is_stopping
         self.stop.set_sensitive(can_act)
         self.rename_button.set_sensitive(can_act and self.meeting.metadata_editable)
+        self.mark_button.set_sensitive(can_act and self.meeting.metadata_editable)
         self.change_sources.set_sensitive(can_act and str(self.meeting.directory) not in self.app._source_changes)
         self.mic_row.set_visible(sources.me)
         self.others_row.set_visible(sources.others)

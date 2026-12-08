@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: CC0-1.0
-"""Verify the D112 (L-86, L-87) meeting.json -> .opus -> meeting.json round-trip vectors."""
+"""Verify the D112 (L-86, L-87) and D116 (D-1289) meeting.json -> .opus -> meeting.json round-trip vectors."""
 from __future__ import annotations
 
 import base64
 import gzip
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -21,15 +22,17 @@ RFC3339_OFFSET_RE = re.compile(
     r"(?:Z|\+(?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00)|-(?:00:(?:0[1-9]|[1-5][0-9])|(?:0[1-9]|1[01]):[0-5][0-9]|12:00))$"
 )
 LOCAL_WALL_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$")
+UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+LEGACY_MOMENT_AT_RE = re.compile(r"^Moment at \d+:\d{2}(?::\d{2})?$")
 
 
-def read_opus_tags(path: Path) -> dict[str, str]:
+def read_opus_tags_bytes(data: bytes, label: str = "<bytes>") -> dict[str, str]:
     packets: list[bytes] = []
     partial = bytearray()
-    with path.open("rb") as stream:
+    with io.BytesIO(data) as stream:
         while len(packets) < 2:
             header = stream.read(27)
-            assert len(header) == 27 and header[:4] == b"OggS", path
+            assert len(header) == 27 and header[:4] == b"OggS", label
             lacing = stream.read(header[26])
             payload = stream.read(sum(lacing))
             offset = 0
@@ -40,7 +43,7 @@ def read_opus_tags(path: Path) -> dict[str, str]:
                     packets.append(bytes(partial))
                     partial.clear()
     pkt = packets[1]
-    assert pkt[:8] == b"OpusTags", path
+    assert pkt[:8] == b"OpusTags", label
     vendor_len, = struct.unpack_from("<I", pkt, 8)
     offset = 12 + vendor_len
     count, = struct.unpack_from("<I", pkt, offset)
@@ -54,6 +57,10 @@ def read_opus_tags(path: Path) -> dict[str, str]:
         assert key not in tags, f"duplicate tag {key}"
         tags[key] = value
     return tags
+
+
+def read_opus_tags(path: Path) -> dict[str, str]:
+    return read_opus_tags_bytes(path.read_bytes(), str(path))
 
 
 def decode_chunk_set(tags: dict[str, str], prefix: str) -> dict:
@@ -187,6 +194,249 @@ def verify_legacy_import_time_date() -> None:
     assert expected["legacySynthesizedDateExcluded"] is True
     assert expected["resolvedStartMs"] is None
     assert expected["inDateUnknownGroup"] is True
+    assert "moments" not in x_meeting and "moments" not in rebuilt
+
+
+def _fmt_hhmmss(ms: int) -> str:
+    total_s = ms // 1000
+    h, rem = divmod(total_s, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h:02d}:{m:02d}:{s:02d}"
+
+
+def render_markdown_export(meeting_json: dict, words: dict, date_line: str) -> str:
+    """Reference S-5 Markdown exporter (vectors/export/MARKDOWN.md): excludes moments (D116)."""
+    spk_names = {s["id"]: s["name"] or f"Speaker {i + 1}" for i, s in enumerate(meeting_json["speakers"])}
+    seen_speakers: list[str] = []
+    turns: list[tuple[str, int, list[str]]] = []
+    for item in sorted(words["items"], key=lambda w: w["startMs"]):
+        name = spk_names[item["speaker"]]
+        if name not in seen_speakers:
+            seen_speakers.append(name)
+        text = " ".join(item["text"].split())
+        if turns and turns[-1][0] == name:
+            turns[-1][2].append(text)
+        else:
+            turns.append((name, item["startMs"], [text]))
+    lines = [f"# {meeting_json['title']}", "", date_line, ""]
+    if seen_speakers:
+        lines.extend([f"Speakers: {', '.join(seen_speakers)}", ""])
+    lines.extend(["## Transcript", ""])
+    for idx, (name, start_ms, parts) in enumerate(turns):
+        if idx:
+            lines.append("")
+        lines.append(f"**{name}** · {_fmt_hhmmss(start_ms)}")
+        lines.append(" ".join(parts))
+    notes = meeting_json.get("notes") or []
+    if notes:
+        lines.extend(["", "## Notes", ""])
+        for note in sorted(notes, key=lambda n: n["atMs"]):
+            lines.append(f"- {_fmt_hhmmss(note['atMs'])} {' '.join(note['text'].split())}")
+    return "\n".join(lines) + "\n"
+
+
+def apply_mark_moment(existing: list[dict], candidate: dict, *, dedupe_window_ms: int = 1000) -> tuple[bool, list[dict]]:
+    """Reference D116 writer rule: skip if |existing.atMs - atMs| < 1000 ms, else insert sorted by atMs."""
+    at_ms = candidate["atMs"]
+    if any(abs(m["atMs"] - at_ms) < dedupe_window_ms for m in existing):
+        return False, list(existing)
+    merged = list(existing) + [dict(candidate)]
+    merged.sort(key=lambda m: m["atMs"])
+    return True, merged
+
+
+def resolve_entry_point_at_ms(case: dict) -> int:
+    """Reference D116 entry-point position rule."""
+    src = case["source"]
+    if src == "turnContextMenu":
+        return case["turnFirstWordStartMs"]
+    if src in ("playerBar", "shortcutPlayback"):
+        return case["playheadMs"]
+    if src == "recording":
+        return case["recordingMs"]
+    raise AssertionError(f"unknown source {src}")
+
+
+def normalize_moment_on_read(moment: dict) -> tuple[str | None, bool]:
+    """Reference D116 reader normalization: strip legacy iOS default labels, detect missing id."""
+    raw_label = moment.get("label")
+    label: str | None = None
+    if isinstance(raw_label, str):
+        trimmed = raw_label.strip()
+        if trimmed and trimmed != "Marked moment" and not LEGACY_MOMENT_AT_RE.fullmatch(trimmed):
+            label = trimmed
+    raw_id = moment.get("id")
+    needs_id = not (isinstance(raw_id, str) and len(raw_id) > 0)
+    return label, needs_id
+
+
+def remove_moment_by_id(existing: list[dict], remove_id: str) -> list[dict]:
+    """Reference D116 remove rule: key by id."""
+    return [m for m in existing if m.get("id") != remove_id]
+
+
+def verify_marked_moments() -> None:
+    meeting_in = json.loads((HERE / "marked-moments.meeting.json").read_text(encoding="utf-8"))
+    expected = json.loads((HERE / "marked-moments.expected.json").read_text(encoding="utf-8"))
+    tags = read_opus_tags(HERE / "marked-moments.opus")
+    manifest = decode_chunk_set(tags, "CASSINI_PAYLOAD_")
+    words = decode_chunk_set(tags, "CASSINI_TX_MAIN_PAYLOAD_")
+
+    # Round-trip meeting.json -> .opus -> meeting.json
+    rebuilt = rebuild_meeting_json(manifest)
+    assert rebuilt == meeting_in == expected["rebuiltMeetingJson"]
+
+    x = manifest["x"]["codemyriad.io"]
+    x_meeting = x["meeting"]
+    moments = x_meeting["moments"]
+    assert "moments" not in x.get("passthrough", {})
+    assert len(moments) == expected["momentsCount"]
+
+    # Writers always emit a non-empty UUID id and omit label when none was given
+    at_ms_list = [m["atMs"] for m in moments]
+    for m in moments:
+        assert isinstance(m.get("id"), str) and UUID_RE.fullmatch(m["id"]), m
+        assert isinstance(m["atMs"], int) and not isinstance(m["atMs"], bool) and m["atMs"] >= 0
+        if "label" in m:
+            norm_label, _ = normalize_moment_on_read(m)
+            assert norm_label == m["label"], f"writer emitted placeholder/empty label: {m}"
+    assert at_ms_list == sorted(at_ms_list) == expected["momentsAtMsSorted"]
+    for prev, cur in zip(at_ms_list, at_ms_list[1:]):
+        assert cur - prev >= expected["dedupeWindowMs"]
+
+    # Omitted label and unknown fields survive round-trip verbatim
+    assert "label" not in moments[1]
+    assert moments[2]["futureMeta"] == {"source": "ios"}
+
+    # Legacy x["gocassini.com"].notes stays separate and untouched (D32)
+    assert manifest["x"]["gocassini.com"]["notes"] == expected["legacyNotesUntouched"]
+
+    # Golden Markdown export excludes moments while keeping legacy Notes
+    md_path = HERE / expected["markdownGoldenFile"]
+    golden_md = md_path.read_text(encoding="utf-8")
+    rendered_md = render_markdown_export(
+        rebuilt, words, "Tuesday 8 December 2026, 10:00 · under 1 min"
+    )
+    assert rendered_md == golden_md
+    assert "## Notes" in golden_md and "Legacy note stays in gocassini.com" in golden_md
+    for forbidden in ("Kickoff", "Action item", "## Marked moments", "## Moments"):
+        assert forbidden not in golden_md, f"{forbidden!r} leaked into Markdown export"
+
+
+def verify_marked_moments_passthrough() -> None:
+    meeting_in = json.loads((HERE / "marked-moments-passthrough.meeting.json").read_text(encoding="utf-8"))
+    expected = json.loads((HERE / "marked-moments-passthrough.expected.json").read_text(encoding="utf-8"))
+    tags = read_opus_tags(HERE / "marked-moments-passthrough.opus")
+    manifest = decode_chunk_set(tags, "CASSINI_PAYLOAD_")
+    words = decode_chunk_set(tags, "CASSINI_TX_MAIN_PAYLOAD_")
+
+    x = manifest["x"]["codemyriad.io"]
+    # Starts from pre-D116 passthrough.moments (absent from x.meeting)
+    assert "moments" not in x["meeting"]
+    assert "moments" in x["passthrough"]
+    assert x["passthrough"]["legacyAppKey"] == 42
+
+    # Schema reader rule: x-schema.json must not reject passthrough.moments
+    x_schema_path = HERE.parents[2] / "contract" / "library-v2" / "x-schema.json"
+    if x_schema_path.is_file():
+        x_schema = json.loads(x_schema_path.read_text(encoding="utf-8"))
+        forbidden = x_schema["properties"]["passthrough"]["propertyNames"]["not"]["enum"]
+        assert "moments" not in forbidden
+
+    # Rebuild lifts passthrough.moments into meeting.json["moments"]
+    rebuilt = rebuild_meeting_json(manifest)
+    assert rebuilt == meeting_in == expected["rebuiltMeetingJson"]
+    assert len(rebuilt["moments"]) == 3
+
+    # Next D116 write migrates and normalizes moments into x.meeting and removes it from passthrough:
+    # assigns injected deterministic UUID to missing id, omits placeholder "Marked moment" label,
+    # preserves existing IDs and unknown fields.
+    injected_ids = expected["injectedMomentIds"]
+    assert len(injected_ids) == 1 and UUID_RE.fullmatch(injected_ids[0])
+    migrated_x = rt_build.split_meeting_to_x(
+        rebuilt,
+        automatic_title="Mixed-version edit",
+        moment_uuid_factory=iter(injected_ids).__next__,
+    )
+    assert migrated_x == expected["migratedX"]
+    assert "moments" not in migrated_x.get("passthrough", {})
+    assert migrated_x["passthrough"] == {"legacyAppKey": 42}
+
+    migrated_moments = migrated_x["meeting"]["moments"]
+    assert len(migrated_moments) == 3
+    for m in migrated_moments:
+        assert isinstance(m.get("id"), str) and UUID_RE.fullmatch(m["id"]), m
+        if "label" in m:
+            norm_label, _ = normalize_moment_on_read(m)
+            assert norm_label == m["label"], f"migrated write emitted placeholder/empty label: {m}"
+    assert migrated_moments[0] == {
+        "id": injected_ids[0],
+        "atMs": 1200,
+        "futureMeta": {"origin": "legacy-ios"},
+    }
+    assert migrated_moments[1] == {
+        "id": "10000000-0000-4000-8000-000000000010",
+        "atMs": 6000,
+    }
+    assert migrated_moments[2] == {
+        "id": "10000000-0000-4000-8000-000000000011",
+        "atMs": 12000,
+        "label": "Follow-up",
+    }
+
+    # Verify the migrated .opus file and assigned deterministic UUID survive another full round trip
+    # without minting a new UUID or losing unknown fields.
+    migrated_opus = rt_build.build_opus(
+        meeting_json=rebuilt,
+        words=words,
+        manifest_speakers=manifest["speakers"],
+        duration_ms=manifest["audio"]["durationMs"],
+        created_at_utc=manifest["meeting"]["createdAtUtc"],
+        date_tag=tags.get("DATE"),
+        recorded_at_local=manifest["meeting"].get("recordedAtLocal"),
+        manifest_started_at=manifest["meeting"].get("startedAt"),
+        automatic_title="Mixed-version edit",
+        moment_uuid_factory=iter(injected_ids).__next__,
+    )
+    rt_tags = read_opus_tags_bytes(migrated_opus, "migrated-passthrough.opus")
+    rt_manifest = decode_chunk_set(rt_tags, "CASSINI_PAYLOAD_")
+    assert rt_manifest["x"]["codemyriad.io"] == expected["migratedX"]
+
+    rt_rebuilt = rebuild_meeting_json(rt_manifest)
+    assert rt_rebuilt["moments"] == migrated_moments
+
+    def _forbid_new_uuid() -> str:
+        raise AssertionError("second round trip must preserve assigned UUID instead of minting a new one")
+
+    second_x = rt_build.split_meeting_to_x(
+        rt_rebuilt,
+        automatic_title="Mixed-version edit",
+        moment_uuid_factory=_forbid_new_uuid,
+    )
+    assert second_x == expected["migratedX"]
+    assert len(remove_moment_by_id(rt_rebuilt["moments"], injected_ids[0])) == 2
+
+
+def verify_mark_moment_rules() -> None:
+    vec = json.loads((HERE / "mark-moment.json").read_text(encoding="utf-8"))
+    window = vec["dedupeWindowMs"]
+    assert window == 1000
+
+    for case in vec["markCases"]:
+        added, result = apply_mark_moment(case["existing"], case["insert"], dedupe_window_ms=window)
+        assert added is case["expectedAdded"], case["name"]
+        assert result == case["expectedMoments"], case["name"]
+
+    for case in vec["entryPointCases"]:
+        assert resolve_entry_point_at_ms(case) == case["expectedAtMs"], case["name"]
+
+    for case in vec["readerNormalizationCases"]:
+        label, needs_id = normalize_moment_on_read(case["input"])
+        assert label == case["expectedLabel"], case["name"]
+        assert needs_id is case["requiresIdAssignmentOnWrite"], case["name"]
+
+    for case in vec["removeCases"]:
+        assert remove_moment_by_id(case["existing"], case["removeId"]) == case["expectedMoments"], case["name"]
 
 
 def verify_schema_offset_pattern() -> None:
@@ -228,9 +478,13 @@ def main() -> None:
     verify_background_voice()
     verify_user_started_at()
     verify_legacy_import_time_date()
+    verify_marked_moments()
+    verify_marked_moments_passthrough()
+    verify_mark_moment_rules()
     print(
-        "Verified 3 D112 round-trip vectors (background-voice, user-started-at, legacy-import-time-date), "
-        "strict Q17 offset bounds, byte-identical builds and SHA256 pins"
+        "Verified 6 round-trip & behaviour vectors (D112: background-voice, user-started-at, "
+        "legacy-import-time-date; D116: marked-moments + marked-moments.md, marked-moments-passthrough, "
+        "mark-moment.json), strict Q17 offset bounds, byte-identical builds and SHA256 pins"
     )
 
 

@@ -87,6 +87,8 @@ def meeting_bindings():
     # D112: the folded background-voices row each turn row carries.
     methods += ("_build_fold", "_runs", "_fold_info", "_render_fold", "_row_background", "_name_clicked")
     methods += ("_speaker_background", "_host_background", "_aside_hider")
+    # D116: the turn context menu (Mark this moment).
+    methods += ("_attach_turn_menu", "_open_turn_menu")
     for name in methods:
         setattr(page, name, MethodType(getattr(MeetingPage, name), page))
     container = Gtk.Box()

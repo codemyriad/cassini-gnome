@@ -43,7 +43,7 @@
   },
   "meeting": {
    "type": "object",
-   "description": "meeting.json members that meeting.schema.json v1 defines, other than id, revision, notes, namePrefix, namePrefixSource and published (which live at the x top level or nowhere), each verbatim (unknown members nested inside them stay in place). A schema-1 writer puts exactly these keys here and every other top-level meeting.json member in passthrough. Members absent from meeting.json are absent here (speakerMerges, recordingDetails, startedAt and startedAtSource are optional): absence is preserved, never normalised to [] or {}.",
+   "description": "meeting.json members that meeting.schema.json v1 defines, other than id, revision, notes, namePrefix, namePrefixSource and published (which live at the x top level or nowhere), each verbatim (unknown members nested inside them stay in place). A schema-1 writer puts exactly these keys here and every other top-level meeting.json member in passthrough. Members absent from meeting.json are absent here (speakerMerges, recordingDetails, startedAt, startedAtSource and moments are optional): absence is preserved, never normalised to [] or {}.",
    "properties": {
     "version": {
      "$ref": "../meeting.schema.json#/properties/version"
@@ -88,6 +88,10 @@
     },
     "startedAtSource": {
      "$ref": "../meeting.schema.json#/properties/startedAtSource"
+    },
+    "moments": {
+     "$ref": "../meeting.schema.json#/properties/moments",
+     "description": "D116 (D-1289): portable marked moments, sorted ascending by atMs, verbatim (unknown fields inside each moment stay in place). Absent stays absent. D116 writers always write moments here and never in passthrough; readers also accept passthrough.moments written by pre-D116 Mac/GNOME builds and migrate it here on the next write (see MAPPING.md). Legacy x[\"gocassini.com\"].notes (D32) stays untouched."
     }
    },
    "dependentRequired": {
@@ -121,7 +125,7 @@
   },
   "passthrough": {
    "type": "object",
-   "description": "Every top-level meeting.json member this schema does not place elsewhere, carried as-is (name and JSON value). Absent when there are none. No key here may also appear in meeting or be id, revision, notes, namePrefix, namePrefixSource or published.",
+   "description": "Every top-level meeting.json member this schema does not place elsewhere, carried as-is (name and JSON value). Absent when there are none. No key here may also appear in meeting or be id, revision, notes, namePrefix, namePrefixSource or published. Mixed-version exception (D116): moments is intentionally omitted from the reader-side propertyNames ban so files edited by pre-D116 Mac/GNOME builds (which write passthrough.moments) stay valid; D116 writers MUST still place moments in meeting.moments and never in passthrough.",
    "propertyNames": {
     "not": {
      "enum": [

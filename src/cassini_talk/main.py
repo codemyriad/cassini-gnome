@@ -194,6 +194,7 @@ class CassiniApplication(Adw.Application):
         self.set_accels_for_action("win.rename", ["F2"])
         self.set_accels_for_action("win.search", ["<primary>f"])
         self.set_accels_for_action("win.export", ["<primary><shift>e"])
+        self.set_accels_for_action("win.mark-moment", ["<primary><shift>m"])  # D116
 
     def do_startup(self):
         Adw.Application.do_startup(self)
