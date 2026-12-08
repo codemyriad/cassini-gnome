@@ -73,7 +73,8 @@ class MomentsCard(Gtk.Box):
         if signature == self._signature:
             return
         self._signature = signature
-        if self._index is None or self._index.words is not meeting.words:
+        # Built once per transcript, and only when there is a moment to preview (BUG-CLASSES #1, #2).
+        if items and (self._index is None or self._index.words is not meeting.words):
             self._index = moments.WordIndex(meeting.words)
         self.items = items
         self.set_visible(bool(items))

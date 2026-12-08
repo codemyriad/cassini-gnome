@@ -193,3 +193,22 @@ def test_count_strings_format_with_their_count_placeholder(identifier):
 
     assert plural(identifier, 1, count=1) == "1 marked moment"
     assert plural(identifier, 3, count=3) == "3 marked moments"
+
+
+def test_previews_on_an_eleven_hour_transcript_stay_cheap():
+    """BUG-CLASSES #1/#4: one sort per transcript, then a bisect per moment; words need not be start-sorted."""
+    import time
+    from types import SimpleNamespace
+
+    count = 100_000
+    words = [SimpleNamespace(speaker=f"s{(i // 7) % 3}", start_ms=i * 400, text=f"w{i}") for i in range(count)]
+    words[10], words[11] = words[11], words[10]  # canonical order is not start order
+    started = time.thread_time()
+    index = moments.WordIndex(words)
+    previews = [index.preview(at, str) for at in range(0, count * 400, count * 400 // 2000)]
+    assert time.thread_time() - started < 2.0, "previews are not near-linear"
+    assert len(previews) == 2000
+    assert index.preview(0, str) == ("s0", "w0 w1 w2 w3 w4 w5 w6")
+    assert index.preview(4 * 400 + 10, str) == ("s0", "w4 w5 w6")
+    assert index.preview(-5, str)[1].startswith("w0")
+    assert moments.WordIndex([]).preview(1000, str) == (None, "")
