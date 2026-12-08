@@ -40,7 +40,7 @@ def row_meta(entry, *, now_ms, tz):
 
 
 def confirm(parent, heading, body, primary, on_confirm):
-    """HARMONY §7 confirmations 4 and 5: Return and Esc are Cancel; the primary is destructive."""
+    """HARMONY §7 confirmations 4, 5 and 6 (D117): Return and Esc are Cancel; the primary is destructive."""
     dialog = Adw.AlertDialog(heading=heading, body=body)
     dialog.add_response("cancel", text("common.cancel"))
     dialog.add_response("delete", primary)

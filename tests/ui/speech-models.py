@@ -22,6 +22,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
 gi.require_version("Gsk", "4.0")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from model_removal_ui import answer, assert_low_prominence  # noqa: E402
 from painted import painted_node  # noqa: E402
 from test_model_download import remote  # noqa: E402
 
@@ -247,7 +248,19 @@ try:
             assert dialog.parakeet_status.get_label() == "In use for new meetings"
             assert not dialog.whistle_status.get_visible()
             capture(window, "-selected")
+            # D117: Remove… is low-prominence and two steps; Cancel and Esc keep the files.
+            files = tmp / "models" / MODEL_ID / REVISION
+            assert_low_prominence(dialog.parakeet_action)
             dialog.parakeet_action.emit("clicked")
+            answer(dialog, until, files, "Parakeet Ultra", cancel_with="Cancel")
+            dialog.parakeet_action.emit("clicked")
+            answer(dialog, until, files, "Parakeet Ultra", cancel_with="close")
+            assert app.recording_settings.get_string("speech-model") == MODEL_ID
+            assert dialog.parakeet_status.get_label() == "In use for new meetings"
+            dialog.parakeet_action.emit("clicked")
+            until(lambda: dialog.removal is not None and dialog.removal.get_mapped())
+            capture(window, "-confirm-remove")
+            answer(dialog, until, files, "Parakeet Ultra", cancel_with="Remove")
             assert app.recording_settings.get_string("speech-model") == "whistle"
             until(
                 lambda: (
@@ -259,6 +272,7 @@ try:
             assert dialog.whistle_radio.get_active() and not dialog.parakeet_radio.get_sensitive()
             assert dialog.model_line.get_label() == "Parakeet Ultra was removed. New meetings use Whistle."
             assert not (tmp / "models" / MODEL_ID / REVISION).exists()
+            assert not dialog.parakeet_action.has_css_class("flat")  # Download is a regular button again.
             capture(window, "-removed")
             dialog.force_close()
             until(lambda: dialog.closed)
@@ -271,6 +285,6 @@ try:
             window.close()
             app.do_shutdown()
             assert "onnxruntime" not in sys.modules and "cassini_talk.parakeet" not in sys.modules
-            print("PASS speech models: Download/retry/selection/Remove, persisted fallback, no engine in GTK")
+            print("PASS speech models: Download/retry/selection/two-step Remove, persisted fallback, no engine in GTK")
 finally:
     fixture.close()
