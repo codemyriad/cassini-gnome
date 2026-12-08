@@ -19,6 +19,9 @@ GGUF_FILENAME = "cohere-transcribe-2.0-nano-Q4_K_M.gguf"
 FILES = {name: (p["size"], p["sha256"], p["downloadBytes"]) for name, p in PIN["files"].items()}
 DOWNLOAD_BYTES = sum(value[2] for value in FILES.values())
 INSTALLED_BYTES = sum(value[0] for value in FILES.values())
+ARTIFACT_KEY = PIN["files"][GGUF_FILENAME]["artifactKey"]
+ARTIFACT_SHA256 = PIN["files"][GGUF_FILENAME]["artifactSHA256"]
+DOWNLOAD_URL = PIN["files"][GGUF_FILENAME]["url"]
 # Cohere Transcribe 2 Nano supported ISO 639-1 language codes (D-1287).
 SUPPORTED_LANGUAGES = frozenset({"ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"})
 
@@ -46,10 +49,11 @@ def resolve_gguf_path(path_or_dir):
 
 
 def check_manifest(model):
-    """Verify the dist manifest matches the pinned uncompressed GGUF size and SHA-256."""
-    actual = {f.path: (f.artifact.uncompressed_size, f.artifact.uncompressed_sha256) for f in model.files}
-    expected = {name: (size, sha) for name, (size, sha, _compressed) in FILES.items()}
-    if model.id != MODEL_ID or model.source_sha256 != REVISION or actual != expected or len(model.files) != len(FILES):
+    """Verify the dist manifest matches the pinned Cohere Nano Q4_K_M size and SHA-256."""
+    actual = {
+        f.path: (f.artifact.uncompressed_size, f.artifact.uncompressed_sha256, f.artifact.size) for f in model.files
+    }
+    if model.id != MODEL_ID or model.source_sha256 != REVISION or actual != FILES or len(model.files) != len(FILES):
         raise ValueError("Distribution manifest differs from the D-1287 Cohere Nano pin")
     for file in model.files:
         artifact = PIN["files"].get(file.path, {}).get("artifactSHA256")

@@ -129,9 +129,19 @@ def remote():
 
 def test_cohere_model_pin_matches_d1287_contract():
     assert cohere_model.MODEL_ID == "cohere-transcribe-2-nano-q4km-v1"
+    assert cohere_model.GGUF_FILENAME == "cohere-transcribe-2.0-nano-Q4_K_M.gguf"
     assert cohere_model.REVISION == "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81"
     assert cohere_model.INSTALLED_BYTES == 334728224
-    assert cohere_model.DOWNLOAD_BYTES == 297448576
+    assert cohere_model.DOWNLOAD_BYTES == 297453684
+    assert cohere_model.ARTIFACT_SHA256 == "6cd765b832c189f93eedbc28c309ec7e38c057d359ca43e955660237a2848ef7"
+    assert (
+        cohere_model.ARTIFACT_KEY
+        == "models/files/6cd765b832c189f93eedbc28c309ec7e38c057d359ca43e955660237a2848ef7/cohere-transcribe-2.0-nano-Q4_K_M.gguf.zst"
+    )
+    assert (
+        cohere_model.DOWNLOAD_URL
+        == "https://dist.gocassini.com/models/files/6cd765b832c189f93eedbc28c309ec7e38c057d359ca43e955660237a2848ef7/cohere-transcribe-2.0-nano-Q4_K_M.gguf.zst"
+    )
     assert cohere_model.PIN["license"] == "Apache-2.0"
     assert len(cohere_model.SUPPORTED_LANGUAGES) == 14
     assert {"ar", "el", "ja", "ko", "vi", "zh"}.issubset(cohere_model.SUPPORTED_LANGUAGES)
@@ -272,6 +282,11 @@ def test_speech_models_cohere_download_select_fallback_and_remove(remote, tmp_pa
                 len(remote.compressed),
             )
         },
+    )
+    monkeypatch.setitem(
+        cohere_model.PIN["files"][cohere_model.GGUF_FILENAME],
+        "artifactSHA256",
+        hashlib.sha256(remote.compressed).hexdigest(),
     )
     store = ModelStore(
         tmp_path / "models", origin=remote.origin, fixture=True, user_agent="CassiniTalk/test (GNOME; Linux; source)"
