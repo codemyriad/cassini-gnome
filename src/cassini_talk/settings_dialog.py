@@ -52,6 +52,27 @@ def first_line_switch(row):
     return row
 
 
+def remove_style(button, removing):
+    """D117 (HARMONY §7 confirmation 6): Remove… is a flat, borderless button in dim text.
+
+    Never suggested-action or destructive-action: deleting happens only in the confirmation.
+    """
+    for name in ("flat", "dim-label"):
+        if removing:
+            button.add_css_class(name)
+        else:
+            button.remove_css_class(name)
+    return button
+
+
+def removable(models):
+    """Confirmation 6 answers the state it was opened for: a model still on disk and idle."""
+    if models is None:
+        return False
+    state = models.snapshot()
+    return bool(state["downloaded"]) and not state["downloading"] and not state["busy"]
+
+
 def status_dot(connected):
     """D107 §1: the companion's status dot, green when connected, red when not set up."""
     dot = Gtk.Box(valign=Gtk.Align.CENTER, accessible_role=Gtk.AccessibleRole.PRESENTATION)
@@ -110,6 +131,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.app = app
         self.service_path = service_path
         self.closed = False
+        self.removal = None  # D117: the open confirmation 6, if any.
         self.cancelled = Event()
         self._updating = False
         self._writing = False
@@ -379,8 +401,10 @@ class SettingsDialog(Adw.PreferencesDialog):
         )
         details.append(self.nemotron_progress)
         row.append(details)
-        self.nemotron_remove = Gtk.Button(label=text("models.remove"), valign=Gtk.Align.CENTER, visible=False)
-        self.nemotron_remove.connect("clicked", lambda *_: self._remove_optional(self.app.diarization_models))
+        self.nemotron_remove = remove_style(
+            Gtk.Button(label=text("models.remove"), valign=Gtk.Align.CENTER, visible=False), True
+        )
+        self.nemotron_remove.connect("clicked", lambda *_: self._ask_remove_diarization())
         row.append(self.nemotron_remove)
         self.nemotron_action = Gtk.Button(valign=Gtk.Align.CENTER)
         self.nemotron_action.connect("clicked", self._nemotron_action)
@@ -419,8 +443,10 @@ class SettingsDialog(Adw.PreferencesDialog):
         details.append(self.voice_status)
         details.append(self.voice_progress)
         row.append(details)
-        self.voice_remove = Gtk.Button(label=text("models.remove"), valign=Gtk.Align.CENTER, visible=False)
-        self.voice_remove.connect("clicked", lambda *_: self._remove_optional(self.app.voice_models))
+        self.voice_remove = remove_style(
+            Gtk.Button(label=text("models.remove"), valign=Gtk.Align.CENTER, visible=False), True
+        )
+        self.voice_remove.connect("clicked", lambda *_: self._ask_remove_voices())
         row.append(self.voice_remove)
         self.voice_action = Gtk.Button(label=text("models.download"), valign=Gtk.Align.CENTER)
         self.voice_action.connect("clicked", self._voice_action)
@@ -467,6 +493,58 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.push_subpage(self.saved_voices_page)
         self.saved_voices_page.refresh()
 
+    def _ask_remove(self, name, installed_bytes, remove):
+        """D117: Remove… never deletes. It opens HARMONY §7 confirmation 6, whose
+        destructive primary is the only control that removes the model's files.
+        Return and Esc are Cancel; Cancel leaves every file in place."""
+        from .trash_dialog import confirm
+        from .ux_formats import size
+
+        self.removal = confirm(
+            self,
+            text("confirm.removeModel.title", model=name),
+            text("confirm.removeModel.body", size=size(installed_bytes)),
+            text("confirm.removeModel.primary"),
+            remove,
+        )
+        self.removal.connect("closed", self._removal_closed)
+        return self.removal
+
+    def _removal_closed(self, dialog):
+        if self.removal is dialog:
+            self.removal = None
+
+    def _ask_remove_diarization(self):
+        from .nemotron_model import INSTALLED_BYTES
+
+        def remove():
+            if removable(self.app.diarization_models):
+                self._remove_optional(self.app.diarization_models)
+            self.render_diarization()
+
+        return self._ask_remove(text("models.nemotron.name"), INSTALLED_BYTES, remove)
+
+    def _ask_remove_voices(self):
+        from .campplus_model import INSTALLED_BYTES
+
+        def remove():
+            if removable(self.app.voice_models):
+                self._remove_optional(self.app.voice_models)
+            self.render_voices()
+
+        return self._ask_remove(text("models.recogniseVoices.name"), INSTALLED_BYTES, remove)
+
+    def _ask_remove_speech(self):
+        from .parakeet_model import INSTALLED_BYTES
+
+        def remove():
+            # Removing the model in use falls back to Whistle (models.parakeetUltra.removedFallback).
+            if removable(self.app.speech_models):
+                self.app.speech_models.remove()
+            self.render_models()
+
+        return self._ask_remove(text("models.parakeetUltra.name"), INSTALLED_BYTES, remove)
+
     def _remove_optional(self, models):
         self.app.voice_setup.end()  # Remove ends `Remember voices` (D-977).
         models.remove()
@@ -482,7 +560,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         elif state["downloaded"] and state["error"]:
             models.retry()
         elif state["downloaded"]:
-            self._remove_optional(models)
+            self._ask_remove_voices()  # D117: the second step removes.
         else:
             models.download()
         self.render_voices()
@@ -535,6 +613,7 @@ class SettingsDialog(Adw.PreferencesDialog):
             ["success", "caption", "heading"] if enabled and state.get("ready") else ["dim-label", "caption"]
         )
         self.voice_action.set_label(action)
+        remove_style(self.voice_action, action == text("models.remove"))
         self.voice_action.set_sensitive(
             models is not None and (enabled or state["downloaded"]) and (not state["busy"] or state["downloading"])
         )
@@ -559,7 +638,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         elif state["downloaded"] and state["error"]:
             models.retry()
         elif state["downloaded"]:
-            self._remove_optional(models)
+            self._ask_remove_diarization()  # D117: the second step removes.
         else:
             models.download()
         self.render_diarization()
@@ -592,6 +671,7 @@ class SettingsDialog(Adw.PreferencesDialog):
             ["success", "caption", "heading"] if state.get("ready") else ["dim-label", "caption"]
         )
         self.nemotron_action.set_label(action)
+        remove_style(self.nemotron_action, action == text("models.remove"))
         self.nemotron_action.set_sensitive(models is not None and (not state["busy"] or state["downloading"]))
         self.nemotron_progress.set_visible(state["downloading"])
         self.nemotron_progress.set_fraction(state["percent"] / 100)
@@ -614,7 +694,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         if state["downloading"]:
             models.cancel_download()
         elif state["downloaded"]:
-            models.remove()
+            self._ask_remove_speech()  # D117: the second step removes.
         else:
             models.download()
         self.render_models()
@@ -658,6 +738,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.parakeet_status.set_css_classes(["success", "caption", "heading"] if chosen else ["dim-label", "caption"])
         self.parakeet_status.set_label(status)
         self.parakeet_action.set_label(action)
+        remove_style(self.parakeet_action, action == text("models.remove"))
         line = text(state["notice"]) if state["notice"] and state["notice"] != "models.parakeetUltra.nowDefault" else ""
         if state["error"]:
             line = text("errors.modelDownloadFailed.line", model=text("models.parakeetUltra.name"))

@@ -548,13 +548,20 @@ def test_settings_cancel_and_remove_end_remember_voices(row):
         models = tell if row == "tell" else voices
         if action == "remove":
             models.finish()
+        asked = []
         dialog = SimpleNamespace(
             app=SimpleNamespace(diarization_models=tell, voice_models=voices, voice_setup=setup),
             render_diarization=lambda: None,
             render_voices=lambda: None,
+            _ask_remove=lambda name, installed, remove, asked=asked: asked.append((name, installed, remove)),
         )
-        dialog._remove_optional = partial(dialog_class._remove_optional, dialog)
+        for name in ("_remove_optional", "_ask_remove_diarization", "_ask_remove_voices"):
+            setattr(dialog, name, partial(getattr(dialog_class, name), dialog))
         (dialog_class._nemotron_action if row == "tell" else dialog_class._voice_action)(dialog)
+        if action == "remove":
+            # D117: the first click only opens confirmation 6; Remember voices and the files stay.
+            assert len(asked) == 1 and setup.active and models.state["downloaded"]
+            asked[0][2]()
         assert not setup.active, action
         assert not models.state["downloading"] and not models.state["downloaded"], action
         notify(setup, tell, voices)

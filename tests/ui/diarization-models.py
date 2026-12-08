@@ -22,6 +22,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from model_removal_ui import answer, assert_low_prominence  # noqa: E402
 from test_diarization_models import Probe  # noqa: E402
 from test_model_download import remote  # noqa: E402
 
@@ -147,12 +148,12 @@ try:
                 lambda: (
                     not app.diarization_models.snapshot()["busy"]
                     and dialog.nemotron_status.get_label().startswith("On · ")
-                    and dialog.nemotron_action.get_label() == "Remove"
+                    and dialog.nemotron_action.get_label() == "Remove…"
                 )
             )
             assert (
                 dialog.nemotron_status.get_label().startswith("On · ")
-                and dialog.nemotron_action.get_label() == "Remove"
+                and dialog.nemotron_action.get_label() == "Remove…"
             )
             assert app.recording_settings.get_string("speech-model") == "whistle"
             assert (tmp / "models" / nemotron_model.MODEL_ID / nemotron_model.REVISION).is_dir()
@@ -168,7 +169,14 @@ try:
                 )
             )
             assert dialog.nemotron_status.get_label().startswith("On · ") and not dialog.nemotron_remove.get_visible()
+            # D117: Remove… is low-prominence and two steps; Esc keeps the files.
+            files = tmp / "models" / nemotron_model.MODEL_ID / nemotron_model.REVISION
+            assert_low_prominence(dialog.nemotron_action)
             dialog.nemotron_action.emit("clicked")
+            answer(dialog, until, files, "Nemotron", cancel_with="close")
+            assert app.diarization_models.snapshot()["ready"]
+            dialog.nemotron_action.emit("clicked")
+            answer(dialog, until, files, "Nemotron", cancel_with="Remove")
             until(
                 lambda: (
                     not app.diarization_models.snapshot()["busy"]
@@ -184,6 +192,6 @@ try:
             window.close()
             app.do_shutdown()
             assert "onnxruntime" not in sys.modules and "cassini_talk.nemotron" not in sys.modules
-            print("PASS Nemotron GTK: Download/Cancel/failure/Try again/On/Remove; no engine in GTK")
+            print("PASS Nemotron GTK: Download/Cancel/failure/Try again/On/two-step Remove; no engine in GTK")
 finally:
     fixture.close()

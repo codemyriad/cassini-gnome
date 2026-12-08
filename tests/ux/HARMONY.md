@@ -185,7 +185,7 @@ playback failed, microphone permission declined, Connect failed, device changed 
 - Plurals: `less than a minute left` (0) / `about 1 minute left` / `about {n} minutes left`; `1 place in 1 meeting` / `{n} places in {m} meetings`;
   `1 person.` / `{n} people.`
 
-## 7. Confirmations: only these five (Esc = secondary, Return = primary, except 4 and 5)
+## 7. Confirmations: only these six (Esc = secondary, Return = primary, except 4, 5 and 6)
 
 | # | Title | Body | Secondary | Primary |
 |---|---|---|---|---|
@@ -194,10 +194,24 @@ playback failed, microphone permission declined, Connect failed, device changed 
 | 3 | Move the Library while recording? | The meeting being recorded moves to the new folder when you press Stop. | Cancel | Move Library |
 | 4 | Delete “{title}” permanently? | Its audio and transcript are removed from this computer. This can’t be undone. | Cancel | Delete (destructive) |
 | 5 | Empty the Trash? · Mac: Delete all recently deleted meetings? | Every meeting in the Trash is removed from this computer, with its audio and transcript. This can’t be undone. · Mac: Every recently deleted meeting is removed from this computer, with its audio and transcript. This can’t be undone. | Cancel | Empty Trash · Mac: Delete All (destructive) |
+| 6 | Remove {model}? | Its files ({size}) are deleted. You can download it again later. | Cancel | Remove (destructive) |
 
 - Confirmations 4 and 5 are Phase 2 (`D100`, `D-1000`; catalog `confirm.deletePermanently.*`, `confirm.emptyTrash.*`,
   status `draft`). They appear only inside the deleted-meetings view (section 7.1), never on a Library meeting.
   Because they remove data for good, **Return is Cancel** for 4 and 5 (no default destructive button); Esc is Cancel.
+
+- Confirmation 6 (`D117`, `D-1343`; catalog `confirm.removeModel.*`, status `draft`) guards removal of a downloaded,
+  non-bundled model (speech models and the speakers model) on **all four apps**. Removal is always two steps: the
+  low-prominence trigger `models.remove` ("Remove…") opens confirmation 6, and only its primary deletes the files.
+  **Return is Cancel** and Esc is Cancel, as for 4 and 5. The trigger is never prominent: on desktop a flat, borderless
+  button in dim text colour at the row's trailing end (no fill, not `suggested-action`/`destructive-action`, not the
+  error colour); on phones a secondary row action (swipe action, context or overflow menu item), never a filled or red
+  button. Cancel leaves every file in place. After Remove of the speech model in use, the app falls back to Whistle and
+  shows its `models.*.removedFallback` line, as before, **only where Whistle is supported on the device**. Where it is
+  not (Android x86_64, D75.2; the A10 iPad, D85), the app never selects Whistle and never shows a line that says new
+  meetings use Whistle: capability-aware selection picks another downloaded speech model the device supports, or else
+  the app enters the model-download-required state (speech model not downloaded, download offered). The bundled model
+  (Whistle) has no Remove (`models.included`).
 
 - Confirmation 1 appears when the person closes the window or quits while a recording runs. That replaces today's
   auto-stop on close and silent keep.

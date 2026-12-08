@@ -23,6 +23,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
 from dispatch_wait import dispatch_until  # noqa: E402
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from model_removal_ui import answer, assert_low_prominence  # noqa: E402
 from test_model_download import remote  # noqa: E402
 from test_voice_models import Probe  # noqa: E402
 
@@ -49,7 +50,7 @@ def retry_with_delayed_ready_notification(app, dialog):
             dialog.voice_action.emit("clicked")
             dispatch_until(entered.is_set, "the voice retry did not enter its runtime probe")
             assert models.snapshot()["busy"] and dialog.voice_status.get_label() == "Downloaded"
-            assert dialog.voice_action.get_label() == "Remove"
+            assert dialog.voice_action.get_label() == "Remove…"
             release.set()
             # Finish the real worker while GTK still displays the intermediate
             # state. Its completion notifications remain queued on this context.
@@ -60,7 +61,7 @@ def retry_with_delayed_ready_notification(app, dialog):
                 lambda: (
                     not models.snapshot()["busy"]
                     and dialog.voice_status.get_label().startswith("On · ")
-                    and dialog.voice_action.get_label() == "Remove"
+                    and dialog.voice_action.get_label() == "Remove…"
                     and not dialog.voice_remove.get_visible()
                 ),
                 "the voice runtime retry did not reach its rendered ready state",
@@ -170,17 +171,24 @@ try:
                 lambda: (
                     not app.voice_models.snapshot()["busy"]
                     and dialog.voice_status.get_label().startswith("On · ")
-                    and dialog.voice_action.get_label() == "Remove"
+                    and dialog.voice_action.get_label() == "Remove…"
                 )
             )
-            assert dialog.voice_status.get_label().startswith("On · ") and dialog.voice_action.get_label() == "Remove"
+            assert dialog.voice_status.get_label().startswith("On · ") and dialog.voice_action.get_label() == "Remove…"
             assert app.recording_settings.get_string("speech-model") == "whistle"
             assert (tmp / "models" / campplus_model.MODEL_ID / campplus_model.REVISION).is_dir()
             app.voice_models._change(ready=False, error=True, runtime_error=True)
             dispatch_until(lambda: dialog.voice_action.get_label() == "Try again")
             assert dialog.voice_remove.get_visible() and not dialog.voice_line.get_visible()
             retry_with_delayed_ready_notification(app, dialog)
+            # D117: Remove… is low-prominence and two steps; Cancel keeps the files.
+            files = tmp / "models" / campplus_model.MODEL_ID / campplus_model.REVISION
+            assert_low_prominence(dialog.voice_action)
             dialog.voice_action.emit("clicked")
+            answer(dialog, dispatch_until, files, "Recognise saved voices", cancel_with="Cancel")
+            assert app.voice_models.snapshot()["ready"]
+            dialog.voice_action.emit("clicked")
+            answer(dialog, dispatch_until, files, "Recognise saved voices", cancel_with="Remove")
             dispatch_until(
                 lambda: not app.voice_models.snapshot()["busy"] and dialog.voice_action.get_label() == "Download"
             )
@@ -192,6 +200,6 @@ try:
             window.close()
             app.do_shutdown()
             assert "onnxruntime" not in sys.modules and "cassini_talk.campplus" not in sys.modules
-            print("PASS CAM++ GTK: Download/Cancel/failure/Try again/On/Remove; no engine in GTK")
+            print("PASS CAM++ GTK: Download/Cancel/failure/Try again/On/two-step Remove; no engine in GTK")
 finally:
     fixture.close()
