@@ -5662,10 +5662,12 @@
   },
   {
    "id": "models.remove",
-   "en": "Remove",
+   "en": "Remove…",
    "platforms": [
     "gnome",
-    "mac"
+    "mac",
+    "ios",
+    "android"
    ],
    "role": "button",
    "boards": [
@@ -5673,23 +5675,23 @@
     "Settings-mac"
    ],
    "milestone": "UX8b",
-   "note": "Neutral grey button on a downloaded model that is not bundled. No confirmation (HARMONY 7). Removing the speech model in use falls back to Whistle.",
+   "note": "D117 (D-1343): low-prominence trigger for removing a downloaded, non-bundled model (speech or speakers). Desktop: flat, borderless button in dim text colour at the trailing end of the row (never filled, suggested or destructive-red). Phones: a secondary row action (swipe action or context/overflow menu item), never a filled red button. It never deletes on its own: it opens HARMONY §7 confirmation 6 (confirm.removeModel.*). Removing the speech model in use falls back to Whistle (models.*.removedFallback) only where Whistle is supported; where it is unavailable (Android x86_64 D75.2, A10 iPad D85) no Whistle fallback or line: capability-aware selection or the model-download-required state.",
    "status": "drawn",
    "l10n": {
     "it": {
-     "text": "Rimuovi"
+     "text": "Rimuovi…"
     },
     "fr": {
-     "text": "Supprimer"
+     "text": "Supprimer…"
     },
     "es": {
-     "text": "Quitar"
+     "text": "Quitar…"
     },
     "pt-BR": {
-     "text": "Remover"
+     "text": "Remover…"
     },
     "pt-PT": {
-     "text": "Remover"
+     "text": "Remover…"
     }
    }
   },
@@ -28574,6 +28576,108 @@
    }
   },
   {
+   "id": "confirm.removeModel.title",
+   "en": "Remove {model}?",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "dialog-title",
+   "boards": [],
+   "milestone": "Model removal (D117, D-1343)",
+   "note": "D117 (D-1343): HARMONY §7 confirmation 6, opened by models.remove for a downloaded speech or speakers model. Secondary common.cancel (Esc and Return), primary confirm.removeModel.primary (destructive, not the default button).",
+   "status": "draft",
+   "placeholders": {
+    "model": "the model name as in its row, for example Parakeet Ultra"
+   },
+   "l10n": {
+    "it": {
+     "text": "Rimuovere {model}?"
+    },
+    "fr": {
+     "text": "Supprimer {model} ?"
+    },
+    "es": {
+     "text": "¿Quitar {model}?"
+    },
+    "pt-BR": {
+     "text": "Remover {model}?"
+    },
+    "pt-PT": {
+     "text": "Remover {model}?"
+    }
+   }
+  },
+  {
+   "id": "confirm.removeModel.body",
+   "en": "Its files ({size}) are deleted. You can download it again later.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "dialog-body",
+   "boards": [],
+   "milestone": "Model removal (D117, D-1343)",
+   "note": "D117 (D-1343): HARMONY §7 confirmation 6 body. {size} is computed from the manifest (HARMONY §12), never typed by hand. Files are deleted only after the primary is pressed.",
+   "status": "draft",
+   "placeholders": {
+    "size": "the installed size from the manifest, for example 640 MB"
+   },
+   "l10n": {
+    "it": {
+     "text": "I suoi file ({size}) vengono eliminati. Potrai scaricarlo di nuovo in seguito."
+    },
+    "fr": {
+     "text": "Ses fichiers ({size}) sont supprimés. Vous pourrez le télécharger à nouveau plus tard."
+    },
+    "es": {
+     "text": "Sus archivos ({size}) se eliminan. Puedes volver a descargarlo más tarde."
+    },
+    "pt-BR": {
+     "text": "Os arquivos ({size}) serão excluídos. Você pode baixá-lo de novo depois."
+    },
+    "pt-PT": {
+     "text": "Os ficheiros ({size}) são eliminados. Pode transferi-lo novamente mais tarde."
+    }
+   }
+  },
+  {
+   "id": "confirm.removeModel.primary",
+   "en": "Remove",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "Model removal (D117, D-1343)",
+   "note": "D117 (D-1343): HARMONY §7 confirmation 6 destructive primary. Not the default button: Return is Cancel. The only control that deletes a downloaded model's files.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Rimuovi"
+    },
+    "fr": {
+     "text": "Supprimer"
+    },
+    "es": {
+     "text": "Quitar"
+    },
+    "pt-BR": {
+     "text": "Remover"
+    },
+    "pt-PT": {
+     "text": "Remover"
+    }
+   }
+  },
+  {
    "id": "trash.restoredToast",
    "en": "“{title}” restored to the Library",
    "platforms": [
@@ -38697,6 +38801,254 @@
     },
     "pt-PT": {
      "text": "Marcar um momento"
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.name",
+   "en": "Cohere Transcribe 2 Nano",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Bold model row title for the optional Cohere Transcribe 2 Nano (Q4_K_M) model shown alongside Whistle and Parakeet Ultra. Proper product name, never translated.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "fr": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "es": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "pt-BR": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "pt-PT": {
+     "text": "Cohere Transcribe 2 Nano"
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.description",
+   "en": "Compact (~335 MB), uses less memory, tighter word timing. 14 languages (adds Arabic, Greek, Japanese, Korean, Vietnamese and Chinese; fewer European languages than Parakeet Ultra).",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "description",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Desktop model row description explaining tradeoffs vs Parakeet Ultra (compact download/disk, lower RAM, tighter 10 ms word timing, 6 non-European languages, 9 European languages vs Parakeet Ultra's 25). Pending Chris copy review.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Compatto (~335 MB), usa meno memoria, sincronizzazione delle parole più precisa. 14 lingue (aggiunge arabo, greco, giapponese, coreano, vietnamita e cinese; meno lingue europee rispetto a Parakeet Ultra)."
+    },
+    "fr": {
+     "text": "Compact (~335 Mo), utilise moins de mémoire, synchronisation des mots plus précise. 14 langues (ajoute l’arabe, le grec, le japonais, le coréen, le vietnamien et le chinois ; moins de langues européennes que Parakeet Ultra)."
+    },
+    "es": {
+     "text": "Compacto (~335 MB), usa menos memoria y ajusta mejor el tiempo de cada palabra. 14 idiomas (añade árabe, griego, japonés, coreano, vietnamita y chino; menos idiomas europeos que Parakeet Ultra)."
+    },
+    "pt-BR": {
+     "text": "Compacto (~335 MB), usa menos memória e tem marcação de palavras mais precisa. 14 idiomas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês; menos idiomas europeus do que o Parakeet Ultra)."
+    },
+    "pt-PT": {
+     "text": "Compacto (~335 MB), usa menos memória e tem temporização de palavras mais precisa. 14 línguas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês; menos línguas europeias do que o Parakeet Ultra)."
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.description.short",
+   "en": "Compact, lower memory, tighter word timing. 14 languages (adds Arabic, Greek, Japanese, Korean, Vietnamese and Chinese).",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "description",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Compact model description across desktop and mobile pickers, paired with models.cohereNano.tradeoffNote where space allows. Pending Chris copy review.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Compatto, meno memoria, sincronizzazione delle parole più precisa. 14 lingue (aggiunge arabo, greco, giapponese, coreano, vietnamita e cinese)."
+    },
+    "fr": {
+     "text": "Compact, moins de mémoire, synchronisation des mots plus précise. 14 langues (ajoute l’arabe, le grec, le japonais, le coréen, le vietnamien et le chinois)."
+    },
+    "es": {
+     "text": "Compacto, menos memoria y mejor tiempo de palabra. 14 idiomas (añade árabe, griego, japonés, coreano, vietnamita y chino)."
+    },
+    "pt-BR": {
+     "text": "Compacto, menos memória e marcação de palavras mais precisa. 14 idiomas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês)."
+    },
+    "pt-PT": {
+     "text": "Compacto, menos memória e temporização de palavras mais precisa. 14 línguas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês)."
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.tradeoffNote",
+   "en": "Compared with Parakeet Ultra: smaller download, less RAM, tighter word timing and 6 non-European languages, but 9 European languages instead of 25.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "note",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Explicit side-by-side tradeoffs line shown under the speech model picker or detail popover so users can choose between Parakeet Ultra and Cohere Transcribe 2 Nano. Pending Chris copy review.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Rispetto a Parakeet Ultra: download più piccolo, meno RAM, sincronizzazione delle parole più precisa e 6 lingue extraeuropee, ma 9 lingue europee invece di 25."
+    },
+    "fr": {
+     "text": "Par rapport à Parakeet Ultra : téléchargement plus léger, moins de RAM, synchronisation des mots plus précise et 6 langues non européennes, mais 9 langues européennes au lieu de 25."
+    },
+    "es": {
+     "text": "Frente a Parakeet Ultra: descarga más pequeña, menos RAM, tiempo de palabra más preciso y 6 idiomas no europeos, pero 9 idiomas europeos en lugar de 25."
+    },
+    "pt-BR": {
+     "text": "Em comparação com o Parakeet Ultra: download menor, menos RAM, marcação de palavras mais precisa e 6 idiomas não europeus, mas 9 idiomas europeus em vez de 25."
+    },
+    "pt-PT": {
+     "text": "Em comparação com o Parakeet Ultra: transferência mais pequena, menos RAM, temporização de palavras mais precisa e 6 línguas não europeias, mas 9 línguas europeias em vez de 25."
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.removedFallback",
+   "en": "Cohere Transcribe 2 Nano was removed. New meetings use Whistle.",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Info line under the speech group after Remove of Cohere Transcribe 2 Nano while it was in use (mirrors models.parakeetUltra.removedFallback).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Cohere Transcribe 2 Nano è stato rimosso. Le nuove riunioni usano Whistle."
+    },
+    "fr": {
+     "text": "Cohere Transcribe 2 Nano a été supprimé. Les nouvelles réunions utilisent Whistle."
+    },
+    "es": {
+     "text": "Se quitó Cohere Transcribe 2 Nano. Las reuniones nuevas usan Whistle."
+    },
+    "pt-BR": {
+     "text": "O Cohere Transcribe 2 Nano foi removido. As novas reuniões usam o Whistle."
+    },
+    "pt-PT": {
+     "text": "O Cohere Transcribe 2 Nano foi removido. As novas reuniões usam o Whistle."
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.invalidFallback",
+   "en": "Cohere Transcribe 2 Nano needs to be downloaded again. New meetings use Whistle until then.",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Info line under the speech group when installed Cohere Transcribe 2 Nano files fail their integrity check before use (mirrors models.parakeetUltra.invalidFallback).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Cohere Transcribe 2 Nano va scaricato di nuovo. Fino ad allora le nuove riunioni usano Whistle."
+    },
+    "fr": {
+     "text": "Cohere Transcribe 2 Nano doit être téléchargé à nouveau. D’ici là, les nouvelles réunions utilisent Whistle."
+    },
+    "es": {
+     "text": "Hay que volver a descargar Cohere Transcribe 2 Nano. Hasta entonces, las reuniones nuevas usan Whistle."
+    },
+    "pt-BR": {
+     "text": "O Cohere Transcribe 2 Nano precisa ser baixado de novo. Até lá, as novas reuniões usam o Whistle."
+    },
+    "pt-PT": {
+     "text": "O Cohere Transcribe 2 Nano tem de ser transferido novamente. Até lá, as novas reuniões usam o Whistle."
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.nowDefault",
+   "en": "New meetings now use Cohere Transcribe 2 Nano.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "line",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Shown once when the user selects Cohere Transcribe 2 Nano as the model for new meetings (mirrors models.parakeetUltra.nowDefault).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Le nuove riunioni ora usano Cohere Transcribe 2 Nano."
+    },
+    "fr": {
+     "text": "Les nouvelles réunions utilisent désormais Cohere Transcribe 2 Nano."
+    },
+    "es": {
+     "text": "Las reuniones nuevas ahora usan Cohere Transcribe 2 Nano."
+    },
+    "pt-BR": {
+     "text": "As novas reuniões agora usam o Cohere Transcribe 2 Nano."
+    },
+    "pt-PT": {
+     "text": "As novas reuniões passam a usar o Cohere Transcribe 2 Nano."
+    }
+   }
+  },
+  {
+   "id": "details.model.cohereNano",
+   "en": "Cohere Transcribe 2 Nano",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "model-name",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Proper product name for the saved Cohere Transcribe 2 Nano model tag in Recording details (mirrors details.model.parakeet).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "fr": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "es": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "pt-BR": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "pt-PT": {
+     "text": "Cohere Transcribe 2 Nano"
     }
    }
   }
