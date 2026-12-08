@@ -11,7 +11,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
@@ -36,6 +38,7 @@ Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD
 from cassini_talk import moments  # noqa: E402
 from cassini_talk.main import CassiniApplication  # noqa: E402
 from cassini_talk.meeting_store import read_metadata  # noqa: E402
+from cassini_talk.moments_card import MomentsCard  # noqa: E402
 from cassini_talk.strings import plural, text  # noqa: E402
 
 
@@ -145,8 +148,8 @@ with tempfile.TemporaryDirectory() as temporary:
     assert item.activate()
     expected = sorted({0, turn.start_ms} if turn.start_ms >= 1000 else {0})
     until(lambda: [m["atMs"] for m in stored(chosen.directory)] == expected, "the turn menu did not mark")
-    until(lambda: len(meeting_page.moments_card.rows) == len(expected))
     card = meeting_page.moments_card
+    until(lambda: len(card.rows) == len(expected) and card.index_ready, "the card rows or previews did not appear")
     assert card.heading.get_label() == plural("moments.card.heading", len(expected), count=len(expected))
     assert [r._moment["atMs"] for r in card.rows] == expected, "the card is not in time order"
     first = card.rows[-1]
@@ -185,6 +188,56 @@ with tempfile.TemporaryDirectory() as temporary:
     until(lambda: row_count(window, chosen.key) is None, "the row count stays with no moments")
     assert moments.count(read_metadata(chosen.directory)) == 0
     assert json.loads((chosen.directory / "meeting.json").read_text())["moments"] == []
+
+    # 3) BUG-CLASSES #1/#2: an 11-hour transcript with thousands of moments. The main thread builds
+    # rows only for what is on screen (none while collapsed), and the preview index on a worker.
+    count_words = 100_000
+    words = tuple(
+        SimpleNamespace(speaker=f"s{(i // 7) % 3}", start_ms=i * 400, text=f"w{i}") for i in range(count_words)
+    )
+    big = SimpleNamespace(
+        metadata={},
+        words=words,
+        speakers=(),
+        duration_ms=count_words * 400,
+        speaker_for=lambda identifier: SimpleNamespace(name=identifier),
+    )
+    removed = []
+
+    def scaled(count):
+        """Main-thread CPU seconds to open a card of `count` moments, then to remove one while collapsed."""
+        step = count_words * 400 // count
+        items = [{"id": f"m{i}", "atMs": i * step} for i in range(count)]
+        big_card = MomentsCard(on_seek=lambda _ms: None, on_remove=lambda *a: removed.append(a), clock=str)
+        host = Gtk.Window(child=big_card, default_width=720, transient_for=window)
+        host.present()
+        until(lambda: host.get_mapped(), "the scaling card did not map")
+        started = time.thread_time()
+        big_card.update(big, items)
+        until(lambda: big_card.index_ready and big_card.rows, "the scaling card built no rows")
+        until(lambda: big_card.rows[0]._preview.get_label().startswith("s0 · w0"), "rows show no preview")
+        opened = time.thread_time() - started
+        built = len(big_card.rows)
+        big_card.toggle.set_active(False)
+        until(lambda: not big_card.revealer.get_child_revealed())
+        started = time.thread_time()
+        big_card.update(big, items[: count // 2] + items[count // 2 + 1 :])
+        until(lambda: len(big_card.items) == count - 1)
+        removal = time.thread_time() - started
+        assert big_card.heading.get_label() == plural("moments.card.heading", count - 1, count=count - 1)
+        host.destroy()
+        return opened, removal, built
+
+    opened, removal, built = scaled(5_000)
+    opened2, removal2, built2 = scaled(10_000)
+    # GTK keeps a fixed window of rows around the viewport (about 200), whatever the list length.
+    assert 0 < built2 <= built < 400, f"rows built: {built} for 5k, {built2} for 10k moments (not virtualized)"
+    assert opened2 < 0.5 and removal2 < 0.2, f"10k moments: open {opened2:.3f}s, collapsed removal {removal2:.3f}s"
+    assert opened2 < 2.5 * opened + 0.05, f"open is not linear: {opened:.3f}s → {opened2:.3f}s"
+    assert removal2 < 2.5 * removal + 0.05, f"removal is not linear: {removal:.3f}s → {removal2:.3f}s"
+    print(
+        f"moments scaling: {built}/{built2} rows, open {opened:.3f}/{opened2:.3f}s, collapsed removal {removal:.3f}/{removal2:.3f}s"
+    )
 
     window._fixture_activity = window._activity = {}
     window.monitor.capture_activity = lambda: {}
