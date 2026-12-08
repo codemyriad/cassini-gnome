@@ -142,7 +142,9 @@ class SpeechModels:
             self._choice(value)
             if self._state.get("notice") is not None:
                 self._state["notice"] = None
-            new_cohere_notice = "models.cohereNano.nowDefault" if value == cohere_model.MODEL_ID and value != previous else None
+            new_cohere_notice = (
+                "models.cohereNano.nowDefault" if value == cohere_model.MODEL_ID and value != previous else None
+            )
             if self._cohere.get("notice") != new_cohere_notice:
                 self._cohere["notice"] = new_cohere_notice
                 notice_changed = True
@@ -181,9 +183,7 @@ class SpeechModels:
 
     def _invalid(self):
         with self.lock:
-            if self._selected == self.pin.MODEL_ID:
-                self._choice("whistle")
-            elif self._selected != cohere_model.MODEL_ID:
+            if self._selected != cohere_model.MODEL_ID:
                 self._choice("whistle")
         self._change(downloaded=False, notice=self.invalid_notice)
         self.store.remove(self.pin.MODEL_ID, self.pin.REVISION, cancelled=self.cancelled)

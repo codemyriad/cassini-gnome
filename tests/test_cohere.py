@@ -23,7 +23,9 @@ from cassini_talk.transcription import recognition_cache_model
 class FakeTranscribeAPI:
     """Deterministic in-memory stub of handy-computer/transcribe.cpp 0.6.0 C API."""
 
-    def __init__(self, *, run_status=cohere_abi.TRANSCRIBE_OK, words=None, full_text=b"Hello world.", detected_lang=b"en"):
+    def __init__(
+        self, *, run_status=cohere_abi.TRANSCRIBE_OK, words=None, full_text=b"Hello world.", detected_lang=b"en"
+    ):
         self.run_status = run_status
         self.words = list(words if words is not None else [(120, 460, b"Hello"), (470, 910, b"world.")])
         self.full_text = full_text

@@ -20,9 +20,7 @@ FILES = {name: (p["size"], p["sha256"], p["downloadBytes"]) for name, p in PIN["
 DOWNLOAD_BYTES = sum(value[2] for value in FILES.values())
 INSTALLED_BYTES = sum(value[0] for value in FILES.values())
 # Cohere Transcribe 2 Nano supported ISO 639-1 language codes (D-1287).
-SUPPORTED_LANGUAGES = frozenset(
-    {"ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"}
-)
+SUPPORTED_LANGUAGES = frozenset({"ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"})
 
 
 def model_path(root=None):
@@ -74,6 +72,9 @@ def verify_model(path_or_dir, *, cancelled=None):
                 raise CancelledError()
             digest.update(block)
         after = os.fstat(stream.fileno())
-        if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns) or digest.hexdigest() != expected_sha:
+        if (before.st_size, before.st_mtime_ns) != (
+            after.st_size,
+            after.st_mtime_ns,
+        ) or digest.hexdigest() != expected_sha:
             raise ValueError("Cohere Nano model SHA256 mismatch: " + GGUF_FILENAME)
         return ((GGUF_FILENAME, after.st_ino, after.st_size, after.st_mtime_ns),)

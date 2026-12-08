@@ -205,7 +205,9 @@ class CohereTranscribe:
                     self.api.transcribe_word_init(C.byref(word_row))
                     wst = int(self.api.transcribe_get_word(self._session, index, C.byref(word_row)))
                     if wst != TRANSCRIBE_OK:
-                        raise RuntimeError(f"Cohere Transcribe failed reading word {index}: {_status_text(self.api, wst)}")
+                        raise RuntimeError(
+                            f"Cohere Transcribe failed reading word {index}: {_status_text(self.api, wst)}"
+                        )
                     if not word_row.text:
                         continue
                     # Copy session-owned C string immediately before next run.
