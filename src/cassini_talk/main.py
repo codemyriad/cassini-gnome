@@ -226,8 +226,9 @@ class CassiniApplication(Adw.Application):
             )
             self.browser_connection.trigger()
         from .sherpa_runtime import available as parakeet_available
+        from .transcribe_runtime import available as cohere_available
 
-        if self.writing_available and parakeet_available():
+        if self.writing_available and (parakeet_available() or cohere_available()):
             from .model_download import ModelStore, installed_packaging, user_agent
             from .speech_models import SpeechModels
 

@@ -10,6 +10,10 @@ ENTRIES = {
     entry["id"]: entry
     for entry in json.loads(Path(__file__).with_name("strings.json").read_text(encoding="utf-8"))["entries"]
 }
+_COHERE_OVERLAY = Path(__file__).with_name("cohere_strings.json")
+if _COHERE_OVERLAY.is_file():
+    for _entry in json.loads(_COHERE_OVERLAY.read_text(encoding="utf-8"))["entries"]:
+        ENTRIES.setdefault(_entry["id"], _entry)
 CATALOG = {identifier: entry["en"] for identifier, entry in ENTRIES.items()}
 
 

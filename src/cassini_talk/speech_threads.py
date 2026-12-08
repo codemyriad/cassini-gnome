@@ -61,6 +61,35 @@ def recognition_threads():
     return min(8, max(2, available_cpus() - 2))
 
 
+def physical_cores(cpu_root=Path("/sys/devices/system/cpu")):
+    """Distinct physical CPU cores visible to this process, bounded by available_cpus()."""
+    limit = available_cpus()
+    pairs = set()
+    try:
+        for entry in cpu_root.iterdir():
+            name = entry.name
+            if not name.startswith("cpu") or not name[3:].isdigit():
+                continue
+            topo = entry / "topology"
+            try:
+                core_id = (topo / "core_id").read_text().strip()
+                pkg_id = (topo / "physical_package_id").read_text().strip()
+            except OSError:
+                continue
+            if core_id and pkg_id:
+                pairs.add((pkg_id, core_id))
+    except OSError:
+        pass
+    if pairs:
+        return max(1, min(len(pairs), limit))
+    return max(1, min(limit, max(1, limit // 2)))
+
+
+def cohere_threads():
+    """D-1287: cap ggml spin-wait barriers at min(4, physical_cores) to avoid 4.5x regression."""
+    return max(1, min(4, physical_cores()))
+
+
 def background_worker_priority():
     """Lower only the recognition child before native pools inherit its priority."""
     try:

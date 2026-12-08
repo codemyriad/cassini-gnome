@@ -76,6 +76,18 @@
           "artifactSHA256": "c310f60acec22ce27d78bd37736e40015af6473a1e3482224e81434aca5557b0"
         }
       }
+    },
+    "cohere-transcribe-2-nano-q4km-v1": {
+      "name": "Cohere Transcribe 2 Nano (Q4_K_M)",
+      "license": "Apache-2.0",
+      "source_sha256": "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81",
+      "files": {
+        "cohere-transcribe-2.0-nano-Q4_K_M.gguf": {
+          "size": 334728224,
+          "sha256": "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81",
+          "downloadBytes": 297448576
+        }
+      }
     }
   }
 }
