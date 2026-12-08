@@ -33,6 +33,7 @@ FLOW_SOURCES = (
     ("import-export-gui", "tests/ui/import-export.py"), ("interjections-", "tests/ui/interjections.py"),
     ("journey-parity", "tests/ui/journey-parity.py"), ("library-saving", "tests/ui/recording.py"),
     ("listening-rows", "tests/ui/listening-rows.py"), ("meeting-gui-", "tests/ui/meeting.py"),
+    ("moments", "tests/ui/moments.py"),
     ("recording-details-", "tests/ui/recording-details.py"), ("recording-gui", "tests/ui/recording.py"),
     ("recording-saving", "tests/ui/recording.py"),
     ("rename", "tests/ui/rename.py"), ("set-date", "tests/ui/set-date.py"), ("date-button", "tests/ui/date-button.py"),

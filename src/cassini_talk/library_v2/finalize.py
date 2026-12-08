@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from .. import library_schema, meeting_store, portable
+from .. import library_schema, meeting_store, moments, portable
 from ..library_files import regular
 from ..meeting_time import user_start
 from ..portable_writer import WORDS_MIME, chunk_set, file_tags, rewrite_tags
@@ -196,7 +196,7 @@ class Plan:
 
 def plan(session, meeting, timeline, *, zone, now, untitled):
     prefix, source, date, recorded_at_local = start_of(session, meeting, zone, now)
-    update = dict(published=True, namePrefix=prefix)
+    update = dict(published=True, namePrefix=prefix, **moments.normalized_changes(meeting))
     if source is not None and source != "persisted":
         update["namePrefixSource"] = source
     updated = dict(meeting, **update, revision=meeting["revision"] + 1)

@@ -17,7 +17,7 @@ import struct
 from copy import deepcopy
 from pathlib import Path
 
-from .. import library_schema, meeting_store, portable
+from .. import library_schema, meeting_store, moments, portable
 from ..portable_writer import MANIFEST_MIME, chunk_set, rewrite_tags
 from ..strings import text
 from . import journal, ogg, publish, xschema
@@ -174,6 +174,8 @@ def edit_meeting(root, origin, session_id, changes, *, untitled=None):
         # meeting.json may run ahead of the file (§11 Q9): the file's own revision is what the
         # commit expects to find; both copies then move to one revision above either.
         base, new = meeting["revision"], max(meeting["revision"], x_old["revision"]) + 1
+        changes = dict(changes)
+        changes.update(moments.normalized_changes(dict(meeting, **changes)))  # D116 writer form
         updated = dict(meeting, **changes)
         updated["revision"] = new
         if not library_schema.valid(updated):

@@ -12,7 +12,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from .. import library_schema
+from .. import library_schema, moments
 
 SCHEMA = json.loads(Path(__file__).with_name("x-schema.json").read_text())
 MEETING_SCHEMA = library_schema.SCHEMA
@@ -35,6 +35,7 @@ MEETING_KEYS = (
     "recordingDetails",
     "startedAt",
     "startedAtSource",
+    "moments",
 )
 TOP_KEYS = ("id", "revision", "notes", "namePrefix", "namePrefixSource", "published")
 EXTRA = {"$ref", "propertyNames", "dependentRequired", "minItems", "examples"}
@@ -97,6 +98,9 @@ def private_data(meeting, *, origin, automatic_title, tracks=None, base=None):
     `base` is the existing object, whose members this writer does not know are
     carried forward unchanged (format: Extensibility).
     """
+    if "moments" in meeting:
+        # D116: writer form in the file; callers fold the same normalized_changes into meeting.json first.
+        meeting = dict(meeting, **moments.normalized_changes(meeting))
     x = deepcopy(base) if isinstance(base, dict) else {}
     for key in ("namePrefixSource", "passthrough", "tracks"):
         x.pop(key, None)

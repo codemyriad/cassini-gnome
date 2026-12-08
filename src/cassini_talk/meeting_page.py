@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Right-pane and external Meeting view: inline speakers, Find bar, virtualised transcript, and floating player."""
 
+import logging
 import os
 from decimal import Decimal
 
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Graphene, Gsk, Gtk, Pango
 
+from . import moments
 from . import ux_formats as fmt
 from .adw_compat import wrap_box
 from .exact_transcript import ExactTranscript
@@ -28,6 +30,7 @@ from .meeting_text import (
     reading_word,
     row_caption,
 )
+from .moments_card import MomentsCard
 from .strings import plural, text
 from .tokens import speaker_colour, speaker_slot, token
 from .transcribing_status import TranscribingStatusRow
@@ -96,6 +99,7 @@ class TurnItem(GObject.Object):
         self.turn = turn
 
 
+LOG = logging.getLogger(__name__)
 NARROW_PX = 560  # D-1162: below this the meeting uses its narrow layout (as the Recording page).
 
 
@@ -508,6 +512,23 @@ class MeetingPage(Adw.NavigationPage):
 
         self._build_find_bar(self.reading_surface)
 
+        # D116 (D-1292): marked moments, a collapsible card directly above the transcript.
+        self._moments_pending = None
+        self._moments_key = None
+        self.moments_card = MomentsCard(
+            on_seek=self._seek_moment, on_remove=self.remove_moment, clock=lambda ms: self._clock(ms)
+        )
+        self.moments_card.set_margin_start(48)
+        self.moments_card.set_margin_end(48)
+        self.moments_card.set_margin_top(8)
+        self.moments_card.set_margin_bottom(8)
+        self.reading_surface.append(self.moments_card)
+        self.page_actions = Gio.SimpleActionGroup()
+        mark_turn = Gio.SimpleAction.new("mark-turn", GLib.VariantType.new("x"))
+        mark_turn.connect("activate", lambda _a, at: self.mark_moment(at.get_int64(), source="turnContextMenu"))
+        self.page_actions.add_action(mark_turn)
+        self.insert_action_group("meeting", self.page_actions)
+
         self.store = Gio.ListStore.new(TurnItem)
         self._exact = os.environ.get("CASSINI_TRANSCRIPT_RENDER") != "listview"
         if self._exact:
@@ -835,7 +856,7 @@ class MeetingPage(Adw.NavigationPage):
         (self.outer.add_css_class if narrow else self.outer.remove_css_class)("narrow")
         self.transcribing_row.set_narrow(narrow)
         side = 16 if narrow else 48
-        for widget in (self.recording_notice, self.lines, self._companion):
+        for widget in (self.recording_notice, self.lines, self._companion, self.moments_card):
             widget.set_margin_start(side)
             widget.set_margin_end(side)
         if self._exact:
@@ -1070,6 +1091,18 @@ class MeetingPage(Adw.NavigationPage):
         self.rate_changed(self.window._rate)
         bar.append(self.rate_button)
 
+        # D116 (L-56): Mark this moment, the bar's last control, marks the playhead.
+        self.mark_button = Gtk.Button(
+            icon_name="bookmark-new-symbolic",
+            tooltip_text=text("moments.markThisMoment"),
+            css_classes=["flat", "circular", "player-mark-moment"],
+            valign=Gtk.Align.CENTER,
+        )
+        self.mark_button.update_property([Gtk.AccessibleProperty.LABEL], [text("moments.markThisMoment")])
+        self.mark_button.update_property([Gtk.AccessibleProperty.KEY_SHORTCUTS], ["Control+Shift+M"])
+        self.mark_button.connect("clicked", lambda *_: self.mark_moment_at_playhead())
+        bar.append(self.mark_button)
+
         transport = Adw.BreakpointBin(
             child=bar,
             width_request=260,
@@ -1225,6 +1258,113 @@ class MeetingPage(Adw.NavigationPage):
         self.rate_button.update_property([Gtk.AccessibleProperty.LABEL], [name])
         self.rate_button.get_first_child().update_property([Gtk.AccessibleProperty.LABEL], [name])
 
+    # D116 (D-1292): marked moments ------------------------------------------------------------
+
+    def playhead_ms(self):
+        """The player's position in this meeting; 0 when another meeting (or none) is loaded."""
+        return int(self.player.position) if self.window._loaded_key == self.meeting.key else 0
+
+    def mark_moment_at_playhead(self, source="playerBar"):
+        return self.mark_moment(moments.position_for(source, playhead_ms=self.playhead_ms()), source=source)
+
+    def mark_moment(self, at_ms, *, source):
+        """Mark `at_ms` in this meeting off the UI thread; the card shows it when the write returns."""
+        if not self.meeting.metadata_editable or self.window.monitor._closed:
+            return False
+        directory, key = self.meeting.directory, self.meeting.key
+        future = self.window.monitor._executor.submit(moments.mark_meeting, directory, int(at_ms))
+        future.add_done_callback(lambda f: GLib.idle_add(self._moments_written, f, key, int(at_ms)))
+        return True
+
+    def remove_moment(self, identifier, at_ms=None):
+        if not self.meeting.metadata_editable or self.window.monitor._closed:
+            return False
+        directory, key = self.meeting.directory, self.meeting.key
+        future = self.window.monitor._executor.submit(moments.remove_from_meeting, directory, identifier, at_ms=at_ms)
+        future.add_done_callback(lambda f: GLib.idle_add(self._moments_written, f, key, None))
+        return True
+
+    def _moments_written(self, future, key, marked_at):
+        try:
+            result = future.result()
+        except Exception:  # noqa: BLE001 - a failed edit keeps the stored moments; never raise in idle.
+            LOG.warning("Could not change marked moments", exc_info=True)
+            return GLib.SOURCE_REMOVE
+        if self._closed or self.meeting.key != key:
+            return GLib.SOURCE_REMOVE
+        added, value = result if marked_at is not None else (True, result)
+        if marked_at is not None and added:
+            # The card may still be hidden (the first moment): the page speaks for it.
+            self.announce(
+                text("moments.markedAt.a11y", position=self._clock(marked_at)),
+                Gtk.AccessibleAnnouncementPriority.MEDIUM,
+            )
+        if added:
+            self._moments_pending = value
+            self._sync_moments(self.meeting)
+            if not self.window.monitor._closed:
+                self.window.monitor.refresh({self.meeting.directory})
+        return GLib.SOURCE_REMOVE
+
+    def _sync_moments(self, meeting):
+        """The stored moments, or the ones this page just wrote until a scan reports them."""
+        if self._moments_key != meeting.key:
+            self._moments_key, self._moments_pending = meeting.key, None
+        pending = self._moments_pending
+        if pending is not None and moments.items(meeting.metadata) == moments.items(pending):
+            self._moments_pending = pending = None
+        self.moments_card.update(meeting, pending)
+
+    def _seek_moment(self, at_ms):
+        self.seek_to(at_ms)
+
+    def _attach_turn_menu(self, row, turn):
+        """D116: the turn's context menu (secondary click, long press, Menu, Shift+F10): Mark this moment."""
+        if getattr(row, "_turn_menu", False):
+            return
+        row._turn_menu = True
+        click = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+        click.connect("pressed", lambda _g, _n, x, y: self._open_turn_menu(row, turn, x, y))
+        row.add_controller(click)
+        press = Gtk.GestureLongPress(touch_only=True)
+        press.connect("pressed", lambda _g, x, y: self._open_turn_menu(row, turn, x, y))
+        row.add_controller(press)
+        keys = Gtk.ShortcutController(scope=Gtk.ShortcutScope.LOCAL)
+        for key, modifiers in ((Gdk.KEY_Menu, Gdk.ModifierType(0)), (Gdk.KEY_F10, Gdk.ModifierType.SHIFT_MASK)):
+            keys.add_shortcut(
+                Gtk.Shortcut.new(
+                    Gtk.KeyvalTrigger.new(key, modifiers),
+                    Gtk.CallbackAction.new(lambda *_: self._open_turn_menu(row, turn, 24, 12) is not None),
+                )
+            )
+        row.add_controller(keys)
+
+    def _open_turn_menu(self, row, turn, x, y):
+        if not self.meeting.metadata_editable or not turn.words:
+            return None
+        menu = Gio.Menu()
+        item = Gio.MenuItem.new(text("moments.markThisMoment"), None)
+        at_ms = moments.position_for("turnContextMenu", turn_start_ms=turn.start_ms)
+        item.set_action_and_target_value("meeting.mark-turn", GLib.Variant("x", int(at_ms)))
+        menu.append_item(item)
+        popover = Gtk.PopoverMenu.new_from_model(menu)
+        popover.set_has_arrow(False)
+        popover.set_parent(row)
+        rectangle = Gdk.Rectangle()
+        rectangle.x, rectangle.y, rectangle.width, rectangle.height = int(x), int(y), 1, 1
+        popover.set_pointing_to(rectangle)
+
+        def unparent(menu):
+            if menu.get_parent() is not None:
+                menu.unparent()
+            return GLib.SOURCE_REMOVE
+
+        # As LibraryWindow._row_menu: the item activates after the popover closes.
+        popover.connect("closed", lambda menu: GLib.idle_add(unparent, menu))
+        popover.popup()
+        self._turn_popover = popover
+        return popover
+
     def seek_to(self, position):
         if not self._can_listen or not self.window._ensure_player(self.meeting):
             return False
@@ -1356,6 +1496,7 @@ class MeetingPage(Adw.NavigationPage):
             self.bound[turn.index] = (turn, words, row)
         if register:
             self._refresh_header(turn, row)
+            self._attach_turn_menu(row, turn)
         if turn.index in self._highlighted_rows:
             words.add_css_class("listen-current")
         return row
@@ -1843,6 +1984,8 @@ class MeetingPage(Adw.NavigationPage):
         self.player_overlay.set_visible(bool(meeting.has_audio))
         self._can_listen = can_play and not is_transcribing
         self.find_row.set_visible(not is_transcribing and (bool(meeting.words) or bool(self._find_query)))
+        self.mark_button.set_visible(bool(meeting.metadata_editable))
+        self._sync_moments(meeting)
         # D-1162: show the transcript so far while transcribing (the published partial snapshot), as
         # Android does; the area stays empty only until the first words arrive.
         blank = is_transcribing and not layout
