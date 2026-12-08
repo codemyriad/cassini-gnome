@@ -600,6 +600,36 @@
     "user"
    ],
    "description": "D112 (L-87): where startedAt came from. 'user' means set by the person in Set date and time; wins over every other start timestamp."
+  },
+  "moments": {
+   "type": "array",
+   "maxItems": 10000,
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Stable unique identifier (UUID string). Writers MUST always emit a non-empty UUID string id (used as the key for removing or addressing a moment). Readers MUST accept a missing id (for legacy or third-party data) and assign a UUID string the next time they write."
+     },
+     "atMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     },
+     "label": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Optional user-authored label. Writers MUST omit label when the person gave none and MUST NEVER write an empty string or placeholder default (such as 'Marked moment' or 'Moment at m:ss'). Readers MUST treat an absent/empty/whitespace-only label or legacy iOS placeholder defaults ('Marked moment', 'Moment at m:ss', 'Moment at h:mm:ss') as no label."
+     }
+    },
+    "required": [
+     "atMs"
+    ],
+    "additionalProperties": true
+   },
+   "$comment": "D116 (D-1289; supersedes D53.1 for marked moments). Optional; version stays 1. Portable across devices in .opus x[\"codemyriad.io\"].meeting.moments (writers NEVER place moments in passthrough; readers accept legacy pre-D116 passthrough.moments and migrate it into meeting.moments on next write; legacy x[\"gocassini.com\"].notes per D32 stays untouched). Writers MUST always write a non-empty UUID string id and MUST omit label when the person gave none (never writing placeholder defaults like 'Marked moment' or 'Moment at m:ss'). Readers MUST accept a missing id (assigning a UUID on next write) and treat legacy iOS placeholder labels as no label. Sorted ascending by atMs; writers enforce a 1 s dedupe rule (|existing.atMs - atMs| < 1000 ms). Absent stays absent (never normalised to []). Readers preserve unknown fields on each moment item. Kept out of Markdown (.md) and other text/subtitle exports."
   }
  },
  "dependentRequired": {

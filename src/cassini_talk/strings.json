@@ -38343,6 +38343,362 @@
      "text": "Ocultar barra lateral"
     }
    }
+  },
+  {
+   "id": "moments.markDuringRecording",
+   "en": "Mark a moment",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289; supersedes D53.1 for marked moments). Button shown during recording across all four apps (above bottom controls on phones; in the recording pane on desktop) to mark the current timestamp.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Segna un momento"
+    },
+    "fr": {
+     "text": "Marquer un moment"
+    },
+    "es": {
+     "text": "Marcar un momento"
+    },
+    "pt-BR": {
+     "text": "Marcar um momento"
+    },
+    "pt-PT": {
+     "text": "Marcar um momento"
+    }
+   }
+  },
+  {
+   "id": "moments.markThisMoment",
+   "en": "Mark this moment",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289, L-56). Player bar right-side bookmark button tooltip/a11y label (symmetric with the left-side speed chip) and transcript turn context menu action across all four apps.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Segna questo momento"
+    },
+    "fr": {
+     "text": "Marquer ce moment"
+    },
+    "es": {
+     "text": "Marcar este momento"
+    },
+    "pt-BR": {
+     "text": "Marcar este momento"
+    },
+    "pt-PT": {
+     "text": "Marcar este momento"
+    }
+   }
+  },
+  {
+   "id": "moments.card.heading",
+   "en": "{count} marked moments",
+   "placeholders": {
+    "count": "number of marked moments in this meeting (integer >= 1)"
+   },
+   "plural": {
+    "one": "{count} marked moment",
+    "other": "{count} marked moments"
+   },
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "heading",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289). Heading of the collapsible marked moments card above the transcript on all four apps (hidden when count is 0).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "{count} momenti segnati",
+     "plural": {
+      "one": "{count} momento segnato",
+      "many": "{count} momenti segnati",
+      "other": "{count} momenti segnati"
+     }
+    },
+    "fr": {
+     "text": "{count} moments marqués",
+     "plural": {
+      "one": "{count} moment marqué",
+      "many": "{count} moments marqués",
+      "other": "{count} moments marqués"
+     }
+    },
+    "es": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    },
+    "pt-BR": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    },
+    "pt-PT": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    }
+   }
+  },
+  {
+   "id": "moments.remove",
+   "en": "Remove marked moment",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289). Remove action and accessible label for deleting a marked moment from the collapsible card above the transcript.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Rimuovi momento segnato"
+    },
+    "fr": {
+     "text": "Supprimer le moment marqué"
+    },
+    "es": {
+     "text": "Quitar momento marcado"
+    },
+    "pt-BR": {
+     "text": "Remover momento marcado"
+    },
+    "pt-PT": {
+     "text": "Remover momento marcado"
+    }
+   }
+  },
+  {
+   "id": "moments.card.toggle.a11y",
+   "en": "Show or hide marked moments",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "a11y",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289). Accessible label for the collapse/expand toggle on the marked moments card above the transcript.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Mostra o nascondi i momenti segnati"
+    },
+    "fr": {
+     "text": "Afficher ou masquer les moments marqués"
+    },
+    "es": {
+     "text": "Mostrar u ocultar los momentos marcados"
+    },
+    "pt-BR": {
+     "text": "Mostrar ou ocultar momentos marcados"
+    },
+    "pt-PT": {
+     "text": "Mostrar ou ocultar momentos marcados"
+    }
+   }
+  },
+  {
+   "id": "moments.seek.a11y",
+   "en": "Jump to marked moment at {position}",
+   "placeholders": {
+    "position": "formatted playback timestamp of the marked moment (sample: 04:12)"
+   },
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "a11y",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289). Accessible label for tapping or clicking a row inside the marked moments card to seek playback to atMs.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Vai al momento segnato a {position}"
+    },
+    "fr": {
+     "text": "Aller au moment marqué à {position}"
+    },
+    "es": {
+     "text": "Ir al momento marcado en {position}"
+    },
+    "pt-BR": {
+     "text": "Ir para o momento marcado em {position}"
+    },
+    "pt-PT": {
+     "text": "Ir para o momento marcado aos {position}"
+    }
+   }
+  },
+  {
+   "id": "moments.rowCount.a11y",
+   "en": "{count} marked moments",
+   "placeholders": {
+    "count": "number of marked moments on this Library row (integer >= 1)"
+   },
+   "plural": {
+    "one": "{count} marked moment",
+    "other": "{count} marked moments"
+   },
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "a11y",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289, L-76). Accessible label for the plain grey marked-moments count on a Library row (bookmark icon + number visually).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "{count} momenti segnati",
+     "plural": {
+      "one": "{count} momento segnato",
+      "many": "{count} momenti segnati",
+      "other": "{count} momenti segnati"
+     }
+    },
+    "fr": {
+     "text": "{count} moments marqués",
+     "plural": {
+      "one": "{count} moment marqué",
+      "many": "{count} moments marqués",
+      "other": "{count} moments marqués"
+     }
+    },
+    "es": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    },
+    "pt-BR": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    },
+    "pt-PT": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    }
+   }
+  },
+  {
+   "id": "moments.markedAt.a11y",
+   "en": "Marked moment at {position}",
+   "placeholders": {
+    "position": "formatted recording or playback timestamp just marked (sample: 04:12)"
+   },
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "a11y",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289). Screen-reader announcement after marking a moment during recording or playback.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Momento segnato a {position}"
+    },
+    "fr": {
+     "text": "Moment marqué à {position}"
+    },
+    "es": {
+     "text": "Momento marcado en {position}"
+    },
+    "pt-BR": {
+     "text": "Momento marcado em {position}"
+    },
+    "pt-PT": {
+     "text": "Momento marcado aos {position}"
+    }
+   }
+  },
+  {
+   "id": "moments.shortcut.label",
+   "en": "Mark a moment",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "shortcut",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289, HARMONY §8). Desktop keyboard shortcut label (Ctrl+Shift+M on GNOME, ⇧⌘M on macOS) for marking a moment during recording or playback.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Segna un momento"
+    },
+    "fr": {
+     "text": "Marquer un moment"
+    },
+    "es": {
+     "text": "Marcar un momento"
+    },
+    "pt-BR": {
+     "text": "Marcar um momento"
+    },
+    "pt-PT": {
+     "text": "Marcar um momento"
+    }
+   }
   }
  ]
 }

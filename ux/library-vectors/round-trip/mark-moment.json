@@ -1,0 +1,365 @@
+{
+  "version": 1,
+  "decision": "D116 (D-1289)",
+  "dedupeWindowMs": 1000,
+  "markCases": [
+    {
+      "name": "empty-list",
+      "existing": [],
+      "insert": {
+        "id": "20000000-0000-4000-8000-000000000005",
+        "atMs": 5000
+      },
+      "expectedAdded": true,
+      "expectedMoments": [
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        }
+      ]
+    },
+    {
+      "name": "out-of-order-insert",
+      "existing": [
+        {
+          "id": "20000000-0000-4000-8000-000000000001",
+          "atMs": 0
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000003",
+          "atMs": 14000
+        }
+      ],
+      "insert": {
+        "id": "20000000-0000-4000-8000-000000000002",
+        "atMs": 4500
+      },
+      "expectedAdded": true,
+      "expectedMoments": [
+        {
+          "id": "20000000-0000-4000-8000-000000000001",
+          "atMs": 0
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000002",
+          "atMs": 4500
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000003",
+          "atMs": 14000
+        }
+      ]
+    },
+    {
+      "name": "equal-at-ms-deduped",
+      "existing": [
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        }
+      ],
+      "insert": {
+        "id": "20000000-0000-4000-8000-000000000099",
+        "atMs": 5000
+      },
+      "expectedAdded": false,
+      "expectedMoments": [
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        }
+      ]
+    },
+    {
+      "name": "plus-999ms-deduped",
+      "existing": [
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        }
+      ],
+      "insert": {
+        "id": "20000000-0000-4000-8000-000000000098",
+        "atMs": 5999
+      },
+      "expectedAdded": false,
+      "expectedMoments": [
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        }
+      ]
+    },
+    {
+      "name": "minus-999ms-deduped",
+      "existing": [
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        }
+      ],
+      "insert": {
+        "id": "20000000-0000-4000-8000-000000000097",
+        "atMs": 4001
+      },
+      "expectedAdded": false,
+      "expectedMoments": [
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        }
+      ]
+    },
+    {
+      "name": "plus-1000ms-accepted",
+      "existing": [
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        }
+      ],
+      "insert": {
+        "id": "20000000-0000-4000-8000-000000000006",
+        "atMs": 6000
+      },
+      "expectedAdded": true,
+      "expectedMoments": [
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000006",
+          "atMs": 6000
+        }
+      ]
+    },
+    {
+      "name": "minus-1000ms-accepted",
+      "existing": [
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        }
+      ],
+      "insert": {
+        "id": "20000000-0000-4000-8000-000000000004",
+        "atMs": 4000
+      },
+      "expectedAdded": true,
+      "expectedMoments": [
+        {
+          "id": "20000000-0000-4000-8000-000000000004",
+          "atMs": 4000
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        }
+      ]
+    },
+    {
+      "name": "between-1000ms-and-999ms-deduped",
+      "existing": [
+        {
+          "id": "20000000-0000-4000-8000-000000000004",
+          "atMs": 4000
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000007",
+          "atMs": 5999
+        }
+      ],
+      "insert": {
+        "id": "20000000-0000-4000-8000-000000000005",
+        "atMs": 5000
+      },
+      "expectedAdded": false,
+      "expectedMoments": [
+        {
+          "id": "20000000-0000-4000-8000-000000000004",
+          "atMs": 4000
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000007",
+          "atMs": 5999
+        }
+      ]
+    },
+    {
+      "name": "between-1000ms-and-1000ms-accepted",
+      "existing": [
+        {
+          "id": "20000000-0000-4000-8000-000000000004",
+          "atMs": 4000
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000006",
+          "atMs": 6000
+        }
+      ],
+      "insert": {
+        "id": "20000000-0000-4000-8000-000000000005",
+        "atMs": 5000
+      },
+      "expectedAdded": true,
+      "expectedMoments": [
+        {
+          "id": "20000000-0000-4000-8000-000000000004",
+          "atMs": 4000
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000005",
+          "atMs": 5000
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000006",
+          "atMs": 6000
+        }
+      ]
+    }
+  ],
+  "entryPointCases": [
+    {
+      "name": "turn-context-menu-uses-first-word-start",
+      "source": "turnContextMenu",
+      "turnFirstWordStartMs": 4500,
+      "playheadMs": 12345,
+      "expectedAtMs": 4500
+    },
+    {
+      "name": "player-bar-uses-playhead",
+      "source": "playerBar",
+      "turnFirstWordStartMs": 4500,
+      "playheadMs": 12345,
+      "expectedAtMs": 12345
+    },
+    {
+      "name": "desktop-shortcut-playback-uses-playhead",
+      "source": "shortcutPlayback",
+      "turnFirstWordStartMs": 4500,
+      "playheadMs": 12345,
+      "expectedAtMs": 12345
+    },
+    {
+      "name": "recording-control-uses-recording-position",
+      "source": "recording",
+      "recordingMs": 8200,
+      "expectedAtMs": 8200
+    }
+  ],
+  "readerNormalizationCases": [
+    {
+      "name": "legacy-marked-moment-label-stripped",
+      "input": {
+        "id": "30000000-0000-4000-8000-000000000001",
+        "atMs": 1000,
+        "label": "Marked moment"
+      },
+      "expectedLabel": null,
+      "requiresIdAssignmentOnWrite": false
+    },
+    {
+      "name": "legacy-moment-at-mmss-label-stripped",
+      "input": {
+        "id": "30000000-0000-4000-8000-000000000002",
+        "atMs": 4000,
+        "label": "Moment at 0:04"
+      },
+      "expectedLabel": null,
+      "requiresIdAssignmentOnWrite": false
+    },
+    {
+      "name": "legacy-moment-at-hhmmss-label-stripped",
+      "input": {
+        "id": "30000000-0000-4000-8000-000000000003",
+        "atMs": 3723000,
+        "label": "Moment at 1:02:03"
+      },
+      "expectedLabel": null,
+      "requiresIdAssignmentOnWrite": false
+    },
+    {
+      "name": "whitespace-only-label-stripped",
+      "input": {
+        "id": "30000000-0000-4000-8000-000000000004",
+        "atMs": 8000,
+        "label": "   "
+      },
+      "expectedLabel": null,
+      "requiresIdAssignmentOnWrite": false
+    },
+    {
+      "name": "user-label-preserved",
+      "input": {
+        "id": "30000000-0000-4000-8000-000000000005",
+        "atMs": 10000,
+        "label": "Action item"
+      },
+      "expectedLabel": "Action item",
+      "requiresIdAssignmentOnWrite": false
+    },
+    {
+      "name": "missing-id-accepted-and-assigned-on-write",
+      "input": {
+        "atMs": 12000
+      },
+      "expectedLabel": null,
+      "requiresIdAssignmentOnWrite": true
+    }
+  ],
+  "removeCases": [
+    {
+      "name": "remove-by-id",
+      "existing": [
+        {
+          "id": "20000000-0000-4000-8000-000000000001",
+          "atMs": 0
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000002",
+          "atMs": 4500
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000003",
+          "atMs": 14000
+        }
+      ],
+      "removeId": "20000000-0000-4000-8000-000000000002",
+      "expectedMoments": [
+        {
+          "id": "20000000-0000-4000-8000-000000000001",
+          "atMs": 0
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000003",
+          "atMs": 14000
+        }
+      ]
+    },
+    {
+      "name": "remove-unknown-id-noop",
+      "existing": [
+        {
+          "id": "20000000-0000-4000-8000-000000000001",
+          "atMs": 0
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000003",
+          "atMs": 14000
+        }
+      ],
+      "removeId": "99999999-9999-4999-8999-999999999999",
+      "expectedMoments": [
+        {
+          "id": "20000000-0000-4000-8000-000000000001",
+          "atMs": 0
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000003",
+          "atMs": 14000
+        }
+      ]
+    }
+  ]
+}

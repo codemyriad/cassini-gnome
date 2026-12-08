@@ -1,0 +1,79 @@
+{
+  "vector": "marked-moments",
+  "decision": "D116 (D-1289, supersedes D53.1 for marked moments)",
+  "rebuiltMeetingJson": {
+    "version": 1,
+    "revision": 3,
+    "id": "cccccccc-dddd-4eee-8fff-111111111111",
+    "title": "Design review",
+    "titleSource": "user",
+    "notes": [
+      {
+        "atMs": 2000,
+        "text": "Legacy note stays in gocassini.com"
+      }
+    ],
+    "moments": [
+      {
+        "id": "10000000-0000-4000-8000-000000000001",
+        "atMs": 0,
+        "label": "Kickoff"
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000002",
+        "atMs": 4500
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000003",
+        "atMs": 14000,
+        "label": "Action item",
+        "futureMeta": {
+          "source": "ios"
+        }
+      }
+    ],
+    "speakers": [
+      {
+        "id": "spk-1",
+        "name": "Sam",
+        "provenance": "user",
+        "colourIndex": 0
+      },
+      {
+        "id": "spk-2",
+        "name": "Robin",
+        "provenance": "user",
+        "colourIndex": 1
+      }
+    ],
+    "transcript": {
+      "status": "done",
+      "reference": {
+        "kind": "sidecar",
+        "file": "transcript.json",
+        "format": "cassini.words.v1"
+      },
+      "model": "whistle"
+    },
+    "etaMinutes": null,
+    "error": null,
+    "quoteOverride": null,
+    "received": null,
+    "namePrefix": "2026-12-08--10.00-",
+    "namePrefixSource": "recorded"
+  },
+  "momentsCount": 3,
+  "momentsAtMsSorted": [
+    0,
+    4500,
+    14000
+  ],
+  "dedupeWindowMs": 1000,
+  "legacyNotesUntouched": [
+    {
+      "atMs": 2000,
+      "text": "Legacy note stays in gocassini.com"
+    }
+  ],
+  "markdownGoldenFile": "marked-moments.md"
+}

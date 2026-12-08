@@ -273,6 +273,7 @@ Until an app's slice merges, that app keeps D29 (system Trash) unchanged. After 
 |---|---|---|
 | Record / Stop (in the app) | Ctrl+R | ⌘R |
 | Record / Stop (anywhere) | Ctrl+Alt+R (GlobalShortcuts portal) | ⌥⌘R |
+| Mark a moment / Mark this moment (recording or playback, D116) | Ctrl+Shift+M | ⇧⌘M |
 | Find in this meeting / Search | Ctrl+F (focuses Find in this meeting when a meeting is open in the pane, L-44; sidebar search otherwise) | ⌘F (same: Find in this meeting when open, L-44; sidebar search otherwise). `D108`: ⌘F opens the find bar under the toolbar, ⌘G / ⇧⌘G step, Esc closes; ⌥⌘F focuses the sidebar search |
 | Import audio… | Ctrl+O (L-23, L-25) | ⌘O (File › Import Audio…, L-23, L-25) |
 | Export… | Ctrl+Shift+E | ⇧⌘E |
@@ -288,14 +289,15 @@ Until an app's slice merges, that app keeps D29 (system Trash) unchanged. After 
 | Delete permanently… (focused row in Trash / Recently Deleted, Phase 2 `D100`) | Delete | ⌘⌫ |
 | Help (Phase 2 `D100`) | F1 | ⌘? |
 
-- D70 listening shortcuts are disabled while editing text. Escape belongs first to a dialog or popover, then search, then an overlay speaker pane; it stops listening only after those have had it.
+- D70 listening shortcuts and `Mark a moment` (`Ctrl+Shift+M` / `⇧⌘M`, `D116`) are disabled while editing text. Escape belongs first to a dialog or popover, then search, then an overlay speaker pane; it stops listening only after those have had it.
+- `Ctrl+Shift+M` / `⇧⌘M` (`D116`, `D-1289`) marks the current recording or playback position (1 s dedupe rule); it avoids macOS system `⌘M` (Minimize) and has no conflict with any other shortcut in this table.
 - Close and quit show confirmation 1 while recording.
 - On both platforms, Settings › Recording shows the global shortcut with one "Change…" action. GNOME opens the portal's
   ConfigureShortcuts; Mac opens an in-app recorder.
 - In-meeting find (`Find in this meeting`, `Ctrl+F` / `⌘F`) is restored on both desktop apps inside the open meeting pane (L-44), matching the phones; clicking a Library search result opens the meeting on the matching line.
 - Removed on both platforms: New Window, New Recording…, Browser Meetings shortcut, Follow along, Jump to current,
   Inspector, speed shortcuts, 5 s and 15 s skips, Ctrl+E.
-- The GNOME shortcuts dialog and the Mac menus list exactly this table. The GNOME dialog groups the rows under two titles (`L-66`, D-1046, `D103` §7; membership approved by Alex, `D107` §2): **General** (`shortcuts.group.general`: Record, Record anywhere, Find, Import audio…, Export…, Preferences, Back to Library, Close window, Quit, Move to Trash, Delete permanently…, Help) and **Listening** (`shortcuts.group.listening`: Play/Pause, Back and Forward 10 s, Next / previous turn, Next / previous speaker, Play this turn, Stop listening). Same rows and keys as the table.
+- The GNOME shortcuts dialog and the Mac menus list exactly this table. The GNOME dialog groups the rows under two titles (`L-66`, D-1046, `D103` §7; membership approved by Alex, `D107` §2): **General** (`shortcuts.group.general`: Record, Record anywhere, Mark a moment, Find, Import audio…, Export…, Preferences, Back to Library, Close window, Quit, Move to Trash, Delete permanently…, Help) and **Listening** (`shortcuts.group.listening`: Play/Pause, Back and Forward 10 s, Next / previous turn, Next / previous speaker, Play this turn, Stop listening). Same rows and keys as the table.
 
 ## 9. Export (boards 21/22)
 
@@ -318,6 +320,28 @@ Until an app's slice merges, that app keeps D29 (system Trash) unchanged. After 
   Cassini file offers "Original audio" instead. Rules and catalog ids: `PARITY.md`, Phase 2 parity contract §2.
 - The Markdown output is byte-identical between the apps. The golden file is `ux-draft/export/budget-review.md`
   (coordinator, wave 2).
+- **Marked moments (`D116`, `D-1289`):** Cassini file (`.opus`) export carries `x["codemyriad.io"].meeting.moments`
+  verbatim (stripped only when exporting without private data, which removes all of `x`). Markdown (`.md`) and other
+  text/subtitle exports keep marked moments **out** of the exported text.
+
+### Marked moments on desktop (`D116`, `D-1289`; supersedes `D53.1` for marked moments)
+
+- **During recording:** the recording pane offers `"Mark a moment"` (`moments.markDuringRecording`, `Ctrl+Shift+M` /
+  `⇧⌘M`), appending a moment at the current recording timestamp (sorted ascending by `atMs`, 1 s dedupe rule).
+- **While reading / listening:** `"Mark this moment"` (`moments.markThisMoment`) sits on the **right side** of the
+  floating player bar (symmetric with the left-side speed chip, `L-56`, marking the **current playback position /
+  playhead**), in the transcript turn context menu (marking **the turn's first word `startMs`**, independent of the
+  playhead), and via `Ctrl+Shift+M` / `⇧⌘M` (marking the current playback position).
+- **Collapsible card above the transcript:** when a meeting has one or more marked moments, a collapsible
+  `"{count} marked moments"` (`moments.card.heading`) card appears above the transcript. Each row shows the moment's
+  timestamp and a 1-line speaker/words preview (unnamed speakers resolve to `"Speaker N"`), clicks to seek to `atMs`,
+  and offers a remove action (`moments.remove`, keying by `id`).
+- **Library rows (`L-76`):** show the marked-moments count as plain grey text (bookmark icon + number, not a pill,
+  omitted when 0; accessible label `moments.rowCount.a11y`).
+- **Storage:** persisted in `meeting.json` `moments` and `.opus` `x["codemyriad.io"].meeting.moments` (`MAPPING.md`;
+  writers always emit a non-empty UUID `id`, omit `label` when none was given, and never write to `passthrough`;
+  readers accept legacy `passthrough.moments`, missing `id`, and legacy iOS placeholder labels); legacy
+  `x["gocassini.com"].notes` (`D32`) stays untouched.
 
 ## 10. Allowed platform differences (and only these)
 
@@ -381,7 +405,7 @@ names. Since Alex's reply of 12 November no row is provisional. Each row is chec
 | 10.12 | **Avatars and chips.** A speaker's avatar and name chip MUST be the `avatar-n` wash with the initial or name in `speaker-n`, with the same n as 10.10 and 10.11; a speaker not named yet uses `avatar-0` with `speaker-0`. Saved-voice avatars use the same pairs, replacing the four old desktop tints. A saved voice takes its colour once, when it is saved: the k-th voice saved (from 0) gets n = (k mod 6) + 1, and keeps it however the list is sorted (L-41); the colour does not follow list position. The washes are final (L-14, L-17). | decided |
 | 10.13 | **Derived roles.** The derived roles (`sunken`, `ink-2`, `ink-3`, the tints, the speaker and avatar colours) were accepted as drawn (L-17); the file carries no `check` marks, and they are read like any other role. A later value change is a pin bump only. | decided |
 | 10.14 | **Sidebar.** GNOME MUST fill the sidebar with `sidebar` (mapped to `--sidebar-bg-color`); the Mac MUST keep the native sidebar material, which the base is tuned to (`sidebar-mac` is its reference value for mocks and tests, not a fill). Text fields on a sidebar MUST be `field` with a `field-line` border on both apps (L-42). | decided |
-| 10.15 | **Neutral pills and secondary buttons.** Neutral badges (Transcribing, Saving, speaker and bookmark counts) and secondary buttons MUST fill with `ink` at 10% over whatever is behind them, not `neutral-tint`, which vanishes on dark cards and dialogs (L-46, L-54). | decided |
+| 10.15 | **Neutral pills and secondary buttons.** Neutral badges (Transcribing, Saving, speaker counts) and secondary buttons MUST fill with `ink` at 10% over whatever is behind them, not `neutral-tint`, which vanishes on dark cards and dialogs (L-46, L-54). Marked-moments counts on Library rows are plain grey text, not pills (`L-76`, `D116`). | decided |
 
 ## 11. Not drawn yet: do not invent, ask
 

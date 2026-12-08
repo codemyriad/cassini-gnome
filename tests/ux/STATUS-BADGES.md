@@ -46,8 +46,9 @@ status chip on a finished meeting (`Transcribed` is dropped visually; screen
 readers still hear `transcribed`, catalog `phone.row.transcribed.a11y`). Instead
 finished phone rows show the speaker count as a neutral pill (`ink` at 10%,
 people icon + `phone.row.speakerCount` from `1 speaker` upward) or `No speech`
-(`phone.row.noSpeech`), plus on iOS the bookmark count as a neutral pill
-(bookmark icon + number only), with no middle dots on the line.
+(`phone.row.noSpeech`), plus on all four apps (`L-76`, `D116`) the marked-moments
+count as plain grey text (bookmark icon + number only, omitted when `0` — not a
+pill), with no middle dots on the line on phones.
 
 Every unfinished or problem phone row state keeps its `22/12/8` badge:
 
