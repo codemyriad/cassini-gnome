@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """D117 (HARMONY §7 confirmation 6): Remove… is low-prominence and always two steps.
 
-The GTK flow against real model files runs in tests/ui/{speech,diarization,voice}-models.py.
+The GTK flow against real model files runs in tests/ui/{speech,diarization,voice}-models.py
+(helpers in tests/ui/model_removal_ui.py).
 """
 
 from functools import partial
