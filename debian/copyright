@@ -7,6 +7,14 @@ Files: *
 Copyright: 2026 Codemyriad OÜ
 License: GPL-3.0-or-later
 
+Files: src/cassini_talk/lid.176.ftz
+Copyright: Facebook AI Research
+License: CC-BY-SA-3.0
+ The unmodified fastText language identification model is distributed under
+ Creative Commons Attribution-ShareAlike 3.0 Unported. See the accompanying
+ src/cassini_talk/fasttext-LICENSE.txt for the full license text.
+Comment: https://fasttext.cc/docs/en/language-identification.html
+
 Files: src/cassini_talk/cldr-dates.json
        src/cassini_talk/CLDR-LICENSE.txt
        src/cassini_talk/CLDR-NOTICE.md

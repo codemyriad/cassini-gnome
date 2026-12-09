@@ -1961,6 +1961,14 @@ class TranscriptionQueue:
             self._check_open()
             # A completed transcript is published once, after optional attribution.
             # Until this succeeds the running job remains resumable after restart.
+            from .cohere_final import PROFILES
+
+            final_info = complete.get("cohereFinal")
+            is_cohere_final = (
+                tag == cohere_model.MODEL_TAG and isinstance(final_info, dict) and final_info.get("profile") in PROFILES
+            )
+            if is_cohere_final:
+                publisher.final_language(complete["language"])
             publisher.flush(force=True, complete=True)
             if voices_options and self.client is not None:
                 advance_progress(
@@ -2044,6 +2052,8 @@ class TranscriptionQueue:
                 resumed=(metadata.get("transcript") or {}).get("status") in ("queued", "running"),
                 speakerSeparation=separation,
             )
+            if is_cohere_final:
+                facts["recognitionProfile"] = final_info["profile"]
             segments = complete.get("segments")
             if type(segments) is int and 0 <= segments <= 9007199254740991:
                 facts["speechSegments"] = segments

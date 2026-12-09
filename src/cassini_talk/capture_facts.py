@@ -84,6 +84,7 @@ def writing_details(previous, facts):
         "speechSegments",
         "sourceSpansSeparated",
         "recognitionFallback",
+        "recognitionProfile",
         "offsetsAssumedZero",
         "silentTracks",
     ):

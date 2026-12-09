@@ -1,0 +1,73 @@
+{
+  "profile": "cohere-final-v1",
+  "model": "cohere-transcribe-2-nano-q4km-v1@96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81",
+  "vadSha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+  "wavSha256": "6575c10f6d9525512c1baee698ccd34e025deb22467b62067dfe754e69870b2e",
+  "segments": [
+    [
+      0,
+      90227,
+      "cohereContextV1"
+    ]
+  ],
+  "transcript": {
+    "format": "cassini.words.v1",
+    "language": "it",
+    "items": [
+      {
+        "startMs": 0,
+        "endMs": 610,
+        "text": "Buongiorno",
+        "speaker": "source"
+      },
+      {
+        "startMs": 610,
+        "endMs": 670,
+        "text": "a",
+        "speaker": "source"
+      },
+      {
+        "startMs": 670,
+        "endMs": 1190,
+        "text": "tutti.",
+        "speaker": "source"
+      },
+      {
+        "startMs": 2470,
+        "endMs": 2790,
+        "text": "Oggi",
+        "speaker": "source"
+      },
+      {
+        "startMs": 2790,
+        "endMs": 3320,
+        "text": "parliamo",
+        "speaker": "source"
+      },
+      {
+        "startMs": 3320,
+        "endMs": 3640,
+        "text": "della",
+        "speaker": "source"
+      },
+      {
+        "startMs": 3640,
+        "endMs": 4050,
+        "text": "nostra",
+        "speaker": "source"
+      },
+      {
+        "startMs": 4050,
+        "endMs": 4650,
+        "text": "prossima",
+        "speaker": "source"
+      },
+      {
+        "startMs": 4650,
+        "endMs": 5280,
+        "text": "riunione.",
+        "speaker": "source"
+      }
+    ]
+  }
+}

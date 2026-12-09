@@ -69,6 +69,7 @@ SKIPS = {
     "tests.test_ux_vectors::test_locale_clock_style_in_a_real_locale_process[en_GB.UTF-8-14:18]": "locale",
     "tests.test_ux_vectors::test_locale_clock_style_in_a_real_locale_process[en_US.UTF-8-2:18 PM]": "locale",
     "tests.test_browser_host::test_canonical_conformance": "Meson runs it",
+    "tests.test_cohere_final::test_pinned_audio_reference": "opt-in local Cohere/VAD model",
 }
 # Skips of a test that runs exactly the command of a Meson test registered in
 # the same build (the shard checks that): node id -> that Meson test, which
