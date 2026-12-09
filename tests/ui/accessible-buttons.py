@@ -160,7 +160,13 @@ def child():
             search_pages.append(page)
 
             def search_updated(page):
-                if page.entry.get_text() == "budget" and page.hits:
+                if page.entry.get_text() == "budget" and page.hits and "search-ready" not in events:
+                    # Exercise the timed button for this recording independently of passage relevance.
+                    budget = next(m for m in saved_snapshot.meetings if m.title == "Budget review")
+                    target = next(
+                        i for i, hit in enumerate(page.hits) if hit.key == budget.key and hit.position_ms == 4000
+                    )
+                    page.selection.set_selected(target)
                     record_event("search-ready")
 
             page.connect("results-updated", search_updated)
