@@ -7,6 +7,7 @@
         <choice value="whistle" />
         <choice value="parakeet-ultra-0.6b-int8" />
         <choice value="parakeet-ultra-0.6b-int8-v2" />
+        <choice value="cohere-transcribe-2-nano-q4km-v1" />
       </choices>
       <summary>Speech model for new jobs</summary>
     </key>
@@ -17,6 +18,7 @@
         <choice value="whistle" />
         <choice value="parakeet-ultra-0.6b-int8" />
         <choice value="parakeet-ultra-0.6b-int8-v2" />
+        <choice value="cohere-transcribe-2-nano-q4km-v1" />
       </choices>
       <summary>Explicit speech model preference, or verified automatic default</summary>
     </key>

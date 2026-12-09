@@ -667,6 +667,8 @@ def read_details(meeting):
     model = (
         text("details.model.parakeet")
         if tag.startswith("parakeet-ultra")
+        else text("details.model.cohereNano")
+        if tag.startswith("cohere-transcribe-2-nano")
         else text("details.model.whistle")
         if tag.startswith("whistle")
         else tag or UNKNOWN

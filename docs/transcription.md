@@ -6,6 +6,8 @@ when the Library is reopened. Historical recordings with no transcript wait for
 **Write it down**. Received audio also requires that action; it appears in the
 Library preview and Meeting header when the meeting can be written down.
 
+Cohere uses the [versioned final transcription policy](cohere-final.md). Its saved words and language label do not depend on whether live transcription ran.
+
 D92 gives Parakeet and Whistle the same recognition default:
 `min(8, max(2, usable_cpus - 2))`, using **logical CPUs available to the process**.
 The usable count is the minimum of `os.cpu_count()`, its affinity mask and

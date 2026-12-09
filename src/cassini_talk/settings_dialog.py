@@ -306,47 +306,95 @@ class SettingsDialog(Adw.PreferencesDialog):
         if self.app.speech_models is not None:
             from .parakeet_model import MODEL_ID
 
-            # D107 §1: the same layout as Whistle; radio and Download top-aligned with the name.
-            self.parakeet = Adw.PreferencesRow()
-            self.parakeet.update_property([Gtk.AccessibleProperty.LABEL], [text("models.parakeetUltra.name")])
-            row = Gtk.Box(spacing=12, margin_top=12, margin_bottom=12, margin_start=16, margin_end=16)
-            self.parakeet_radio = Gtk.CheckButton(group=self._speech_group)
-            self.parakeet_radio.update_property([Gtk.AccessibleProperty.LABEL], [text("models.parakeetUltra.name")])
-            self.parakeet_radio.connect("toggled", self._speech_selected, MODEL_ID)
-            row.append(first_line(self.parakeet_radio))
-            details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True)
-            details.append(Gtk.Label(label=text("models.parakeetUltra.name"), xalign=0, css_classes=["heading"]))
-            details.append(
-                Gtk.Label(
-                    label=text("models.parakeetUltra.description.short"),
-                    wrap=True,
-                    xalign=0,
-                    css_classes=["dim-label", "caption"],
+            snap = self.app.speech_models.snapshot()
+            parakeet_ok = bool(snap.get("available", True))
+            cohere_ok = bool(snap.get("cohere", {}).get("available"))
+            if parakeet_ok:
+                # D107 §1: the same layout as Whistle; radio and Download top-aligned with the name.
+                self.parakeet = Adw.PreferencesRow()
+                self.parakeet.update_property([Gtk.AccessibleProperty.LABEL], [text("models.parakeetUltra.name")])
+                row = Gtk.Box(spacing=12, margin_top=12, margin_bottom=12, margin_start=16, margin_end=16)
+                self.parakeet_radio = Gtk.CheckButton(group=self._speech_group)
+                self.parakeet_radio.update_property([Gtk.AccessibleProperty.LABEL], [text("models.parakeetUltra.name")])
+                self.parakeet_radio.connect("toggled", self._speech_selected, MODEL_ID)
+                row.append(first_line(self.parakeet_radio))
+                details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True)
+                details.append(Gtk.Label(label=text("models.parakeetUltra.name"), xalign=0, css_classes=["heading"]))
+                details.append(
+                    Gtk.Label(
+                        label=text("models.parakeetUltra.description.short"),
+                        wrap=True,
+                        xalign=0,
+                        css_classes=["dim-label", "caption"],
+                    )
                 )
-            )
-            self.parakeet_status = Gtk.Label(xalign=0)
-            details.append(self.parakeet_status)
-            self.parakeet_progress = Gtk.ProgressBar()
-            self.parakeet_progress.update_property(
-                [Gtk.AccessibleProperty.LABEL],
-                [text("models.downloading.a11y", model=text("models.parakeetUltra.name"))],
-            )
-            details.append(self.parakeet_progress)
-            row.append(details)
-            self.parakeet_action = first_line(Gtk.Button())
-            self.parakeet_action.connect("clicked", self._model_action)
-            row.append(self.parakeet_action)
-            self.parakeet.set_child(row)
-            speech.add(self.parakeet)
-            self.model_line = Gtk.Label(wrap=True, xalign=0, css_classes=["dim-label"])
-            speech.add(self.model_line)
-            from .parakeet_suggestion_widget import ParakeetSuggestion
+                self.parakeet_status = Gtk.Label(xalign=0)
+                details.append(self.parakeet_status)
+                self.parakeet_progress = Gtk.ProgressBar()
+                self.parakeet_progress.update_property(
+                    [Gtk.AccessibleProperty.LABEL],
+                    [text("models.downloading.a11y", model=text("models.parakeetUltra.name"))],
+                )
+                details.append(self.parakeet_progress)
+                row.append(details)
+                self.parakeet_action = first_line(Gtk.Button())
+                self.parakeet_action.connect("clicked", self._model_action)
+                row.append(self.parakeet_action)
+                self.parakeet.set_child(row)
+                speech.add(self.parakeet)
+            if cohere_ok:
+                from . import cohere_model
 
-            # D-1060: the Parakeet Ultra row above already has Download; the card
-            # recommends it and can be dismissed, without a second Download button.
-            self.parakeet_suggestion = ParakeetSuggestion(self.app, download=False)
-            speech.add(self.parakeet_suggestion)
-            self.app.speech_models.refresh_suggestion()
+                self.cohere = Adw.PreferencesRow()
+                self.cohere.update_property([Gtk.AccessibleProperty.LABEL], [text("models.cohereNano.name")])
+                crow = Gtk.Box(spacing=12, margin_top=12, margin_bottom=12, margin_start=16, margin_end=16)
+                self.cohere_radio = Gtk.CheckButton(group=self._speech_group)
+                self.cohere_radio.update_property([Gtk.AccessibleProperty.LABEL], [text("models.cohereNano.name")])
+                self.cohere_radio.connect("toggled", self._speech_selected, cohere_model.MODEL_ID)
+                crow.append(first_line(self.cohere_radio))
+                cdetails = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True)
+                cdetails.append(Gtk.Label(label=text("models.cohereNano.name"), xalign=0, css_classes=["heading"]))
+                cdetails.append(
+                    Gtk.Label(
+                        label=text("models.cohereNano.description.short"),
+                        wrap=True,
+                        xalign=0,
+                        css_classes=["dim-label", "caption"],
+                    )
+                )
+                cdetails.append(
+                    Gtk.Label(
+                        label=text("models.cohereNano.tradeoffNote"),
+                        wrap=True,
+                        xalign=0,
+                        css_classes=["dim-label", "caption"],
+                    )
+                )
+                self.cohere_status = Gtk.Label(xalign=0)
+                cdetails.append(self.cohere_status)
+                self.cohere_progress = Gtk.ProgressBar()
+                self.cohere_progress.update_property(
+                    [Gtk.AccessibleProperty.LABEL],
+                    [text("models.downloading.a11y", model=text("models.cohereNano.name"))],
+                )
+                cdetails.append(self.cohere_progress)
+                crow.append(cdetails)
+                self.cohere_action = first_line(Gtk.Button())
+                self.cohere_action.connect("clicked", self._cohere_action)
+                crow.append(self.cohere_action)
+                self.cohere.set_child(crow)
+                speech.add(self.cohere)
+            if parakeet_ok or cohere_ok:
+                self.model_line = Gtk.Label(wrap=True, xalign=0, css_classes=["dim-label"])
+                speech.add(self.model_line)
+            if parakeet_ok:
+                from .parakeet_suggestion_widget import ParakeetSuggestion
+
+                # D-1060: the Parakeet Ultra row above already has Download; the card
+                # recommends it and can be dismissed, without a second Download button.
+                self.parakeet_suggestion = ParakeetSuggestion(self.app, download=False)
+                speech.add(self.parakeet_suggestion)
+                self.app.speech_models.refresh_suggestion()
             self.render_models()
         page.add(speech)
         self._speakers_models(page)
@@ -545,6 +593,23 @@ class SettingsDialog(Adw.PreferencesDialog):
 
         return self._ask_remove(text("models.parakeetUltra.name"), INSTALLED_BYTES, remove)
 
+    def _ask_remove_cohere(self):
+        from . import cohere_model
+
+        def remove():
+            models = self.app.speech_models
+            cstate = models.snapshot().get("cohere", {}) if models is not None else {}
+            if (
+                cstate.get("downloaded")
+                and not cstate.get("downloading")
+                and not cstate.get("busy")
+                and not cstate.get("local_override")
+            ):
+                models.remove(cohere_model.MODEL_ID)
+            self.render_models()
+
+        return self._ask_remove(text("models.cohereNano.name"), cohere_model.INSTALLED_BYTES, remove)
+
     def _remove_optional(self, models):
         self.app.voice_setup.end()  # Remove ends `Remember voices` (D-977).
         models.remove()
@@ -691,6 +756,8 @@ class SettingsDialog(Adw.PreferencesDialog):
     def _model_action(self, *_):
         models = self.app.speech_models
         state = models.snapshot()
+        if not state.get("available", True):
+            return
         if state["downloading"]:
             models.cancel_download()
         elif state["downloaded"]:
@@ -699,50 +766,109 @@ class SettingsDialog(Adw.PreferencesDialog):
             models.download()
         self.render_models()
 
+    def _cohere_action(self, *_):
+        from . import cohere_model
+
+        models = self.app.speech_models
+        cstate = models.snapshot().get("cohere", {})
+        if cstate.get("downloading"):
+            models.cancel_download(cohere_model.MODEL_ID)
+        elif cstate.get("downloaded"):
+            self._ask_remove_cohere()  # D117: the second step removes.
+        else:
+            models.download(cohere_model.MODEL_ID)
+        self.render_models()
+
     def render_models(self):
         self.render_diarization()
         models = self.app.speech_models
-        if models is None or not hasattr(self, "parakeet"):
+        if models is None or (not hasattr(self, "parakeet") and not hasattr(self, "cohere")):
             return
+        from . import cohere_model
         from .parakeet_model import DOWNLOAD_BYTES, MODEL_ID
         from .ux_formats import size
 
         state = models.snapshot()
         from .parakeet_suggestion import offer
 
-        self.parakeet_suggestion.set_visible(offer(state, self.settings.get_boolean("parakeet-suggestion-dismissed")))
-        chosen = state["selected"] == MODEL_ID
+        if hasattr(self, "parakeet_suggestion"):
+            self.parakeet_suggestion.set_visible(
+                offer(state, self.settings.get_boolean("parakeet-suggestion-dismissed"))
+            )
+        selected = state["selected"]
+        whistle_chosen = selected == "whistle"
+        chosen = selected == MODEL_ID
+        cohere_chosen = selected == cohere_model.MODEL_ID
         self._updating = True
-        self.whistle_radio.set_active(not chosen)
-        self.parakeet_radio.set_active(chosen)
+        self.whistle_radio.set_active(whistle_chosen)
+        if hasattr(self, "parakeet_radio"):
+            self.parakeet_radio.set_active(chosen)
+        if hasattr(self, "cohere_radio"):
+            self.cohere_radio.set_active(cohere_chosen)
         self._updating = False
-        self.whistle_status.set_visible(not chosen)
-        self.whistle.set_css_classes(["speech-model-selected"] if not chosen else [])
-        if chosen:
-            self.parakeet.add_css_class("speech-model-selected")
-        else:
-            self.parakeet.remove_css_class("speech-model-selected")
-        self.parakeet_radio.set_sensitive(state["downloaded"] and not state["busy"])
-        self.parakeet_action.set_sensitive(not state["busy"] or state["downloading"])
-        self.parakeet_progress.set_visible(state["downloading"])
-        self.parakeet_progress.set_fraction(state["percent"] / 100)
-        if state["downloading"]:
-            status = text("models.status.downloading", percent=state["percent"])
-            action = text("common.cancel")
-        elif state["downloaded"]:
-            status = text("models.status.inUse" if chosen else "models.status.downloaded")
-            action = text("models.remove")
-        else:
-            status = text("format.size.download", size=size(DOWNLOAD_BYTES))
-            action = text("common.tryAgain" if state["error"] else "models.download")
-        self.parakeet_status.set_css_classes(["success", "caption", "heading"] if chosen else ["dim-label", "caption"])
-        self.parakeet_status.set_label(status)
-        self.parakeet_action.set_label(action)
-        remove_style(self.parakeet_action, action == text("models.remove"))
+        self.whistle_status.set_visible(whistle_chosen)
+        self.whistle.set_css_classes(["speech-model-selected"] if whistle_chosen else [])
+        if hasattr(self, "parakeet"):
+            if chosen:
+                self.parakeet.add_css_class("speech-model-selected")
+            else:
+                self.parakeet.remove_css_class("speech-model-selected")
+            self.parakeet_radio.set_sensitive(state["downloaded"] and not state["busy"])
+            self.parakeet_action.set_sensitive(not state["busy"] or state["downloading"])
+            self.parakeet_progress.set_visible(state["downloading"])
+            self.parakeet_progress.set_fraction(state["percent"] / 100)
+            if state["downloading"]:
+                status = text("models.status.downloading", percent=state["percent"])
+                action = text("common.cancel")
+            elif state["downloaded"]:
+                status = text("models.status.inUse" if chosen else "models.status.downloaded")
+                action = text("models.remove")
+            else:
+                status = text("format.size.download", size=size(DOWNLOAD_BYTES))
+                action = text("common.tryAgain" if state["error"] else "models.download")
+            self.parakeet_status.set_css_classes(
+                ["success", "caption", "heading"] if chosen else ["dim-label", "caption"]
+            )
+            self.parakeet_status.set_label(status)
+            self.parakeet_action.set_label(action)
+            remove_style(self.parakeet_action, action == text("models.remove"))
+        cstate = state.get("cohere", {})
+        if hasattr(self, "cohere"):
+            if cohere_chosen:
+                self.cohere.add_css_class("speech-model-selected")
+            else:
+                self.cohere.remove_css_class("speech-model-selected")
+            self.cohere_radio.set_sensitive(bool(cstate.get("downloaded")) and not cstate.get("busy"))
+            self.cohere_action.set_sensitive(
+                (not cstate.get("busy") or bool(cstate.get("downloading"))) and not cstate.get("local_override")
+            )
+            self.cohere_progress.set_visible(bool(cstate.get("downloading")))
+            self.cohere_progress.set_fraction(cstate.get("percent", 0) / 100)
+            if cstate.get("downloading"):
+                cstatus = text("models.status.downloading", percent=cstate.get("percent", 0))
+                caction = text("common.cancel")
+            elif cstate.get("downloaded"):
+                cstatus = text("models.status.inUse" if cohere_chosen else "models.status.downloaded")
+                caction = text("models.remove")
+            else:
+                cstatus = text("format.size.download", size=size(cohere_model.DOWNLOAD_BYTES))
+                caction = text("common.tryAgain" if cstate.get("error") else "models.download")
+            self.cohere_status.set_css_classes(
+                ["success", "caption", "heading"] if cohere_chosen else ["dim-label", "caption"]
+            )
+            self.cohere_status.set_label(cstatus)
+            self.cohere_action.set_label(caction)
+            remove_style(self.cohere_action, caction == text("models.remove"))
+            self.cohere_action.set_visible(not cstate.get("local_override"))
         line = text(state["notice"]) if state["notice"] and state["notice"] != "models.parakeetUltra.nowDefault" else ""
+        if not line and cstate.get("notice"):
+            line = text(cstate["notice"])
+        is_error = bool(state["error"] or cstate.get("error"))
         if state["error"]:
             line = text("errors.modelDownloadFailed.line", model=text("models.parakeetUltra.name"))
-        self.model_line.set_css_classes(["error", "error-line"] if state["error"] else ["dim-label"])
+        elif cstate.get("error"):
+            line = text("errors.modelDownloadFailed.line", model=text("models.cohereNano.name"))
+        self.model_line.set_css_classes(["error", "error-line"] if is_error else ["dim-label"])
         self.model_line.set_label(line)
         self.model_line.set_visible(bool(line))
 

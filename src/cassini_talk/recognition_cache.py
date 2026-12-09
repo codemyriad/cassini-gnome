@@ -71,6 +71,13 @@ def parakeet_identity(model_tag, runtime_pins):
     return f"{model_tag}+sherpa@{hashlib.sha256(pins).hexdigest()}"
 
 
+def cohere_identity(model_tag, runtime_id):
+    """Cohere Transcribe 2 Nano's cache identity: checkpoint tag plus transcribe.cpp binary identity."""
+    if not isinstance(model_tag, str) or not model_tag or not isinstance(runtime_id, str) or not runtime_id:
+        return None
+    return f"{model_tag}+transcribe@{runtime_id}"
+
+
 def is_valid_model_identity(model_identity):
     if not isinstance(model_identity, str) or not model_identity:
         return False

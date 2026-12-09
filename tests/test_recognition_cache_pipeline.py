@@ -286,3 +286,84 @@ def test_eleven_hour_plan_fits_and_scales_linearly():
     assert full_segments == 11 * 720 and placed == full_segments * 12 and half_segments == 5 * 720
     assert full_cpu < max(half_cpu, 0.01) * 2.2 * 2
     assert full_cpu < 10
+
+
+@pytest.mark.parametrize("reject", [True, False])
+def test_cohere_live_independent_finalization(tmp_path, monkeypatch, reject):
+    from cassini_talk.cohere_final import PROFILE
+    from cassini_talk.cohere_model import MODEL_TAG
+    from cassini_talk.transcript_publish import TranscriptPublisher
+
+    class Italian:
+        calls = 0
+
+        def transcribe(self, samples, language, word_timestamps):
+            self.calls += 1
+            assert language is None and word_timestamps
+            # Joined candidates and exact live-sized pieces must be distinguishable.
+            if len(samples) > 2 * RATE:
+                phrase = "no " * 10 if reject else "La nostra riunione è stata molto utile"
+            else:
+                phrase = "Buongiorno oggi parliamo della nostra prossima riunione"
+            return dict(text=phrase, language="und", words=[dict(start=0.1, end=0.15, word=w) for w in phrase.split()])
+
+    job = [dict(id="track", path=str(write(tmp_path / "speech.wav", speech(10))), offsetMs=1234.5)]
+    identity = cache.cohere_identity(MODEL_TAG, "test")
+    cache_file = tmp_path / cache.FILE
+
+    def replay(model, *, final, cache_on):
+        publisher = TranscriptPublisher(tmp_path)
+        fresh = {}
+
+        def observe(kind, **v):
+            if kind == "progress":
+                publisher.add(v["words"], "source", v["trackOrder"], v["language"])
+            if entry := v.get("cacheEntry"):
+                fresh[entry["key"]] = {k: entry[k] for k in ("text", "words", "language")}
+
+        summary = pipeline.process_tracks(
+            model,
+            job,
+            None,
+            observe,
+            detector=detector()(),
+            cohere_profile=PROFILE if final else None,
+            recognition_cache=dict(path=str(cache_file), model=identity) if cache_on else None,
+        )
+        publisher.final_language(summary["language"])
+        publisher.flush(force=True, complete=True)
+        return (tmp_path / "transcript.json").read_bytes(), summary, fresh
+
+    cold, summary, _ = replay(Italian(), final=True, cache_on=False)
+    assert json.loads(cold)["language"] == "it" and summary["cohereFinal"]["joined"] > 0
+    assert bool(summary["cohereFinal"]["retried"]) is reject
+    _, _, live = replay(Italian(), final=False, cache_on=True)
+    assert live
+    cache_file.write_text(json.dumps(cache.document(identity, live)))
+    warm = Italian()
+    saved, _, fresh = replay(warm, final=True, cache_on=True)
+    assert saved == cold and warm.calls == summary["cohereFinal"]["joined"]
+    cache_file.write_text(json.dumps(cache.document(identity, live | fresh)))
+    assert replay(Forbidden(), final=True, cache_on=True)[0] == cold
+
+
+def test_cohere_default_keeps_original_decodes_and_spans(tmp_path):
+    from cassini_talk.cohere_final import DEFAULT
+
+    job = [dict(id="track", path=str(write(tmp_path / "speech.wav", speech(10))), offsetMs=0)]
+
+    def replay(profile):
+        events = []
+        model = RunModel()
+
+        def observe(kind, **v):
+            if kind == "progress":
+                events.append((v["inputSha256"], v["segment"], v["words"]))
+
+        summary = pipeline.process_tracks(model, job, None, observe, detector=detector()(), cohere_profile=profile)
+        return events, model.calls, summary
+
+    original, calls, _ = replay(None)
+    current, updated, summary = replay(DEFAULT)
+    assert current == original and updated == calls > 0
+    assert summary["cohereFinal"] == dict(profile=DEFAULT, joined=0, retried=0)

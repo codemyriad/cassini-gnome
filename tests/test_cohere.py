@@ -1,0 +1,537 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Deterministic offline unit tests for D-1288 Cohere Transcribe 2 Nano Q4_K_M integration."""
+
+import ctypes as C
+import hashlib
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import test_model_download
+from durable import idle
+
+from cassini_talk import cohere, cohere_abi, cohere_model, recognition_cache, speech_threads
+from cassini_talk.i18n import LANGUAGES, using_language
+from cassini_talk.model_download import ModelStore
+from cassini_talk.speech_models import SpeechModels
+from cassini_talk.strings import text
+from cassini_talk.transcription import recognition_cache_model
+
+
+class FakeTranscribeAPI:
+    """Deterministic in-memory stub of handy-computer/transcribe.cpp 0.6.0 C API."""
+
+    def __init__(
+        self, *, run_status=cohere_abi.TRANSCRIBE_OK, words=None, full_text=b"Hello world.", detected_lang=b"en"
+    ):
+        self.run_status = run_status
+        self.words = list(words if words is not None else [(120, 460, b"Hello"), (470, 910, b"world.")])
+        self.full_text = full_text
+        self.detected_lang = detected_lang
+        self.load_calls = []
+        self.session_calls = []
+        self.run_calls = []
+        self.freed_sessions = 0
+        self.freed_models = 0
+        self.active_runs = 0
+        self.max_concurrent_runs = 0
+        self.on_run = None
+
+    def transcribe_version(self):
+        return b"0.6.0"
+
+    def transcribe_status_string(self, status):
+        return f"status-{status}".encode()
+
+    def transcribe_model_load_params_init(self, params_ptr):
+        params = params_ptr._obj
+        params.struct_size = C.sizeof(cohere_abi.TranscribeModelLoadParams)
+        params.backend = cohere_abi.TRANSCRIBE_BACKEND_AUTO
+        params.no_mmap = False
+        params.metadata_only = False
+
+    def transcribe_model_load_file(self, path, params_ptr, out_model_ptr):
+        params = params_ptr._obj
+        self.load_calls.append((path, params.backend, params.no_mmap))
+        out_model_ptr._obj.value = 0x1001
+        return cohere_abi.TRANSCRIBE_OK
+
+    def transcribe_model_free(self, _model):
+        self.freed_models += 1
+
+    def transcribe_session_params_init(self, params_ptr):
+        params = params_ptr._obj
+        params.struct_size = C.sizeof(cohere_abi.TranscribeSessionParams)
+        params.n_threads = 0
+        params.kv_type = cohere_abi.TRANSCRIBE_KV_TYPE_AUTO
+        params.n_ctx = 0
+
+    def transcribe_session_init(self, _model, params_ptr, out_session_ptr):
+        params = params_ptr._obj
+        self.session_calls.append((params.n_threads, params.kv_type, params.n_ctx))
+        out_session_ptr._obj.value = 0x2002
+        return cohere_abi.TRANSCRIBE_OK
+
+    def transcribe_session_free(self, _session):
+        self.freed_sessions += 1
+
+    def transcribe_run_params_init(self, params_ptr):
+        params = params_ptr._obj
+        params.struct_size = C.sizeof(cohere_abi.TranscribeRunParams)
+        params.task = cohere_abi.TRANSCRIBE_TASK_TRANSCRIBE
+        params.timestamps = cohere_abi.TRANSCRIBE_TIMESTAMPS_AUTO
+        params.transcript_style = cohere_abi.TRANSCRIBE_TRANSCRIPT_STYLE_DEFAULT
+        params.language = None
+
+    def transcribe_run(self, _session, _pcm, n_samples, params_ptr):
+        params = params_ptr._obj
+        self.active_runs += 1
+        self.max_concurrent_runs = max(self.max_concurrent_runs, self.active_runs)
+        try:
+            if self.on_run is not None:
+                self.on_run()
+            self.run_calls.append((n_samples, params.timestamps, params.language, params.transcript_style))
+            return self.run_status
+        finally:
+            self.active_runs -= 1
+
+    def transcribe_full_text(self, _session):
+        return self.full_text
+
+    def transcribe_detected_language(self, _session):
+        return self.detected_lang
+
+    def transcribe_n_words(self, _session):
+        return len(self.words)
+
+    def transcribe_word_init(self, word_ptr):
+        word = word_ptr._obj
+        word.struct_size = C.sizeof(cohere_abi.TranscribeWord)
+        word.t0_ms = 0
+        word.t1_ms = 0
+        word.text = None
+
+    def transcribe_get_word(self, _session, index, word_ptr):
+        t0_ms, t1_ms, raw = self.words[index]
+        word = word_ptr._obj
+        word.t0_ms = t0_ms
+        word.t1_ms = t1_ms
+        word.text = raw
+        return cohere_abi.TRANSCRIBE_OK
+
+
+@pytest.fixture
+def remote():
+    yield from test_model_download.remote.__wrapped__()
+
+
+def test_cohere_model_pin_matches_d1287_contract():
+    assert cohere_model.MODEL_ID == "cohere-transcribe-2-nano-q4km-v1"
+    assert cohere_model.GGUF_FILENAME == "cohere-transcribe-2.0-nano-Q4_K_M.gguf"
+    assert cohere_model.REVISION == "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81"
+    assert cohere_model.INSTALLED_BYTES == 334728224
+    assert cohere_model.DOWNLOAD_BYTES == 297453684
+    assert cohere_model.ARTIFACT_SHA256 == "6cd765b832c189f93eedbc28c309ec7e38c057d359ca43e955660237a2848ef7"
+    assert (
+        cohere_model.ARTIFACT_KEY
+        == "models/files/6cd765b832c189f93eedbc28c309ec7e38c057d359ca43e955660237a2848ef7/cohere-transcribe-2.0-nano-Q4_K_M.gguf.zst"
+    )
+    assert (
+        cohere_model.DOWNLOAD_URL
+        == "https://dist.gocassini.com/models/files/6cd765b832c189f93eedbc28c309ec7e38c057d359ca43e955660237a2848ef7/cohere-transcribe-2.0-nano-Q4_K_M.gguf.zst"
+    )
+    assert cohere_model.PIN["license"] == "Apache-2.0"
+    assert len(cohere_model.SUPPORTED_LANGUAGES) == 14
+    assert {"ar", "el", "ja", "ko", "vi", "zh"}.issubset(cohere_model.SUPPORTED_LANGUAGES)
+
+
+def test_cohere_model_verify_rejects_bad_size_sha_and_symlink(tmp_path, monkeypatch):
+    payload = b"gguf-poc-bytes"
+    sha = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setattr(cohere_model, "FILES", {cohere_model.GGUF_FILENAME: (len(payload), sha, len(payload))})
+
+    valid = tmp_path / cohere_model.GGUF_FILENAME
+    valid.write_bytes(payload)
+    sig = cohere_model.verify_model(tmp_path)
+    assert sig[0][0] == cohere_model.GGUF_FILENAME
+
+    bad_sha = tmp_path / "bad_sha.gguf"
+    bad_sha.write_bytes(b"X" * len(payload))
+    with pytest.raises(ValueError, match="SHA256 mismatch"):
+        cohere_model.verify_model(bad_sha)
+
+    bad_size = tmp_path / "bad_size.gguf"
+    bad_size.write_bytes(b"short")
+    with pytest.raises(ValueError, match="size mismatch"):
+        cohere_model.verify_model(bad_size)
+
+    link = tmp_path / "link.gguf"
+    link.symlink_to(valid)
+    with pytest.raises((OSError, ValueError)):
+        cohere_model.verify_model(link)
+
+
+def test_cohere_threads_capped_at_min_4_physical_cores(tmp_path, monkeypatch):
+    # Simulate 8 physical cores / 16 logical threads: must cap at 4.
+    for logical in range(16):
+        topo = tmp_path / f"cpu{logical}" / "topology"
+        topo.mkdir(parents=True)
+        (topo / "core_id").write_text(f"{logical % 8}\n")
+        (topo / "physical_package_id").write_text("0\n")
+    monkeypatch.setattr(speech_threads, "available_cpus", lambda: 16)
+    assert speech_threads.physical_cores(tmp_path) == 8
+    monkeypatch.setattr(speech_threads, "physical_cores", lambda: 8)
+    assert speech_threads.cohere_threads() == 4
+    monkeypatch.setattr(speech_threads, "physical_cores", lambda: 2)
+    assert speech_threads.cohere_threads() == 2
+
+
+def test_cohere_adapter_transcribe_words_language_and_partials(tmp_path, monkeypatch):
+    np = pytest.importorskip("numpy")
+    monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
+    fake_gguf = tmp_path / cohere_model.GGUF_FILENAME
+    fake_gguf.write_bytes(b"fake")
+    api = FakeTranscribeAPI()
+
+    engine = cohere.CohereTranscribe(fake_gguf, verify=False, n_threads=12, api=api)
+    try:
+        # Even if caller passes 12, adapter caps to 4 per D-1287.
+        assert engine.n_threads == 4
+        assert api.load_calls[0][1:] == (cohere_abi.TRANSCRIBE_BACKEND_CPU, False)
+        assert api.session_calls[0][0] == 4
+
+        pcm = np.zeros(16000, dtype=np.float32)
+        result = engine.transcribe(pcm, language="en-US", word_timestamps=True)
+        assert result == {
+            "text": "Hello world.",
+            "language": "en",
+            "words": [
+                {"start": 0.12, "end": 0.46, "word": "Hello"},
+                {"start": 0.47, "end": 0.91, "word": "world."},
+            ],
+        }
+        assert api.run_calls[-1] == (
+            16000,
+            cohere_abi.TRANSCRIBE_TIMESTAMPS_WORD,
+            b"en",
+            cohere_abi.TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM,
+        )
+
+        # Unsupported language falls back to NULL (autodetect).
+        engine.transcribe(pcm, language="fi-FI", word_timestamps=True)
+        assert api.run_calls[-1][2] is None
+
+        # Result-bearing partial transcript codes (18 and 19) return partial words instead of raising.
+        for code in (cohere_abi.TRANSCRIBE_ERR_OUTPUT_TRUNCATED, cohere_abi.TRANSCRIBE_ERR_OUTPUT_REPETITION):
+            api.run_status = code
+            partial = engine.transcribe(pcm, language="ja", word_timestamps=True)
+            assert partial["text"] == "Hello world."
+            assert len(partial["words"]) == 2
+
+        # Hard error raises RuntimeError.
+        api.run_status = cohere_abi.TRANSCRIBE_ERR_OOM
+        with pytest.raises(RuntimeError, match="status-7"):
+            engine.transcribe(pcm)
+    finally:
+        engine.close()
+        engine.close()  # idempotent
+    assert api.freed_sessions == 1 and api.freed_models == 1
+    with pytest.raises(RuntimeError, match="closed"):
+        engine.transcribe(np.zeros(1600, dtype=np.float32))
+
+
+def test_cohere_adapter_serializes_concurrent_runs(tmp_path, monkeypatch):
+    np = pytest.importorskip("numpy")
+    monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
+    fake_gguf = tmp_path / cohere_model.GGUF_FILENAME
+    fake_gguf.write_bytes(b"fake")
+    entered = threading.Event()
+    release = threading.Event()
+    api = FakeTranscribeAPI()
+
+    def hold_first_run():
+        if not entered.is_set():
+            entered.set()
+            assert release.wait(5), "first transcribe_run was not released"
+
+    api.on_run = hold_first_run
+    engine = cohere.CohereTranscribe(fake_gguf, verify=False, api=api)
+
+    class ObservingLock:
+        def __init__(self, inner):
+            self._inner = inner
+            self.contended = threading.Event()
+            self.contentions = 0
+
+        def __enter__(self):
+            if not self._inner.acquire(blocking=False):
+                self.contentions += 1
+                self.contended.set()
+                self._inner.acquire()
+            return self
+
+        def __exit__(self, *exc):
+            self._inner.release()
+
+    lock = ObservingLock(engine._run_lock)
+    engine._run_lock = lock
+    pcm = np.zeros(1600, dtype=np.float32)
+    errors = []
+
+    def worker():
+        try:
+            engine.transcribe(pcm)
+        except Exception as exc:
+            errors.append(exc)
+
+    first = threading.Thread(target=worker)
+    others = [threading.Thread(target=worker) for _ in range(2)]
+    try:
+        first.start()
+        assert entered.wait(5), "first worker did not enter transcribe_run"
+        for t in others:
+            t.start()
+        assert lock.contended.wait(5), "concurrent worker did not contend on _run_lock"
+        assert api.active_runs == 1
+        assert api.max_concurrent_runs == 1
+    finally:
+        release.set()
+        for t in (first, *others):
+            t.join(5)
+        engine.close()
+
+    assert all(not t.is_alive() for t in (first, *others))
+    assert not errors
+    assert len(api.run_calls) == 3
+    assert lock.contentions >= 1
+    assert api.max_concurrent_runs == 1
+
+
+def test_speech_models_cohere_download_select_fallback_and_remove(remote, tmp_path, monkeypatch):
+    remote.manifest["models"][0].update(id=cohere_model.MODEL_ID, source_sha256=cohere_model.REVISION)
+    remote.manifest["models"][0]["files"][0]["path"] = cohere_model.GGUF_FILENAME
+    monkeypatch.setattr(
+        cohere_model,
+        "FILES",
+        {
+            cohere_model.GGUF_FILENAME: (
+                len(remote.data),
+                hashlib.sha256(remote.data).hexdigest(),
+                len(remote.compressed),
+            )
+        },
+    )
+    monkeypatch.setitem(
+        cohere_model.PIN["files"][cohere_model.GGUF_FILENAME],
+        "artifactSHA256",
+        hashlib.sha256(remote.compressed).hexdigest(),
+    )
+    store = ModelStore(
+        tmp_path / "models", origin=remote.origin, fixture=True, user_agent="CassiniTalk/test (GNOME; Linux; source)"
+    )
+    persisted = []
+    models = SpeechModels(
+        "whistle",
+        persisted.append,
+        lambda: None,
+        store=store,
+        cohere_available=lambda: True,
+    )
+    try:
+        idle(models)
+        snap = models.snapshot()
+        assert snap["cohere"]["available"] is True
+        assert snap["cohere"]["downloaded"] is False
+        assert not models.select(cohere_model.MODEL_ID)
+
+        # Download Cohere: verifies, does NOT auto-promote over Whistle/Parakeet.
+        assert models.download(cohere_model.MODEL_ID)
+        idle(models)
+        snap = models.snapshot()
+        assert snap["cohere"]["downloaded"] is True
+        assert snap["cohere"]["error"] is False
+        assert snap["selected"] == "whistle"
+
+        # User explicitly selects Cohere.
+        assert models.select(cohere_model.MODEL_ID)
+        assert persisted[-1] == cohere_model.MODEL_ID
+        assert models.snapshot()["selected"] == cohere_model.MODEL_ID
+        assert models.snapshot()["cohere"]["notice"] == "models.cohereNano.nowDefault"
+
+        # Corrupting the GGUF triggers invalidFallback back to Whistle before starting worker.
+        gguf = store.root / cohere_model.MODEL_ID / cohere_model.REVISION / cohere_model.GGUF_FILENAME
+        gguf.write_bytes(b"corrupted")
+        models.cohere_client_factory = lambda *_a, **_k: pytest.fail("Corrupt GGUF reached native worker")
+        assert models.start_cohere(Path("unused"), register=lambda _: pytest.fail("Registered corrupt worker")) is None
+        assert models.snapshot()["selected"] == "whistle"
+        assert models.snapshot()["cohere"]["notice"] == "models.cohereNano.invalidFallback"
+        assert not (store.root / cohere_model.MODEL_ID / cohere_model.REVISION).exists()
+
+        # Re-download, select, then Remove -> falls back to Whistle with removedFallback.
+        assert models.download(cohere_model.MODEL_ID)
+        idle(models)
+        assert models.select(cohere_model.MODEL_ID)
+        assert models.remove(cohere_model.MODEL_ID)
+        idle(models)
+        assert models.snapshot()["selected"] == "whistle"
+        assert models.snapshot()["cohere"]["downloaded"] is False
+        assert models.snapshot()["cohere"]["notice"] == "models.cohereNano.removedFallback"
+    finally:
+        models.close()
+        if models._thread is not None:
+            models._thread.join(2)
+
+
+def test_speech_models_cohere_local_override(tmp_path, monkeypatch):
+    payload = b"local-cohere-gguf"
+    sha = hashlib.sha256(payload).hexdigest()
+    local_gguf = tmp_path / cohere_model.GGUF_FILENAME
+    local_gguf.write_bytes(payload)
+    monkeypatch.setattr(cohere_model, "FILES", {cohere_model.GGUF_FILENAME: (len(payload), sha, len(payload))})
+    monkeypatch.setenv("CASSINI_COHERE_MODEL", str(local_gguf))
+
+    store = ModelStore(tmp_path / "models", user_agent="CassiniTalk/test")
+    started = []
+
+    class FakeClient:
+        def __init__(self, bundle, model, runtime, *, timeout=120):
+            started.append((Path(model), Path(runtime), timeout))
+
+        def start(self):
+            pass
+
+    models = SpeechModels(
+        cohere_model.MODEL_ID,
+        lambda _v: None,
+        lambda: None,
+        store=store,
+        cohere_available=lambda: True,
+        cohere_client_factory=FakeClient,
+    )
+    try:
+        idle(models)
+        snap = models.snapshot()
+        assert snap["selected"] == cohere_model.MODEL_ID
+        assert snap["cohere"]["downloaded"] is True
+        assert snap["cohere"]["local_override"] is True
+        # Removing a local override is refused so external files are never deleted.
+        assert models.remove(cohere_model.MODEL_ID) is False
+        assert local_gguf.is_file()
+
+        client = models.start_cohere(tmp_path / "bundle", register=lambda _c: None)
+        assert client is not None
+        assert started[0][0] == local_gguf
+    finally:
+        models.close()
+        if models._thread is not None:
+            models._thread.join(2)
+
+
+def test_recognition_cache_and_strings_and_details(tmp_path):
+    ident = recognition_cache_model(cohere_model.MODEL_ID, Path("unused"))
+    assert ident is not None and ident.startswith(cohere_model.MODEL_TAG + "+transcribe@")
+    assert recognition_cache.is_valid_model_identity(ident)
+
+    expected_ids = (
+        "models.cohereNano.name",
+        "models.cohereNano.description",
+        "models.cohereNano.description.short",
+        "models.cohereNano.tradeoffNote",
+        "models.cohereNano.removedFallback",
+        "models.cohereNano.invalidFallback",
+        "models.cohereNano.nowDefault",
+        "details.model.cohereNano",
+    )
+    for lang in LANGUAGES:
+        with using_language(lang):
+            for sid in expected_ids:
+                assert text(sid).strip(), (lang, sid)
+            assert text("details.model.cohereNano") == "Cohere Transcribe 2 Nano"
+            assert "Parakeet Ultra" in text("models.cohereNano.tradeoffNote")
+
+    # Verify capture_details maps the cohere model tag to details.model.cohereNano.
+    from cassini_talk import capture_details
+
+    meeting = SimpleNamespace(
+        title="Test",
+        directory=tmp_path,
+        metadata={"transcript": {"model": cohere_model.MODEL_TAG}},
+        tracks=(),
+        speakers=(),
+        transcript="done",
+        audio_file=None,
+        published_file=None,
+        origin="own",
+        duration_ms=1000,
+        started_at=None,
+        lifecycle="saved",
+        capture_state="completed",
+        capture_source="gnome",
+    )
+    report = capture_details.read_details(meeting)
+    assert dict(report.writing)[text("details.writing.model")] == "Cohere Transcribe 2 Nano"
+
+
+def test_cohere_only_installation_gates_parakeet_controls_selection_and_promotion(remote, tmp_path, monkeypatch):
+    from cassini_talk import parakeet_model, parakeet_suggestion
+
+    remote.manifest["models"][0].update(id=cohere_model.MODEL_ID, source_sha256=cohere_model.REVISION)
+    remote.manifest["models"][0]["files"][0]["path"] = cohere_model.GGUF_FILENAME
+    monkeypatch.setattr(
+        cohere_model,
+        "FILES",
+        {
+            cohere_model.GGUF_FILENAME: (
+                len(remote.data),
+                hashlib.sha256(remote.data).hexdigest(),
+                len(remote.compressed),
+            )
+        },
+    )
+    monkeypatch.setitem(
+        cohere_model.PIN["files"][cohere_model.GGUF_FILENAME],
+        "artifactSHA256",
+        hashlib.sha256(remote.compressed).hexdigest(),
+    )
+    store = ModelStore(
+        tmp_path / "models", origin=remote.origin, fixture=True, user_agent="CassiniTalk/test (GNOME; Linux; source)"
+    )
+    persisted = []
+    models = SpeechModels(
+        parakeet_model.MODEL_ID,
+        persisted.append,
+        lambda: None,
+        store=store,
+        parakeet_available=lambda: False,
+        cohere_available=lambda: True,
+        capable=lambda: True,
+    )
+    try:
+        idle(models)
+        snap = models.snapshot()
+        assert snap["available"] is False
+        assert snap["cohere"]["available"] is True
+        assert snap["selected"] == "whistle"
+        assert snap["downloaded"] is False
+        assert snap.get("suggestible") is False
+        assert parakeet_suggestion.offer(snap, False) is False
+        assert models.choice_for_job() == "whistle"
+
+        # Parakeet download, selection, removal, and job startup are all refused without Sherpa.
+        assert models.download() is False
+        assert models.select(parakeet_model.MODEL_ID) is False
+        assert models.remove() is False
+        assert models.start_parakeet(tmp_path / "bundle", register=lambda _c: None) is None
+
+        # Cohere download and explicit selection still work cleanly on a Cohere-only installation.
+        assert models.download(cohere_model.MODEL_ID) is True
+        idle(models)
+        assert models.snapshot()["cohere"]["downloaded"] is True
+        assert models.snapshot()["selected"] == "whistle"
+        assert models.select(cohere_model.MODEL_ID) is True
+        assert models.choice_for_job() == cohere_model.MODEL_ID
+    finally:
+        models.close()
+        if models._thread is not None:
+            models._thread.join(2)

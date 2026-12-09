@@ -58,10 +58,14 @@ class TranscriptionMode(StrEnum):
 
 def recognition_cache_model(selected, bundle):
     """The cache header identity: the verified checkpoint plus runtime, or bundle; never just a name."""
+    from . import cohere_model
     from .parakeet_model import MODEL_ID, MODEL_TAG
+    from .transcribe_runtime import runtime_identity as transcribe_runtime_identity
 
     if selected == MODEL_ID:
         return recognition_cache.parakeet_identity(MODEL_TAG, Path(__file__).with_name("sherpa-pins.json"))
+    if selected == cohere_model.MODEL_ID:
+        return recognition_cache.cohere_identity(cohere_model.MODEL_TAG, transcribe_runtime_identity())
     return recognition_cache.whistle_identity(bundle)
 
 
@@ -1048,6 +1052,8 @@ class TranscriptionQueue:
             if client is None:
                 if not self._follow_still_valid(directory, stop_event, generation):
                     return
+                from . import cohere_model
+
                 with self.lock:
                     if not self._follow_still_valid(directory, stop_event, generation):
                         return
@@ -1057,6 +1063,11 @@ class TranscriptionQueue:
                     if started is not None:
                         client = started
                         client_model = MODEL_ID
+                elif selected == cohere_model.MODEL_ID and self.models is not None:
+                    started = self.models.start_cohere(self.bundle, register=register_follow_client)
+                    if started is not None:
+                        client = started
+                        client_model = cohere_model.MODEL_ID
                 if client is None:
                     if not self._follow_still_valid(directory, stop_event, generation):
                         return
@@ -1550,10 +1561,17 @@ class TranscriptionQueue:
         # Drain/handoff a matching session follower cleanly, or preempt any other follower.
         self._wait_follower_stopped(drain_for=directory)
         # Select on this owner thread when the job starts, never at enqueue.
+        from . import cohere_model
         from .parakeet_model import MODEL_ID, MODEL_TAG
 
         selected = self.models.choice_for_job() if self.models else "whistle"
-        tag = MODEL_TAG if selected == MODEL_ID else "whistle"
+        tag = (
+            MODEL_TAG
+            if selected == MODEL_ID
+            else cohere_model.MODEL_TAG
+            if selected == cohere_model.MODEL_ID
+            else "whistle"
+        )
         update_metadata(
             directory,
             transcript=dict(status="running", reference=REFERENCE, model=tag),
@@ -1578,7 +1596,7 @@ class TranscriptionQueue:
         else:
             if self.client and (
                 self.client_model != selected
-                or selected == MODEL_ID
+                or selected in (MODEL_ID, cohere_model.MODEL_ID)
                 or not self._identity_matches_expected(self.client, recognition_cache_model(selected, self.bundle))
             ):
                 self.client.close()
@@ -1586,6 +1604,9 @@ class TranscriptionQueue:
             if selected == MODEL_ID:
                 self.client = self.models.start_parakeet(self.bundle, register=self._register_client)
                 self.client_model = MODEL_ID if self.client else None
+            elif selected == cohere_model.MODEL_ID:
+                self.client = self.models.start_cohere(self.bundle, register=self._register_client)
+                self.client_model = cohere_model.MODEL_ID if self.client else None
             if self.client is None:
                 client = self.client_factory(self.bundle, timeout=120)
                 self._register_client(client)
@@ -1940,6 +1961,14 @@ class TranscriptionQueue:
             self._check_open()
             # A completed transcript is published once, after optional attribution.
             # Until this succeeds the running job remains resumable after restart.
+            from .cohere_final import PROFILES
+
+            final_info = complete.get("cohereFinal")
+            is_cohere_final = (
+                tag == cohere_model.MODEL_TAG and isinstance(final_info, dict) and final_info.get("profile") in PROFILES
+            )
+            if is_cohere_final:
+                publisher.final_language(complete["language"])
             publisher.flush(force=True, complete=True)
             if voices_options and self.client is not None:
                 advance_progress(
@@ -2023,6 +2052,8 @@ class TranscriptionQueue:
                 resumed=(metadata.get("transcript") or {}).get("status") in ("queued", "running"),
                 speakerSeparation=separation,
             )
+            if is_cohere_final:
+                facts["recognitionProfile"] = final_info["profile"]
             segments = complete.get("segments")
             if type(segments) is int and 0 <= segments <= 9007199254740991:
                 facts["speechSegments"] = segments

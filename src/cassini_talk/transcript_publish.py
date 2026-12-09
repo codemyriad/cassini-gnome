@@ -23,6 +23,11 @@ class TranscriptPublisher:
         self.words.extend(dict(word, speaker=speaker, _order=order) for word in words)
         self.language = language
 
+    def final_language(self, language):
+        if self.language != language:
+            self.language = language
+            self.published = -1  # Same words, different final-only metadata.
+
     def reassign(self, words):
         self.words = words
         self.published = -1  # Same word count, but speaker IDs have changed.

@@ -1,0 +1,93 @@
+{
+  "note": "D-1287/D-1288 POC overlay from codemyriad/cassini-ux#95. Removed once cassini-ux#95 merges and strings.json is refreshed.",
+  "entries": [
+    {
+      "id": "models.cohereNano.name",
+      "en": "Cohere Transcribe 2 Nano",
+      "l10n": {
+        "it": { "text": "Cohere Transcribe 2 Nano" },
+        "fr": { "text": "Cohere Transcribe 2 Nano" },
+        "es": { "text": "Cohere Transcribe 2 Nano" },
+        "pt-BR": { "text": "Cohere Transcribe 2 Nano" },
+        "pt-PT": { "text": "Cohere Transcribe 2 Nano" }
+      }
+    },
+    {
+      "id": "models.cohereNano.description",
+      "en": "Compact (~335 MB), uses less memory, tighter word timing. 14 languages (adds Arabic, Greek, Japanese, Korean, Vietnamese and Chinese; fewer European languages than Parakeet Ultra).",
+      "l10n": {
+        "it": { "text": "Compatto (~335 MB), usa meno memoria, sincronizzazione delle parole più precisa. 14 lingue (aggiunge arabo, greco, giapponese, coreano, vietnamita e cinese; meno lingue europee rispetto a Parakeet Ultra)." },
+        "fr": { "text": "Compact (~335 Mo), utilise moins de mémoire, synchronisation des mots plus précise. 14 langues (ajoute l’arabe, le grec, le japonais, le coréen, le vietnamien et le chinois ; moins de langues européennes que Parakeet Ultra)." },
+        "es": { "text": "Compacto (~335 MB), usa menos memoria y ajusta mejor el tiempo de cada palabra. 14 idiomas (añade árabe, griego, japonés, coreano, vietnamita y chino; menos idiomas europeos que Parakeet Ultra)." },
+        "pt-BR": { "text": "Compacto (~335 MB), usa menos memória e tem marcação de palavras mais precisa. 14 idiomas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês; menos idiomas europeus do que o Parakeet Ultra)." },
+        "pt-PT": { "text": "Compacto (~335 MB), usa menos memória e tem temporização de palavras mais precisa. 14 línguas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês; menos línguas europeias do que o Parakeet Ultra)." }
+      }
+    },
+    {
+      "id": "models.cohereNano.description.short",
+      "en": "Compact, lower memory, tighter word timing. 14 languages (adds Arabic, Greek, Japanese, Korean, Vietnamese and Chinese).",
+      "l10n": {
+        "it": { "text": "Compatto, meno memoria, sincronizzazione delle parole più precisa. 14 lingue (aggiunge arabo, greco, giapponese, coreano, vietnamita e cinese)." },
+        "fr": { "text": "Compact, moins de mémoire, synchronisation des mots plus précise. 14 langues (ajoute l’arabe, le grec, le japonais, le coréen, le vietnamien et le chinois)." },
+        "es": { "text": "Compacto, menos memoria y mejor tiempo de palabra. 14 idiomas (añade árabe, griego, japonés, coreano, vietnamita y chino)." },
+        "pt-BR": { "text": "Compacto, menos memória e marcação de palavras mais precisa. 14 idiomas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês)." },
+        "pt-PT": { "text": "Compacto, menos memória e temporização de palavras mais precisa. 14 línguas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês)." }
+      }
+    },
+    {
+      "id": "models.cohereNano.tradeoffNote",
+      "en": "Compared with Parakeet Ultra: smaller download, less RAM, tighter word timing and 6 non-European languages, but 9 European languages instead of 25.",
+      "l10n": {
+        "it": { "text": "Rispetto a Parakeet Ultra: download più piccolo, meno RAM, sincronizzazione delle parole più precisa e 6 lingue extraeuropee, ma 9 lingue europee invece di 25." },
+        "fr": { "text": "Par rapport à Parakeet Ultra : téléchargement plus léger, moins de RAM, synchronisation des mots plus précise et 6 langues non européennes, mais 9 langues européennes au lieu de 25." },
+        "es": { "text": "Frente a Parakeet Ultra: descarga más pequeña, menos RAM, tiempo de palabra más preciso y 6 idiomas no europeos, pero 9 idiomas europeos en lugar de 25." },
+        "pt-BR": { "text": "Em comparação com o Parakeet Ultra: download menor, menos RAM, marcação de palavras mais precisa e 6 idiomas não europeus, mas 9 idiomas europeus em vez de 25." },
+        "pt-PT": { "text": "Em comparação com o Parakeet Ultra: transferência mais pequena, menos RAM, temporização de palavras mais precisa e 6 línguas não europeias, mas 9 línguas europeias em vez de 25." }
+      }
+    },
+    {
+      "id": "models.cohereNano.removedFallback",
+      "en": "Cohere Transcribe 2 Nano was removed. New meetings use Whistle.",
+      "l10n": {
+        "it": { "text": "Cohere Transcribe 2 Nano è stato rimosso. Le nuove riunioni usano Whistle." },
+        "fr": { "text": "Cohere Transcribe 2 Nano a été supprimé. Les nouvelles réunions utilisent Whistle." },
+        "es": { "text": "Se quitó Cohere Transcribe 2 Nano. Las reuniones nuevas usan Whistle." },
+        "pt-BR": { "text": "O Cohere Transcribe 2 Nano foi removido. As novas reuniões usam o Whistle." },
+        "pt-PT": { "text": "O Cohere Transcribe 2 Nano foi removido. As novas reuniões usam o Whistle." }
+      }
+    },
+    {
+      "id": "models.cohereNano.invalidFallback",
+      "en": "Cohere Transcribe 2 Nano needs to be downloaded again. New meetings use Whistle until then.",
+      "l10n": {
+        "it": { "text": "Cohere Transcribe 2 Nano va scaricato di nuovo. Fino ad allora le nuove riunioni usano Whistle." },
+        "fr": { "text": "Cohere Transcribe 2 Nano doit être téléchargé à nouveau. D’ici là, les nouvelles réunions utilisent Whistle." },
+        "es": { "text": "Hay que volver a descargar Cohere Transcribe 2 Nano. Hasta entonces, las reuniones nuevas usan Whistle." },
+        "pt-BR": { "text": "O Cohere Transcribe 2 Nano precisa ser baixado de novo. Até lá, as novas reuniões usam o Whistle." },
+        "pt-PT": { "text": "O Cohere Transcribe 2 Nano tem de ser transferido novamente. Até lá, as novas reuniões usam o Whistle." }
+      }
+    },
+    {
+      "id": "models.cohereNano.nowDefault",
+      "en": "New meetings now use Cohere Transcribe 2 Nano.",
+      "l10n": {
+        "it": { "text": "Le nuove riunioni ora usano Cohere Transcribe 2 Nano." },
+        "fr": { "text": "Les nouvelles réunions utilisent désormais Cohere Transcribe 2 Nano." },
+        "es": { "text": "Las reuniones nuevas ahora usan Cohere Transcribe 2 Nano." },
+        "pt-BR": { "text": "As novas reuniões agora usam o Cohere Transcribe 2 Nano." },
+        "pt-PT": { "text": "As novas reuniões passam a usar o Cohere Transcribe 2 Nano." }
+      }
+    },
+    {
+      "id": "details.model.cohereNano",
+      "en": "Cohere Transcribe 2 Nano",
+      "l10n": {
+        "it": { "text": "Cohere Transcribe 2 Nano" },
+        "fr": { "text": "Cohere Transcribe 2 Nano" },
+        "es": { "text": "Cohere Transcribe 2 Nano" },
+        "pt-BR": { "text": "Cohere Transcribe 2 Nano" },
+        "pt-PT": { "text": "Cohere Transcribe 2 Nano" }
+      }
+    }
+  ]
+}

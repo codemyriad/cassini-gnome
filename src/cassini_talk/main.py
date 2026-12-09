@@ -226,8 +226,11 @@ class CassiniApplication(Adw.Application):
             )
             self.browser_connection.trigger()
         from .sherpa_runtime import available as parakeet_available
+        from .transcribe_runtime import available as cohere_available
 
-        if self.writing_available and parakeet_available():
+        has_parakeet = parakeet_available()
+        has_cohere = cohere_available()
+        if self.writing_available and (has_parakeet or has_cohere):
             from .model_download import ModelStore, installed_packaging, user_agent
             from .speech_models import SpeechModels
 
@@ -238,6 +241,8 @@ class CassiniApplication(Adw.Application):
                 lambda value: self.recording_settings.set_string("speech-model", value),
                 lambda: GLib.idle_add(self._models_changed),
                 store=store,
+                parakeet_available=lambda: has_parakeet,
+                cohere_available=lambda: has_cohere,
                 preference=self.recording_settings.get_string("speech-model-preference"),
                 legacy_whistle=(
                     self.recording_settings.get_user_value("speech-model-preference") is None
@@ -251,21 +256,22 @@ class CassiniApplication(Adw.Application):
                 # D-1242: boards look the same on every machine, so the D78 Parakeet suggestion
                 # (RAM and free disk of the host) never shows in them.
                 self.speech_models.capable = lambda: False
-            from .diarization_models import DiarizationModels
-            from .transcription import bundle_path
+            if has_parakeet:
+                from .diarization_models import DiarizationModels
+                from .transcription import bundle_path
 
-            self.diarization_models = DiarizationModels(
-                bundle_path(), lambda: GLib.idle_add(self._models_changed), store=store, defer_inspect=True
-            )
-            from .voice_models import VoiceModels
+                self.diarization_models = DiarizationModels(
+                    bundle_path(), lambda: GLib.idle_add(self._models_changed), store=store, defer_inspect=True
+                )
+                from .voice_models import VoiceModels
 
-            self.voice_models = VoiceModels(
-                bundle_path(),
-                lambda: GLib.idle_add(self._models_changed),
-                store=store,
-                enabled=lambda: bool(self.diarization_models.snapshot().get("ready")),
-                defer_inspect=True,
-            )
+                self.voice_models = VoiceModels(
+                    bundle_path(),
+                    lambda: GLib.idle_add(self._models_changed),
+                    store=store,
+                    enabled=lambda: bool(self.diarization_models.snapshot().get("ready")),
+                    defer_inspect=True,
+                )
         self._schedule_startup_fallback(500)
         import threading
 

@@ -5,12 +5,15 @@ import logging
 import threading
 from concurrent.futures import CancelledError
 
-from . import parakeet_model
+from . import cohere_model, parakeet_model
+from .cohere_client import CohereClient
 from .model_download import IntegrityError, _write
 from .model_manifest import NOTICE
 from .parakeet_client import ParakeetClient
 from .received import regular_input
 from .sherpa_runtime import runtime_path
+from .transcribe_runtime import available as default_cohere_available
+from .transcribe_runtime import runtime_path as transcribe_runtime_path
 
 LOG = logging.getLogger(__name__)
 
@@ -28,6 +31,9 @@ class SpeechModels:
         *,
         store,
         client_factory=ParakeetClient,
+        cohere_client_factory=CohereClient,
+        parakeet_available=None,
+        cohere_available=None,
         preference="auto",
         persist_preference=lambda _value: None,
         capable=None,
@@ -42,16 +48,45 @@ class SpeechModels:
         from .parakeet_suggestion import capable as default_capable
 
         self.capable = capable or default_capable
+        self.parakeet_available = (lambda: True) if parakeet_available is None else parakeet_available
+        self.cohere_available = cohere_available or default_cohere_available
         self._eligibility_thread = None
         self._eligibility_lock = threading.Lock()
         self.persist, self.changed = persist, changed
         self.client_factory = client_factory
+        self.cohere_client_factory = cohere_client_factory
         self.lock = threading.RLock()
         self.loading = threading.Lock()
         self.cancelled = threading.Event()
         self.download_cancelled = threading.Event()
-        self._selected = selected if selected in ("whistle", self.pin.MODEL_ID) else "whistle"
-        self._state = dict(downloaded=False, busy=True, downloading=False, percent=0, error=False, notice=None)
+        self.cohere_download_cancelled = threading.Event()
+        parakeet_ready = bool(self.parakeet_available())
+        cohere_ready = bool(self.cohere_available())
+        valid_ids = (
+            ("whistle",)
+            + ((self.pin.MODEL_ID,) if parakeet_ready else ())
+            + ((cohere_model.MODEL_ID,) if cohere_ready else ())
+        )
+        self._selected = selected if selected in valid_ids else "whistle"
+        self._state = dict(
+            available=parakeet_ready,
+            downloaded=False,
+            busy=parakeet_ready,
+            downloading=False,
+            percent=0,
+            error=False,
+            notice=None,
+        )
+        self._cohere = dict(
+            available=cohere_ready,
+            downloaded=False,
+            busy=cohere_ready,
+            downloading=False,
+            percent=0,
+            error=False,
+            notice=None,
+            local_override=False,
+        )
         self._thread = None
         self._inspect_started = False
         self._inspected = threading.Event()
@@ -63,7 +98,7 @@ class SpeechModels:
             if self._inspect_started or self.cancelled.is_set():
                 return False
             self._inspect_started = True
-            self._launch(self._inspect)
+            self._launch(self._inspect, target="inspect")
             return True
 
     def wait_inspected(self):
@@ -80,13 +115,21 @@ class SpeechModels:
 
     def snapshot(self):
         with self.lock:
-            return dict(self._state, selected=self._selected)
+            return dict(self._state, selected=self._selected, cohere=dict(self._cohere))
 
     def _change(self, **values):
         with self.lock:
             if all(self._state.get(key) == value for key, value in values.items()):
                 return
             self._state.update(values)
+        if not self.cancelled.is_set():
+            self.changed()
+
+    def _change_cohere(self, **values):
+        with self.lock:
+            if all(self._cohere.get(key) == value for key, value in values.items()):
+                return
+            self._cohere.update(values)
         if not self.cancelled.is_set():
             self.changed()
 
@@ -97,29 +140,41 @@ class SpeechModels:
 
     def select(self, value):
         with self.lock:
-            if (
-                value not in ("whistle", self.pin.MODEL_ID)
-                or value == self.pin.MODEL_ID
-                and not self._state["downloaded"]
-            ):
+            if value == "whistle":
+                allowed = True
+            elif value == self.pin.MODEL_ID:
+                allowed = bool(self._state["available"] and self._state["downloaded"])
+            elif value == cohere_model.MODEL_ID:
+                allowed = bool(self._cohere["available"] and self._cohere["downloaded"])
+            else:
+                allowed = False
+            if not allowed:
                 return False
             previous = self._selected
-            notice_changed = self._state.get("notice") is not None
+            notice_changed = self._state.get("notice") is not None or self._cohere.get("notice") is not None
             self.preference = value
             self.persist_preference(value)
             self._choice(value)
-            if notice_changed:
+            if self._state.get("notice") is not None:
                 self._state["notice"] = None
+            new_cohere_notice = (
+                "models.cohereNano.nowDefault" if value == cohere_model.MODEL_ID and value != previous else None
+            )
+            if self._cohere.get("notice") != new_cohere_notice:
+                self._cohere["notice"] = new_cohere_notice
+                notice_changed = True
         if (value != previous or notice_changed) and not self.cancelled.is_set():
             self.changed()
         return True
 
-    def _launch(self, operation):
+    def _launch(self, operation, *, target="parakeet"):
         # A stalled HTTPS read must never join a non-daemon executor at exit.
-        self._thread = threading.Thread(target=self._operate, args=(operation,), daemon=True, name="cassini-model")
+        self._thread = threading.Thread(
+            target=self._operate, args=(operation, target), daemon=True, name="cassini-model"
+        )
         self._thread.start()
 
-    def _operate(self, operation):
+    def _operate(self, operation, target="parakeet"):
         try:
             with self.loading:
                 operation()
@@ -127,16 +182,34 @@ class SpeechModels:
             pass
         except Exception:
             LOG.exception("Optional speech model operation failed")
-            self._change(error=True)
+            if target == "cohere":
+                self._change_cohere(error=True)
+            else:
+                self._change(error=True)
         finally:
-            self._refresh_eligibility()
-            self._change(busy=False, downloading=False)
+            if target == "cohere":
+                self._change_cohere(busy=False, downloading=False)
+            else:
+                self._refresh_eligibility()
+                self._change(busy=False, downloading=False)
+                if target == "inspect":
+                    self._change_cohere(busy=False, downloading=False)
             self._inspected.set()
 
     def _invalid(self):
-        self._choice("whistle")
+        with self.lock:
+            if self._selected != cohere_model.MODEL_ID:
+                self._choice("whistle")
         self._change(downloaded=False, notice=self.invalid_notice)
         self.store.remove(self.pin.MODEL_ID, self.pin.REVISION, cancelled=self.cancelled)
+
+    def _invalid_cohere(self, *, remove_store=True):
+        with self.lock:
+            if self._selected == cohere_model.MODEL_ID:
+                self._choice("whistle")
+        self._change_cohere(downloaded=False, local_override=False, notice="models.cohereNano.invalidFallback")
+        if remove_store:
+            self.store.remove(cohere_model.MODEL_ID, cohere_model.REVISION, cancelled=self.cancelled)
 
     def _verified(self):
         # Receipt, notice, complete tree and pinned model files form one
@@ -156,6 +229,24 @@ class SpeechModels:
             _write(self.store.root / "NOTICE.txt", source.read())
         return directory
 
+    def _verified_cohere(self):
+        override = cohere_model.local_override_path()
+        if override is not None:
+            cohere_model.verify_model(override, cancelled=self.cancelled)
+            return override
+        if not self.store.installed(
+            cohere_model.MODEL_ID,
+            cohere_model.REVISION,
+            expected_files={name: (size, sha) for name, (size, sha, _compressed) in cohere_model.FILES.items()},
+            cancelled=self.cancelled,
+        ):
+            raise ValueError("Installed Cohere Transcribe 2 Nano revision is damaged")
+        directory = self.store._directory(cohere_model.MODEL_ID, cohere_model.REVISION)
+        self.store._check_directories(self.store.root)
+        with regular_input(directory / NOTICE) as source:
+            _write(self.store.root / "NOTICE.txt", source.read())
+        return directory
+
     def _retire_legacy(self):
         """Retire known old-ID installs only after the replacement is verified."""
         if self.pin is not parakeet_model:
@@ -168,7 +259,44 @@ class SpeechModels:
                 # Startup inspection retries retirement on the next launch.
                 LOG.warning("Could not retire the legacy Parakeet install", exc_info=True)
 
+    def _inspect_cohere(self):
+        if not self._cohere["available"]:
+            return
+        override = cohere_model.local_override_path()
+        if override is not None:
+            try:
+                cohere_model.verify_model(override, cancelled=self.cancelled)
+            except (OSError, ValueError):
+                LOG.warning("Local CASSINI_COHERE_MODEL failed verification", exc_info=True)
+                if self.snapshot()["selected"] == cohere_model.MODEL_ID:
+                    self._invalid_cohere(remove_store=False)
+                return
+            self._change_cohere(downloaded=True, local_override=True)
+            return
+        try:
+            directory = self.store._directory(cohere_model.MODEL_ID, cohere_model.REVISION)
+        except (OSError, ValueError):
+            self._invalid_cohere()
+            return
+        if not directory.exists():
+            if self.snapshot()["selected"] == cohere_model.MODEL_ID:
+                self._invalid_cohere()
+            return
+        with self.store._lock(cohere_model.MODEL_ID, cohere_model.REVISION, self.cancelled):
+            try:
+                self._verified_cohere()
+            except (OSError, ValueError):
+                invalid = True
+            else:
+                invalid = False
+                self._change_cohere(downloaded=True, local_override=False)
+        if invalid:
+            self._invalid_cohere()
+
     def _inspect(self):
+        self._inspect_cohere()
+        if not self._state["available"]:
+            return
         try:
             directory = self.store._directory(self.pin.MODEL_ID, self.pin.REVISION)
         except (OSError, ValueError):
@@ -200,9 +328,17 @@ class SpeechModels:
         else:
             self._retire_legacy()
 
-    def download(self):
+    def download(self, model_id=None):
+        if model_id == cohere_model.MODEL_ID:
+            with self.lock:
+                if self.cancelled.is_set() or not self._cohere["available"] or self._cohere["busy"]:
+                    return False
+                self.cohere_download_cancelled = threading.Event()
+                self._change_cohere(busy=True, downloading=True, error=False, notice=None, percent=0)
+                self._launch(self._download_cohere, target="cohere")
+            return True
         with self.lock:
-            if self.cancelled.is_set() or self._state["busy"]:
+            if self.cancelled.is_set() or not self._state["available"] or self._state["busy"]:
                 return False
             self.download_cancelled = threading.Event()
             self._change(busy=True, downloading=True, error=False, notice=None, percent=0)
@@ -242,15 +378,51 @@ class SpeechModels:
         self._promote()
         self._retire_legacy()
 
+    def _download_cohere(self):
+        event = self.cohere_download_cancelled
+        manifest = self.store.fetch_manifest(cancelled=event)
+        model = cohere_model.check_manifest(manifest.model(cohere_model.MODEL_ID, cohere_model.REVISION))
+        paths = {file.artifact.key: file.path for file in model.files}
+        completed, current = {}, {}
+        total_download = sum(file.artifact.size for file in model.files) or cohere_model.DOWNLOAD_BYTES
+
+        def progress(phase, key, count, total):
+            if phase == "downloading":
+                current[paths[key]] = count
+            elif phase == "verifying":
+                completed[key] = total
+                current.pop(key, None)
+            value = min(99, int((sum(current.values()) + sum(completed.values())) * 100 / total_download))
+            self._change_cohere(percent=max(self.snapshot()["cohere"]["percent"], value))
+
+        try:
+            self.store.download(
+                cohere_model.MODEL_ID, cohere_model.REVISION, manifest=manifest, cancelled=event, progress=progress
+            )
+        except IntegrityError:
+            if self.store._directory(cohere_model.MODEL_ID, cohere_model.REVISION).exists():
+                self._invalid_cohere()
+            raise
+        # D-1287/D-1288: Cohere Nano is an optional selectable model; Parakeet Ultra remains recommended default.
+        self._change_cohere(downloaded=True, local_override=False, percent=100)
+
     def _promote(self):
         if self.pin is parakeet_model:
             with self.lock:
-                if not self.cancelled.is_set() and self.preference != "whistle" and self._selected != self.pin.MODEL_ID:
+                if (
+                    not self.cancelled.is_set()
+                    and self._state["available"]
+                    and self.preference not in ("whistle", cohere_model.MODEL_ID)
+                    and self._selected != self.pin.MODEL_ID
+                ):
                     self._choice(self.pin.MODEL_ID)
                     self._change(notice="models.parakeetUltra.nowDefault")
 
     def _refresh_eligibility(self):
         if self.pin is not parakeet_model:
+            return
+        if not self._state["available"]:
+            self._change(suggestible=False)
             return
         try:
             allowed = self.capable()
@@ -276,14 +448,33 @@ class SpeechModels:
         self._eligibility_thread = threading.Thread(target=check, daemon=True, name="cassini-model-capability")
         self._eligibility_thread.start()
 
-    def cancel_download(self):
+    def cancel_download(self, model_id=None):
+        if model_id == cohere_model.MODEL_ID:
+            self.cohere_download_cancelled.set()
+            return
         self.download_cancelled.set()
 
-    def remove(self):
+    def remove(self, model_id=None):
+        if model_id == cohere_model.MODEL_ID:
+            with self.lock:
+                if self.cancelled.is_set() or self._cohere["busy"] or self._cohere["local_override"]:
+                    return False
+                if self._selected == cohere_model.MODEL_ID:
+                    self._choice("whistle")
+                    notice = "models.cohereNano.removedFallback"
+                else:
+                    notice = None
+                self._change_cohere(downloaded=False, busy=True, error=False, notice=notice)
+                self._launch(
+                    lambda: self.store.remove(cohere_model.MODEL_ID, cohere_model.REVISION, cancelled=self.cancelled),
+                    target="cohere",
+                )
+            return True
         with self.lock:
-            if self.cancelled.is_set() or self._state["busy"]:
+            if self.cancelled.is_set() or not self._state["available"] or self._state["busy"]:
                 return False
-            self._choice("whistle")
+            if self._selected != cohere_model.MODEL_ID:
+                self._choice("whistle")
             self._change(downloaded=False, busy=True, error=False, notice=self.removed_notice)
             self._launch(lambda: self.store.remove(self.pin.MODEL_ID, self.pin.REVISION, cancelled=self.cancelled))
         return True
@@ -295,7 +486,8 @@ class SpeechModels:
         loaded recognizer owns its weights independently of the cache folder.
         """
         with self.loading:
-            if self.snapshot()["selected"] != self.pin.MODEL_ID:
+            snap = self.snapshot()
+            if not snap.get("available", True) or snap["selected"] != self.pin.MODEL_ID:
                 return None
             with self.store._lock(self.pin.MODEL_ID, self.pin.REVISION, self.cancelled):
                 try:
@@ -312,6 +504,39 @@ class SpeechModels:
                 return None
             return client
 
+    def start_cohere(self, bundle, *, register):
+        """Start the isolated Cohere Transcribe 2 Nano worker after verifying the GGUF pin."""
+        with self.loading:
+            snap = self.snapshot()
+            if not snap.get("cohere", {}).get("available") or snap["selected"] != cohere_model.MODEL_ID:
+                return None
+            override = cohere_model.local_override_path()
+            if override is not None:
+                try:
+                    target = self._verified_cohere()
+                except (OSError, ValueError):
+                    self._invalid_cohere(remove_store=False)
+                    return None
+                client = self.cohere_client_factory(bundle, target, transcribe_runtime_path(), timeout=120)
+                register(client)
+                client.start()
+                return client
+            with self.store._lock(cohere_model.MODEL_ID, cohere_model.REVISION, self.cancelled):
+                try:
+                    directory = self._verified_cohere()
+                except (OSError, ValueError):
+                    invalid = True
+                else:
+                    invalid = False
+                    client = self.cohere_client_factory(bundle, directory, transcribe_runtime_path(), timeout=120)
+                    register(client)
+                    client.start()
+            if invalid:
+                self._invalid_cohere()
+                return None
+            return client
+
     def close(self):
         self.cancelled.set()
         self.download_cancelled.set()
+        self.cohere_download_cancelled.set()
