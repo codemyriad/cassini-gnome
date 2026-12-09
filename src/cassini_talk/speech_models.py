@@ -32,6 +32,7 @@ class SpeechModels:
         store,
         client_factory=ParakeetClient,
         cohere_client_factory=CohereClient,
+        parakeet_available=None,
         cohere_available=None,
         preference="auto",
         persist_preference=lambda _value: None,
@@ -47,6 +48,7 @@ class SpeechModels:
         from .parakeet_suggestion import capable as default_capable
 
         self.capable = capable or default_capable
+        self.parakeet_available = (lambda: True) if parakeet_available is None else parakeet_available
         self.cohere_available = cohere_available or default_cohere_available
         self._eligibility_thread = None
         self._eligibility_lock = threading.Lock()
@@ -58,10 +60,23 @@ class SpeechModels:
         self.cancelled = threading.Event()
         self.download_cancelled = threading.Event()
         self.cohere_download_cancelled = threading.Event()
+        parakeet_ready = bool(self.parakeet_available())
         cohere_ready = bool(self.cohere_available())
-        valid_ids = ("whistle", self.pin.MODEL_ID) + ((cohere_model.MODEL_ID,) if cohere_ready else ())
+        valid_ids = (
+            ("whistle",)
+            + ((self.pin.MODEL_ID,) if parakeet_ready else ())
+            + ((cohere_model.MODEL_ID,) if cohere_ready else ())
+        )
         self._selected = selected if selected in valid_ids else "whistle"
-        self._state = dict(downloaded=False, busy=True, downloading=False, percent=0, error=False, notice=None)
+        self._state = dict(
+            available=parakeet_ready,
+            downloaded=False,
+            busy=parakeet_ready,
+            downloading=False,
+            percent=0,
+            error=False,
+            notice=None,
+        )
         self._cohere = dict(
             available=cohere_ready,
             downloaded=False,
@@ -128,7 +143,7 @@ class SpeechModels:
             if value == "whistle":
                 allowed = True
             elif value == self.pin.MODEL_ID:
-                allowed = bool(self._state["downloaded"])
+                allowed = bool(self._state["available"] and self._state["downloaded"])
             elif value == cohere_model.MODEL_ID:
                 allowed = bool(self._cohere["available"] and self._cohere["downloaded"])
             else:
@@ -280,6 +295,8 @@ class SpeechModels:
 
     def _inspect(self):
         self._inspect_cohere()
+        if not self._state["available"]:
+            return
         try:
             directory = self.store._directory(self.pin.MODEL_ID, self.pin.REVISION)
         except (OSError, ValueError):
@@ -321,7 +338,7 @@ class SpeechModels:
                 self._launch(self._download_cohere, target="cohere")
             return True
         with self.lock:
-            if self.cancelled.is_set() or self._state["busy"]:
+            if self.cancelled.is_set() or not self._state["available"] or self._state["busy"]:
                 return False
             self.download_cancelled = threading.Event()
             self._change(busy=True, downloading=True, error=False, notice=None, percent=0)
@@ -394,6 +411,7 @@ class SpeechModels:
             with self.lock:
                 if (
                     not self.cancelled.is_set()
+                    and self._state["available"]
                     and self.preference not in ("whistle", cohere_model.MODEL_ID)
                     and self._selected != self.pin.MODEL_ID
                 ):
@@ -402,6 +420,9 @@ class SpeechModels:
 
     def _refresh_eligibility(self):
         if self.pin is not parakeet_model:
+            return
+        if not self._state["available"]:
+            self._change(suggestible=False)
             return
         try:
             allowed = self.capable()
@@ -450,7 +471,7 @@ class SpeechModels:
                 )
             return True
         with self.lock:
-            if self.cancelled.is_set() or self._state["busy"]:
+            if self.cancelled.is_set() or not self._state["available"] or self._state["busy"]:
                 return False
             if self._selected != cohere_model.MODEL_ID:
                 self._choice("whistle")
@@ -465,7 +486,8 @@ class SpeechModels:
         loaded recognizer owns its weights independently of the cache folder.
         """
         with self.loading:
-            if self.snapshot()["selected"] != self.pin.MODEL_ID:
+            snap = self.snapshot()
+            if not snap.get("available", True) or snap["selected"] != self.pin.MODEL_ID:
                 return None
             with self.store._lock(self.pin.MODEL_ID, self.pin.REVISION, self.cancelled):
                 try:
@@ -485,7 +507,8 @@ class SpeechModels:
     def start_cohere(self, bundle, *, register):
         """Start the isolated Cohere Transcribe 2 Nano worker after verifying the GGUF pin."""
         with self.loading:
-            if self.snapshot()["selected"] != cohere_model.MODEL_ID:
+            snap = self.snapshot()
+            if not snap.get("cohere", {}).get("available") or snap["selected"] != cohere_model.MODEL_ID:
                 return None
             override = cohere_model.local_override_path()
             if override is not None:

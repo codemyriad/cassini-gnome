@@ -4,7 +4,6 @@
 import ctypes as C
 import hashlib
 import threading
-import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -37,7 +36,7 @@ class FakeTranscribeAPI:
         self.freed_models = 0
         self.active_runs = 0
         self.max_concurrent_runs = 0
-        self.run_delay_s = 0.0
+        self.on_run = None
 
     def transcribe_version(self):
         return b"0.6.0"
@@ -90,8 +89,8 @@ class FakeTranscribeAPI:
         self.active_runs += 1
         self.max_concurrent_runs = max(self.max_concurrent_runs, self.active_runs)
         try:
-            if self.run_delay_s:
-                time.sleep(self.run_delay_s)
+            if self.on_run is not None:
+                self.on_run()
             self.run_calls.append((n_samples, params.timestamps, params.language, params.transcript_style))
             return self.run_status
         finally:
@@ -247,9 +246,36 @@ def test_cohere_adapter_serializes_concurrent_runs(tmp_path, monkeypatch):
     monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
     fake_gguf = tmp_path / cohere_model.GGUF_FILENAME
     fake_gguf.write_bytes(b"fake")
+    entered = threading.Event()
+    release = threading.Event()
     api = FakeTranscribeAPI()
-    api.run_delay_s = 0.03
+
+    def hold_first_run():
+        if not entered.is_set():
+            entered.set()
+            assert release.wait(5), "first transcribe_run was not released"
+
+    api.on_run = hold_first_run
     engine = cohere.CohereTranscribe(fake_gguf, verify=False, api=api)
+
+    class ObservingLock:
+        def __init__(self, inner):
+            self._inner = inner
+            self.contended = threading.Event()
+            self.contentions = 0
+
+        def __enter__(self):
+            if not self._inner.acquire(blocking=False):
+                self.contentions += 1
+                self.contended.set()
+                self._inner.acquire()
+            return self
+
+        def __exit__(self, *exc):
+            self._inner.release()
+
+    lock = ObservingLock(engine._run_lock)
+    engine._run_lock = lock
     pcm = np.zeros(1600, dtype=np.float32)
     errors = []
 
@@ -259,13 +285,26 @@ def test_cohere_adapter_serializes_concurrent_runs(tmp_path, monkeypatch):
         except Exception as exc:
             errors.append(exc)
 
-    threads = [threading.Thread(target=worker) for _ in range(3)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(5)
-    engine.close()
+    first = threading.Thread(target=worker)
+    others = [threading.Thread(target=worker) for _ in range(2)]
+    try:
+        first.start()
+        assert entered.wait(5), "first worker did not enter transcribe_run"
+        for t in others:
+            t.start()
+        assert lock.contended.wait(5), "concurrent worker did not contend on _run_lock"
+        assert api.active_runs == 1
+        assert api.max_concurrent_runs == 1
+    finally:
+        release.set()
+        for t in (first, *others):
+            t.join(5)
+        engine.close()
+
+    assert all(not t.is_alive() for t in (first, *others))
     assert not errors
+    assert len(api.run_calls) == 3
+    assert lock.contentions >= 1
     assert api.max_concurrent_runs == 1
 
 
@@ -432,3 +471,67 @@ def test_recognition_cache_and_strings_and_details(tmp_path):
     )
     report = capture_details.read_details(meeting)
     assert dict(report.writing)[text("details.writing.model")] == "Cohere Transcribe 2 Nano"
+
+
+def test_cohere_only_installation_gates_parakeet_controls_selection_and_promotion(remote, tmp_path, monkeypatch):
+    from cassini_talk import parakeet_model, parakeet_suggestion
+
+    remote.manifest["models"][0].update(id=cohere_model.MODEL_ID, source_sha256=cohere_model.REVISION)
+    remote.manifest["models"][0]["files"][0]["path"] = cohere_model.GGUF_FILENAME
+    monkeypatch.setattr(
+        cohere_model,
+        "FILES",
+        {
+            cohere_model.GGUF_FILENAME: (
+                len(remote.data),
+                hashlib.sha256(remote.data).hexdigest(),
+                len(remote.compressed),
+            )
+        },
+    )
+    monkeypatch.setitem(
+        cohere_model.PIN["files"][cohere_model.GGUF_FILENAME],
+        "artifactSHA256",
+        hashlib.sha256(remote.compressed).hexdigest(),
+    )
+    store = ModelStore(
+        tmp_path / "models", origin=remote.origin, fixture=True, user_agent="CassiniTalk/test (GNOME; Linux; source)"
+    )
+    persisted = []
+    models = SpeechModels(
+        parakeet_model.MODEL_ID,
+        persisted.append,
+        lambda: None,
+        store=store,
+        parakeet_available=lambda: False,
+        cohere_available=lambda: True,
+        capable=lambda: True,
+    )
+    try:
+        idle(models)
+        snap = models.snapshot()
+        assert snap["available"] is False
+        assert snap["cohere"]["available"] is True
+        assert snap["selected"] == "whistle"
+        assert snap["downloaded"] is False
+        assert snap.get("suggestible") is False
+        assert parakeet_suggestion.offer(snap, False) is False
+        assert models.choice_for_job() == "whistle"
+
+        # Parakeet download, selection, removal, and job startup are all refused without Sherpa.
+        assert models.download() is False
+        assert models.select(parakeet_model.MODEL_ID) is False
+        assert models.remove() is False
+        assert models.start_parakeet(tmp_path / "bundle", register=lambda _c: None) is None
+
+        # Cohere download and explicit selection still work cleanly on a Cohere-only installation.
+        assert models.download(cohere_model.MODEL_ID) is True
+        idle(models)
+        assert models.snapshot()["cohere"]["downloaded"] is True
+        assert models.snapshot()["selected"] == "whistle"
+        assert models.select(cohere_model.MODEL_ID) is True
+        assert models.choice_for_job() == cohere_model.MODEL_ID
+    finally:
+        models.close()
+        if models._thread is not None:
+            models._thread.join(2)
