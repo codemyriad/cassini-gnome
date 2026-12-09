@@ -16,6 +16,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .meeting_text import reading_turns
+from .passage_index import SCHEMA, PassageIndex, recorded_date
+from .passages import SPACE
 from .tokens import search_hit_colours
 from .transcript import row_text
 
@@ -159,6 +161,7 @@ class SearchIndex:
         self.current = {}
         self.turns = {}
         self.signatures = {}
+        self.passages = PassageIndex(self)
 
     def _open_database(self):
         for attempt in range(2):
@@ -191,6 +194,8 @@ class SearchIndex:
                         body, key UNINDEXED, turn UNINDEXED, speaker UNINDEXED, tokenize='unicode61'
                     );
                 """)
+                db.executescript(SCHEMA)
+                db.execute("INSERT INTO passage_text(passage_text) VALUES('integrity-check')")
                 columns = {row[1] for row in db.execute("PRAGMA table_info(meetings)")}
                 for column, kind in (("started_local", "TEXT"), ("sort_started", "INTEGER")):
                     if column not in columns:
@@ -210,6 +215,23 @@ class SearchIndex:
                     raise
                 self.path.unlink()
         raise AssertionError("Unreachable cache initialization")
+
+    def sync_page(self, snapshot):
+        """The passage UI needs titles and live metadata without building legacy paragraph hits."""
+        meetings = {m.key: m for m in snapshot.meetings} if not snapshot.unavailable else {}
+        titles = dict(self.db.execute("SELECT key,body FROM titles"))
+        with self.db:
+            for key in titles:
+                if key not in meetings:
+                    self.db.execute("DELETE FROM titles WHERE key=?", (key,))
+                    self.db.execute("DELETE FROM hits WHERE key=?", (key,))
+                    self.db.execute("DELETE FROM meetings WHERE key=?", (key,))
+            for key, m in meetings.items():
+                title = m.title.replace(START, "").replace(END, "")
+                if titles.get(key) != title:
+                    self.db.execute("DELETE FROM titles WHERE key=?", (key,))
+                    self.db.execute("INSERT INTO titles(key,body) VALUES (?,?)", (key, title))
+        self.current = meetings
 
     def sync(self, snapshot):
         meetings = {m.key: m for m in snapshot.meetings} if not snapshot.unavailable else {}
@@ -399,9 +421,97 @@ class SearchIndex:
         )
         return tuple(result)
 
+    def search_passages(
+        self, query, speaker=None, date_from=None, date_to=None, recording_id=None, *, allowed=None, speaker_name=None
+    ):
+        """Query the currently synced library. Dates are inclusive ISO calendar dates."""
+        self.passages.sync(self.current)
+        return self.passages.search(query, speaker, date_from, date_to, recording_id, allowed, speaker_name)
+
+    def page_results(self, query, *, speaker, date, starred, own, now_ms, tz, dark):
+        bounds = calendar_range(date, now_ms, tz)
+        date_from, date_to = (
+            (bounds[0].isoformat(), (bounds[1] - timedelta(days=1)).isoformat()) if bounds else (None, None)
+        )
+        allowed = {
+            key
+            for key, m in self.current.items()
+            if (not own or m.origin == "own")
+            and (starred is None or key in starred)
+            and (not bounds or date_from <= (recorded_date(m) or "") <= date_to)
+        }
+        passages = self.search_passages(
+            query, date_from=date_from, date_to=date_to, allowed=allowed, speaker_name=speaker
+        )
+        title_marks = {}
+        if expr := title_match_query(query):
+            for key, marked in self.db.execute(
+                "SELECT key,highlight(titles,0,char(1),char(2)) FROM titles WHERE titles MATCH ?", (expr,)
+            ):
+                if key in allowed:
+                    title_marks[key] = marked_markup(marked, dark=dark)
+        # Keep context in transcript order; ranked rows point back into that projection.
+        views, indexes = {}, {}
+        for key in {p.key for p in passages} | title_marks.keys():
+            meeting = self.current[key]
+            rows = []
+            for ordinal, source, body in self.db.execute(
+                "SELECT ordinal,speaker,body FROM passages JOIN passage_text ON passages.id=passage_text.rowid WHERE key=? ORDER BY ordinal",
+                (key,),
+            ):
+                resolved = meeting.speaker_for(source)
+                if resolved.background:
+                    continue
+                indexes[key, ordinal] = len(rows)
+                rows.append(SearchTurn(resolved.id, (), body, ()))
+            views[key] = tuple(rows)
+        hits = []
+        for p in passages:
+            first = p.marked.find(START)
+            position = p.start_ms
+            if first >= 0:
+                offset = 0
+                for index in p.positions:
+                    word = self.passages.source[p.key][index]
+                    offset += len(word.text.strip(SPACE))
+                    if first < offset:
+                        position = word.start_ms
+                        break
+                    offset += 1
+            hits.append(
+                SearchHit(
+                    p.key,
+                    indexes[p.key, p.ordinal],
+                    p.marked,
+                    position,
+                    excerpt_markup(p.marked, dark=dark),
+                    excerpt_markup(p.marked, selected=True, dark=dark),
+                    excerpt_markup(p.marked, limit=800, dark=dark),
+                    p.speaker,
+                    title_marks.get(p.key, ""),
+                )
+            )
+        if not speaker:
+            for key in sorted(title_marks.keys() - {p.key for p in passages}):
+                preview = views[key][0].text if views[key] else ""
+                hits.append(
+                    SearchHit(
+                        key,
+                        -1,
+                        "",
+                        0,
+                        excerpt_markup(preview, dark=dark),
+                        excerpt_markup(preview, selected=True, dark=dark),
+                        "",
+                        title_markup=title_marks[key],
+                    )
+                )
+        return tuple(hits), views
+
     def _check_cancelled(self):
         if self.cancelled is not None and self.cancelled.is_set():
             raise InterruptedError("Search closed")
 
     def close(self):
+        self.passages.close()
         self.db.close()

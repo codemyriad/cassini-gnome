@@ -97,7 +97,11 @@ def test_pkgbuild_onnxruntime_wheel_matches_its_python_bound():
 @pytest.mark.parametrize("path", FLATPAK, ids=lambda p: p.name)
 def test_flatpak_bundles_whistle_and_matching_wheels_only_on_x86_64(path):
     manifest = json.loads(path.read_text())
-    numpy, app = manifest["modules"]
+    numpy, tokenizer, app = manifest["modules"]
+    assert tokenizer["only-arches"] == ["x86_64"]
+    (source,) = tokenizer["sources"]
+    assert "sentencepiece-0.2.3-cp313-cp313-" in source["url"]
+    assert re.fullmatch(r"[0-9a-f]{64}", source["sha256"])
     assert numpy["only-arches"] == ["x86_64"] and numpy["build-options"]["no-debuginfo"]
     # The wheels' cpXY tag must match the runtime's Python: GNOME 50 has 3.13.
     assert manifest["runtime-version"] == "50"

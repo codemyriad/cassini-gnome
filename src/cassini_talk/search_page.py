@@ -351,6 +351,14 @@ class SearchPage(Adw.Bin):
                     str(m.directory),
                     m.key,
                     id(m.words),
+                    m.payload_sha256,
+                    m.recorded_at_local,
+                    m.started_at_user,
+                    tuple(
+                        (e.get("from"), e.get("into"))
+                        for e in m.metadata.get("speakerMerges", [])
+                        if isinstance(e, dict)
+                    ),
                     m.speakers,
                     m.title,
                     m.display_start,
@@ -406,17 +414,24 @@ class SearchPage(Adw.Bin):
                 self._index = None
             if self._index is None:
                 self._index = SearchIndex(root, cancelled=self._cancelled)
+                self._index.passages.changed = lambda: GLib.idle_add(self._passages_updated)
                 self._index_root = root
-            self._index.sync(snapshot)
+            self._index.sync_page(snapshot)
+            hits, turns = self._index.page_results(query, **filters)
             return (
-                self._index.query(query, **filters),
+                hits,
                 self._index.speakers(),
                 dict(self._index.current),
-                dict(self._index.turns),
+                dict(turns),
             )
 
         self._future = self._executor.submit(work)
         self._future.add_done_callback(lambda future: GLib.idle_add(self._complete, future, generation))
+        return GLib.SOURCE_REMOVE
+
+    def _passages_updated(self):
+        if not self.closed:
+            self.request()
         return GLib.SOURCE_REMOVE
 
     def _complete(self, future, generation):

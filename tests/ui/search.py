@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory() as temporary:
     until(lambda: not page.pending)
     assert page.count.get_text() == "4 places in 3 meetings"
     assert page.store.get_item(0) is page.store.get_item(0)
-    assert [hit.position_ms for hit in page.hits] == [4000, 872000, 1870000, 527000]
+    assert [hit.position_ms for hit in page.hits] == [527000, 1870000, 4000, 872000]
     assert "Any speaker" in labels(page.speaker_button.get_popover())
     assert [s for s in labels(page.date_button.get_popover())] == [
         "Any date",
@@ -179,14 +179,14 @@ with tempfile.TemporaryDirectory() as temporary:
     page.entry.set_text("budget")
     until(lambda: page.pending)
     until(lambda: not page.pending)
-    page.selection.set_selected(0)
+    page.selection.set_selected(next(i for i, h in enumerate(page.hits) if h.position_ms == 4000))
     page.list.grab_focus()
     until(lambda: window.lookup_action("play-pause").get_enabled())
     window.lookup_action("play-pause").activate(None)
     until(lambda: window.player.playing)
     window.lookup_action("play-pause").activate(None)
     assert not window.player.playing
-    page.selection.set_selected(1)
+    page.selection.set_selected(next(i for i, h in enumerate(page.hits) if h.position_ms == 872000))
     assert page.hit.position_ms == 872000
     window.lookup_action("play-pause").activate(None)
     until(lambda: window.player.playing and window.player.position >= 872000)

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Read-only Library derivation, D6 R1–R10. No GTK, repairs or metadata writes."""
 
+import hashlib
 import math
 import os
 import re
@@ -196,6 +197,9 @@ class Meeting(MeetingState):
     created_at_ms: int | None = None
     speakers: tuple[LibrarySpeaker, ...] = ()
     words: tuple[portable.Word, ...] = ()
+    # The validated file-order items before D24 speaker overlays.
+    source_words: tuple | None = field(default=None, repr=False)
+    payload_sha256: str | None = None
     preview_turns: tuple[PreviewTurn, ...] = ()
     turns: tuple = field(default=(), compare=False, repr=False)
     listening_turns: tuple = field(default=(), compare=False, repr=False)
@@ -801,7 +805,7 @@ class LibraryScanner:
         if started_at_user is not None:
             # R6.2 (D112): a date the person set wins over every other start.
             started, recorded_at_local = milliseconds(started_at_user), None
-        words, transcript, eta, error = self._transcript(
+        words, payload_sha256, transcript, eta, error = self._transcript(
             fd, directory, metadata, origin, embedded, trusted, embedded_words, diagnostics
         )
         from .speaker_merges import apply_merges
@@ -887,6 +891,8 @@ class LibraryScanner:
             created_at_ms=_date(embedded.created_at) if embedded else None,
             duration_ms=duration,
             words=tuple(words),
+            source_words=raw_words,
+            payload_sha256=payload_sha256,
             preview_turns=self._preview(directory.name, words, gaps, speaker_names),
             turns=self._preview_cache.get(directory.name, (None, None, ()))[2],
             listening_turns=self._preview_cache[directory.name][4] if words else (),
@@ -958,6 +964,7 @@ class LibraryScanner:
         stored = metadata.get("error")
         error = MeetingError(stored["id"], stored["action"]) if stored else None
         words, readable, present = (), False, False
+        payload_sha256 = None
         try:
             # D67.2, D67.8a: a failed or none meeting shows the words it references, as
             # stored (D47); hiding is a writer-side choice (on failure it stores null).
@@ -976,9 +983,15 @@ class LibraryScanner:
                 if reference["kind"] == "sidecar":
 
                     def load_words(stream, info):
-                        return _sidecar_words(_json(stream, info, portable.INFLATE_CEILING))
+                        data = stream.read(portable.INFLATE_CEILING + 1)
+                        if len(data) > portable.INFLATE_CEILING:
+                            raise ValueError("metadata-too-large")
+                        body = strict_json(data)
+                        if not isinstance(body, dict):
+                            raise ValueError("metadata-not-object")
+                        return _sidecar_words(body), hashlib.sha256(data).hexdigest()
 
-                    words = self._load(fd, directory, "transcript.json", "words", load_words)
+                    words, payload_sha256 = self._load(fd, directory, "transcript.json", "words", load_words)
                 else:
                     if (
                         origin != "received"
@@ -992,6 +1005,7 @@ class LibraryScanner:
                             embedded_words[selected] = tuple(portable.load_words(embedded, selected))
                         except ValueError:
                             embedded_words[selected] = None
+                    payload_sha256 = portable.transcript_digest(embedded, selected)
                     words = embedded_words[selected]
                     if words is None:
                         raise ValueError("embedded-transcript-unreadable")
@@ -1003,12 +1017,12 @@ class LibraryScanner:
             diagnostics.append(Diagnostic(directory, "transcript-unreadable"))
         if status in ("queued", "running"):
             eta = metadata.get("etaMinutes")
-            return words, status, eta if _integer(eta) else None, error
+            return words, payload_sha256, status, eta if _integer(eta) else None, error
         if status == "failed":
-            return words, "failed", None, error or MeetingError("transcribe-failed", "Try again")
+            return words, payload_sha256, "failed", None, error or MeetingError("transcribe-failed", "Try again")
         if status == "damaged" or status == "done" and not readable or status is None and present and not readable:
             actionable = error if error and error.action is not None else MeetingError("transcript-damaged", None)
-            return (), "damaged", None, actionable
+            return (), None, "damaged", None, actionable
         if status is None:
             status = "done" if readable else "none"
         if origin == "received" and status == "done" and readable and not words and reference.get("kind") == "embedded":
@@ -1016,7 +1030,7 @@ class LibraryScanner:
 
             if empty_word_transcripts(embedded, embedded_words):
                 status = "none"
-        return words, status, None, error
+        return words, payload_sha256, status, None, error
 
 
 def _unreadable(directory, identifier, activity):

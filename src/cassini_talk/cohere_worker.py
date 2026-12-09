@@ -143,8 +143,12 @@ def main(bundle, model_path, runtime_path):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from cassini_talk.inference_gate import speech_priority
+
     try:
-        sys.exit(main(*sys.argv[1:]))
+        with speech_priority():
+            sys.exit(main(*sys.argv[1:]))
     except Exception as error:
         emit("error", message=str(error))
         sys.exit(1)

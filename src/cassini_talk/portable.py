@@ -588,6 +588,10 @@ def read_meeting(path: str) -> Meeting:
 # Transcript bodies
 
 
+def transcript_digest(meeting, transcript_id):
+    return next((e.payload_ref.get("sha256") for e in meeting.transcripts if e.id == transcript_id), None)
+
+
 def load_words(meeting: Meeting, transcript_id: str) -> list[Word]:
     """Decode one word-timed transcript. Raises CassiniError if it is unavailable.
 
