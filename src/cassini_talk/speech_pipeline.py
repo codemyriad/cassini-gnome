@@ -612,11 +612,15 @@ def transcribe_raw(model, samples):
     """The recogniser's own output for these samples: a pure function of model and PCM."""
     from . import recognition_cache
 
-    return recognition_cache.entry(model.transcribe(samples, language=None, word_timestamps=True))
+    return recognition_cache.entry(model.transcribe(samples, language=None, word_timestamps=True), len(samples))
 
 
 def place_words(raw, segment, sample_count, offset_ms=0, audio_end_ms=None):
-    """Session-ms words of one segment from its raw, segment-relative recognition."""
+    """Session-ms words of one segment from its raw, segment-relative recognition.
+
+    `raw` is a `cassini.recognition-cache.v2` entry (whole-ms `relativeWords`),
+    whether it was just recognised or read back from the cache.
+    """
     # D55: session ms of the segment's first 16 kHz sample, from the one placement. G11: a
     # word ends within the PCM it was recognised from, counted in whole ms from that first
     # sample (Mac's MeetingTranscriber.clamped: start + count * 1000 / 16000).
@@ -626,17 +630,15 @@ def place_words(raw, segment, sample_count, offset_ms=0, audio_end_ms=None):
     if audio_end_ms is not None:
         end = min(end, audio_end_ms)
     words = []
-    for word in raw["words"]:
+    for word in raw["relativeWords"]:
+        # TRANSCRIPTION-PARITY §4.1: one non-empty word per item, no surrounding space.
+        text = word["text"].strip()
+        if not text:
+            continue
         # A recognizer can report its last word beyond the supplied PCM. Keep
         # the text/count, but never assign it time outside its own source.
-        start = min(end, max(base, base + round(word["start"] * 1000)))
-        words.append(
-            dict(
-                startMs=start,
-                endMs=max(start, min(end, base + round(word["end"] * 1000))),
-                text=word["text"],
-            )
-        )
+        start = min(end, max(base, base + word["startMs"]))
+        words.append(dict(startMs=start, endMs=max(start, min(end, base + word["endMs"])), text=text))
     return dict(segment, text=raw["text"]), words, raw["language"]
 
 
@@ -825,7 +827,7 @@ def process_tracks(
         samples = np.asarray(samples, dtype="<f4")
         input_hash = hashlib.sha256(samples.tobytes()).hexdigest()
         presence = track.get("sessionPresence")
-        cache_key = cache.segment_key(input_hash, len(samples))
+        cache_key = cache.segment_key(cache_model, input_hash, len(samples)) if cache_enabled else None
         seconds = (segment["endSample"] - segment["startSample"]) / RATE
         fresh = []
         started = time.monotonic()
@@ -837,7 +839,7 @@ def process_tracks(
             samples=samples,
             audio_end_ms=audio_end,
             input_hash=input_hash,
-            raw=cached_segments.get(cache_key) if cache_enabled else None,
+            raw=cache.lookup(cached_segments, cache_key, len(samples)) if cache_enabled else None,
             recognised=fresh.append,
         )
         if fresh:

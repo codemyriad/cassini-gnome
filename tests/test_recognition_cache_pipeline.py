@@ -107,7 +107,7 @@ def run(monkeypatch, model, tracks, probability=None, cache_options=None):
         if e["type"] == "progress"
     ]
     entries = {
-        e["cacheEntry"]["key"]: {k: e["cacheEntry"][k] for k in ("text", "language", "words")}
+        e["cacheEntry"]["key"]: {k: e["cacheEntry"][k] for k in ("sampleCount", "text", "language", "relativeWords")}
         for e in events
         if "cacheEntry" in e
     }
@@ -194,7 +194,9 @@ def test_model_switch_recomputes_everything(tmp_path, monkeypatch, other):
     output, offered = run(monkeypatch, model, job, cache_options=dict(path=str(cache_file), model=other))
     # Within one job a repeated segment PCM is recognised once, cache file or not.
     assert output == baseline and model.calls == len(entries) <= baseline_model.calls
-    assert set(offered) == set(entries), "the new model's own output is offered under its header"
+    # HEAD-START §4.2: the key binds the model, so the new model's output gets its own keys.
+    assert len(offered) == len(entries) and not set(offered) & set(entries)
+    assert [v["relativeWords"] for v in offered.values()] == [v["relativeWords"] for v in entries.values()]
 
 
 def test_hundred_ppm_drifted_pcm_never_hits(tmp_path, monkeypatch):
@@ -229,7 +231,8 @@ def test_damaged_cache_recomputes_safely(tmp_path, monkeypatch, damage):
         cache_file.write_bytes(raw.replace(cache.FORMAT.encode(), b"cassini.recognition-cache.v1"))
     else:
         broken = {
-            key: dict(value, words=[dict(w, start=-1.0) for w in value["words"]]) for key, value in entries.items()
+            key: dict(value, relativeWords=[dict(w, startMs=-1) for w in value["relativeWords"]])
+            for key, value in entries.items()
         }
         cache_file.write_text(json.dumps(cache.document(WHISTLE, broken)))
     model = RunModel()
@@ -264,8 +267,10 @@ def test_eleven_hour_plan_fits_and_scales_linearly():
         segments = {}
         for index in range(hours * 3600 // 5):
             digest = f"{index:064x}"
-            words = [dict(start=0.37 * n, end=0.37 * n + 0.3, text=f"word{n}") for n in range(12)]
-            segments[cache.segment_key(digest, 5 * RATE)] = dict(text="x", language="en", words=words)
+            words = [dict(startMs=370 * n, endMs=370 * n + 300, text=f"word{n}") for n in range(12)]
+            segments[cache.segment_key(WHISTLE, digest, 5 * RATE)] = dict(
+                sampleCount=5 * RATE, text="x", language="en", relativeWords=words
+            )
         return json.dumps(cache.document(WHISTLE, segments)).encode()
 
     def cpu(raw):
@@ -319,7 +324,7 @@ def test_cohere_live_independent_finalization(tmp_path, monkeypatch, reject):
             if kind == "progress":
                 publisher.add(v["words"], "source", v["trackOrder"], v["language"])
             if entry := v.get("cacheEntry"):
-                fresh[entry["key"]] = {k: entry[k] for k in ("text", "words", "language")}
+                fresh[entry["key"]] = {k: entry[k] for k in ("sampleCount", "text", "relativeWords", "language")}
 
         summary = pipeline.process_tracks(
             model,

@@ -23,13 +23,16 @@ from cassini_talk.transcription import (
     should_auto_write,
 )
 
-KEY = "ab" * 32 + ":16000"
+KEY = "ab" * 32
 MODEL = "whistle@" + "0" * 64
 
 
-def entry(*words):
+def entry(*words, count=16000):
     return dict(
-        text=" ".join(w[2] for w in words), language="en", words=[dict(start=a, end=b, text=t) for a, b, t in words]
+        sampleCount=count,
+        text=" ".join(w[2] for w in words),
+        language="en",
+        relativeWords=[dict(startMs=a, endMs=b, text=t) for a, b, t in words],
     )
 
 
@@ -38,74 +41,110 @@ def configured_library(tmp_path, monkeypatch):
     monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
 
 
-def test_key_is_the_float32_le_digest_and_sample_count():
+def test_key_is_the_domain_separated_digest_of_model_pcm_and_sample_count():
     raw = b"\x00\x00\x80\x3f" * 3  # three float32 1.0 values
-    assert cache.samples_key(raw) == hashlib.sha256(raw).hexdigest() + ":3"
-    assert cache.segment_key("f" * 64, 7) == "f" * 64 + ":7"
+    pcm = hashlib.sha256(raw).hexdigest()
+    preimage = f"cassini.recognition-cache.v2\n{MODEL}\n{pcm}\n3".encode()
+    assert cache.samples_key(MODEL, raw) == hashlib.sha256(preimage).hexdigest()
+    assert cache.segment_key(MODEL, pcm, 3) == cache.samples_key(MODEL, raw)
+    assert cache.segment_key("whistle@" + "1" * 64, pcm, 3) != cache.samples_key(MODEL, raw)
     with pytest.raises(ValueError):
-        cache.samples_key(b"\x00" * 6)
+        cache.samples_key(MODEL, b"\x00" * 6)
+    for model, digest, count in (
+        ("", pcm, 3),
+        ("a\nb", pcm, 3),
+        (MODEL, pcm.upper(), 3),
+        (MODEL, pcm[:-1], 3),
+        (MODEL, pcm, 0),
+        (MODEL, pcm, True),
+        (MODEL, pcm, 16000 * 86_400 + 1),
+    ):
+        with pytest.raises(ValueError):
+            cache.segment_key(model, digest, count)
 
 
 def test_entry_keeps_raw_segment_relative_output_only():
     result = dict(
         text=" hi there",
         language=None,
-        words=[dict(word="hi", start=0, end=0.25), dict(text="there", start=0.3, end=0.5)],
+        words=[
+            dict(word="hi", start=0, end=0.25),
+            dict(text="there", start=0.3, end=0.5),
+            dict(text=" ", start=0.5, end=0.6),
+            dict(text="tie", start=0.0005, end=0.0015),
+        ],
     )
-    value = cache.entry(result)
+    value = cache.entry(result, 16000)
+    # HEAD-START §4.3: whole ms, round-to-nearest-even; a word without text is dropped.
     assert value == dict(
+        sampleCount=16000,
         text=" hi there",
         language="und",
-        words=[dict(start=0.0, end=0.25, text="hi"), dict(start=0.3, end=0.5, text="there")],
+        relativeWords=[
+            dict(startMs=0, endMs=250, text="hi"),
+            dict(startMs=300, endMs=500, text="there"),
+            dict(startMs=0, endMs=2, text="tie"),
+        ],
     )
-    assert all(type(w["start"]) is float and type(w["end"]) is float for w in value["words"])
     assert cache.valid_entry(KEY, value)
 
 
 @pytest.mark.parametrize(
     "mutate",
     [
-        lambda e: e["words"][0].update(start=-0.01),
-        lambda e: e["words"][0].update(end=0.05),  # ends before it starts
-        lambda e: e["words"][0].update(start=float("nan")),
-        lambda e: e["words"][0].update(end=float("inf")),
-        lambda e: e["words"][0].update(start=True),
-        lambda e: e["words"][0].update(start="0.1"),
-        lambda e: e["words"][0].update(end=1 + 30 + 0.001),  # past the PCM plus slack
-        lambda e: e["words"][0].pop("text"),
-        lambda e: e["words"][0].update(startMs=100),  # v1 placed words are not raw output
-        lambda e: e["words"][0].update(text=None),
+        lambda e: e["relativeWords"][0].update(startMs=-1),
+        lambda e: e["relativeWords"][0].update(endMs=50),  # ends before it starts
+        lambda e: e["relativeWords"][0].update(startMs=100.0),
+        lambda e: e["relativeWords"][0].update(startMs=True),
+        lambda e: e["relativeWords"][0].update(startMs="100"),
+        lambda e: e["relativeWords"][0].update(endMs=86_400_001),  # past 24 h
+        lambda e: e["relativeWords"][0].pop("text"),
+        lambda e: e["relativeWords"][0].update(text=""),
+        lambda e: e["relativeWords"][0].update(text=None),
+        lambda e: e.update(relativeWords=[{}]),
         lambda e: e.update(language=""),
+        lambda e: e.update(language="x" * 33),
         lambda e: e.update(text=None),
-        lambda e: e.update(words={}),
-        lambda e: e.update(offsetMs=0),
+        lambda e: e.update(relativeWords={}),
+        lambda e: e.update(sampleCount=0),
+        lambda e: e.update(sampleCount=16000.0),
+        lambda e: e.update(sampleCount=True),
+        lambda e: e.pop("sampleCount"),
         lambda e: e.pop("language"),
+        lambda e: e.update(words=e.pop("relativeWords")),  # GNOME's pre-D-1354 seconds form
     ],
 )
 def test_invalid_entries_are_rejected(mutate):
-    value = entry((0.1, 0.4, "one"), (0.5, 0.9, "two"))
+    value = entry((100, 400, "one"), (500, 900, "two"))
     assert cache.valid_entry(KEY, value)
     mutate(value)
     assert not cache.valid_entry(KEY, value)
 
 
-@pytest.mark.parametrize(
-    "key", ["ab" * 32, "AB" * 32 + ":1", "ab" * 32 + ":0", "ab" * 32 + ":-1", "ab" * 31 + ":16", 7]
-)
+def test_a_raw_word_may_end_past_its_pcm_and_lookup_matches_the_sample_count():
+    value = entry((100, 31_000, "late"))
+    assert cache.valid_entry(KEY, value), "G11 clamps it at finalization"
+    assert cache.lookup({KEY: value}, KEY, 16000) is value
+    assert cache.lookup({KEY: value}, KEY, 16001) is None
+    assert cache.lookup({KEY: value}, None, 16000) is None
+    assert cache.lookup({}, KEY, 16000) is None
+
+
+@pytest.mark.parametrize("key", ["ab" * 32 + ":16000", "AB" * 32, "ab" * 31, "ab" * 33, 7, None])
 def test_invalid_keys_are_rejected(key):
-    assert not cache.valid_entry(key, entry((0.1, 0.4, "one")))
+    assert not cache.valid_entry(key, entry((100, 400, "one")))
 
 
 def test_parse_reads_only_this_model_and_format_and_drops_bad_segments():
-    good = entry((0.1, 0.4, "one"))
-    bad = entry((0.4, 0.1, "backwards"))
-    raw = json.dumps(cache.document(MODEL, {KEY: good, "cd" * 32 + ":8": bad})).encode()
+    good = entry((100, 400, "one"))
+    bad = entry((400, 100, "backwards"))
+    raw = json.dumps(cache.document(MODEL, {KEY: good, "cd" * 32: bad})).encode()
     assert cache.parse(raw, MODEL) == {KEY: good}
     assert cache.parse(raw, "whistle@" + "1" * 64) == {}, "a different bundle never reuses words"
     assert cache.parse(raw, "parakeet-ultra-0.6b-int8-v2@x") == {}
     assert cache.parse(raw[: len(raw) // 2], MODEL) == {}, "truncated"
     assert cache.parse(b"\xff" + raw, MODEL) == {}, "corrupted"
-    assert cache.parse(raw.replace(b"0.1", b"NaN"), MODEL) == {}, "non-finite JSON"
+    assert cache.parse(raw.replace(b"400", b"NaN"), MODEL) == {}, "non-finite JSON"
     assert cache.parse(b"[]", MODEL) == {}
     # D51: v1 (placed words keyed on placement) is an unrecognised version.
     v1 = dict(format="cassini.recognition-cache.v1", model=MODEL, segments={"a" * 64: good})
@@ -118,7 +157,7 @@ def test_read_never_follows_links_and_tolerates_missing_files(tmp_path):
     path = tmp_path / cache.FILE
     assert cache.read(path, MODEL) == {}
     target = tmp_path / "elsewhere.json"
-    target.write_text(json.dumps(cache.document(MODEL, {KEY: entry((0.1, 0.2, "x"))})))
+    target.write_text(json.dumps(cache.document(MODEL, {KEY: entry((100, 200, "x"))})))
     path.symlink_to(target)
     assert cache.read(path, MODEL) == {}
     path.unlink()

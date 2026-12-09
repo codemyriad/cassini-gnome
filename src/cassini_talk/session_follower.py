@@ -1419,8 +1419,12 @@ class SessionFollower:
         if self._record_trace:
             self.schedule_trace.append((chosen.track_id, "recognize", ready.session_ms))
         samples = np.asarray(ready.samples, dtype="<f4")
-        if len(samples) and np.isfinite(samples).all():
-            key = recognition_cache.samples_key(samples)
+        if (
+            len(samples)
+            and np.isfinite(samples).all()
+            and recognition_cache.is_valid_model_identity(self.model_identity)
+        ):
+            key = recognition_cache.samples_key(self.model_identity, samples)
             if key not in self._cached_keys:
                 raw = transcribe_raw(self.model, samples)
                 if recognition_cache.valid_entry(key, raw):

@@ -1,0 +1,571 @@
+{
+  "schema": "cassini.transcription-parity.whistle.v1",
+  "model": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+  "cases": [
+    {
+      "id": "whistle-cold-vs-warm-partial-cache",
+      "description": "Partial cassini.recognition-cache.v2 hit produces identical placed words to cold decode.",
+      "modelIdentity": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+      "offsetMs": 500,
+      "speaker": "me",
+      "audioEndMs": 5000,
+      "presence": null,
+      "ownershipWindows": null,
+      "segments": [
+        {
+          "startSample": 16000,
+          "endSample": 32000,
+          "pcmF32Sha256": "a6d955d0a5ae69670aead1cb4cd0ae1d3f7a2c1a3cd7c1d76fdc191bb49a3712",
+          "coldRelativeWords": [
+            {
+              "startMs": 120,
+              "endMs": 480,
+              "text": "Hello"
+            },
+            {
+              "startMs": 500,
+              "endMs": 860,
+              "text": "world."
+            }
+          ]
+        },
+        {
+          "startSample": 48000,
+          "endSample": 64000,
+          "pcmF32Sha256": "9fe94a44139000fd19786f89bf927f21117666a1888320d46a27aa152c823889",
+          "coldRelativeWords": [
+            {
+              "startMs": 80,
+              "endMs": 420,
+              "text": "Ready."
+            }
+          ]
+        }
+      ],
+      "rawCache": {
+        "format": "cassini.recognition-cache.v2",
+        "model": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+        "segments": {
+          "30f77dd8d49095527ea0cb457d7a6e962ddda01dcacb1a85634b4861c62d9942": {
+            "sampleCount": 16000,
+            "text": "Hello world.",
+            "language": "en",
+            "relativeWords": [
+              {
+                "startMs": 120,
+                "endMs": 480,
+                "text": "Hello"
+              },
+              {
+                "startMs": 500,
+                "endMs": 860,
+                "text": "world."
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "cacheHits": 1,
+        "cacheMisses": 1,
+        "items": [
+          {
+            "startMs": 1620,
+            "endMs": 1980,
+            "text": "Hello",
+            "speaker": "me"
+          },
+          {
+            "startMs": 2000,
+            "endMs": 2360,
+            "text": "world.",
+            "speaker": "me"
+          },
+          {
+            "startMs": 3580,
+            "endMs": 3920,
+            "text": "Ready.",
+            "speaker": "me"
+          }
+        ]
+      },
+      "expectedColdItems": [
+        {
+          "startMs": 1620,
+          "endMs": 1980,
+          "text": "Hello",
+          "speaker": "me"
+        },
+        {
+          "startMs": 2000,
+          "endMs": 2360,
+          "text": "world.",
+          "speaker": "me"
+        },
+        {
+          "startMs": 3580,
+          "endMs": 3920,
+          "text": "Ready.",
+          "speaker": "me"
+        }
+      ]
+    },
+    {
+      "id": "whistle-stale-cache-ignored",
+      "description": "Legacy cassini.recognition-cache.v1 cache is ignored and recomputed cleanly.",
+      "modelIdentity": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+      "offsetMs": 0,
+      "speaker": "me",
+      "audioEndMs": 3000,
+      "presence": null,
+      "ownershipWindows": null,
+      "segments": [
+        {
+          "startSample": 16000,
+          "endSample": 32000,
+          "pcmF32Sha256": "a6d955d0a5ae69670aead1cb4cd0ae1d3f7a2c1a3cd7c1d76fdc191bb49a3712",
+          "coldRelativeWords": [
+            {
+              "startMs": 120,
+              "endMs": 480,
+              "text": "Hello"
+            },
+            {
+              "startMs": 500,
+              "endMs": 860,
+              "text": "world."
+            }
+          ]
+        }
+      ],
+      "rawCache": {
+        "format": "cassini.recognition-cache.v1",
+        "model": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+        "segments": {
+          "30f77dd8d49095527ea0cb457d7a6e962ddda01dcacb1a85634b4861c62d9942": {
+            "sampleCount": 16000,
+            "relativeWords": [
+              {
+                "startMs": 0,
+                "endMs": 100,
+                "text": "STALE"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "cacheHits": 0,
+        "cacheMisses": 1,
+        "items": [
+          {
+            "startMs": 1120,
+            "endMs": 1480,
+            "text": "Hello",
+            "speaker": "me"
+          },
+          {
+            "startMs": 1500,
+            "endMs": 1860,
+            "text": "world.",
+            "speaker": "me"
+          }
+        ]
+      },
+      "expectedColdItems": [
+        {
+          "startMs": 1120,
+          "endMs": 1480,
+          "text": "Hello",
+          "speaker": "me"
+        },
+        {
+          "startMs": 1500,
+          "endMs": 1860,
+          "text": "world.",
+          "speaker": "me"
+        }
+      ]
+    },
+    {
+      "id": "whistle-silence-empty",
+      "description": "Silent recording with 0 VAD segments emits empty word list.",
+      "modelIdentity": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+      "offsetMs": 0,
+      "speaker": "me",
+      "audioEndMs": 2000,
+      "presence": null,
+      "ownershipWindows": null,
+      "segments": [],
+      "rawCache": null,
+      "expected": {
+        "cacheHits": 0,
+        "cacheMisses": 0,
+        "items": []
+      },
+      "expectedColdItems": []
+    },
+    {
+      "id": "whistle-malformed-cache-empty-word-object",
+      "description": "Matching cache entry with relativeWords: [{}] is rejected as a miss and falls back to cold output.",
+      "modelIdentity": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+      "offsetMs": 500,
+      "speaker": "me",
+      "audioEndMs": 5000,
+      "presence": null,
+      "ownershipWindows": null,
+      "segments": [
+        {
+          "startSample": 16000,
+          "endSample": 32000,
+          "pcmF32Sha256": "a6d955d0a5ae69670aead1cb4cd0ae1d3f7a2c1a3cd7c1d76fdc191bb49a3712",
+          "coldRelativeWords": [
+            {
+              "startMs": 120,
+              "endMs": 480,
+              "text": "Hello"
+            },
+            {
+              "startMs": 500,
+              "endMs": 860,
+              "text": "world."
+            }
+          ]
+        }
+      ],
+      "rawCache": {
+        "format": "cassini.recognition-cache.v2",
+        "model": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+        "segments": {
+          "30f77dd8d49095527ea0cb457d7a6e962ddda01dcacb1a85634b4861c62d9942": {
+            "sampleCount": 16000,
+            "text": "Hello world.",
+            "language": "en",
+            "relativeWords": [
+              {}
+            ]
+          }
+        }
+      },
+      "expected": {
+        "cacheHits": 0,
+        "cacheMisses": 1,
+        "items": [
+          {
+            "startMs": 1620,
+            "endMs": 1980,
+            "text": "Hello",
+            "speaker": "me"
+          },
+          {
+            "startMs": 2000,
+            "endMs": 2360,
+            "text": "world.",
+            "speaker": "me"
+          }
+        ]
+      },
+      "expectedColdItems": [
+        {
+          "startMs": 1620,
+          "endMs": 1980,
+          "text": "Hello",
+          "speaker": "me"
+        },
+        {
+          "startMs": 2000,
+          "endMs": 2360,
+          "text": "world.",
+          "speaker": "me"
+        }
+      ]
+    },
+    {
+      "id": "whistle-malformed-cache-missing-metadata",
+      "description": "Matching cache entry missing required text/language metadata is rejected as a miss.",
+      "modelIdentity": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+      "offsetMs": 500,
+      "speaker": "me",
+      "audioEndMs": 5000,
+      "presence": null,
+      "ownershipWindows": null,
+      "segments": [
+        {
+          "startSample": 16000,
+          "endSample": 32000,
+          "pcmF32Sha256": "a6d955d0a5ae69670aead1cb4cd0ae1d3f7a2c1a3cd7c1d76fdc191bb49a3712",
+          "coldRelativeWords": [
+            {
+              "startMs": 120,
+              "endMs": 480,
+              "text": "Hello"
+            },
+            {
+              "startMs": 500,
+              "endMs": 860,
+              "text": "world."
+            }
+          ]
+        }
+      ],
+      "rawCache": {
+        "format": "cassini.recognition-cache.v2",
+        "model": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+        "segments": {
+          "30f77dd8d49095527ea0cb457d7a6e962ddda01dcacb1a85634b4861c62d9942": {
+            "sampleCount": 16000,
+            "relativeWords": [
+              {
+                "startMs": 120,
+                "endMs": 480,
+                "text": "Hello"
+              },
+              {
+                "startMs": 500,
+                "endMs": 860,
+                "text": "world."
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "cacheHits": 0,
+        "cacheMisses": 1,
+        "items": [
+          {
+            "startMs": 1620,
+            "endMs": 1980,
+            "text": "Hello",
+            "speaker": "me"
+          },
+          {
+            "startMs": 2000,
+            "endMs": 2360,
+            "text": "world.",
+            "speaker": "me"
+          }
+        ]
+      },
+      "expectedColdItems": [
+        {
+          "startMs": 1620,
+          "endMs": 1980,
+          "text": "Hello",
+          "speaker": "me"
+        },
+        {
+          "startMs": 2000,
+          "endMs": 2360,
+          "text": "world.",
+          "speaker": "me"
+        }
+      ]
+    },
+    {
+      "id": "whistle-malformed-cache-invalid-timing-types",
+      "description": "Matching cache entry with boolean/float/inverted word timings is rejected as a miss.",
+      "modelIdentity": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+      "offsetMs": 500,
+      "speaker": "me",
+      "audioEndMs": 5000,
+      "presence": null,
+      "ownershipWindows": null,
+      "segments": [
+        {
+          "startSample": 16000,
+          "endSample": 32000,
+          "pcmF32Sha256": "a6d955d0a5ae69670aead1cb4cd0ae1d3f7a2c1a3cd7c1d76fdc191bb49a3712",
+          "coldRelativeWords": [
+            {
+              "startMs": 120,
+              "endMs": 480,
+              "text": "Hello"
+            },
+            {
+              "startMs": 500,
+              "endMs": 860,
+              "text": "world."
+            }
+          ]
+        }
+      ],
+      "rawCache": {
+        "format": "cassini.recognition-cache.v2",
+        "model": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+        "segments": {
+          "30f77dd8d49095527ea0cb457d7a6e962ddda01dcacb1a85634b4861c62d9942": {
+            "sampleCount": 16000,
+            "text": "Hello",
+            "language": "en",
+            "relativeWords": [
+              {
+                "startMs": true,
+                "endMs": 480,
+                "text": "Hello"
+              },
+              {
+                "startMs": 500.5,
+                "endMs": 400,
+                "text": "world."
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "cacheHits": 0,
+        "cacheMisses": 1,
+        "items": [
+          {
+            "startMs": 1620,
+            "endMs": 1980,
+            "text": "Hello",
+            "speaker": "me"
+          },
+          {
+            "startMs": 2000,
+            "endMs": 2360,
+            "text": "world.",
+            "speaker": "me"
+          }
+        ]
+      },
+      "expectedColdItems": [
+        {
+          "startMs": 1620,
+          "endMs": 1980,
+          "text": "Hello",
+          "speaker": "me"
+        },
+        {
+          "startMs": 2000,
+          "endMs": 2360,
+          "text": "world.",
+          "speaker": "me"
+        }
+      ]
+    },
+    {
+      "id": "whistle-segment-end-clamp-before-audio-end",
+      "description": "HEAD-START §4.4: trailing word past segment end clamps to min(segmentEndMs, audioEndMs).",
+      "modelIdentity": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+      "offsetMs": 0,
+      "speaker": "me",
+      "audioEndMs": 5000,
+      "presence": null,
+      "ownershipWindows": null,
+      "segments": [
+        {
+          "startSample": 16000,
+          "endSample": 32000,
+          "pcmF32Sha256": "a6d955d0a5ae69670aead1cb4cd0ae1d3f7a2c1a3cd7c1d76fdc191bb49a3712",
+          "coldRelativeWords": [
+            {
+              "startMs": 900,
+              "endMs": 1300,
+              "text": "Trailing"
+            }
+          ]
+        }
+      ],
+      "rawCache": null,
+      "expected": {
+        "cacheHits": 0,
+        "cacheMisses": 1,
+        "items": [
+          {
+            "startMs": 1900,
+            "endMs": 2000,
+            "text": "Trailing",
+            "speaker": "me"
+          }
+        ]
+      },
+      "expectedColdItems": [
+        {
+          "startMs": 1900,
+          "endMs": 2000,
+          "text": "Trailing",
+          "speaker": "me"
+        }
+      ]
+    },
+    {
+      "id": "whistle-ownership-hole-and-clamp",
+      "description": "Word whose midpoint falls in an ownership hole is dropped; tail word clamps to audioEndMs.",
+      "modelIdentity": "whistle@b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+      "offsetMs": 1000,
+      "speaker": "others",
+      "audioEndMs": 3000,
+      "presence": null,
+      "ownershipWindows": [
+        [
+          1000,
+          2000
+        ],
+        [
+          2500,
+          null
+        ]
+      ],
+      "segments": [
+        {
+          "startSample": 0,
+          "endSample": 32000,
+          "pcmF32Sha256": "a6d955d0a5ae69670aead1cb4cd0ae1d3f7a2c1a3cd7c1d76fdc191bb49a3712",
+          "coldRelativeWords": [
+            {
+              "startMs": 100,
+              "endMs": 500,
+              "text": "Inside"
+            },
+            {
+              "startMs": 1100,
+              "endMs": 1400,
+              "text": "Dropped"
+            },
+            {
+              "startMs": 1600,
+              "endMs": 2200,
+              "text": "Clamped."
+            }
+          ]
+        }
+      ],
+      "rawCache": null,
+      "expected": {
+        "cacheHits": 0,
+        "cacheMisses": 1,
+        "items": [
+          {
+            "startMs": 1100,
+            "endMs": 1500,
+            "text": "Inside",
+            "speaker": "others"
+          },
+          {
+            "startMs": 2600,
+            "endMs": 3000,
+            "text": "Clamped.",
+            "speaker": "others"
+          }
+        ]
+      },
+      "expectedColdItems": [
+        {
+          "startMs": 1100,
+          "endMs": 1500,
+          "text": "Inside",
+          "speaker": "others"
+        },
+        {
+          "startMs": 2600,
+          "endMs": 3000,
+          "text": "Clamped.",
+          "speaker": "others"
+        }
+      ]
+    }
+  ]
+}

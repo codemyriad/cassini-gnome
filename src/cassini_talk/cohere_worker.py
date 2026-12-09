@@ -102,7 +102,7 @@ def main(bundle, model_path, runtime_path):
                         extra_seconds=estimate(tracks, options),
                         recognition_cache=message.get("recognitionCache"),
                         detector=detector,
-                        cohere_profile=os.environ.get("CASSINI_COHERE_FINAL_PROFILE", cohere_final.DEFAULT),
+                        cohere_profile=cohere_final.select_profile(os.environ.get("CASSINI_COHERE_FINAL_PROFILE")),
                         prefix_store=prefix_store,
                         on_prefix_mismatch=lambda tr: discard_staged_for_track(diarization_store, tr),
                     )

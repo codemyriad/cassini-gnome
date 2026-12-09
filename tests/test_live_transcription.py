@@ -411,8 +411,8 @@ def test_live_transcript_links_aliases_and_drops_the_oldest_recordings(tmp_path)
 
 
 def test_segment_text_prefers_text_then_words():
-    assert segment_text(dict(text="  Hello \n there ", words=[])) == "Hello there"
-    assert segment_text(dict(text="", words=[dict(text=" Hi"), dict(text="you "), dict(text=" ")])) == "Hi you"
+    assert segment_text(dict(text="  Hello \n there ", relativeWords=[])) == "Hello there"
+    assert segment_text(dict(text="", relativeWords=[dict(text=" Hi"), dict(text="you "), dict(text=" ")])) == "Hi you"
     assert segment_text(None) == "" and segment_text(dict(text=None, words=None)) == ""
 
 
@@ -581,7 +581,7 @@ def make_bundle(root: Path) -> Path:
 
 
 def key(i):
-    return recognition_cache.segment_key(f"{i:064x}", 16000)
+    return recognition_cache.segment_key("whistle@" + "0" * 64, f"{i:064x}", 16000)
 
 
 class FollowClient:
@@ -702,13 +702,24 @@ def test_live_transcript_grows_in_session_order_and_ends_with_the_job(follow_env
     (session.directory / RECOGNITION_CACHE_FILE).write_text(
         json.dumps(
             recognition_cache.document(
-                model, {key(0): dict(text="Earlier words", language="en", words=[dict(start=0, end=1, text="Earlier")])}
+                model,
+                {
+                    key(0): dict(
+                        sampleCount=16000,
+                        text="Earlier words",
+                        language="en",
+                        relativeWords=[dict(startMs=0, endMs=1000, text="Earlier")],
+                    )
+                },
             )
         )
     )
 
     def cache(i, words):
-        return dict(type="follow-cache", cacheEntry=dict(key=key(i), text=words, language="en", words=[]))
+        return dict(
+            type="follow-cache",
+            cacheEntry=dict(key=key(i), sampleCount=16000, text=words, language="en", relativeWords=[]),
+        )
 
     def seg(i, ms, track="microphone"):
         return dict(type="follow-segment", segment=dict(key=key(i), sessionMs=ms, track=track, kind="microphone"))

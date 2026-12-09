@@ -9,7 +9,7 @@ import pytest
 from cassini_talk import cohere_final as final
 from cassini_talk.cohere_language import Evidence
 
-VECTORS = json.loads((Path(__file__).parent / "fixtures/cohere-final-v1/policy.json").read_bytes())
+VECTORS = json.loads((Path(__file__).parent / "ux/transcription-parity/cohere-final-v1/policy.json").read_bytes())
 
 
 def spans(pairs):
@@ -66,7 +66,7 @@ def test_pinned_audio_reference(tmp_path):
     from cassini_talk.speech_pipeline import process_tracks
     from cassini_talk.transcript_publish import TranscriptPublisher
 
-    folder = Path(__file__).parent / "fixtures/cohere-final-v1"
+    folder = Path(__file__).parent / "ux/transcription-parity/cohere-final-v1"
     expected = json.loads((folder / "italian-final.json").read_bytes())
     audio = folder / "italian.wav"
     assert hashlib.sha256(audio.read_bytes()).hexdigest() == expected["wavSha256"]
