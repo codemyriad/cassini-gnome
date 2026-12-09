@@ -76,6 +76,19 @@ def serving(path):
         assert not thread.is_alive()
 
 
+def test_two_installations_poll_one_idle_broker_without_replacing_it(private, monkeypatch):  # noqa: F811
+    with serving(private) as owner:
+        original = dict(owner.identity)
+        other = dict(broker_identity.expected(), moduleRoot="/other-install/share/cassini-talk", buildId="other")
+        for target in (other, broker_identity.expected()) * 2:
+            monkeypatch.setattr(broker_identity, "target", lambda current=target, **_: current)
+            with browser_service.connect(private) as probe:
+                assert broker_lifecycle.reusable(probe, private)
+            status = browser_service.request(path=private)
+            assert status["identity"] == original
+            assert status["brokerStale"] is (target is other)
+
+
 @pytest.mark.parametrize(
     "error", [None, subprocess.CalledProcessError(1, "flatpak"), subprocess.TimeoutExpired("flatpak", 5)]
 )

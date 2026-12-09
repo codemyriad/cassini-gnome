@@ -180,7 +180,20 @@ def reusable(connection, path, *, cancelled=None, clock=None):
     if busy(status):
         return True  # Active audio never waits for optional installed-build discovery.
     local = broker_identity.target()
-    if broker_identity.matches(status.get("identity"), local):
+    identity = status.get("identity")
+    if broker_identity.matches(identity, local):
+        return True
+    if (
+        status.get("idleShutdown") is True
+        and isinstance(identity, dict)
+        and identity.get("app") == local["app"]
+        and isinstance(identity.get("moduleRoot"), str)
+        and identity["moduleRoot"]
+        and identity["moduleRoot"] != local["moduleRoot"]
+    ):
+        # A second installation is not an update to this one. Both clients poll
+        # this user socket; retiring a healthy foreign installation on each poll
+        # makes them evict one another forever. Keep reporting its real identity.
         return True
     if cancelled is not None and cancelled.is_set():
         raise CancelledError()
