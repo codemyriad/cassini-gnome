@@ -1164,3 +1164,47 @@ def test_stop_during_voice_extraction_preserves_dirty_recognition_cache_and_word
         assert (store.root / "meetings" / (session.directory.name + ".json")).is_file()
     finally:
         queue.close()
+
+
+def test_cohere_queue_saves_final_label_and_revision_without_new_words(tmp_path):
+    from cassini_talk.cohere_final import PROFILE
+    from cassini_talk.cohere_model import MODEL_ID
+
+    class Client:
+        def process_tracks(self, tracks, notify):
+            notify(
+                dict(
+                    type="progress",
+                    trackId=tracks[0]["id"],
+                    trackOrder=0,
+                    language="und",
+                    etaMinutes=0,
+                    words=[dict(text="Grazie", startMs=10, endMs=110)],
+                )
+            )
+            return dict(language="it", cohereFinal=dict(profile=PROFILE), diagnostics=[])
+
+        def close(self):
+            pass
+
+    class Models:
+        def choice_for_job(self):
+            return MODEL_ID
+
+        def start_cohere(self, _bundle, register):
+            client = Client()
+            register(client)
+            return client
+
+    session = capture(tmp_path)
+    finished = Finished()
+    queue = TranscriptionQueue(lambda _: None, finished, models=Models(), bundle=tmp_path)
+    try:
+        assert queue.enqueue(session.directory)
+        finished.wait(1)
+        metadata = read_metadata(session.directory)
+        assert metadata["transcript"]["status"] == "done"
+        assert metadata["recordingDetails"]["writingDown"]["recognitionProfile"] == PROFILE
+        assert json.loads((session.directory / "transcript.json").read_bytes())["language"] == "it"
+    finally:
+        queue.close()
