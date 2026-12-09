@@ -45,6 +45,7 @@ from cassini_talk.transcription import (  # noqa: E402
 from cassini_talk.whistle_client import WhistleClient  # noqa: E402
 
 WORKER_SCRIPT = Path(__file__).with_name("fake_follow_worker.py")
+KEY_MODEL = "whistle@" + "0" * 64
 
 
 def wait_on_queue(queue, predicate, *, timeout=15.0, message="Condition not met"):
@@ -372,7 +373,10 @@ def test_v2_pure_cache_finalization_and_rejection(tmp_path, monkeypatch):
         json.dumps(
             recognition_cache.document(
                 model_id,
-                {k: {name: v[name] for name in ("text", "language", "words")} for k, v in entries.items()},
+                {
+                    k: {name: v[name] for name in ("sampleCount", "text", "language", "relativeWords")}
+                    for k, v in entries.items()
+                },
             )
         )
     )
@@ -432,7 +436,7 @@ def test_v2_pure_cache_finalization_and_rejection(tmp_path, monkeypatch):
     assert recognition_cache.read(corrupt, model_id) == {}
 
     bad_words_path = tmp_path / "bad_words.json"
-    bad_key = recognition_cache.segment_key("0" * 64, 16000)
+    bad_key = recognition_cache.segment_key(KEY_MODEL, "0" * 64, 16000)
     bad_words_path.write_text(
         json.dumps(
             recognition_cache.document(
@@ -441,7 +445,8 @@ def test_v2_pure_cache_finalization_and_rejection(tmp_path, monkeypatch):
                     bad_key: dict(
                         text="bad",
                         language="en",
-                        words=[dict(start=0.5, end=0.2, text="bad")],
+                        sampleCount=16000,
+                        relativeWords=[dict(startMs=500, endMs=200, text="bad")],
                     )
                 },
             )
@@ -1133,13 +1138,14 @@ def test_long_input_11h_v2_cache_and_prefix_linear_scaling():
         start = time.thread_time()
         for i in range(n_segments):
             pcm_hash = f"{i:064x}"
-            key = recognition_cache.segment_key(pcm_hash, 16000)
-            assert key.endswith(":16000")
+            key = recognition_cache.segment_key(KEY_MODEL, pcm_hash, 16000)
+            assert len(key) == 64
             segment = dict(startSample=i * 32000, endSample=i * 32000 + 16000, reason="silence")
             raw = dict(
                 text="alpha beta",
                 language="en",
-                words=[dict(start=0.05, end=0.3, text="alpha"), dict(start=0.35, end=0.7, text="beta")],
+                sampleCount=16000,
+                relativeWords=[dict(startMs=50, endMs=300, text="alpha"), dict(startMs=350, endMs=700, text="beta")],
             )
             _val, words, _lang = pipeline.place_words(raw, segment, 16000, 0)
             kept = pipeline.present_words(words, presence, starts=starts)
@@ -1604,7 +1610,7 @@ def test_follower_cache_writes_are_linear_and_respect_byte_budget(tmp_path, monk
             if self._idx < n_segments:
                 i = self._idx
                 self._idx += 1
-                key = recognition_cache.segment_key(f"{i:064x}", 16000)
+                key = recognition_cache.segment_key(KEY_MODEL, f"{i:064x}", 16000)
                 return dict(
                     type="follow-cache",
                     directory=self._dir,
@@ -1612,7 +1618,8 @@ def test_follower_cache_writes_are_linear_and_respect_byte_budget(tmp_path, monk
                         key=key,
                         text=f"segment-{i} " + ("word " * 8),
                         language="en",
-                        words=[dict(start=0.05, end=0.4, text=f"seg{i}")],
+                        sampleCount=16000,
+                        relativeWords=[dict(startMs=50, endMs=400, text=f"seg{i}")],
                     ),
                 )
             if not self._done:
@@ -1664,8 +1671,13 @@ def test_follower_cache_writes_are_linear_and_respect_byte_budget(tmp_path, monk
     budget = recognition_cache.CacheBudget(model_id, entries, max_bytes=small_limit)
     accepted = 0
     for i in range(50):
-        key = recognition_cache.segment_key(f"{i:064x}", 16000)
-        val = dict(text="hello world " * 4, language="en", words=[dict(start=0.0, end=0.5, text="hello")])
+        key = recognition_cache.segment_key(KEY_MODEL, f"{i:064x}", 16000)
+        val = dict(
+            text="hello world " * 4,
+            language="en",
+            sampleCount=16000,
+            relativeWords=[dict(startMs=0, endMs=500, text="hello")],
+        )
         if budget.try_add(key, val):
             accepted += 1
     assert 0 < accepted < 50
@@ -2100,8 +2112,10 @@ def test_session_follower_skips_reparse_when_manifest_unchanged(tmp_path, monkey
 def test_journal_append_never_blocks_on_fifo_without_reader(tmp_path):
     fifo = tmp_path / recognition_cache.JOURNAL_FILE
     os.mkfifo(fifo)
-    key = recognition_cache.segment_key("a" * 64, 16000)
-    value = dict(text="hello", language="en", words=[dict(start=0.0, end=0.5, text="hello")])
+    key = recognition_cache.segment_key(KEY_MODEL, "a" * 64, 16000)
+    value = dict(
+        text="hello", language="en", sampleCount=16000, relativeWords=[dict(startMs=0, endMs=500, text="hello")]
+    )
     assert not recognition_cache.append_journal_entry(tmp_path, "whistle@" + ("a" * 64), key, value)
 
 
@@ -2131,7 +2145,7 @@ def test_journal_only_cache_is_cleaned_up_after_successful_transcription(tmp_pat
         pass
     assert len(direct_entries) >= 1
     for entry in direct_entries:
-        val = {name: entry[name] for name in ("text", "language", "words")}
+        val = {name: entry[name] for name in ("sampleCount", "text", "language", "relativeWords")}
         assert recognition_cache.append_journal_entry(session.directory, model_id, entry["key"], val)
     assert (session.directory / recognition_cache.JOURNAL_FILE).is_file()
     assert not (session.directory / RECOGNITION_CACHE_FILE).exists()
@@ -2285,8 +2299,10 @@ def test_journal_append_rejects_hard_linked_file(tmp_path):
     backup.write_text("precious-backup\n")
     journal = tmp_path / recognition_cache.JOURNAL_FILE
     os.link(backup, journal)
-    key = recognition_cache.segment_key("b" * 64, 16000)
-    value = dict(text="hello", language="en", words=[dict(start=0.0, end=0.5, text="hello")])
+    key = recognition_cache.segment_key(KEY_MODEL, "b" * 64, 16000)
+    value = dict(
+        text="hello", language="en", sampleCount=16000, relativeWords=[dict(startMs=0, endMs=500, text="hello")]
+    )
     assert not recognition_cache.append_journal_entry(tmp_path, "whistle@" + ("a" * 64), key, value)
     assert backup.read_text() == "precious-backup\n"
 
@@ -3383,9 +3399,11 @@ def test_moved_meeting_destination_alias_preserved_across_trash_and_stop(tmp_pat
 
 def test_recognition_cache_rejects_unpaired_surrogates_and_keeps_valid_entries(tmp_path):
     model_id = "whistle@" + ("a" * 64)
-    good_key = recognition_cache.segment_key("1" * 64, 16000)
-    bad_key = recognition_cache.segment_key("2" * 64, 16000)
-    good_entry = dict(text="valid words", language="en", words=[dict(start=0.0, end=0.5, text="valid")])
+    good_key = recognition_cache.segment_key(KEY_MODEL, "1" * 64, 16000)
+    bad_key = recognition_cache.segment_key(KEY_MODEL, "2" * 64, 16000)
+    good_entry = dict(
+        text="valid words", language="en", sampleCount=16000, relativeWords=[dict(startMs=0, endMs=500, text="valid")]
+    )
     # Raw JSON with an escaped unpaired UTF-16 surrogate (\ud800) that json.loads decodes into a str.
     raw = (
         '{"format":"cassini.recognition-cache.v2","model":"'
@@ -3396,7 +3414,8 @@ def test_recognition_cache_rejects_unpaired_surrogates_and_keeps_valid_entries(t
         + json.dumps(good_entry)
         + ',"'
         + bad_key
-        + '":{"text":"bad\\ud800text","language":"en","words":[{"start":0.0,"end":0.4,"text":"bad\\ud800"}]}}}'
+        + '":{"sampleCount":16000,"text":"bad\\ud800text","language":"en",'
+        + '"relativeWords":[{"startMs":0,"endMs":400,"text":"bad\\ud800"}]}}}'
     ).encode("utf-8")
     cache_path = tmp_path / RECOGNITION_CACHE_FILE
     cache_path.write_bytes(raw)
@@ -3406,10 +3425,16 @@ def test_recognition_cache_rejects_unpaired_surrogates_and_keeps_valid_entries(t
 
     # CacheBudget must initialize and accept additional valid entries without UnicodeEncodeError.
     budget = recognition_cache.CacheBudget(model_id, loaded)
-    extra_key = recognition_cache.segment_key("3" * 64, 16000)
+    extra_key = recognition_cache.segment_key(KEY_MODEL, "3" * 64, 16000)
     assert budget.try_add(extra_key, good_entry)
     assert not budget.try_add(
-        bad_key, dict(text="bad\ud800text", language="en", words=[dict(start=0.0, end=0.4, text="ok")])
+        bad_key,
+        dict(
+            text="bad\ud800text",
+            language="en",
+            sampleCount=16000,
+            relativeWords=[dict(startMs=0, endMs=400, text="ok")],
+        ),
     )
 
 
@@ -3571,7 +3596,7 @@ def test_session_follower_restart_skips_cached_same_model_segments(tmp_path):
     assert len(emitted1) == 1
 
     # Persist the emitted cache entry as the parent queue does before preemption.
-    entries = {e["key"]: {k: e[k] for k in ("text", "language", "words")} for e in emitted1}
+    entries = {e["key"]: {k: e[k] for k in ("sampleCount", "text", "language", "relativeWords")} for e in emitted1}
     (session.directory / RECOGNITION_CACHE_FILE).write_text(
         json.dumps(recognition_cache.document(model_id, entries)),
         encoding="utf-8",
@@ -3601,9 +3626,11 @@ def test_session_follower_restart_skips_cached_same_model_segments(tmp_path):
 
 def test_recognition_cache_rejects_huge_int_overflow_in_json_and_journal(tmp_path):
     model_id = "whistle@" + ("b" * 64)
-    good_key = recognition_cache.segment_key("1" * 64, 16000)
-    bad_key = recognition_cache.segment_key("2" * 64, 16000)
-    good_entry = dict(text="ok", language="en", words=[dict(start=0.0, end=0.5, text="ok")])
+    good_key = recognition_cache.segment_key(KEY_MODEL, "1" * 64, 16000)
+    bad_key = recognition_cache.segment_key(KEY_MODEL, "2" * 64, 16000)
+    good_entry = dict(
+        text="ok", language="en", sampleCount=16000, relativeWords=[dict(startMs=0, endMs=500, text="ok")]
+    )
     huge_int = "1" + ("0" * 309)
 
     json_dir = tmp_path / "json-case"
@@ -3617,7 +3644,7 @@ def test_recognition_cache_rejects_huge_int_overflow_in_json_and_journal(tmp_pat
         + json.dumps(good_entry)
         + ',"'
         + bad_key
-        + '":{"text":"huge","language":"en","words":[{"start":0,"end":'
+        + '":{"text":"huge","language":"en","sampleCount":16000,"relativeWords":[{"startMs":0,"endMs":'
         + huge_int
         + ',"text":"huge"}]}}}'
     ).encode("utf-8")
@@ -3632,7 +3659,7 @@ def test_recognition_cache_rejects_huge_int_overflow_in_json_and_journal(tmp_pat
         + model_id
         + '","key":"'
         + bad_key
-        + '","entry":{"text":"huge","language":"en","words":[{"start":0,"end":'
+        + '","entry":{"text":"huge","language":"en","sampleCount":16000,"relativeWords":[{"startMs":0,"endMs":'
         + huge_int
         + ',"text":"huge"}]}}'
     )

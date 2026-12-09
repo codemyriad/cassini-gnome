@@ -115,10 +115,11 @@ def test_quotes_are_written_paired_without_changing_raw_items_ids_or_times(tmp_p
         dict(speaker="a", startMs=30, endMs=40, text='orphan"'),
     ]
     result = normalize_quote_items(source)
-    assert [row["text"] for row in result] == ["Say “hello", "there”", "", "orphan"]
+    # TRANSCRIPTION-PARITY §4.3: the quote-only orphan item is dropped, not stored empty.
+    assert [row["text"] for row in result] == ["Say “hello", "there”", "orphan"]
     assert source[0]["text"] == 'Say "hello' and source[2]["text"] == '"'
     assert normalize_quote_items(result) == result
-    for raw, stored in zip(source, result, strict=True):
+    for raw, stored in zip([source[0], source[1], source[3]], result, strict=True):
         assert {k: v for k, v in raw.items() if k != "text"} == {k: v for k, v in stored.items() if k != "text"}
     publisher = transcript_publish.TranscriptPublisher(tmp_path)
     publisher.add([dict(text='"hello"', startMs=0, endMs=1)], "a", 0, "en")

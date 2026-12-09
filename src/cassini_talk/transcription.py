@@ -953,7 +953,7 @@ class TranscriptionQueue:
             if not cache_model or cache_budget is None or not isinstance(entry, dict):
                 return
             key = entry.get("key")
-            value = {name: entry.get(name) for name in ("text", "language", "words")}
+            value = {name: entry.get(name) for name in ("sampleCount", "text", "language", "relativeWords")}
             if recognition_cache.valid_entry(key, value) and len(fresh_entries) < 64:
                 fresh_entries[key] = value
             if not cache_budget.try_add(key, value):
@@ -1679,7 +1679,7 @@ class TranscriptionQueue:
             if cache_budget is None or not isinstance(entry, dict):
                 return
             key = entry.get("key")
-            value = {name: entry.get(name) for name in ("text", "language", "words")}
+            value = {name: entry.get(name) for name in ("sampleCount", "text", "language", "relativeWords")}
             if not cache_budget.try_add(key, value):
                 return
             cache_dirty = True

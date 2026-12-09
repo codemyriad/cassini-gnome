@@ -1,5 +1,7 @@
 # Cohere final transcription — portability contract
 
+> Since D-1353 the cross-app single source of truth is cassini-ux [`contract/TRANSCRIPTION-PARITY.md`](https://github.com/codemyriad/cassini-ux/blob/main/contract/TRANSCRIPTION-PARITY.md) §3.3, and the fixtures below are the vendored `vectors/transcription-parity/` copies (pinned in `tests/ux/UPSTREAM.json`, run by `tests/test_transcription_parity.py`). This page stays as GNOME's reviewer notes.
+
 `cohere-final-v1` names the **saved** transcript policy, not the live view or a new checkpoint. The server needs no follower. `recordOnly` → manual transcription, `afterStop`, and `transcribeWhileRecording` must agree given the same source tracks, placement, ownership/presence, speaker settings, model bytes and profile. Latency, provisional words and progress messages are not conformance outputs.
 
 GNOME defaults to `cohere-vad-final-v1`: keep the existing speech spans and fallback, apply the final text label (steps 1, 3, 5–6), and don't spend extra inference on context. For review, **quit the PR build completely**, launch it with `CASSINI_COHERE_FINAL_PROFILE=cohere-final-v1` in its environment, select Cohere, and write down a new recording or an imported copy. Unset the variable and restart to restore the default. The profile option only affects Cohere; it is not the transcription-while-recording option. The context profile below is opt-in because aggregate improvements did not generalize consistently to unseen meeting families.
@@ -13,8 +15,8 @@ GNOME defaults to `cohere-vad-final-v1`: keep the existing speech spans and fall
 
 ## Port acceptance
 
-* Start with [`policy.json`](../tests/fixtures/cohere-final-v1/policy.json), independent of any native decoder. Exact equality required, including cap/gap equality and abstentions. Source of truth: `cohere_final.py`, `cohere_language.py`, and existing Cassini placement/fallback behavior.
-* Replay [`italian.wav`](../tests/fixtures/cohere-final-v1/italian.wav) as one `source` track at offset 0, no diarization. The fixture contains two original Italian sentences synthesized with eSpeak NG, not a private or corpus recording. The committed [`italian-final.json`](../tests/fixtures/cohere-final-v1/italian-final.json) pins the input, VAD and checkpoint and includes the exact reference spans and words. Re-run in GNOME with `ORT_DISABLE_TELEMETRY=1 CASSINI_TEST_COHERE_FINAL_VAD=/path/to/silero_vad.onnx python3 -m pytest -q tests/test_cohere_final.py` with the pinned decoder/weights and ORT available. Fully local; never fetch weights in tests.
+* Start with [`policy.json`](../tests/ux/transcription-parity/cohere-final-v1/policy.json), independent of any native decoder. Exact equality required, including cap/gap equality and abstentions. Source of truth: `cohere_final.py`, `cohere_language.py`, and existing Cassini placement/fallback behavior.
+* Replay [`italian.wav`](../tests/ux/transcription-parity/cohere-final-v1/italian.wav) as one `source` track at offset 0, no diarization. The fixture contains two original Italian sentences synthesized with eSpeak NG, not a private or corpus recording. The committed [`italian-final.json`](../tests/ux/transcription-parity/cohere-final-v1/italian-final.json) pins the input, VAD and checkpoint and includes the exact reference spans and words. Re-run in GNOME with `ORT_DISABLE_TELEMETRY=1 CASSINI_TEST_COHERE_FINAL_VAD=/path/to/silero_vad.onnx python3 -m pytest -q tests/test_cohere_final.py` with the pinned decoder/weights and ORT available. Fully local; never fetch weights in tests.
 * Compare no live pass, partial/full raw cache, and corrupt/stale cache, including forced rejection. A cold job and the same job with a live cache must write identical results. Run the fixture on the **actual shipping backend** on macOS, iOS, Android and Nextcloud. Do not declare parity simply because a model filename matches: native kernels, resampling, quantization and word alignment can differ across architectures. Record the first divergence (PCM, VAD spans, raw hypothesis, placement or label); report discrepancies rather than silently relaxing the golden.
 
 ## Review one WAV without touching the Library
@@ -23,7 +25,7 @@ With GNOME's offline runtime, ORT, and weights available, run this from the chec
 
 ```sh
 ORT_DISABLE_TELEMETRY=1 PYTHONPATH=src python3 tools/cohere-final/preview.py \
-  tests/fixtures/cohere-final-v1/italian.wav --vad /path/to/silero_vad.onnx \
+  tests/ux/transcription-parity/cohere-final-v1/italian.wav --vad /path/to/silero_vad.onnx \
   --profile cohere-final-v1
 ```
 

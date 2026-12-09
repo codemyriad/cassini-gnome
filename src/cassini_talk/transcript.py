@@ -67,15 +67,20 @@ def normalize_quote_items(items):
     A consecutive speaker run is the pairing boundary. Already normalized
     curly quotes are unchanged, so retry/publication is idempotent. Raw
     recognition items are never mutated (a later partial may complete a pair).
+    TRANSCRIPTION-PARITY §4.3 (D-1354): an item that had a straight quote is
+    trimmed, and dropped when removing its orphan quote leaves nothing, so
+    every stored item stays one non-empty word.
     """
     result = [dict(item) for item in items]
     first = 0
     for end in range(1, len(result) + 1):
         if end == len(result) or result[end]["speaker"] != result[first]["speaker"]:
             for item, value in zip(result[first:end], quote_items(i["text"] for i in result[first:end]), strict=True):
+                if '"' in item["text"]:
+                    value = value.strip()
                 item["text"] = value
             first = end
-    return result
+    return [item for item in result if item["text"]]
 
 
 def display_items(words):

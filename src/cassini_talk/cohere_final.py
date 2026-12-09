@@ -16,6 +16,11 @@ GAP = 24000
 REASON = "cohereContextV1"
 
 
+def select_profile(raw):
+    """TRANSCRIPTION-PARITY §3.3: the named profile, else the default (never a failed job)."""
+    return raw if raw in PROFILES else DEFAULT
+
+
 def groups(spans, track, presence, offset):
     """Partition one track's existing VAD ranges. Never widen a singleton."""
     starts = [a for a, _ in presence] if presence is not None else []

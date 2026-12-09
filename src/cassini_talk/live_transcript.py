@@ -46,7 +46,7 @@ def segment_text(entry) -> str:
     value = entry.get("text")
     if isinstance(value, str) and value.strip():
         return " ".join(value.split())
-    words = entry.get("words")
+    words = entry.get("relativeWords")
     if isinstance(words, list):
         return " ".join(
             " ".join(word["text"].split())

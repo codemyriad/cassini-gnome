@@ -65,9 +65,13 @@ def test_tokens_drop_only_first_boundary_character_and_punctuation_does_not_exte
     assert result == [
         dict(startMs=0, endMs=160, text="Hellos,"),
         dict(startMs=1280, endMs=1440, text="world!"),
-        dict(startMs=3200, endMs=3200, text=","),
+        # TRANSCRIPTION-PARITY §3.2: a word without a letter or number ends at its pieces' latest end.
+        dict(startMs=3200, endMs=4000, text=","),
     ]
-    assert words_from_tokens(["  Twice"], [0.0], [0.08])[0]["text"] == " Twice"
+    assert words_from_tokens(["  Twice"], [0.0], [0.08])[0]["text"] == "Twice"
+    assert words_from_tokens(["\u2581", "\u2581Hi"], [0.0, 0.1], [0.08, 0.08]) == [
+        dict(startMs=100, endMs=180, text="Hi")
+    ]
     assert words_from_tokens([], [], []) == []
 
 

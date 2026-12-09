@@ -1,0 +1,937 @@
+{
+  "schema": "cassini.transcription-parity.formatting-and-language.v1",
+  "lidAssetSha256": "8f3472cfe8738a7b6099e8e999c3cbfae0dcd15696aac7d7738a8039db603e83",
+  "quoteNormalizationCases": [
+    {
+      "id": "d47-paired-quotes-and-orphan-across-turns",
+      "description": "Straight quotes pair within each speaker run; orphan quote at speaker boundary is removed and quote-only item dropped.",
+      "items": [
+        {
+          "startMs": 0,
+          "endMs": 200,
+          "text": "\"Hello",
+          "speaker": "me"
+        },
+        {
+          "startMs": 200,
+          "endMs": 450,
+          "text": "there\"",
+          "speaker": "me"
+        },
+        {
+          "startMs": 460,
+          "endMs": 500,
+          "text": "\"",
+          "speaker": "me"
+        },
+        {
+          "startMs": 600,
+          "endMs": 900,
+          "text": "\"Thanks\"",
+          "speaker": "others"
+        },
+        {
+          "startMs": 910,
+          "endMs": 1200,
+          "text": "don't",
+          "speaker": "others"
+        }
+      ],
+      "expectedItems": [
+        {
+          "startMs": 0,
+          "endMs": 200,
+          "text": "“Hello",
+          "speaker": "me"
+        },
+        {
+          "startMs": 200,
+          "endMs": 450,
+          "text": "there”",
+          "speaker": "me"
+        },
+        {
+          "startMs": 600,
+          "endMs": 900,
+          "text": "“Thanks”",
+          "speaker": "others"
+        },
+        {
+          "startMs": 910,
+          "endMs": 1200,
+          "text": "don't",
+          "speaker": "others"
+        }
+      ],
+      "expectedTurns": [
+        {
+          "speaker": "me",
+          "startMs": 0,
+          "endMs": 450,
+          "wordCount": 2,
+          "text": "“Hello there”"
+        },
+        {
+          "speaker": "others",
+          "startMs": 600,
+          "endMs": 1200,
+          "wordCount": 2,
+          "text": "“Thanks” don't"
+        }
+      ]
+    },
+    {
+      "id": "d47-preserve-existing-curly-and-apostrophe",
+      "description": "Existing curly quotes and apostrophes remain verbatim.",
+      "items": [
+        {
+          "startMs": 0,
+          "endMs": 300,
+          "text": "“Already",
+          "speaker": "source"
+        },
+        {
+          "startMs": 300,
+          "endMs": 600,
+          "text": "curly”",
+          "speaker": "source"
+        },
+        {
+          "startMs": 650,
+          "endMs": 900,
+          "text": "it's",
+          "speaker": "source"
+        }
+      ],
+      "expectedItems": [
+        {
+          "startMs": 0,
+          "endMs": 300,
+          "text": "“Already",
+          "speaker": "source"
+        },
+        {
+          "startMs": 300,
+          "endMs": 600,
+          "text": "curly”",
+          "speaker": "source"
+        },
+        {
+          "startMs": 650,
+          "endMs": 900,
+          "text": "it's",
+          "speaker": "source"
+        }
+      ],
+      "expectedTurns": [
+        {
+          "speaker": "source",
+          "startMs": 0,
+          "endMs": 900,
+          "wordCount": 3,
+          "text": "“Already curly” it's"
+        }
+      ]
+    }
+  ],
+  "lidTokenizationCases": [
+    {
+      "id": "lid-filter-special-and-long-tokens",
+      "words": [
+        {
+          "text": "Hello"
+        },
+        {
+          "text": "</s>"
+        },
+        {
+          "text": "__label__en"
+        },
+        {
+          "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "text": "world"
+        },
+        {
+          "text": "today"
+        },
+        {
+          "text": "morning"
+        }
+      ],
+      "expectedTokens": [
+        "Hello",
+        "world",
+        "today",
+        "morning"
+      ],
+      "expectedBlockLengths": [
+        4
+      ]
+    },
+    {
+      "id": "lid-short-utterance-under-4-tokens-ignored",
+      "words": [
+        {
+          "text": "Grazie"
+        },
+        {
+          "text": "mille"
+        }
+      ],
+      "expectedTokens": [
+        "Grazie",
+        "mille"
+      ],
+      "expectedBlockLengths": []
+    },
+    {
+      "id": "lid-35-tokens-drops-3-token-tail",
+      "words": [
+        {
+          "text": "tok0"
+        },
+        {
+          "text": "tok1"
+        },
+        {
+          "text": "tok2"
+        },
+        {
+          "text": "tok3"
+        },
+        {
+          "text": "tok4"
+        },
+        {
+          "text": "tok5"
+        },
+        {
+          "text": "tok6"
+        },
+        {
+          "text": "tok7"
+        },
+        {
+          "text": "tok8"
+        },
+        {
+          "text": "tok9"
+        },
+        {
+          "text": "tok10"
+        },
+        {
+          "text": "tok11"
+        },
+        {
+          "text": "tok12"
+        },
+        {
+          "text": "tok13"
+        },
+        {
+          "text": "tok14"
+        },
+        {
+          "text": "tok15"
+        },
+        {
+          "text": "tok16"
+        },
+        {
+          "text": "tok17"
+        },
+        {
+          "text": "tok18"
+        },
+        {
+          "text": "tok19"
+        },
+        {
+          "text": "tok20"
+        },
+        {
+          "text": "tok21"
+        },
+        {
+          "text": "tok22"
+        },
+        {
+          "text": "tok23"
+        },
+        {
+          "text": "tok24"
+        },
+        {
+          "text": "tok25"
+        },
+        {
+          "text": "tok26"
+        },
+        {
+          "text": "tok27"
+        },
+        {
+          "text": "tok28"
+        },
+        {
+          "text": "tok29"
+        },
+        {
+          "text": "tok30"
+        },
+        {
+          "text": "tok31"
+        },
+        {
+          "text": "tok32"
+        },
+        {
+          "text": "tok33"
+        },
+        {
+          "text": "tok34"
+        }
+      ],
+      "expectedTokens": [
+        "tok0",
+        "tok1",
+        "tok2",
+        "tok3",
+        "tok4",
+        "tok5",
+        "tok6",
+        "tok7",
+        "tok8",
+        "tok9",
+        "tok10",
+        "tok11",
+        "tok12",
+        "tok13",
+        "tok14",
+        "tok15",
+        "tok16",
+        "tok17",
+        "tok18",
+        "tok19",
+        "tok20",
+        "tok21",
+        "tok22",
+        "tok23",
+        "tok24",
+        "tok25",
+        "tok26",
+        "tok27",
+        "tok28",
+        "tok29",
+        "tok30",
+        "tok31",
+        "tok32",
+        "tok33",
+        "tok34"
+      ],
+      "expectedBlockLengths": [
+        32
+      ]
+    },
+    {
+      "id": "lid-36-tokens-keeps-4-token-tail",
+      "words": [
+        {
+          "text": "tok0"
+        },
+        {
+          "text": "tok1"
+        },
+        {
+          "text": "tok2"
+        },
+        {
+          "text": "tok3"
+        },
+        {
+          "text": "tok4"
+        },
+        {
+          "text": "tok5"
+        },
+        {
+          "text": "tok6"
+        },
+        {
+          "text": "tok7"
+        },
+        {
+          "text": "tok8"
+        },
+        {
+          "text": "tok9"
+        },
+        {
+          "text": "tok10"
+        },
+        {
+          "text": "tok11"
+        },
+        {
+          "text": "tok12"
+        },
+        {
+          "text": "tok13"
+        },
+        {
+          "text": "tok14"
+        },
+        {
+          "text": "tok15"
+        },
+        {
+          "text": "tok16"
+        },
+        {
+          "text": "tok17"
+        },
+        {
+          "text": "tok18"
+        },
+        {
+          "text": "tok19"
+        },
+        {
+          "text": "tok20"
+        },
+        {
+          "text": "tok21"
+        },
+        {
+          "text": "tok22"
+        },
+        {
+          "text": "tok23"
+        },
+        {
+          "text": "tok24"
+        },
+        {
+          "text": "tok25"
+        },
+        {
+          "text": "tok26"
+        },
+        {
+          "text": "tok27"
+        },
+        {
+          "text": "tok28"
+        },
+        {
+          "text": "tok29"
+        },
+        {
+          "text": "tok30"
+        },
+        {
+          "text": "tok31"
+        },
+        {
+          "text": "tok32"
+        },
+        {
+          "text": "tok33"
+        },
+        {
+          "text": "tok34"
+        },
+        {
+          "text": "tok35"
+        }
+      ],
+      "expectedTokens": [
+        "tok0",
+        "tok1",
+        "tok2",
+        "tok3",
+        "tok4",
+        "tok5",
+        "tok6",
+        "tok7",
+        "tok8",
+        "tok9",
+        "tok10",
+        "tok11",
+        "tok12",
+        "tok13",
+        "tok14",
+        "tok15",
+        "tok16",
+        "tok17",
+        "tok18",
+        "tok19",
+        "tok20",
+        "tok21",
+        "tok22",
+        "tok23",
+        "tok24",
+        "tok25",
+        "tok26",
+        "tok27",
+        "tok28",
+        "tok29",
+        "tok30",
+        "tok31",
+        "tok32",
+        "tok33",
+        "tok34",
+        "tok35"
+      ],
+      "expectedBlockLengths": [
+        32,
+        4
+      ]
+    }
+  ],
+  "lidAggregationCases": [
+    {
+      "id": "lid-single-confident-italian",
+      "assetAvailable": true,
+      "assetSha256": "8f3472cfe8738a7b6099e8e999c3cbfae0dcd15696aac7d7738a8039db603e83",
+      "trackBlockPredictions": [
+        [
+          {
+            "label": "it",
+            "probability": 0.96
+          }
+        ]
+      ],
+      "expectedLabel": "it"
+    },
+    {
+      "id": "lid-mixed-language-abstains-und",
+      "assetAvailable": true,
+      "assetSha256": "8f3472cfe8738a7b6099e8e999c3cbfae0dcd15696aac7d7738a8039db603e83",
+      "trackBlockPredictions": [
+        [
+          {
+            "label": "it",
+            "probability": 0.94
+          }
+        ],
+        [
+          {
+            "label": "en",
+            "probability": 0.92
+          }
+        ]
+      ],
+      "expectedLabel": "und"
+    },
+    {
+      "id": "lid-below-threshold-abstains-und",
+      "assetAvailable": true,
+      "assetSha256": "8f3472cfe8738a7b6099e8e999c3cbfae0dcd15696aac7d7738a8039db603e83",
+      "trackBlockPredictions": [
+        [
+          {
+            "label": "fr",
+            "probability": 0.799
+          }
+        ]
+      ],
+      "expectedLabel": "und"
+    },
+    {
+      "id": "lid-corrupt-asset-degrades-to-und",
+      "assetAvailable": true,
+      "assetSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "trackBlockPredictions": [
+        [
+          {
+            "label": "en",
+            "probability": 0.99
+          }
+        ]
+      ],
+      "expectedLabel": "und"
+    },
+    {
+      "id": "lid-missing-asset-degrades-to-und",
+      "assetAvailable": false,
+      "assetSha256": "8f3472cfe8738a7b6099e8e999c3cbfae0dcd15696aac7d7738a8039db603e83",
+      "trackBlockPredictions": [
+        [
+          {
+            "label": "en",
+            "probability": 0.99
+          }
+        ]
+      ],
+      "expectedLabel": "und"
+    }
+  ],
+  "divergenceTraceCases": [
+    {
+      "id": "diff-exact-match",
+      "crossArch": false,
+      "reference": {
+        "pcm": [
+          0.0,
+          0.25,
+          -0.5,
+          0.125
+        ],
+        "vadSpans": [
+          {
+            "startSample": 0,
+            "endSample": 16000,
+            "reason": "silence"
+          }
+        ],
+        "rawWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello"
+          }
+        ],
+        "placedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "language": "en",
+        "formattedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "recognitionProfile": "cohere-vad-final-v1"
+      },
+      "candidate": {
+        "pcm": [
+          0.0,
+          0.25,
+          -0.5,
+          0.125
+        ],
+        "vadSpans": [
+          {
+            "startSample": 0,
+            "endSample": 16000,
+            "reason": "silence"
+          }
+        ],
+        "rawWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello"
+          }
+        ],
+        "placedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "language": "en",
+        "formattedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "recognitionProfile": "cohere-vad-final-v1"
+      },
+      "expected": {
+        "status": "ok",
+        "firstDivergentStage": null,
+        "detail": null,
+        "warnings": []
+      }
+    },
+    {
+      "id": "diff-cross-arch-10ms-raw-tolerance-ok",
+      "crossArch": true,
+      "reference": {
+        "pcm": [
+          0.0,
+          0.25,
+          -0.5,
+          0.125
+        ],
+        "vadSpans": [
+          {
+            "startSample": 0,
+            "endSample": 16000,
+            "reason": "silence"
+          }
+        ],
+        "rawWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello"
+          }
+        ],
+        "placedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "language": "en",
+        "formattedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "recognitionProfile": "cohere-vad-final-v1"
+      },
+      "candidate": {
+        "pcm": [
+          0.0,
+          0.25,
+          -0.5,
+          0.125
+        ],
+        "vadSpans": [
+          {
+            "startSample": 0,
+            "endSample": 16000,
+            "reason": "silence"
+          }
+        ],
+        "rawWords": [
+          {
+            "startMs": 110,
+            "endMs": 420,
+            "text": "Hello"
+          }
+        ],
+        "placedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "language": "en",
+        "formattedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "recognitionProfile": "cohere-vad-final-v1"
+      },
+      "expected": {
+        "status": "ok",
+        "firstDivergentStage": null,
+        "detail": null,
+        "warnings": [
+          "rawDecode[0]: cross-arch timestamp delta (10ms, 0ms)"
+        ]
+      }
+    },
+    {
+      "id": "diff-cross-arch-word-mismatch-fails-rawDecode",
+      "crossArch": true,
+      "reference": {
+        "pcm": [
+          0.0,
+          0.25,
+          -0.5,
+          0.125
+        ],
+        "vadSpans": [
+          {
+            "startSample": 0,
+            "endSample": 16000,
+            "reason": "silence"
+          }
+        ],
+        "rawWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello"
+          }
+        ],
+        "placedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "language": "en",
+        "formattedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "recognitionProfile": "cohere-vad-final-v1"
+      },
+      "candidate": {
+        "pcm": [
+          0.0,
+          0.25,
+          -0.5,
+          0.125
+        ],
+        "vadSpans": [
+          {
+            "startSample": 0,
+            "endSample": 16000,
+            "reason": "silence"
+          }
+        ],
+        "rawWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Halo"
+          }
+        ],
+        "placedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "language": "en",
+        "formattedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "recognitionProfile": "cohere-vad-final-v1"
+      },
+      "expected": {
+        "status": "diverged",
+        "firstDivergentStage": "rawDecode",
+        "detail": "Raw word[0] text mismatch: 'Hello' != 'Halo'",
+        "warnings": []
+      }
+    },
+    {
+      "id": "diff-label-divergence-reported-at-stage-5",
+      "crossArch": false,
+      "reference": {
+        "pcm": [
+          0.0,
+          0.25,
+          -0.5,
+          0.125
+        ],
+        "vadSpans": [
+          {
+            "startSample": 0,
+            "endSample": 16000,
+            "reason": "silence"
+          }
+        ],
+        "rawWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello"
+          }
+        ],
+        "placedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "language": "en",
+        "formattedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "recognitionProfile": "cohere-vad-final-v1"
+      },
+      "candidate": {
+        "pcm": [
+          0.0,
+          0.25,
+          -0.5,
+          0.125
+        ],
+        "vadSpans": [
+          {
+            "startSample": 0,
+            "endSample": 16000,
+            "reason": "silence"
+          }
+        ],
+        "rawWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello"
+          }
+        ],
+        "placedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "language": "und",
+        "formattedWords": [
+          {
+            "startMs": 100,
+            "endMs": 420,
+            "text": "Hello",
+            "speaker": "me"
+          }
+        ],
+        "recognitionProfile": "cohere-vad-final-v1"
+      },
+      "expected": {
+        "status": "diverged",
+        "firstDivergentStage": "label",
+        "detail": "Language mismatch: 'en' != 'und'",
+        "warnings": []
+      }
+    }
+  ]
+}

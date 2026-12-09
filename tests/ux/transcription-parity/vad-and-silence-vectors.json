@@ -1,0 +1,351 @@
+{
+  "schema": "cassini.transcription-parity.vad-and-silence.v1",
+  "speechGateCases": [
+    {
+      "id": "speechgate-2of3-onset-and-silence-19-frames",
+      "description": "Single voiced frame does not trigger; 2-of-3 vote opens segment with preroll; 19 quiet frames (9728 >= 9600) close with silence.",
+      "maxSeconds": 15,
+      "tailSamples": 0,
+      "probRuns": [
+        {
+          "prob": 0.6,
+          "count": 1
+        },
+        {
+          "prob": 0.1,
+          "count": 2
+        },
+        {
+          "prob": 0.5,
+          "count": 1
+        },
+        {
+          "prob": 0.2,
+          "count": 1
+        },
+        {
+          "prob": 0.5,
+          "count": 1
+        },
+        {
+          "prob": 0.35,
+          "count": 2
+        },
+        {
+          "prob": 0.34,
+          "count": 18
+        },
+        {
+          "prob": 0.35,
+          "count": 1
+        },
+        {
+          "prob": 0.34,
+          "count": 19
+        }
+      ],
+      "expected": [
+        {
+          "startSample": 0,
+          "endSample": 23552,
+          "reason": "silence"
+        }
+      ]
+    },
+    {
+      "id": "speechgate-preroll-cap-and-non-overlap",
+      "description": "Preroll caps at 10 frames (5120 samples) and second onset after segment end never overlaps prior segment.",
+      "maxSeconds": 15,
+      "tailSamples": 0,
+      "probRuns": [
+        {
+          "prob": 0.05,
+          "count": 15
+        },
+        {
+          "prob": 0.8,
+          "count": 2
+        },
+        {
+          "prob": 0.05,
+          "count": 19
+        },
+        {
+          "prob": 0.05,
+          "count": 1
+        },
+        {
+          "prob": 0.8,
+          "count": 2
+        },
+        {
+          "prob": 0.05,
+          "count": 19
+        }
+      ],
+      "expected": [
+        {
+          "startSample": 3584,
+          "endSample": 18432,
+          "reason": "silence"
+        },
+        {
+          "startSample": 18432,
+          "endSample": 29696,
+          "reason": "silence"
+        }
+      ]
+    },
+    {
+      "id": "speechgate-duration-pause-boundary",
+      "description": "At 438 frames (224256 >= 224000) with 4 quiet frames (2048), terminates with durationPause; earlier 4-frame pause stays active.",
+      "maxSeconds": 15,
+      "tailSamples": 0,
+      "probRuns": [
+        {
+          "prob": 0.8,
+          "count": 433
+        },
+        {
+          "prob": 0.1,
+          "count": 4
+        },
+        {
+          "prob": 0.8,
+          "count": 1
+        },
+        {
+          "prob": 0.1,
+          "count": 4
+        }
+      ],
+      "expected": [
+        {
+          "startSample": 0,
+          "endSample": 226304,
+          "reason": "durationPause"
+        }
+      ]
+    },
+    {
+      "id": "speechgate-duration-limit-whole-frame-cap",
+      "description": "Continuous speech checks 240000-sample cap on whole 512-sample frames, terminating at 469 frames (240128 samples) with durationLimit.",
+      "maxSeconds": 15,
+      "tailSamples": 0,
+      "probRuns": [
+        {
+          "prob": 0.9,
+          "count": 469
+        }
+      ],
+      "expected": [
+        {
+          "startSample": 0,
+          "endSample": 240128,
+          "reason": "durationLimit"
+        }
+      ]
+    },
+    {
+      "id": "speechgate-flush-active-includes-partial-tail",
+      "description": "flush() emits an open active segment including trailing partial tailSamples (< 512) with reason flush.",
+      "maxSeconds": 15,
+      "tailSamples": 123,
+      "probRuns": [
+        {
+          "prob": 0.05,
+          "count": 2
+        },
+        {
+          "prob": 0.8,
+          "count": 3
+        }
+      ],
+      "expected": [
+        {
+          "startSample": 0,
+          "endSample": 2683,
+          "reason": "flush"
+        }
+      ]
+    },
+    {
+      "id": "speechgate-flush-idle-emits-nothing",
+      "description": "flush() while idle discards buffered preroll and partial tail samples and emits no segment.",
+      "maxSeconds": 15,
+      "tailSamples": 300,
+      "probRuns": [
+        {
+          "prob": 0.8,
+          "count": 1
+        },
+        {
+          "prob": 0.1,
+          "count": 5
+        }
+      ],
+      "expected": []
+    }
+  ],
+  "silentTrackD56Cases": [
+    {
+      "id": "d56-48k-31-frames-silent",
+      "description": "31 complete non-zero 1536-sample frames at 48 kHz mono is silent (< 32).",
+      "spans": [
+        {
+          "rate": 48000,
+          "channels": 1,
+          "frameRuns": [
+            {
+              "sampleFrame": [
+                100
+              ],
+              "frames": 31
+            }
+          ]
+        }
+      ],
+      "expectedSilent": true
+    },
+    {
+      "id": "d56-48k-32-frames-audible",
+      "description": "32 complete non-zero 1536-sample frames at 48 kHz mono is audible (>= 32).",
+      "spans": [
+        {
+          "rate": 48000,
+          "channels": 1,
+          "frameRuns": [
+            {
+              "sampleFrame": [
+                100
+              ],
+              "frames": 32
+            }
+          ]
+        }
+      ],
+      "expectedSilent": false
+    },
+    {
+      "id": "d56-stereo-cancellation-is-audible",
+      "description": "32 stereo frames with opposite-phase (+1000, -1000) samples are audible because D56 measures before downmix.",
+      "spans": [
+        {
+          "rate": 48000,
+          "channels": 2,
+          "frameRuns": [
+            {
+              "sampleFrame": [
+                1000,
+                -1000
+              ],
+              "frames": 32
+            }
+          ]
+        }
+      ],
+      "expectedSilent": false
+    },
+    {
+      "id": "d56-trailing-partial-frame-not-counted",
+      "description": "31 complete non-zero frames plus a 1535-sample trailing partial non-zero frame at 48 kHz stays silent.",
+      "spans": [
+        {
+          "rate": 48000,
+          "channels": 1,
+          "frameRuns": [
+            {
+              "sampleFrame": [
+                500
+              ],
+              "frames": 31
+            }
+          ],
+          "trailingSampleFrames": 1535,
+          "trailingSampleFrame": [
+            500
+          ]
+        }
+      ],
+      "expectedSilent": true
+    },
+    {
+      "id": "d56-rotated-spans-summed-per-file-audible",
+      "description": "Two rotated 16 kHz files with 16 complete non-zero frames each (plus ignored partial tails) sum to 32 (audible).",
+      "spans": [
+        {
+          "rate": 16000,
+          "channels": 1,
+          "frameRuns": [
+            {
+              "sampleFrame": [
+                200
+              ],
+              "frames": 16
+            }
+          ],
+          "trailingSampleFrames": 511,
+          "trailingSampleFrame": [
+            200
+          ]
+        },
+        {
+          "rate": 16000,
+          "channels": 1,
+          "frameRuns": [
+            {
+              "sampleFrame": [
+                200
+              ],
+              "frames": 16
+            }
+          ],
+          "trailingSampleFrames": 511,
+          "trailingSampleFrame": [
+            200
+          ]
+        }
+      ],
+      "expectedSilent": false
+    },
+    {
+      "id": "d56-rotated-spans-summed-per-file-silent",
+      "description": "Two rotated 16 kHz files with 16 + 15 complete non-zero frames (plus ignored partial tails) sum to 31 (silent).",
+      "spans": [
+        {
+          "rate": 16000,
+          "channels": 1,
+          "frameRuns": [
+            {
+              "sampleFrame": [
+                200
+              ],
+              "frames": 16
+            }
+          ],
+          "trailingSampleFrames": 511,
+          "trailingSampleFrame": [
+            200
+          ]
+        },
+        {
+          "rate": 16000,
+          "channels": 1,
+          "frameRuns": [
+            {
+              "sampleFrame": [
+                200
+              ],
+              "frames": 15
+            }
+          ],
+          "trailingSampleFrames": 511,
+          "trailingSampleFrame": [
+            200
+          ]
+        }
+      ],
+      "expectedSilent": true
+    }
+  ]
+}

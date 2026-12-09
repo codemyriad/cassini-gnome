@@ -14,31 +14,51 @@ from .speech_threads import recognition_threads
 
 
 def round_ms(seconds):
+    """D16: binary64 ``seconds * 1000`` rounded half away from zero, as D55 rounds.
+
+    ``floor(x + 0.5)`` is not that rounding: the addition itself rounds, so
+    0.49999999999999994 would become 1 (TRANSCRIPTION-PARITY §3.2).
+    """
     value = seconds * 1000
-    return math.floor(value + 0.5) if value >= 0 else math.ceil(value - 0.5)
+    magnitude = abs(value)
+    whole = math.floor(magnitude)
+    placed = whole + (magnitude - whole >= 0.5)
+    return -placed if value < 0 else placed
 
 
 def words_from_tokens(tokens, timestamps, durations):
+    """D16 SentencePiece token-to-word assembly (TRANSCRIPTION-PARITY §3.2).
+
+    A token starting with U+2581 or a space starts a word. A word starts at its
+    first piece and ends at the latest end of its pieces holding a letter or
+    number, so trailing punctuation never extends it; a word without any falls
+    back to the latest end of all its pieces. `timestamps` and `durations` are
+    the engine's float32 values (ctypes c_float), added in binary64.
+    """
     if len(tokens) != len(timestamps) or len(tokens) != len(durations):
         raise ValueError("Parakeet token arrays differ in length")
-    words, pieces, start, end = [], [], None, None
+    words, pieces, start, end, fallback = [], [], None, None, None
 
     def flush():
-        value = "".join(pieces)
+        value = "".join(pieces).strip()
         if value:
-            words.append(dict(startMs=start, endMs=end if end is not None else start, text=value))
+            finish = end if end is not None else fallback
+            words.append(dict(startMs=start, endMs=max(start, finish), text=value))
 
     for token, timestamp, duration in zip(tokens, timestamps, durations, strict=True):
         if not isinstance(token, str) or not all(math.isfinite(v) and v >= 0 for v in (timestamp, duration)):
             raise ValueError("Invalid Parakeet token timing")
+        if not token:
+            continue
         starts_word = token.startswith(("\u2581", " "))
         if starts_word or start is None:
             flush()
-            pieces, start, end = [], round_ms(timestamp), None
+            pieces, start, end, fallback = [], round_ms(timestamp), None, None
         piece = token[1:] if starts_word else token
         pieces.append(piece)
+        finish = round_ms(timestamp + duration)
+        fallback = max(fallback, finish) if fallback is not None else finish
         if any(unicodedata.category(char).startswith(("L", "N")) for char in piece):
-            finish = round_ms(timestamp + duration)
             end = max(end, finish) if end is not None else finish
     flush()
     return words

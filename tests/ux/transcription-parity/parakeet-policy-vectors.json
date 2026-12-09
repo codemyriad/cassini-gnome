@@ -1,0 +1,291 @@
+{
+  "schema": "cassini.transcription-parity.parakeet.v1",
+  "model": "parakeet-ultra-0.6b-int8-v2@50c15b94ea9cb1c2f8dbcdcbc0f15b450169154deeb206923cb5388f60892366",
+  "tokenAssemblyCases": [
+    {
+      "id": "parakeet-punctuation-does-not-extend-end",
+      "description": "D16: trailing punctuation attaches to word text but never extends word endMs; ties round half away from zero.",
+      "segmentStartSample": 16000,
+      "offsetMs": 0,
+      "speaker": "source",
+      "audioEndMs": 3000,
+      "tokens": [
+        {
+          "token": "▁Hello",
+          "ts": 0.1,
+          "dur": 0.24
+        },
+        {
+          "token": ",",
+          "ts": 0.34,
+          "dur": 0.12
+        },
+        {
+          "token": "▁world",
+          "ts": 0.5,
+          "dur": 0.255
+        },
+        {
+          "token": "!",
+          "ts": 0.755,
+          "dur": 0.145
+        }
+      ],
+      "expected": [
+        {
+          "startMs": 1100,
+          "endMs": 1340,
+          "text": "Hello,",
+          "speaker": "source"
+        },
+        {
+          "startMs": 1500,
+          "endMs": 1755,
+          "text": "world!",
+          "speaker": "source"
+        }
+      ]
+    },
+    {
+      "id": "parakeet-subword-assembly-with-offset",
+      "description": "D16: multi-piece word coerces native float32 timings before binary64 arithmetic and applies D55 offset placement.",
+      "segmentStartSample": 8000,
+      "offsetMs": 250,
+      "speaker": "me",
+      "audioEndMs": 2000,
+      "tokens": [
+        {
+          "token": "▁tran",
+          "ts": 0.0005,
+          "dur": 0.12
+        },
+        {
+          "token": "scrip",
+          "ts": 0.1205,
+          "dur": 0.16
+        },
+        {
+          "token": "tion",
+          "ts": 0.2805,
+          "dur": 0.14
+        },
+        {
+          "token": ".",
+          "ts": 0.4205,
+          "dur": 0.08
+        }
+      ],
+      "expected": [
+        {
+          "startMs": 751,
+          "endMs": 1170,
+          "text": "transcription.",
+          "speaker": "me"
+        }
+      ]
+    }
+  ],
+  "windowOverlapCases": [
+    {
+      "id": "parakeet-window-overlap-dedup",
+      "description": "Overlapping 28 s incremental window deduplicates seam word without dropping trailing words.",
+      "seamToleranceMs": 250,
+      "windows": [
+        {
+          "overlapStartMs": 0,
+          "overlapEndMs": 0,
+          "words": [
+            {
+              "startMs": 25000,
+              "endMs": 25400,
+              "text": "We",
+              "speaker": "source"
+            },
+            {
+              "startMs": 25450,
+              "endMs": 25900,
+              "text": "ship",
+              "speaker": "source"
+            },
+            {
+              "startMs": 26000,
+              "endMs": 26500,
+              "text": "tomorrow.",
+              "speaker": "source"
+            }
+          ]
+        },
+        {
+          "overlapStartMs": 25800,
+          "overlapEndMs": 28000,
+          "words": [
+            {
+              "startMs": 25980,
+              "endMs": 26480,
+              "text": "tomorrow",
+              "speaker": "source"
+            },
+            {
+              "startMs": 26800,
+              "endMs": 27300,
+              "text": "Morning",
+              "speaker": "source"
+            },
+            {
+              "startMs": 27350,
+              "endMs": 27900,
+              "text": "build.",
+              "speaker": "source"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "startMs": 25000,
+          "endMs": 25400,
+          "text": "We",
+          "speaker": "source"
+        },
+        {
+          "startMs": 25450,
+          "endMs": 25900,
+          "text": "ship",
+          "speaker": "source"
+        },
+        {
+          "startMs": 26000,
+          "endMs": 26500,
+          "text": "tomorrow.",
+          "speaker": "source"
+        },
+        {
+          "startMs": 26800,
+          "endMs": 27300,
+          "text": "Morning",
+          "speaker": "source"
+        },
+        {
+          "startMs": 27350,
+          "endMs": 27900,
+          "text": "build.",
+          "speaker": "source"
+        }
+      ]
+    },
+    {
+      "id": "parakeet-window-overlap-preserves-repetitions",
+      "description": "Two non-overlapping 'yes' words within seamToleranceMs are both preserved (temporal overlap required).",
+      "seamToleranceMs": 250,
+      "windows": [
+        {
+          "overlapStartMs": 0,
+          "overlapEndMs": 0,
+          "words": [
+            {
+              "startMs": 26000,
+              "endMs": 26100,
+              "text": "yes",
+              "speaker": "source"
+            }
+          ]
+        },
+        {
+          "overlapStartMs": 25800,
+          "overlapEndMs": 28000,
+          "words": [
+            {
+              "startMs": 26200,
+              "endMs": 26300,
+              "text": "yes",
+              "speaker": "source"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "startMs": 26000,
+          "endMs": 26100,
+          "text": "yes",
+          "speaker": "source"
+        },
+        {
+          "startMs": 26200,
+          "endMs": 26300,
+          "text": "yes",
+          "speaker": "source"
+        }
+      ]
+    },
+    {
+      "id": "parakeet-window-overlap-recovers-interior-word-in-order",
+      "description": "Recovered interior word 'two' between 'one' and 'three' merges in stable timeline order.",
+      "seamToleranceMs": 250,
+      "windows": [
+        {
+          "overlapStartMs": 0,
+          "overlapEndMs": 0,
+          "words": [
+            {
+              "startMs": 26000,
+              "endMs": 26200,
+              "text": "one",
+              "speaker": "source"
+            },
+            {
+              "startMs": 26600,
+              "endMs": 26800,
+              "text": "three",
+              "speaker": "source"
+            }
+          ]
+        },
+        {
+          "overlapStartMs": 25800,
+          "overlapEndMs": 28000,
+          "words": [
+            {
+              "startMs": 26010,
+              "endMs": 26210,
+              "text": "one",
+              "speaker": "source"
+            },
+            {
+              "startMs": 26300,
+              "endMs": 26500,
+              "text": "two",
+              "speaker": "source"
+            },
+            {
+              "startMs": 26590,
+              "endMs": 26790,
+              "text": "three",
+              "speaker": "source"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "startMs": 26000,
+          "endMs": 26200,
+          "text": "one",
+          "speaker": "source"
+        },
+        {
+          "startMs": 26300,
+          "endMs": 26500,
+          "text": "two",
+          "speaker": "source"
+        },
+        {
+          "startMs": 26600,
+          "endMs": 26800,
+          "text": "three",
+          "speaker": "source"
+        }
+      ]
+    }
+  ]
+}
