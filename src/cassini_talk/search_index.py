@@ -422,11 +422,20 @@ class SearchIndex:
         return tuple(result)
 
     def search_passages(
-        self, query, speaker=None, date_from=None, date_to=None, recording_id=None, *, allowed=None, speaker_name=None
+        self,
+        query,
+        speaker=None,
+        date_from=None,
+        date_to=None,
+        recording_id=None,
+        *,
+        allowed=None,
+        speaker_name=None,
+        limit=None,
     ):
         """Query the currently synced library. Dates are inclusive ISO calendar dates."""
         self.passages.sync(self.current)
-        return self.passages.search(query, speaker, date_from, date_to, recording_id, allowed, speaker_name)
+        return self.passages.search(query, speaker, date_from, date_to, recording_id, allowed, speaker_name, limit)
 
     def page_results(self, query, *, speaker, date, starred, own, now_ms, tz, dark):
         bounds = calendar_range(date, now_ms, tz)
@@ -455,15 +464,17 @@ class SearchIndex:
         for key in {p.key for p in passages} | title_marks.keys():
             meeting = self.current[key]
             rows = []
+            merges = self.passages.speaker_map(key, meeting)
+            background = meeting.background_speakers
             for ordinal, source, body in self.db.execute(
                 "SELECT ordinal,speaker,body FROM passages JOIN passage_text ON passages.id=passage_text.rowid WHERE key=? ORDER BY ordinal",
                 (key,),
             ):
-                resolved = meeting.speaker_for(source)
-                if resolved.background:
+                resolved = merges.get(source, source)
+                if resolved in background:
                     continue
                 indexes[key, ordinal] = len(rows)
-                rows.append(SearchTurn(resolved.id, (), body, ()))
+                rows.append(SearchTurn(resolved, (), body, ()))
             views[key] = tuple(rows)
         hits = []
         for p in passages:

@@ -113,6 +113,7 @@ def test_all_query_vectors(tmp_path, monkeypatch):
                     )
             hits = index.search_passages(case["query"], **case["filters"])
             assert [[h.recording_id, h.ordinal, str(h.score)] for h in hits] == case["expected"]
+            assert index.search_passages(case["query"], **case["filters"], limit=1) == hits[:1]
     finally:
         index.close()
 
@@ -135,3 +136,68 @@ def test_index_replaces_and_evicts_source_generations(tmp_path):
         assert not index.db.execute("SELECT id FROM passages").fetchall()
     finally:
         index.close()
+
+
+def test_long_input_preserves_all_positions_in_bounded_work():
+    word = Word("A", 0, 0, "spoken")
+    words = [word] * 100_000
+    tokenized_words = 0
+
+    def count(value):
+        nonlocal tokenized_words
+        cost = value.count(" ") + 1
+        tokenized_words += cost
+        return cost + 10
+
+    result = list(chunks(words, count))
+    assert [len(p.positions) for p in result] == [120] * 833 + [40]
+    assert [i for p in result for i in p.positions] == list(range(len(words)))
+    assert tokenized_words <= 2 * len(words)
+
+
+def test_late_inference_cannot_repopulate_removed_recording(tmp_path, monkeypatch):
+    from threading import Event
+
+    index = SearchIndex(tmp_path / "lib", tmp_path / "cache")
+    started, release = Event(), Event()
+
+    class PausedModel(Model):
+        def encode(self, sequences):
+            started.set()
+            assert release.wait(10)
+            return super().encode(sequences)
+
+    model = PausedModel()
+    monkeypatch.setattr(index.passages, "detect_model", lambda: None)
+    monkeypatch.setattr("cassini_talk.inference_gate.suspended", lambda: False)
+    index.passages.model = model
+    m = Meeting(
+        id="R",
+        directory=tmp_path / "recording",
+        title="",
+        words=(Word("A", 0, 1, "spoken"),),
+        started_at_ms=None,
+        duration_ms=1,
+    )
+    try:
+        index.sync_page(LibrarySnapshot(meetings=(m,)))
+        (hit,) = index.search_passages("spoken")
+        assert hit.positions == (0,) and started.wait(10)
+        index.sync_page(LibrarySnapshot(unavailable=True))
+        assert not index.search_passages("spoken")
+        release.set()
+        index.passages.future.result(timeout=10)
+        assert not index.db.execute("SELECT id FROM passages").fetchall()
+    finally:
+        release.set()
+        index.close()
+
+
+def test_speech_blocks_embedding_admission(tmp_path, monkeypatch):
+    from cassini_talk.inference_gate import embedding_slot, speech_priority, suspended
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    with speech_priority():
+        assert suspended()
+        with pytest.raises(BlockingIOError), embedding_slot():
+            pytest.fail("Embedding slot acquired while speech had priority")

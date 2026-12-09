@@ -336,7 +336,9 @@ class PublishedIndex:
                 error=error,
                 words=tuple(words),
                 source_words=raw_words,
-                payload_sha256=portable.transcript_digest(embedded, embedded.default_transcript_id),
+                payload_sha256=portable.transcript_digest(embedded, embedded.default_transcript_id)
+                if transcript != "damaged"
+                else None,
                 speakers=speakers,
                 preview_turns=preview,
                 turns=self.scanner._preview_cache.get(preview_key, (None, None, ()))[2],

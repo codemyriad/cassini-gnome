@@ -97,11 +97,13 @@ def quantize(row):
 def cosines(codes, query):
     import numpy as np
 
-    # Widen before reduction. einsum uses NumPy's native strided inner loops.
-    matrix = np.frombuffer(codes, dtype=np.int8).reshape(-1, 256).astype(np.int32)
-    q = np.frombuffer(query, dtype=np.int8).astype(np.int32)
-    norms = np.einsum("ij,ij->i", matrix, matrix).astype(np.float64)
-    return (matrix @ q) / np.sqrt(norms * (q @ q))
+    # int8 products fit int16; NumPy SIMD multiplication and int32 reductions
+    # keep the signed dot exact even when every component is ±127.
+    matrix = np.frombuffer(codes, dtype=np.int8).reshape(-1, 256).astype(np.int16)
+    q = np.frombuffer(query, dtype=np.int8).astype(np.int16)
+    dot = (matrix * q).sum(axis=1, dtype=np.int32)
+    norms = (matrix * matrix).sum(axis=1, dtype=np.int32).astype(np.float64)
+    return dot / np.sqrt(norms * (q * q).sum(dtype=np.int32))
 
 
 def fuse(*channels):

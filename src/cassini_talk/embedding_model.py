@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pinned desktop EmbeddingGemma. Only the short-lived child imports ONNX Runtime."""
 
+import importlib.util
 import json
 import logging
 import os
@@ -22,6 +23,8 @@ FILES = {
 
 
 def install(version):
+    if importlib.util.find_spec("sentencepiece") is None:
+        raise SystemExit("Install the Python SentencePiece binding before downloading the search model.")
     store = ModelStore(user_agent=user_agent(version, installed_packaging()))
     manifest = store.fetch_manifest()
     model = manifest.model(MODEL, REVISION)

@@ -83,11 +83,11 @@ class PassageIndex:
             self.model_signature, self.model = signature, None
             if signature:
                 store = ModelStore(user_agent="CassiniTalk/local")
-                if store.installed(MODEL, REVISION, expected_files=FILES):
-                    try:
+                try:
+                    if store.installed(MODEL, REVISION, expected_files=FILES):
                         self.model = EmbeddingModel(path)
-                    except (ImportError, OSError, RuntimeError):
-                        LOG.exception("Local search tokenizer unavailable")
+                except (ImportError, OSError, RuntimeError, ValueError):
+                    LOG.exception("Local search tokenizer unavailable")
 
     def sync(self, meetings):
         self.detect_model()
@@ -107,7 +107,7 @@ class PassageIndex:
                     if key in self.source and self.source[key] is words
                     else {w.speaker for w in words}
                 )
-                if not (digest := meeting.payload_sha256 if words else None):
+                if not (digest := meeting.payload_sha256):
                     if key in self.keys and self.source[key] is words:
                         generation = self.keys[key]
                     else:
@@ -115,7 +115,7 @@ class PassageIndex:
                         payload = [(w.speaker, w.start_ms, w.end_ms, w.text) for w in words]
                         generation = embed_key(hashlib.sha256(json.dumps(payload).encode()).hexdigest(), REVISION)
                 else:
-                    generation = embed_key(digest, REVISION)
+                    generation = embed_key(digest.lower(), REVISION)
                 keys[key] = generation
                 tokenized = self.model is not None
                 if stored.get(key) == (generation, tokenized):
@@ -180,7 +180,12 @@ class PassageIndex:
             if changed and self.changed and not self.stopped.is_set():
                 self.changed()
 
-    def search(self, query, speaker, date_from, date_to, recording_id, allowed, speaker_name):
+    def speaker_map(self, key, meeting):
+        known = {s.id for s in meeting.speakers} | self.speakers[key]
+        known.update(s["id"] for s in meeting.metadata.get("speakers", []) if isinstance(s, dict) and "id" in s)
+        return resolve_merges(meeting.metadata.get("speakerMerges"), known)
+
+    def search(self, query, speaker, date_from, date_to, recording_id, allowed, speaker_name, limit):
         query = query.strip(SPACE)
         if not query:
             return []
@@ -203,10 +208,7 @@ class PassageIndex:
                 and (not date or date > date_to)
             ):
                 continue
-            known = {s.id for s in m.speakers}
-            known.update(s["id"] for s in m.metadata.get("speakers", []) if isinstance(s, dict) and "id" in s)
-            known.update(self.speakers[key])
-            merges = resolve_merges(m.metadata.get("speakerMerges"), known)
+            merges = self.speaker_map(key, m)
             names = {s.id: s.name.casefold() for s in m.speakers}
             eligible[key] = (m.id, merges, m.background_speakers, names)
         if not eligible:
@@ -225,9 +227,9 @@ class PassageIndex:
                 LOG.exception("Query embedding unavailable")
         with db:
             db.execute("BEGIN")
-            return self._rank(query, speaker, speaker_name, eligible, query_code)
+            return self._rank(query, speaker, speaker_name, eligible, query_code, limit)
 
-    def _rank(self, query, speaker, speaker_name, eligible, query_code):
+    def _rank(self, query, speaker, speaker_name, eligible, query_code, limit):
         db = self.owner.db
         lexical = {}
         if any(c.isalnum() for c in query):
@@ -249,7 +251,17 @@ class PassageIndex:
                 codes.clear()
                 dense_ids.clear()
 
-        for row in db.execute("SELECT id,key,generation,ordinal,speaker,code FROM passages"):
+        if query_code is None:
+            if not lexical:
+                return []
+            rows = db.execute(
+                "SELECT id,key,generation,ordinal,speaker,NULL FROM passages JOIN passage_text ON id=passage_text.rowid "
+                "WHERE passage_text MATCH ?",
+                (phrase,),
+            )
+        else:
+            rows = db.execute("SELECT id,key,generation,ordinal,speaker,code FROM passages")
+        for row in rows:
             i, key, generation, ordinal, source, code = row
             if key not in eligible or generation != self.keys[key]:
                 continue
@@ -276,6 +288,8 @@ class PassageIndex:
                     flush()
         flush()
         ranked = fuse(sorted(lex, key=lambda k: (lex[k], k)), sorted(dense, key=lambda k: (-dense[k], k)))
+        if limit is not None:
+            ranked = ranked[: max(0, limit)]
         hits = []
         for offset in range(0, len(ranked), 500):
             batch = ranked[offset : offset + 500]

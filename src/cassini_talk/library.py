@@ -1049,6 +1049,8 @@ def _unreadable(directory, identifier, activity):
 
 
 def _sidecar_words(body):
+    if "items" in body and body["items"] is None:
+        return ()
     items = body.get("items")
     if not isinstance(items, list):
         raise ValueError("invalid-transcript-items")
