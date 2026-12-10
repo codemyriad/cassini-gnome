@@ -100,10 +100,11 @@ class WireTrack:
 
 
 class BrowserStreams:
-    def __init__(self, session, *, me=True, others=True, picture_enabled=None, native_me=False):
+    def __init__(self, session, *, me=True, others=True, picture_enabled=None, native_me=False, tab_only=False):
         self.session = session
         if session.capture_record is not None:
             session.capture_record.native_me = native_me
+        self.tab_only = tab_only
         self.me, self.others, self.browser = me, others, True
         self.tracks = {}
         self.declared = 0
@@ -115,6 +116,7 @@ class BrowserStreams:
         self.picture_enabled = picture_enabled
         self.picture = None
         self.local_level = None
+        self.tab_level = None
 
     def enabled(self, track):
         return (
@@ -165,6 +167,8 @@ class BrowserStreams:
         document=None,
         label_source=None,
     ):
+        if self.tab_only and kind != "tab":
+            raise ProtocolError("source", "Whole-tab capture requires tab audio")
         if identifier in self.tracks:
             raise ProtocolError("source", "Invalid or duplicate audio source")
         # Ended spans (trackEnd, refusal, or a closed transport's retirement)
@@ -186,7 +190,7 @@ class BrowserStreams:
             dormant=self.departing and kind != "microphone" and document is None,
             clock=clock,
             document=document,
-            meter=ACMeter(rate, channels) if kind == "local" else None,
+            meter=ACMeter(rate, channels) if kind in ("local", "tab") else None,
         )
         if self.enabled(track):
             with self.session.change([]):
@@ -227,7 +231,10 @@ class BrowserStreams:
                 self.session.append(track.recorded, selected, selected_offset)
                 track.recorded_at = time.monotonic()
                 if track.meter is not None and track.meter.feed(selected):
-                    self.local_level = track.meter.level
+                    if track.kind == "tab":
+                        self.tab_level = track.meter.level
+                    else:
+                        self.local_level = track.meter.level
                 if self.picture_enabled is not None and self.picture_enabled():
                     record = next(t for t in self.session.manifest["tracks"] if t["id"] == track.recorded)
                     spans = record.get("spans") or [record]

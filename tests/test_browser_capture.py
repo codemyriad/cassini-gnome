@@ -615,6 +615,64 @@ def bind_capture(peer, capture, tab=3):
     )
 
 
+@pytest.mark.parametrize("status_first", [True, False])
+def test_popup_records_same_meeting_after_gnome_stop(server, status_first):
+    from test_browser_service import meeting, wait_for
+    from test_browser_sessions import Extension
+
+    from cassini_talk.browser_service import send_packet
+
+    service, path, _ = server
+    peer = Extension(path, (3,), instance="4242:99")
+    client = BrowserAudioProxy(path=path)
+    try:
+        identifier = request(path=path)["meetings"][0]["id"]
+        with ThreadPoolExecutor(1) as pool:
+            for action in ("start", "stop"):
+                future = pool.submit(request, action, id=identifier, path=path)
+                command = peer.receive()
+                assert command["action"] == action
+                peer.answer(command)
+                future.result(DURABLE_BOUND)
+
+        key = ("4242:99", 3)
+        url = meeting()["url"]
+        assert service.stopped_calls[key][0] == url
+        row = dict(tabId=3, recording=True, mode="tab", captureId="popup")
+
+        def announce():
+            send_packet(peer.stream, dict(type="status", recording=True, sessions=[row]))
+            wait_for(lambda: service.call_captures.get(key) == ("popup", url))
+
+        if status_first:
+            announce()
+        client.handle(
+            dict(
+                type="start",
+                version=1,
+                independent=True,
+                mode="tab",
+                microphone=False,
+                captureId="popup",
+                timelineOriginMs=int(time.time() * 1000),
+            )
+        )
+        if not status_first:
+            announce()
+        # Refresh the same meeting inventory, which binds the capture again.
+        peer.inventory((3,), document="popup-document")
+        browser = next(iter(service.browsers.values()))
+        wait_for(lambda: browser.meetings[3].get("documentGeneration") == "popup-document")
+        service.policy()
+        capture = service.captures["popup"]
+        assert capture.snapshot()["recording"] and not capture.stop_requested.is_set()
+        assert (3, "popup") not in browser.stop_attempted
+        assert service.stopped_calls[key][0] == url
+    finally:
+        client.close()
+        peer.close()
+
+
 def test_a_call_stopped_while_its_browser_is_away_stays_stopped(server):
     from test_browser_service import wait_for
     from test_browser_sessions import Extension

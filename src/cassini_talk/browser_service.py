@@ -622,18 +622,21 @@ class BrowserService:
             with self.lock:
                 self._cancel_capture_pending.discard(capture_id)
 
-    def _capture_stop_reason(self, browser, tab, identity):
-        if self._stopped_identity(identity):
+    def _capture_stop_reason(self, browser, tab, identity, capture_id, *, whole_tab):
+        if not whole_tab and self._stopped_identity(identity):
             return "user"
         if self._stopping_all.is_set():
             return next(reversed(self._stop_reasons.values()), "user")
-        for command in reversed(tuple(browser.commands.values())):
+        for request_id, command in reversed(browser.commands.items()):
             if command["tabId"] != tab:
                 continue
             if (
                 command["action"] == "stop"
                 and not command.get("preserve_capture")
                 and command.get("expected") == identity
+                # Completed call Stops remain in history for late call audio.
+                # A fresh popup grant is independent of that earlier capture.
+                and (not whole_tab or request_id in browser.pending or command.get("captureId") == capture_id)
             ):
                 return command.get("reason", "user")
             break
@@ -1254,7 +1257,8 @@ class BrowserService:
             refused = target is None or (
                 identifier in self._cancelled_captures
                 or self._stopping_all.is_set()
-                or any(
+                or not target.whole_tab
+                and any(
                     capture_id == identifier and self.stopped_calls.get(key, (None,))[0] == url
                     for key, (capture_id, url) in self.call_captures.items()
                     if url is not None
@@ -1316,8 +1320,14 @@ class BrowserService:
             )
 
         if "requestId" not in packet:
-            # Only the old manual protocol lacks an echo. It needs one actual,
-            # unclaimed host ask; a popup never enters this independent channel.
+            # A whole-tab popup has its own browser grant and no host ask.
+            # This path must never open the native microphone on Start.
+            if packet.get("mode") == "tab":
+                if packet.get("microphone") is not False:
+                    raise StartCancelled("Whole-tab Start requires the microphone off")
+                self._set_capture_origin(identifier, False)
+                return None
+            # A legacy manual tracks start needs one unclaimed host ask.
             candidates = [
                 entry
                 for entry in self._native_requests.values()
@@ -1412,7 +1422,7 @@ class BrowserService:
                                 or self._stopping_all.is_set()
                             ):
                                 raise ProtocolError("state", "Recording start was cancelled")
-                            if any(
+                            if packet.get("mode") != "tab" and any(
                                 capture_id == identifier and self.stopped_calls.get(key, (None,))[0] == url
                                 for key, (capture_id, url) in self.call_captures.items()
                                 if url is not None
@@ -1540,6 +1550,7 @@ class BrowserService:
             key: value[key]
             for key in (
                 "recording",
+                "mode",
                 "tabId",
                 "path",
                 "message",
@@ -1579,6 +1590,7 @@ class BrowserService:
                     key: item[key]
                     for key in (
                         "recording",
+                        "mode",
                         "tabId",
                         "path",
                         "message",
@@ -1648,7 +1660,7 @@ class BrowserService:
             ):
                 # Keep ownership through a page-state delta, including before
                 # the audio socket opens. Explicit changes still take priority.
-                for key in ("captureId", "path"):
+                for key in ("captureId", "path", "mode"):
                     if key in old:
                         state.setdefault(key, old[key])
                 if "sessions" not in value and "stopping" in old:
@@ -1681,11 +1693,13 @@ class BrowserService:
                 # The extension announces the identity before opening its
                 # audio socket. Record origin even without a browser instance;
                 # logical ownership across reconnects also needs the instance.
-                self._bind_capture(browser, tab, capture_id)
+                self._bind_capture(browser, tab, capture_id, whole_tab=state.get("mode") == "tab")
         self._adopt_by_call(browser, states)
         for tab, state in states.items():
             owner = self.captures.get(state.get("captureId"))
             if owner is not None and not owner.finished and state.get("recording"):
+                if state.get("mode") == "tab":
+                    owner.whole_tab = True
                 owner.call_tab = tab  # Under any peer, with or without browserInstance.
         for tab in received_pages.keys() | received_documents.keys():
             owner = self.captures.get(states.get(tab, previous.get(tab, {})).get("captureId"))
@@ -1713,7 +1727,10 @@ class BrowserService:
             if tab not in received_pages and tab not in browser.meetings and browser.page_states[tab] != "closed":
                 browser.page_states.pop(tab, None)
         for tab, old in previous.items():
-            if old.get("recording") and not states.get(tab, {}).get("recording"):
+            current = states.get(tab, {})
+            if not current.get("recording") or current.get("captureId") != old.get("captureId"):
+                browser.missing_since.pop(tab, None)
+            if old.get("recording") and not current.get("recording"):
                 close = browser.notifications.pop(tab, None)
                 if close:
                     self.workers.submit(self._close_notification, close)
@@ -1842,10 +1859,12 @@ class BrowserService:
         )
         new_generation = current.get("callGeneration")
         old_url = binding[1] if active and binding and binding[1] is not None else previous.get("url")
-        changed = (
-            old_url is not None
-            and old_url != current["url"]
-            or (old_generation is not None and new_generation is not None and old_generation != new_generation)
+        address_changed = old_url is not None and old_url != current["url"]
+        whole_tab = getattr(capture, "whole_tab", False) or browser.states.get(tab, {}).get("mode") == "tab"
+        if whole_tab and not address_changed:
+            return  # A call can change within the document that owns the tab grant.
+        changed = address_changed or (
+            old_generation is not None and new_generation is not None and old_generation != new_generation
         )
         if not changed:
             return
@@ -1858,7 +1877,7 @@ class BrowserService:
         self._cancel_call(logical)
         self._clear_attempt(browser, tab)
         if active:
-            self._cancel_capture(capture_id, identity, "callEnded")
+            self._cancel_capture(capture_id, identity, "pageGone" if whole_tab else "callEnded")
 
     def _configure_signals(self, browser, capabilities):
         requested = frozenset(capabilities)
@@ -1967,7 +1986,7 @@ class BrowserService:
                 self._remember_meeting_ids(browser)
                 for tab, state in browser.states.items():
                     if state.get("recording") and isinstance(state.get("captureId"), str):
-                        self._bind_capture(browser, tab, state["captureId"])
+                        self._bind_capture(browser, tab, state["captureId"], whole_tab=state.get("mode") == "tab")
                 if browser.browser_instance is not None:
                     for (instance, tab), (capture_id, _url) in self.call_captures.items():
                         owner = self.captures.get(capture_id)
@@ -3064,7 +3083,7 @@ class BrowserService:
                     capture.lifecycle_capable = True
                 if peer is not None and "multi-stream-v1" in peer[0].capabilities:
                     capture.multistream_capable = True
-                if capture.lifecycle_capable:
+                if capture.lifecycle_capable or capture.whole_tab:
                     lifecycle = self._capture_lifecycles.setdefault(key, CallLifecycle())
                     if key not in self._capture_observed and capture.browser_lost and lifecycle.missing is None:
                         lifecycle.missing = capture.browser_lost_since
@@ -3136,6 +3155,7 @@ class BrowserService:
                         now,
                         page,
                         count,
+                        whole_tab=capture.whole_tab,
                         fallback=capture.browser_lost,
                         others=capture.others,
                         restore_ready=readiness.ready and not capture.restore_blocked,
@@ -3218,6 +3238,13 @@ class BrowserService:
                 independent = "independent-sessions-v1" in browser.capabilities
                 for tab, state in browser.states.items():
                     if not state.get("recording") or tab in browser.busy or tab in browser.scheduled:
+                        continue
+                    if state.get("mode") == "tab" or getattr(
+                        self.captures.get(state.get("captureId")), "whole_tab", False
+                    ):
+                        # The companion handles explicit tab departure for its
+                        # own sessions. A call inventory cannot end its tab grant.
+                        browser.missing_since.pop(tab, None)
                         continue
                     expected = self._expected_call(self._meeting_id(browser, tab))
                     stopped_key = (tab, state.get("captureId"))
@@ -4001,7 +4028,7 @@ class BrowserService:
             oldest = min(self._control_reconnects, key=lambda key: self._control_reconnects[key].since)
             self._control_reconnects.pop(oldest)
 
-    def _bind_capture(self, browser, tab, capture_id):
+    def _bind_capture(self, browser, tab, capture_id, *, whole_tab=False):
         # Recording status can announce this Start before its acknowledgement
         # (which may be lost). Only the current host request supplies origin;
         # neither an extension's `automatic` field nor old command history can.
@@ -4039,7 +4066,9 @@ class BrowserService:
         identity = (browser.browser_instance, tab, url)
         if owner is not None:
             owner.call_identity = identity
-        reason = self._capture_stop_reason(browser, tab, identity)
+        reason = self._capture_stop_reason(
+            browser, tab, identity, capture_id, whole_tab=whole_tab or getattr(owner, "whole_tab", False)
+        )
         if reason is not None:
             self._cancel_capture(capture_id, identity, reason)
 

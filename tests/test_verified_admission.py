@@ -823,3 +823,13 @@ def test_remote_private_writer_uses_a_real_manual_host_request(server):  # noqa:
             saved(capture)
         finally:
             client.close()
+
+
+def test_whole_tab_popup_cannot_request_a_native_microphone(broker):
+    from cassini_talk.refusals import StartCancelled
+
+    service, *_ = broker
+    packet = dict(captureId="popup", mode="tab", independent=True)
+    for start in (packet, dict(packet, microphone=True)):
+        with pytest.raises(StartCancelled):
+            service._native_start_guard(start)

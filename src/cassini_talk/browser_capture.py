@@ -79,6 +79,7 @@ class BrowserCapture:
         self.transition = threading.RLock()
         self.capture_id = None
         self.call_generation = None
+        self.whole_tab = False
         self.signal_owned = False
         # The tab a control status last bound this capture to, under any peer
         # (instance-less companions have no call_captures binding).
@@ -297,6 +298,7 @@ class BrowserCapture:
                 if session_clock is None or session_clock.origin_ms != origin:
                     session_clock = SessionClock(origin)
                 self.session_clock = session_clock
+                self.whole_tab |= message.get("mode") == "tab"
                 self.call_generation = generation
                 self.audio_connected = others_source == "browser"
                 self.starting = True
@@ -313,6 +315,7 @@ class BrowserCapture:
                 self.streams = self.host.audio_sink = BrowserStreams(
                     self.host.session,
                     me=microphone,
+                    tab_only=message.get("mode") == "tab",
                     picture_enabled=lambda: self.spectrogram.active,
                     native_me=self.native_me,
                 )
@@ -714,6 +717,9 @@ class BrowserCapture:
     def fallback(self, reason="lost", *, cause=None, detail=None):
         if reason not in ("missing", "lost"):
             raise ValueError("Invalid fallback reason")
+        if self.whole_tab:
+            # The tab grant never authorizes switching to computer sound.
+            return self.snapshot()
         loss = {}
         if reason == "lost":
             # Optional diagnostics never classify the failure or change policy.
@@ -1200,6 +1206,8 @@ class BrowserCapture:
                     self.me, self.others, self.browser_lost = me, others, lost
                     if not self.native_me and (not me or lost):
                         self.levels[0] = 0.0
+                    if self.whole_tab and not others:
+                        self.levels[1] = 0.0
                     if not lost:
                         self.browser_lost_since = None
                     retiring = {}
@@ -1307,7 +1315,9 @@ class BrowserCapture:
                 reason = stop_reason(message)
                 problem = optional_string(message.get("problem"), None, "state") or None
                 if not self.stop_requested.is_set() and message.get("failureReason") == "lost":
-                    return False
+                    if not self.whole_tab:
+                        return False
+                    reason = "tabClosed" if self.tab_closed or message.get("cause") == "tabClosed" else "error"
                 self.request_stop(arrived, reason=reason, problem=problem, user_stopped=reason == "user")
                 return True
 
@@ -1339,10 +1349,17 @@ class BrowserCapture:
                     return self.host.refuse_source(message, ProtocolError("state", "No active recording"), record=False)
                 raise ProtocolError("state", "No active recording")
             self.streams.picture = None
+            self.streams.tab_level = None
             self.streams.local_level = None
             result = self.host.handle(message)
+            if message.get("type") == "track" and message.get("kind") == "tab" and result["type"] == "ack":
+                self.whole_tab = True
             if message.get("type") == "audio" and result.get("type") == "ack":
                 self.audio_connected = True
+            if self.streams.tab_level is not None:
+                self.levels[1] = self.streams.tab_level
+            elif self.whole_tab and message.get("type") == "trackEnd":
+                self.levels[1] = 0.0
             if not self.native_me:
                 if self.streams.local_level is not None:
                     self.levels[0] = self.streams.local_level if self.me and not self.browser_lost else 0.0
@@ -1484,6 +1501,8 @@ class BrowserCapture:
         if not self.finished and self.host.session is not None:
             if self.stop_requested.is_set():
                 self.stop(user_stopped=False)
+            elif self.whole_tab:
+                self.stop(problem, reason="tabClosed" if self.tab_closed else "error", user_stopped=False)
             else:
                 try:
                     self.fallback(cause="transportClosed", detail=problem)
