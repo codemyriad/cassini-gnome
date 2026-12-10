@@ -144,6 +144,9 @@ def date_range(choice, now_ms, tz):
     return tuple(int(datetime.combine(day, time.min, zone).timestamp() * 1000) for day in dates)
 
 
+PAGE_RESULT_LIMIT = 100
+
+
 class SearchIndex:
     """One instance and SQLite connection belong to one worker thread."""
 
@@ -432,10 +435,13 @@ class SearchIndex:
         allowed=None,
         speaker_name=None,
         limit=None,
+        defer_query=False,
     ):
         """Query the currently synced library. Dates are inclusive ISO calendar dates."""
         self.passages.sync(self.current)
-        return self.passages.search(query, speaker, date_from, date_to, recording_id, allowed, speaker_name, limit)
+        return self.passages.search(
+            query, speaker, date_from, date_to, recording_id, allowed, speaker_name, limit, defer_query
+        )
 
     def page_results(self, query, *, speaker, date, starred, own, now_ms, tz, dark):
         bounds = calendar_range(date, now_ms, tz)
@@ -450,7 +456,13 @@ class SearchIndex:
             and (not bounds or date_from <= (recorded_date(m) or "") <= date_to)
         }
         passages = self.search_passages(
-            query, date_from=date_from, date_to=date_to, allowed=allowed, speaker_name=speaker
+            query,
+            date_from=date_from,
+            date_to=date_to,
+            allowed=allowed,
+            speaker_name=speaker,
+            limit=PAGE_RESULT_LIMIT,
+            defer_query=True,
         )
         title_marks = {}
         if expr := title_match_query(query):
@@ -460,8 +472,10 @@ class SearchIndex:
                 if key in allowed:
                     title_marks[key] = marked_markup(marked, dark=dark)
         # Keep context in transcript order; ranked rows point back into that projection.
+        passage_keys = {p.key for p in passages}
+        title_only = [] if speaker else sorted(title_marks.keys() - passage_keys)[: PAGE_RESULT_LIMIT - len(passages)]
         views, indexes = {}, {}
-        for key in {p.key for p in passages} | title_marks.keys():
+        for key in passage_keys.union(title_only):
             meeting = self.current[key]
             rows = []
             merges = self.passages.speaker_map(key, meeting)
@@ -502,21 +516,20 @@ class SearchIndex:
                     title_marks.get(p.key, ""),
                 )
             )
-        if not speaker:
-            for key in sorted(title_marks.keys() - {p.key for p in passages}):
-                preview = views[key][0].text if views[key] else ""
-                hits.append(
-                    SearchHit(
-                        key,
-                        -1,
-                        "",
-                        0,
-                        excerpt_markup(preview, dark=dark),
-                        excerpt_markup(preview, selected=True, dark=dark),
-                        "",
-                        title_markup=title_marks[key],
-                    )
+        for key in title_only:
+            preview = views[key][0].text if views[key] else ""
+            hits.append(
+                SearchHit(
+                    key,
+                    -1,
+                    "",
+                    0,
+                    excerpt_markup(preview, dark=dark),
+                    excerpt_markup(preview, selected=True, dark=dark),
+                    "",
+                    title_markup=title_marks[key],
                 )
+            )
         return tuple(hits), views
 
     def _check_cancelled(self):

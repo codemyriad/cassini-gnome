@@ -52,6 +52,9 @@ def test_representation_cosine_and_generation_vectors():
 
 
 class Model:
+    def cancel(self):
+        pass
+
     def count(self, _text):
         return 3
 
@@ -111,6 +114,7 @@ def test_all_query_vectors(tmp_path, monkeypatch):
                     index.db.execute(
                         "UPDATE passages SET ordinal=?,code=?,pending=0 WHERE key=?", (r["ordinal"], code, m.key)
                     )
+            passages.future.result(timeout=10)
             hits = index.search_passages(case["query"], **case["filters"])
             assert [[h.recording_id, h.ordinal, str(h.score)] for h in hits] == case["expected"]
             assert index.search_passages(case["query"], **case["filters"], limit=1) == hits[:1]
@@ -201,3 +205,109 @@ def test_speech_blocks_embedding_admission(tmp_path, monkeypatch):
         assert suspended()
         with pytest.raises(BlockingIOError), embedding_slot():
             pytest.fail("Embedding slot acquired while speech had priority")
+
+
+def test_page_bounds_dense_and_fused_passages(tmp_path, monkeypatch):
+    from threading import Event
+
+    pytest.importorskip("numpy")
+    index = SearchIndex(tmp_path / "lib", tmp_path / "cache")
+    passages = index.passages
+    monkeypatch.setattr(passages, "detect_model", lambda: None)
+    monkeypatch.setattr("cassini_talk.inference_gate.suspended", lambda: False)
+    passages.model = Model()
+    indexed = Event()
+    passages.changed = indexed.set
+    words = tuple(Word(str(i % 2), i, i + 1, "spoken") for i in range(150))
+    meeting = Meeting(id="R", directory=tmp_path / "m", title="", words=words, started_at_ms=None, duration_ms=150)
+    filters = dict(date="any", now_ms=0, tz="UTC", speaker=None, own=False, starred=None, dark=False)
+    try:
+        index.sync_page(LibrarySnapshot(meetings=(meeting,)))
+        passages.sync(index.current)
+        assert indexed.wait(10)
+        for query, count in (("unrelated", 32), ("spoken", 100)):
+            index.page_results(query, **filters)
+            passages._query_future.result(timeout=10)
+            hits, _ = index.page_results(query, **filters)
+            assert len(hits) == count
+    finally:
+        index.close()
+
+
+def test_busy_backfill_returns_lexical_then_refreshes_dense(tmp_path, monkeypatch):
+    from threading import Event
+
+    pytest.importorskip("numpy")
+    index = SearchIndex(tmp_path / "lib", tmp_path / "cache")
+    started, release, refreshed = Event(), Event(), Event()
+
+    class PausedModel(Model):
+        def encode(self, sequences):
+            if not release.is_set():
+                started.set()
+                assert release.wait(10)
+            return super().encode(sequences)
+
+    passages = index.passages
+    monkeypatch.setattr(passages, "detect_model", lambda: None)
+    monkeypatch.setattr("cassini_talk.inference_gate.suspended", lambda: False)
+    passages.model = PausedModel()
+    meeting = Meeting(
+        id="R",
+        directory=tmp_path / "m",
+        title="",
+        started_at_ms=None,
+        duration_ms=2,
+        words=(Word("A", 0, 1, "spoken"), Word("B", 1, 2, "other")),
+    )
+    try:
+        index.sync_page(LibrarySnapshot(meetings=(meeting,)))
+        passages.sync(index.current)
+        assert started.wait(10)
+        with index.db:
+            index.db.execute("UPDATE passages SET code=?,pending=0 WHERE ordinal=1", (Model().encode([[]])[0],))
+        assert [h.text for h in index.search_passages("spoken")] == ["spoken"]
+        passages.changed = refreshed.set
+        assert [h.text for h in index.search_passages("spoken")] == ["spoken"]
+        release.set()
+        passages._query_future.result(timeout=10)
+        assert refreshed.wait(10)
+        assert [h.text for h in index.search_passages("spoken")] == ["spoken", "other"]
+    finally:
+        release.set()
+        index.close()
+
+
+def test_closing_index_kills_active_embedding_child(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    from threading import Event
+    from types import SimpleNamespace
+
+    from cassini_talk.embedding_model import EmbeddingModel
+
+    index = SearchIndex(tmp_path / "lib", tmp_path / "cache")
+    monkeypatch.setitem(sys.modules, "sentencepiece", SimpleNamespace(SentencePieceProcessor=lambda **kwargs: None))
+    model = EmbeddingModel(tmp_path, index.passages.stopped)
+    index.passages.model = model
+    spawned = Event()
+    popen = subprocess.Popen
+    children = []
+
+    def launch(_args, **kwargs):
+        child = popen([sys.executable, "-c", "from threading import Event; Event().wait()"], **kwargs)
+        children.append(child)
+        spawned.set()
+        return child
+
+    monkeypatch.setattr(subprocess, "Popen", launch)
+    future = index.passages.worker.submit(model.encode, [[2, 1]])
+    try:
+        assert spawned.wait(10)
+        index.close()
+        assert future.result(timeout=10) is None
+        assert children[0].returncode < 0
+    finally:
+        for child in children:
+            child.kill()
+            child.wait()

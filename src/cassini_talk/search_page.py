@@ -688,6 +688,8 @@ class SearchPage(Adw.Bin):
     def close(self):
         self.closed = True
         self._cancelled.set()
+        if (index := self._index) is not None:
+            index.passages.stop()
         if self._entry_changed_handler:
             self.entry.disconnect(self._entry_changed_handler)
             self._entry_changed_handler = 0

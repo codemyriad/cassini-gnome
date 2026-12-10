@@ -34,11 +34,14 @@ def install(version):
 
 
 class EmbeddingModel:
-    def __init__(self, path):
+    def __init__(self, path, stopped):
         import sentencepiece
 
         self.path = path
-        self._session = Lock()
+        self.stopped = stopped
+        self._lock = Lock()
+        self._child = None
+        self._cancelled = False
         self.tokenizer = sentencepiece.SentencePieceProcessor(model_file=str(path / "tokenizer.model"))
 
     def ids(self, text, *, query=False):
@@ -51,17 +54,34 @@ class EmbeddingModel:
     def encode(self, sequences):
         from .whistle_worker import PRIVACY
 
-        with self._session:
-            result = subprocess.run(
+        with self._lock:
+            if self._cancelled or self.stopped.is_set():
+                return None
+            child = subprocess.Popen(
                 [sys.executable, "-I", str(Path(__file__).with_name("embedding_worker.py")), str(self.path)],
                 env={**os.environ, **PRIVACY},
-                input=json.dumps(sequences),
-                capture_output=True,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
-                timeout=120,
             )
-        if result.returncode:
-            if result.returncode != 75:
-                logging.getLogger(__name__).warning("Embedding worker exited with status %d", result.returncode)
+            self._child = child
+        try:
+            stdout, _ = child.communicate(json.dumps(sequences), timeout=120)
+        finally:
+            with self._lock:
+                self._child = None
+                if child.poll() is None:
+                    child.kill()
+            child.wait()
+        if child.returncode:
+            if child.returncode != 75 and not self.stopped.is_set():
+                logging.getLogger(__name__).warning("Embedding worker exited with status %d", child.returncode)
             return None
-        return [bytes.fromhex(code) if code else None for code in json.loads(result.stdout)]
+        return [bytes.fromhex(code) if code else None for code in json.loads(stdout)]
+
+    def cancel(self):
+        with self._lock:
+            self._cancelled = True
+            if self._child is not None:
+                self._child.kill()
