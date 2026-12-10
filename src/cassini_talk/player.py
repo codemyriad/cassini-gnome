@@ -51,6 +51,7 @@ class Player(GObject.Object):
         self._bus_handler = bus.connect("message", self._on_message)
         self._tick_id = 0
         self._prerolled = False
+        self.seek_origin = None
         self._pending_seek: int | None = None
         self._at_end = False
         self._range_end = None
@@ -81,6 +82,7 @@ class Player(GObject.Object):
         self._pending_seek = None
         self._at_end = False
         self._seek_seqnum = self._flush_seqnum = self._eos_seqnum = None
+        self.seek_origin = None
         self.position = 0
         missing = runtime.missing_gst_elements(Gst.ElementFactory.find, runtime.playback_elements(uri))
         if missing:
@@ -164,6 +166,7 @@ class Player(GObject.Object):
         self._span = (end_ms, on_done)
         self._stale_segment = False
         self._at_end = False
+        self.seek_origin = None
         self.position = start_ms
         if not self._prerolled:
             self._pending_seek = start_ms
@@ -208,7 +211,7 @@ class Player(GObject.Object):
         self._pipeline.set_state(Gst.State.NULL)
         self.playing = False
 
-    def seek(self, ms: int):
+    def seek(self, ms: int, *, origin=None):
         ms = max(0, int(ms))
         if self.duration:
             ms = min(ms, self.duration)
@@ -221,6 +224,7 @@ class Player(GObject.Object):
                 self._span = None
         # Let the listening controller classify the seek before its position
         # notification can overwrite the last non-sample listening position.
+        self.seek_origin = origin
         self.position = ms
         if not self._prerolled:
             self._pending_seek = ms

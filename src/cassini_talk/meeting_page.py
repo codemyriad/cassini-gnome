@@ -20,6 +20,7 @@ from .live_transcript_view import LiveTranscriptView
 from .markup_runs import bridge_link_spaces
 from .meeting_text import (
     FollowRows,
+    PlaybackWords,
     background_runs,
     build_find_row_highlights,
     changed_header_rows,
@@ -27,7 +28,7 @@ from .meeting_text import (
     match_owner,
     reading_markup,
     reading_markup_signature,
-    reading_word,
+    reading_target,
     row_caption,
 )
 from .moments_card import MomentsCard
@@ -311,6 +312,9 @@ class MeetingPage(Adw.NavigationPage):
         self._star_menu_state = None
         self._more_menu_inputs = None
         self._reading_index = -1
+        self._playback_words = PlaybackWords(())
+        self._active_word_index = -1
+        self._clicked_word = None
         self._follow_rows = FollowRows(())
         self._turns = ()
         self._header_signature = None
@@ -656,6 +660,7 @@ class MeetingPage(Adw.NavigationPage):
             for handler in self._signals:
                 self.player.disconnect(handler)
             self._signals.clear()
+        self._clicked_word = None
         self.player = player
         self._signals = [
             self.player.connect("notify::" + name, self._position) for name in ("position", "playing", "duration")
@@ -1387,6 +1392,7 @@ class MeetingPage(Adw.NavigationPage):
             self.player.position if position is None else position,
             lambda speaker: self.meeting.speaker_for(speaker).name,
             dark=Adw.StyleManager.get_default().get_dark(),
+            active_index=self._active_word_index,
             chip_links=self._exact,
             row_highlights=row_hl,
             hide_aside=self._aside_hider(turn),
@@ -1403,6 +1409,7 @@ class MeetingPage(Adw.NavigationPage):
                 self.player.position,
                 lambda speaker: self.meeting.speaker_for(speaker).name,
                 dark=Adw.StyleManager.get_default().get_dark(),
+                active_index=self._active_word_index,
                 row_highlights=row_hl,
                 hide_aside=self._aside_hider(turn),
             ),
@@ -1846,12 +1853,20 @@ class MeetingPage(Adw.NavigationPage):
 
     def _word_clicked(self, turn, uri):
         try:
-            word = reading_word(turn, uri)
+            word, source_index = reading_target(turn, uri)
         except (ValueError, IndexError):
             return True
         if not self.window._ensure_player(self.meeting):
             return True
-        GLib.idle_add(lambda: (self.player.seek(word.start_ms), False)[1])
+        layout, player = self._turns, self.player
+
+        def seek_word():
+            if not self._closed and self._turns is layout and self.player is player:
+                self._clicked_word = (word, source_index, turn.index)
+                player.seek(word.start_ms, origin=self._clicked_word)
+            return GLib.SOURCE_REMOVE
+
+        GLib.idle_add(seek_word)
         return True
 
     def refresh_live(self, blank=None):
@@ -2141,6 +2156,8 @@ class MeetingPage(Adw.NavigationPage):
                 self.list.set_turns(layout, common)
             elif removed or additions:
                 self.store.splice(common, removed, additions)
+            self._clicked_word = None
+            self._playback_words = getattr(layout, "playback", None) or PlaybackWords(layout)
             self._turns = layout
             self._follow_rows = getattr(layout, "follow", None) or FollowRows(layout)
             if self._find_query:
@@ -2600,6 +2617,18 @@ class MeetingPage(Adw.NavigationPage):
         positions = self._turn_rows.get(turn.index, ()) if turn else ()
         if loaded_here and positions and listen._current(position_ms) is not None:
             index = max(min(positions), min(index, max(positions)))
+        self._active_word_index = self._playback_words.at(position_ms) if loaded_here else -1
+        if self._clicked_word is not None:
+            word, source_index, clicked_row = self._clicked_word
+            if (
+                loaded_here
+                and self.player.seek_origin is self._clicked_word
+                and word.start_ms <= position_ms < word.end_ms
+            ):
+                self._active_word_index = source_index
+                index = clicked_row
+            else:
+                self._clicked_word = None
         explicit_seek = loaded_here and property is not None and property.name == "position" and not playing_here
         resumed = playing_here and not getattr(self, "_was_playing", False)
         self._was_playing = playing_here

@@ -104,6 +104,7 @@ def test_paused_and_within_word_ticks_do_not_replace_existing_label_markup(monke
     monkeypatch.setattr(Adw.StyleManager, "get_default", lambda: SimpleNamespace(get_dark=lambda: False))
     row = turn(0, "a")
     page = SimpleNamespace(
+        _active_word_index=0,
         player=SimpleNamespace(position=10),
         meeting=SimpleNamespace(),
         _turn_markup=Mock(return_value="word"),
@@ -152,6 +153,7 @@ def test_mapping_and_inherited_colour_refresh_separator_markup_without_repeated_
     row = turn(0, "a")
     markup = '<a href="item:0">Before</a> <a href="item:1">after</a>'
     page = SimpleNamespace(
+        _active_word_index=0,
         player=SimpleNamespace(position=500),
         meeting=SimpleNamespace(),
         _turn_markup=Mock(return_value=markup),
