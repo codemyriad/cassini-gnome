@@ -2,7 +2,6 @@
 """App-owned search weights, using the same verified background installer as speech."""
 
 import errno
-import os
 import socket
 from urllib.error import URLError
 
@@ -24,24 +23,28 @@ class EmbeddingModels(SpeechModels):
         try:
             super()._download()
         except OSError as error:
+            if self.download_cancelled.is_set():
+                from concurrent.futures import CancelledError
+
+                raise CancelledError() from error
             reason = error.reason if isinstance(error, URLError) else error
-            if isinstance(reason, TimeoutError):
-                code = errno.ETIMEDOUT
-            elif isinstance(reason, socket.gaierror):
-                code = errno.ENETUNREACH
-            elif isinstance(reason, InsufficientSpace):
-                code = errno.ENOSPC
+            code = getattr(reason, "errno", None)
+            if isinstance(reason, TimeoutError) or code == errno.ETIMEDOUT:
+                detail = "models.semanticSearch.downloadTimedOut"
+            elif isinstance(reason, socket.gaierror) or code in (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN):
+                detail = "models.semanticSearch.downloadOffline"
+            elif isinstance(reason, InsufficientSpace) or code == errno.ENOSPC:
+                detail = "models.semanticSearch.downloadNoSpace"
             else:
-                code = getattr(reason, "errno", None)
-            if code and code > 0:
-                self._change(detail=os.strerror(code))
+                detail = "models.semanticSearch.downloadFailed"
+            self._change(detail=detail)
             raise
 
     def remove(self):
         with self.lock:
             if self.cancelled.is_set() or self._state["busy"] or not self._state["downloaded"]:
                 return False
-            self._change(busy=True, error=False, detail=None)
+            self._change(busy=True, error=False, detail="models.semanticSearch.removeFailed")
             self._launch(self._remove)
             return True
 
@@ -51,5 +54,5 @@ class EmbeddingModels(SpeechModels):
 
     def download(self):
         with self.lock:
-            self._change(detail=None)
+            self._change(detail="models.semanticSearch.downloadFailed")
             return super().download()

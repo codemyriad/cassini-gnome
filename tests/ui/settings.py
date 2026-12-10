@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
@@ -49,24 +50,11 @@ def labels(widget):
     return values
 
 
-def check_embedding_controls(app, path):
-    from types import SimpleNamespace
-
+def check_embedding_controls(dialog, state, events):
     from cassini_talk import embedding_model as pin
-    from cassini_talk.settings_dialog import SettingsDialog
     from cassini_talk.strings import text
 
-    state = dict(downloaded=False, error=False, busy=False, downloading=False, percent=0)
-    events = []
-    model = SimpleNamespace(
-        snapshot=lambda: state,
-        download=lambda: events.append("download"),
-        cancel_download=lambda: events.append("cancel"),
-        remove=lambda: events.append("remove"),
-    )
     confirmations = []
-    app.embedding_models = model
-    dialog = SettingsDialog(app, service_path=path)
     assert dialog.embedding_row.get_title() == text("models.semanticSearch.name")
     dialog.embedding_action.emit("clicked")
     state.update(downloading=True, busy=True, percent=45)
@@ -84,7 +72,6 @@ def check_embedding_controls(app, path):
     assert (name, size) == (text("models.semanticSearch.name"), pin.INSTALLED_BYTES)
     confirmed()
     assert events[-1] == "remove"
-    dialog.close()
 
 
 with tempfile.TemporaryDirectory() as temporary:
@@ -136,9 +123,17 @@ with tempfile.TemporaryDirectory() as temporary:
     from cassini_talk.library import library_root
     from cassini_talk.settings_dialog import SettingsDialog, path_caption
 
-    with patch.object(app, "embedding_models", None):
-        check_embedding_controls(app, path)
-    dialog = SettingsDialog(app, service_path=path)
+    state = dict(downloaded=False, error=False, busy=False, downloading=False, percent=0)
+    events = []
+    model = SimpleNamespace(
+        snapshot=lambda: state,
+        download=lambda: events.append("download"),
+        cancel_download=lambda: events.append("cancel"),
+        remove=lambda: events.append("remove"),
+    )
+    with patch.object(app, "embedding_models", model):
+        dialog = SettingsDialog(app, service_path=path)
+        check_embedding_controls(dialog, state, events)
     dialog.present(window)
     until(lambda: dialog._future is None and window.get_width() >= 1000)
     assert len(dialog.pages) == 4

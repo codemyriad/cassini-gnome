@@ -438,8 +438,8 @@ class SettingsDialog(Adw.PreferencesDialog):
             status = text("format.size.download", size=size(DOWNLOAD_BYTES))
             action = "common.tryAgain" if state["error"] else "models.download"
         if state["error"]:
-            status = state.get("detail") or text("common.tryAgain")
-        self.embedding_row.set_subtitle(status)
+            status = text(state.get("detail") or "models.semanticSearch.downloadFailed")
+        self.embedding_row.set_subtitle(text("models.semanticSearch.description.short") + "\n" + status)
         self.embedding_action.set_label(text(action))
         remove_style(self.embedding_action, action == "models.remove")
         self.embedding_action.set_sensitive(not state["busy"] or state["downloading"])

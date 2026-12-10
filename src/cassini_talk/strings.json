@@ -39349,6 +39349,198 @@
      "text": "Pesquisa semântica"
     }
    }
+  },
+  {
+   "id": "models.semanticSearch.description.short",
+   "en": "Find passages by meaning, on your device.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "description",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Trova passaggi per significato, sul tuo dispositivo."
+    },
+    "fr": {
+     "text": "Trouvez des passages par leur sens, sur votre appareil."
+    },
+    "es": {
+     "text": "Encuentra pasajes por su significado, en tu dispositivo."
+    },
+    "pt-BR": {
+     "text": "Encontre trechos pelo significado, no seu dispositivo."
+    },
+    "pt-PT": {
+     "text": "Encontre excertos pelo significado, no seu dispositivo."
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.downloadFailed",
+   "en": "Couldn’t download the search model. Search by words still works.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Impossibile scaricare il modello di ricerca. La ricerca per parole continua a funzionare."
+    },
+    "fr": {
+     "text": "Impossible de télécharger le modèle de recherche. La recherche par mots fonctionne toujours."
+    },
+    "es": {
+     "text": "No se pudo descargar el modelo de búsqueda. La búsqueda por palabras sigue funcionando."
+    },
+    "pt-BR": {
+     "text": "Não foi possível baixar o modelo de busca. A busca por palavras continua funcionando."
+    },
+    "pt-PT": {
+     "text": "Não foi possível transferir o modelo de pesquisa. A pesquisa por palavras continua a funcionar."
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.downloadTimedOut",
+   "en": "The download timed out. Try again. Search by words still works.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Il tempo per il download è scaduto. Riprova. La ricerca per parole continua a funzionare."
+    },
+    "fr": {
+     "text": "Le téléchargement a expiré. Réessayez. La recherche par mots fonctionne toujours."
+    },
+    "es": {
+     "text": "Se agotó el tiempo de descarga. Inténtalo de nuevo. La búsqueda por palabras sigue funcionando."
+    },
+    "pt-BR": {
+     "text": "O tempo de download acabou. Tente novamente. A busca por palavras continua funcionando."
+    },
+    "pt-PT": {
+     "text": "O tempo de transferência terminou. Tente novamente. A pesquisa por palavras continua a funcionar."
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.downloadOffline",
+   "en": "No connection. Connect to the internet and try again. Search by words still works.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Nessuna connessione. Connettiti a internet e riprova. La ricerca per parole continua a funzionare."
+    },
+    "fr": {
+     "text": "Aucune connexion. Connectez-vous à internet et réessayez. La recherche par mots fonctionne toujours."
+    },
+    "es": {
+     "text": "Sin conexión. Conéctate a internet e inténtalo de nuevo. La búsqueda por palabras sigue funcionando."
+    },
+    "pt-BR": {
+     "text": "Sem conexão. Conecte-se à internet e tente novamente. A busca por palavras continua funcionando."
+    },
+    "pt-PT": {
+     "text": "Sem ligação. Ligue-se à internet e tente novamente. A pesquisa por palavras continua a funcionar."
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.downloadNoSpace",
+   "en": "There isn’t enough free space to download the search model. Free some space and try again.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Non c’è abbastanza spazio libero per scaricare il modello di ricerca. Libera spazio e riprova."
+    },
+    "fr": {
+     "text": "Il n’y a pas assez d’espace libre pour télécharger le modèle de recherche. Libérez de l’espace et réessayez."
+    },
+    "es": {
+     "text": "No hay suficiente espacio libre para descargar el modelo de búsqueda. Libera espacio e inténtalo de nuevo."
+    },
+    "pt-BR": {
+     "text": "Não há espaço livre suficiente para baixar o modelo de busca. Libere espaço e tente novamente."
+    },
+    "pt-PT": {
+     "text": "Não há espaço livre suficiente para transferir o modelo de pesquisa. Liberte espaço e tente novamente."
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.removeFailed",
+   "en": "Couldn’t remove the search model. Try again.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Impossibile rimuovere il modello di ricerca. Riprova."
+    },
+    "fr": {
+     "text": "Impossible de supprimer le modèle de recherche. Réessayez."
+    },
+    "es": {
+     "text": "No se pudo quitar el modelo de búsqueda. Inténtalo de nuevo."
+    },
+    "pt-BR": {
+     "text": "Não foi possível remover o modelo de busca. Tente novamente."
+    },
+    "pt-PT": {
+     "text": "Não foi possível remover o modelo de pesquisa. Tente novamente."
+    }
+   }
   }
  ]
 }

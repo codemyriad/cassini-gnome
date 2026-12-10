@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The desktop download pin and Preferences controls for local semantic search."""
 
+import errno
+import socket
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -59,5 +61,33 @@ def test_model_controller_tracks_verified_publication_and_removal(tmp_path):
         manager._thread.join(5)
         assert not manager.snapshot()["downloaded"]
         assert operations == ["install", "remove"]
+    finally:
+        manager.close()
+
+
+@pytest.mark.parametrize(
+    ("exception", "message"),
+    [
+        (TimeoutError(), "models.semanticSearch.downloadTimedOut"),
+        (socket.gaierror(), "models.semanticSearch.downloadOffline"),
+        (OSError(errno.ENOSPC, "full"), "models.semanticSearch.downloadNoSpace"),
+        (ValueError("pin mismatch"), "models.semanticSearch.downloadFailed"),
+    ],
+)
+def test_download_failures_keep_lexical_available(tmp_path, exception, message):
+    from cassini_talk.embedding_models import EmbeddingModels
+
+    def fail(**_):
+        raise exception
+
+    store = SimpleNamespace(_directory=lambda *_: tmp_path / "absent", fetch_manifest=fail)
+    manager = EmbeddingModels(lambda: None, store=store)
+    try:
+        manager.wait_inspected()
+        manager.download()
+        manager._thread.join(5)
+        state = manager.snapshot()
+        assert state["error"] and state["detail"] == message
+        assert not state["downloaded"] and not state["busy"]
     finally:
         manager.close()
