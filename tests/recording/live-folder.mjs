@@ -217,7 +217,9 @@ try {
   throw new Error(`Virtual microphone fixture failed before browser capture: ${error.message}. See microphone-producer.log and pulse-server.log.`, {cause: error});
  }
  const flags = ['--no-sandbox', '--ozone-platform=x11', '--autoplay-policy=no-user-gesture-required', '--allow-loopback-in-peer-connection', '--disable-features=WebRtcHideLocalIpsWithMdns'];
- context = await chromium.launchPersistentContext(profile, {channel: 'chromium', headless: false, ignoreDefaultArgs: ['--mute-audio'], args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, ...flags]});
+ // The meeting browser alone gets a fake capture device: its page microphone only gives Me provenance (below).
+ const meetingFlags = [...flags, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'];
+ context = await chromium.launchPersistentContext(profile, {channel: 'chromium', headless: false, ignoreDefaultArgs: ['--mute-audio'], args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, ...meetingFlags]});
  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
  assert.equal(new URL(worker.url()).host, id);
  worker.on('console', message => evidence.console.push(message.text()));
@@ -228,6 +230,24 @@ try {
  await meeting.addInitScript(observeExtension);
  for (const page of [meeting, remote]) await page.goto(`http://127.0.0.1:${server.address().port}/`);
  await meeting.evaluate(title => {document.title = title;}, TITLE);
+ // Hook revision 4 (companion 0.2.43) records Me only from a source with microphone provenance,
+ // but the hash-pinned scenarios/product-topologies.mjs sends a bare oscillator as localTone. Its
+ // first MediaStreamDestination (the localTone) therefore also takes a zero-gain page microphone,
+ // as a page that processes its microphone through WebAudio does. Same as cassini-mac (D-1388).
+ await meeting.evaluate(async () => {
+  const microphone = await navigator.mediaDevices.getUserMedia({audio: true});
+  const create = AudioContext.prototype.createMediaStreamDestination;
+  window.cassiniPageMicrophone = {microphone, nodes: []};
+  AudioContext.prototype.createMediaStreamDestination = function (...args) {
+   AudioContext.prototype.createMediaStreamDestination = create;
+   const destination = Reflect.apply(create, this, args);
+   const input = this.createMediaStreamSource(microphone), silent = this.createGain();
+   silent.gain.value = 0;
+   input.connect(silent).connect(destination);
+   window.cassiniPageMicrophone.nodes.push(input, silent);
+   return destination;
+  };
+ });
  let folder = null;
  const app = {
   name: 'gnome', nativeTones: {microphone: MICROPHONE_HZ},

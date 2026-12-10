@@ -64,7 +64,7 @@ try {
     channel:'chromium', headless:false,
     args:[`--disable-extensions-except=${root}/browser-extension`,`--load-extension=${root}/browser-extension`,
       '--autoplay-policy=no-user-gesture-required','--allow-loopback-in-peer-connection',
-      '--disable-features=WebRtcHideLocalIpsWithMdns','--no-sandbox','--ozone-platform=x11',...(process.env.CASSINI_TALK_ONLY ? ['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'] : [])]
+      '--disable-features=WebRtcHideLocalIpsWithMdns','--no-sandbox','--ozone-platform=x11','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']
   });
   const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   worker.on('console',msg=>evidence.console.push({source:'worker',text:msg.text()}));
@@ -86,7 +86,8 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.click('#join');
   }
-  await meeting.evaluate(()=>join(440));
+  // A page-processed microphone: hook revision 4 (0.2.43) records Me only with microphone provenance.
+  await meeting.evaluate(()=>join(440,'processed'));
   await remote.evaluate(()=>join(880));
   const offer=await meeting.evaluate(async()=>{await meeting.pc.setLocalDescription(await meeting.pc.createOffer());return meeting.description();});
   const answer=await remote.evaluate(async offer=>{await meeting.pc.setRemoteDescription(offer);await meeting.pc.setLocalDescription(await meeting.pc.createAnswer());return meeting.description();},offer);

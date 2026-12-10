@@ -2,17 +2,28 @@
 <button id="join">Join test meeting</button><audio id="remote" autoplay></audio>
 <script>
 window.meeting = {};
+// captured: false sends a bare WebAudio tone (a far end, never Me); true sends the capture
+// device unprocessed; 'processed' sends the tone from a page-processed microphone, so Me keeps
+// the microphone provenance hook revision 4 (companion 0.2.43) requires.
 window.join = async (frequency, captured = false) => {
   const context = new AudioContext({sampleRate: 48000});
   await context.resume();
+  // Zero gain: the microphone gives the graph its provenance, the oscillator its sound.
+  let microphone = null;
+  if (captured === 'processed') {
+    const input = context.createMediaStreamSource(await navigator.mediaDevices.getUserMedia({audio: true}));
+    microphone = context.createGain(); microphone.gain.value = 0;
+    input.connect(microphone);
+  }
   function tone(hz) {
     const oscillator = context.createOscillator(); oscillator.frequency.value = hz;
     const gain = context.createGain(); gain.gain.value = 0.2;
     const destination = context.createMediaStreamDestination();
+    if (microphone) microphone.connect(destination);
     oscillator.connect(gain).connect(destination); oscillator.start();
     return {oscillator, destination, track: destination.stream.getAudioTracks()[0]};
   }
-  const source = captured
+  const source = captured === true
     // Unprocessed, so the recorded Me is the capture device's exact test tone.
     ? {track: (await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}})).getAudioTracks()[0]}
     : tone(frequency);
@@ -30,7 +41,7 @@ window.join = async (frequency, captured = false) => {
     });
     return pc.localDescription.toJSON();
   }
-  window.meeting = {context, pc, sender, source, tone, description,
+  window.meeting = {context, microphone, pc, sender, source, tone, description,
     replace: async hz => { const next = tone(hz); await sender.replaceTrack(next.track); source.track.stop(); window.meeting.source = next; },
     mute: enabled => { sender.track.enabled = !enabled; }};
 };
