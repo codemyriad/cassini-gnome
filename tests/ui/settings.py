@@ -49,6 +49,44 @@ def labels(widget):
     return values
 
 
+def check_embedding_controls(app, path):
+    from types import SimpleNamespace
+
+    from cassini_talk import embedding_model as pin
+    from cassini_talk.settings_dialog import SettingsDialog
+    from cassini_talk.strings import text
+
+    state = dict(downloaded=False, error=False, busy=False, downloading=False, percent=0)
+    events = []
+    model = SimpleNamespace(
+        snapshot=lambda: state,
+        download=lambda: events.append("download"),
+        cancel_download=lambda: events.append("cancel"),
+        remove=lambda: events.append("remove"),
+    )
+    confirmations = []
+    app.embedding_models = model
+    dialog = SettingsDialog(app, service_path=path)
+    assert dialog.embedding_row.get_title() == text("models.semanticSearch.name")
+    dialog.embedding_action.emit("clicked")
+    state.update(downloading=True, busy=True, percent=45)
+    dialog.render_embedding()
+    assert dialog.embedding_progress.get_visible() and dialog.embedding_progress.get_fraction() == 0.45
+    dialog.embedding_action.emit("clicked")
+    state.update(downloading=False, busy=False, downloaded=True)
+    dialog.render_embedding()
+    assert not dialog.embedding_progress.get_visible()
+    assert dialog.embedding_action.has_css_class("flat")
+    with patch.object(dialog, "_ask_remove", side_effect=lambda *args: confirmations.append(args)):
+        dialog.embedding_action.emit("clicked")
+    assert events == ["download", "cancel"]
+    name, size, confirmed = confirmations.pop()
+    assert (name, size) == (text("models.semanticSearch.name"), pin.INSTALLED_BYTES)
+    confirmed()
+    assert events[-1] == "remove"
+    dialog.close()
+
+
 with tempfile.TemporaryDirectory() as temporary:
     tmp = Path(temporary)
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(tmp / "fixtures")], check=True)
@@ -98,6 +136,8 @@ with tempfile.TemporaryDirectory() as temporary:
     from cassini_talk.library import library_root
     from cassini_talk.settings_dialog import SettingsDialog, path_caption
 
+    with patch.object(app, "embedding_models", None):
+        check_embedding_controls(app, path)
     dialog = SettingsDialog(app, service_path=path)
     dialog.present(window)
     until(lambda: dialog._future is None and window.get_width() >= 1000)

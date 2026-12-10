@@ -564,7 +564,7 @@ class ModelStore:
                     _json(metadata, dict(url=artifact.url, sha256=artifact.sha256, etag=response.headers.get("ETag")))
                     count = offset
                     try:
-                        while True:
+                        while count < artifact.size:
                             _cancelled(event)
                             block = response.read1(BLOCK)
                             if not block:

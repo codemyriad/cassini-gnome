@@ -398,10 +398,70 @@ class SettingsDialog(Adw.PreferencesDialog):
             self.render_models()
         page.add(speech)
         self._speakers_models(page)
+        if getattr(self.app, "embedding_models", None) is not None:
+            self._embedding_row(page)
         self.transcription_footnote = footnote("settings.transcription.footnote")
         page.add(self.transcription_footnote)
         # Source/unsupported-architecture builds never claim an absent bundle.
         self.whistle.set_visible(self.app.writing_available)
+
+    def _embedding_row(self, page):
+        name = text("models.semanticSearch.name")
+        group = Adw.PreferencesGroup()
+        self.embedding_row = Adw.ActionRow(title=name, use_markup=False)
+        self.embedding_action = Gtk.Button(valign=Gtk.Align.CENTER)
+        self.embedding_action.connect("clicked", self._embedding_action)
+        self.embedding_row.add_suffix(self.embedding_action)
+        self.embedding_progress = Gtk.ProgressBar()
+        self.embedding_progress.update_property(
+            [Gtk.AccessibleProperty.LABEL], [text("models.downloading.a11y", model=name)]
+        )
+        group.add(self.embedding_row)
+        group.add(self.embedding_progress)
+        page.add(group)
+        self.render_embedding()
+
+    def render_embedding(self):
+        if not hasattr(self, "embedding_row"):
+            return
+        from .embedding_model import DOWNLOAD_BYTES
+        from .ux_formats import size
+
+        state = self.app.embedding_models.snapshot()
+        if state["downloading"]:
+            status = text("models.status.downloading", percent=state["percent"])
+            action = "common.cancel"
+        elif state["downloaded"]:
+            status = text("models.status.downloaded")
+            action = "models.remove"
+        else:
+            status = text("format.size.download", size=size(DOWNLOAD_BYTES))
+            action = "common.tryAgain" if state["error"] else "models.download"
+        if state["error"]:
+            status = state.get("detail") or text("common.tryAgain")
+        self.embedding_row.set_subtitle(status)
+        self.embedding_action.set_label(text(action))
+        remove_style(self.embedding_action, action == "models.remove")
+        self.embedding_action.set_sensitive(not state["busy"] or state["downloading"])
+        self.embedding_progress.set_visible(state["downloading"])
+        self.embedding_progress.set_fraction(state["percent"] / 100)
+
+    def _embedding_action(self, *_):
+        from .embedding_model import INSTALLED_BYTES
+
+        models = self.app.embedding_models
+        state = models.snapshot()
+        if state["downloading"]:
+            models.cancel_download()
+        elif removable(models):
+
+            def confirmed():
+                if removable(models):
+                    models.remove()
+
+            self._ask_remove(text("models.semanticSearch.name"), INSTALLED_BYTES, confirmed)
+        elif not state["busy"]:
+            models.download()
 
     def _speakers_models(self, page):
         if self.app.diarization_models is None:

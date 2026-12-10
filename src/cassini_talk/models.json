@@ -78,7 +78,7 @@
       }
     },
     "cohere-transcribe-2-nano-q4km-v1": {
-      "name": "Cohere Transcribe 2 Nano — Q4_K_M",
+      "name": "Cohere Transcribe 2 Nano \u2014 Q4_K_M",
       "license": "Apache-2.0",
       "source_sha256": "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81",
       "files": {
@@ -89,6 +89,33 @@
           "artifactSHA256": "6cd765b832c189f93eedbc28c309ec7e38c057d359ca43e955660237a2848ef7",
           "artifactKey": "models/files/6cd765b832c189f93eedbc28c309ec7e38c057d359ca43e955660237a2848ef7/cohere-transcribe-2.0-nano-Q4_K_M.gguf.zst",
           "url": "https://dist.gocassini.com/models/files/6cd765b832c189f93eedbc28c309ec7e38c057d359ca43e955660237a2848ef7/cohere-transcribe-2.0-nano-Q4_K_M.gguf.zst"
+        }
+      }
+    },
+    "embeddinggemma-2-text-int8": {
+      "source_sha256": "89cef0454bc6e723f9f7fc53df0e2c881ba672fd00d8678c02d677f0b1ebee2c",
+      "license": "Apache-2.0",
+      "files": {
+        "model_quantized.onnx": {
+          "size": 495165,
+          "sha256": "d06edd601f851c633a2519304cbeb8dc6170d7ceb61b436625c17fb9b6e74953",
+          "downloadBytes": 24610,
+          "artifactSHA256": "8f912d26b82373cdfd247def50560fd557ff8aa4b1577f2b6c00420c7dd29019",
+          "url": "https://dist.gocassini.com/models/files/8f912d26b82373cdfd247def50560fd557ff8aa4b1577f2b6c00420c7dd29019/model_quantized.onnx.zst"
+        },
+        "model_quantized.onnx_data": {
+          "size": 313724928,
+          "sha256": "278a7ff1248c3618e4bd11a607fc54f7bdc7778854230f3956d3f86bd9db4f3b",
+          "downloadBytes": 286514764,
+          "artifactSHA256": "27f17e9f046dbcd0d65ebc770eb1b365423428c7c747bbdc902272187cdf7b43",
+          "url": "https://dist.gocassini.com/models/files/27f17e9f046dbcd0d65ebc770eb1b365423428c7c747bbdc902272187cdf7b43/model_quantized.onnx_data.zst"
+        },
+        "tokenizer.model": {
+          "size": 4689013,
+          "sha256": "e594c8a90eb08d8bda498ff4747977dc827ae0c3c56b5c0d41a605a22d02ef03",
+          "downloadBytes": 2194091,
+          "artifactSHA256": "c6886ebe170620f8d875a316b36427438babecaa2137a34e183ff4e4775220d8",
+          "url": "https://dist.gocassini.com/models/files/c6886ebe170620f8d875a316b36427438babecaa2137a34e183ff4e4775220d8/tokenizer.model.zst"
         }
       }
     }

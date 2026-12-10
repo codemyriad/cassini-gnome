@@ -39317,6 +39317,38 @@
      "text": "Outros"
     }
    }
+  },
+  {
+   "id": "models.semanticSearch.name",
+   "en": "Semantic search",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D-1395",
+   "note": "Settings model download row title on desktop and phones. The same title is used for either model tier.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Ricerca semantica"
+    },
+    "fr": {
+     "text": "Recherche sémantique"
+    },
+    "es": {
+     "text": "Búsqueda semántica"
+    },
+    "pt-BR": {
+     "text": "Busca semântica"
+    },
+    "pt-PT": {
+     "text": "Pesquisa semântica"
+    }
+   }
   }
  ]
 }

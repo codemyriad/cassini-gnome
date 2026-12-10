@@ -13,7 +13,7 @@ from fractions import Fraction
 from heapq import nsmallest
 from threading import Event, Lock
 
-from .embedding_model import FILES, MODEL, REVISION, EmbeddingModel
+from .embedding_model import DECODED_FILES, MODEL_ID, REVISION, EmbeddingModel
 from .model_download import ModelStore, model_root
 from .passages import SPACE, chunks, cosines, embed_key, fuse
 from .speaker_merges import resolve_merges
@@ -79,9 +79,9 @@ class PassageIndex:
         self.speakers = {}
 
     def detect_model(self):
-        path = model_root() / MODEL / REVISION
+        path = model_root() / MODEL_ID / REVISION
         try:
-            stats = ((path / name).stat() for name in (*FILES, ".cassini-model.json"))
+            stats = ((path / name).stat() for name in (*DECODED_FILES, ".cassini-model.json"))
             signature = tuple((st.st_ino, st.st_size, st.st_ctime_ns) for st in stats)
         except OSError:
             signature = None
@@ -92,7 +92,7 @@ class PassageIndex:
             if signature:
                 store = ModelStore(user_agent="CassiniTalk/local")
                 try:
-                    if store.installed(MODEL, REVISION, expected_files=FILES):
+                    if store.installed(MODEL_ID, REVISION, expected_files=DECODED_FILES):
                         self.model = EmbeddingModel(path, self.stopped)
                 except (ImportError, OSError, RuntimeError, ValueError):
                     LOG.exception("Local search tokenizer unavailable")
