@@ -89,7 +89,6 @@
       <description>
         <ul>
           <li>Follow Transcript so far with live speaker labels while recording when your computer has processing time to spare</li>
-          <li>Choose Cohere Transcribe 2 Nano to write down meetings locally in 14 languages</li>
           <li>Download EmbeddingGemma 2 under Semantic search in Preferences to find passages by meaning on your computer</li>
           <li>Mark moments during a recording and return to them while listening</li>
           <li>Use participant names from Nextcloud Talk with Browser Companion 0.2.40</li>

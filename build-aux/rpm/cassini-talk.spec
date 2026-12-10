@@ -242,7 +242,7 @@ python3 sherpa/fetch.py --cache .sherpa-cache --verify %{buildroot}%{_libdir}/ca
 %changelog
 * Thu Dec 10 2026 Silvio Tomatis <silviot@gmail.com> - 0.4.4-1
 - Show live transcripts and speakers while recording.
-- Add Cohere Transcribe 2 Nano and local semantic search.
+- Add local semantic search.
 - Update Browser Companion to 0.2.40 and improve recording reliability.
 
 * Mon Nov 16 2026 Silvio Tomatis <silviot@gmail.com> - 0.4.3-1
