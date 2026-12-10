@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -32,6 +33,9 @@ from painted import painted_node  # noqa: E402
 from cassini_talk.folder_player import FolderPlayer  # noqa: E402
 from cassini_talk.library_window import LibraryWindow  # noqa: E402
 from cassini_talk.main import CassiniApplication  # noqa: E402
+from cassini_talk.meeting_text import reading_turns, speaker_turns  # noqa: E402
+from cassini_talk.portable import Word  # noqa: E402
+from cassini_talk.tokens import played_word_colours  # noqa: E402
 
 
 def shot(window, suffix):
@@ -71,6 +75,61 @@ def until(check):
             return
         time.sleep(0.01)
     assert check(), "Meeting GUI condition timed out"
+
+
+def check_overlapping_clicks(window, page, meeting):
+    words = [
+        Word("guest", 200, 500, "Earlier."),
+        Word("marta", 1000, 1120, "Yeah,"),
+        Word("guest", 1000, 1190, "Right."),
+        *[Word("marta", 1120 + i * 375, 1495 + i * 375, f"word{i}") for i in range(80)],
+    ]
+    page.update(replace(meeting, words=words, turns=reading_turns(words), listening_turns=speaker_turns(words)))
+    until(lambda: page.list.ready and 2 in page.bound)
+    assert page._follow_rows.at(1000) == 1
+    page._follow_until = 0
+
+    def click(row):
+        page.list.scroll_to(row)
+        until(lambda: row in page.list.visible_rows)
+        assert page.bound[row][1].emit("activate-link", "item:0")
+        until(lambda: page.player.position == 1000 and page._reading_index == row)
+
+    def highlighted(row, value):
+        bg, fg = played_word_colours(dark=Adw.StyleManager.get_default().get_dark())
+        return f'background="{bg}" foreground="{fg}">{value}</span>' in page.bound[row][1].get_label()
+
+    click(2)
+    assert highlighted(2, "Right.") and not highlighted(1, "Yeah,")
+    shot(window, "-overlapping-word")
+    click(1)
+    assert highlighted(1, "Yeah,") and not highlighted(2, "Right.")
+    click(2)
+    # Advance the playback clock deterministically, including the first tick
+    # after the host's next word starts and the exclusive end of the reply.
+    page.player.playing = True
+    page.player.position = 1130
+    assert highlighted(2, "Right.") and not highlighted(1, "word0")
+    assert page._reading_index == 2
+    page.player.position = 1190
+    assert highlighted(1, "word0") and not highlighted(2, "Right.")
+    click(2)
+    page.player.seek(1000)
+    assert highlighted(1, "Yeah,") and not highlighted(2, "Right.")
+    page.player.playing = False
+
+    words = [Word("marta", 0, 1000, "We should"), Word("guest", 900, 1200, "Yes."), Word("marta", 1000, 2000, "go.")]
+    page.update(replace(meeting, words=words, turns=reading_turns(words), listening_turns=speaker_turns(words)))
+    until(lambda: page.list.ready and page.bound[0][0].asides)
+    assert page.bound[0][1].emit("activate-link", "aside:0:0")
+    until(lambda: page.player.position == 900)
+    page.player.position = 1050
+    assert highlighted(0, "Yes.") and not highlighted(0, "go.")
+    page.player.seek(1050)
+    assert highlighted(0, "go.") and not highlighted(0, "Yes.")
+    page.player.seek(0)
+    page.update(meeting)
+    until(lambda: page.list.ready and len(page.bound) == len(meeting.turns))
 
 
 def start_listening(window):
@@ -134,6 +193,8 @@ with tempfile.TemporaryDirectory() as temporary:
     page = window.meeting_page
     assert page._exact
     until(lambda: page.list.ready and len(page.bound) == 5 and window.player._prerolled)
+    with patch.object(window.monitor, "callback"):
+        check_overlapping_clicks(window, page, meeting)
     # D-1162: opening a meeting doesn't put the cursor in Find; the wide window keeps the name column.
     assert not page.find_entry.has_focus() and not page.narrow
     # D-1162: a long title wraps to two lines instead of being cut on the first.
@@ -495,8 +556,10 @@ with tempfile.TemporaryDirectory() as temporary:
             for i in range(400)
         )
 
-        def show_synthetic(words):
-            current = replace(meeting, words=words, turns=reading_turns(words), transcript="done", eta_minutes=None)
+        def show_synthetic(words, **metadata):
+            current = replace(
+                meeting, words=words, turns=reading_turns(words), transcript="done", eta_minutes=None, **metadata
+            )
             snapshot = replace(
                 window._source_snapshot,
                 meetings=tuple(current if m.key == current.key else m for m in window._source_snapshot.meetings),
@@ -525,6 +588,11 @@ with tempfile.TemporaryDirectory() as temporary:
         inline.emit("activate-link", "aside:0:0")
         until(lambda: window.player.position == 900)
         assert 'background="#BDDCE4" foreground="#191B1F">Yes &lt;&amp;&gt;.' in inline.get_label()
+        background = tuple(replace(s, background=s.id == second) for s in meeting.speakers)
+        show_synthetic(interrupted, speakers=background)
+        until(lambda: 'href="aside:0:0"' not in inline.get_label())
+        assert 'background="#BDDCE4" foreground="#191B1F">We should</span>' in inline.get_label()
+
         from cassini_talk.meeting_text import LayoutRow
 
         chunk_list = [

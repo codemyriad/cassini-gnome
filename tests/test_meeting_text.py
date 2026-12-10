@@ -249,6 +249,9 @@ def test_reading_clean_exchange_and_competing_speech_stay_separate():
     assert rows[0].words == woven[::2] and rows[1].words == woven[1::2]
     assert rows[0].word_indices == list(range(0, 24, 2))
     assert rows[1].word_indices == list(range(1, 24, 2))
+    assert rows.playback.at(19) == 0
+    assert rows.playback.at(20) == 1
+    assert rows.playback.at(300) == 2
 
 
 def test_reading_split_places_aside_once_and_preserves_original_indices():
@@ -449,3 +452,44 @@ def test_find_in_meeting_matches_phrases_crossing_layout_chunk_boundaries():
             f'<span background="{active_bg}" foreground="{hit_fg}" underline="single" underline_color="{accent}">tok180</span>'
             in markup_chunk1
         )
+
+
+def test_playback_word_overlaps_across_rows_and_inside_chip():
+    from cassini_talk.meeting_text import reading_markup, reading_target, reading_turns
+
+    words = [
+        Word("a", 0, 1000, "One"),
+        Word("b", 0, 100, "Two."),
+        Word("c", 900, 1200, "Yes."),
+        Word("a", 1000, 2000, "three."),
+    ]
+    rows = reading_turns(words)
+    assert reading_target(rows[0], "aside:0:0") == (words[2], 2)
+    assert reading_target(rows[1], "item:0") == (words[1], 1)
+    for position, expected in [(0, 0), (100, 0), (900, 2), (1000, 3), (1200, 3), (2000, -1)]:
+        active = rows.playback.at(position)
+        assert active == expected
+        markup = "".join(reading_markup(row, position, str, active_index=active) for row in rows)
+        assert markup.count('background="#BDDCE4"') == int(expected >= 0)
+
+
+def test_hidden_background_reply_leaves_sounding_host_highlighted():
+    from cassini_talk.meeting_text import reading_markup, reading_turns
+
+    rows = reading_turns(
+        [
+            Word("a", 0, 1000, "We should"),
+            Word("bg", 300, 600, "mm"),
+            Word("a", 1000, 2000, "go."),
+        ]
+    )
+    row = rows[0]
+
+    def hide_aside(speaker):
+        return speaker == "bg"
+
+    assert rows.playback.at(400) == 1
+    active = rows.playback.at(400, lambda index, aside: index == row.index and not hide_aside(aside))
+    markup = reading_markup(row, 400, str, active_index=active, hide_aside=hide_aside)
+    assert 'background="#BDDCE4" foreground="#191B1F">We should</span>' in markup
+    assert "mm" not in markup

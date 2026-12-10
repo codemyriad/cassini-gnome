@@ -291,6 +291,12 @@ with tempfile.TemporaryDirectory() as temporary:
     last = count + 1
     assert len(page._turns) == count + 2 and page._runs()[1] == (1, 2)
     assert all(page.row_hidden(i) for i in (2, count // 2, count))
+    for position in (1000, 2000):
+        assert page._playback_words.at(position, page._word_visible) == -1
+    page._toggle_fold(page._turns[1])
+    for position, source in ((1000, 1), (2000, 2)):
+        assert page._playback_words.at(position, page._word_visible) == source
+    page._toggle_fold(page._turns[1])
     assert set(page.list.rows) <= {0, 1, last}, sorted(page.list.rows)[:10]
     assert worst < FOLDED_FRAME_CPU_MS, f"folded run frame CPU {worst:.1f} ms"
     print(f"folded run: {len(page.list.rows)} row widgets, worst frame CPU {worst:.1f} ms")

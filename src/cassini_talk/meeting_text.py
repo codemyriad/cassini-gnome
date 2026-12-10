@@ -234,11 +234,15 @@ def speaking_shares(words, speaker_ids):
     return result
 
 
-def _item_link(word, value, position, uri, *, dark=False, highlights=None):
+def _source_index(owner, i):
+    return owner.word_indices[i] if owner.word_indices else owner.first_word + i
+
+
+def _item_link(word, value, position, uri, *, dark=False, highlights=None, active=True):
     value = _escape_with_highlights(value, highlights, dark=dark)
     if word.low_confidence:
         value = f"<i>{value}</i>"
-    if word.start_ms <= position < word.end_ms:
+    if active and word.start_ms <= position < word.end_ms:
         bg, fg = played_word_colours(dark=dark)
         value = f'<span background="{bg}" foreground="{fg}">{value}</span>'
     elif word.start_ms > position:
@@ -257,7 +261,17 @@ def item_markup(words, position, *, dark=False, values=None):
     )
 
 
-def reading_markup(turn, position, speaker_name, *, dark=False, chip_links=False, row_highlights=None, hide_aside=None):
+def reading_markup(
+    turn,
+    position,
+    speaker_name,
+    *,
+    dark=False,
+    chip_links=False,
+    row_highlights=None,
+    hide_aside=None,
+    active_index=None,
+):
     """A bounded paragraph with named, individually seekable interjections.
 
     *hide_aside(speaker)* true leaves that inline reply out (D112 background voices).
@@ -282,6 +296,7 @@ def reading_markup(turn, position, speaker_name, *, dark=False, chip_links=False
             f"{prefixes[id(owner)]}:{index}",
             dark=dark,
             highlights=spans,
+            active=active_index is None or active_index == _source_index(owner, index),
         )
 
     def chip(aside):
@@ -310,7 +325,7 @@ def reading_markup(turn, position, speaker_name, *, dark=False, chip_links=False
     return join_items(turn, link, chip)[0]
 
 
-def reading_word(turn, uri):
+def reading_target(turn, uri):
     """Resolve only links emitted by reading_markup, including folded words."""
     parts = uri.split(":")
     if len(parts) == 2 and parts[0] == "item":
@@ -318,13 +333,17 @@ def reading_word(turn, uri):
     elif len(parts) == 3 and parts[0] == "aside" and 0 <= int(parts[1]) < len(turn.asides):
         owner = turn.asides[int(parts[1])][1]
         if parts[2] == "anchor" and isinstance(owner, LayoutChip):
-            return owner.anchor
+            return owner.anchor, owner.anchor_index
         index = int(parts[2])
     else:
         raise ValueError("Unknown transcript link")
     if not 0 <= index < len(owner.words):
         raise ValueError("Unknown transcript item")
-    return owner.words[index]
+    return owner.words[index], _source_index(owner, index)
+
+
+def reading_word(turn, uri):
+    return reading_target(turn, uri)[0]
 
 
 def reading_turns(words, gaps=None):
@@ -460,16 +479,22 @@ def changed_header_rows(turns, before, after):
     )
 
 
-def reading_markup_signature(turn, position, speaker_name, *, dark=False, row_highlights=None, hide_aside=None):
+def reading_markup_signature(
+    turn, position, speaker_name, *, dark=False, row_highlights=None, hide_aside=None, active_index=None
+):
     """Only changes that affect rendered word/chip markup, not elapsed ticks."""
     owners = [
         turn,
         *(aside for _after, aside in turn.asides if hide_aside is None or not hide_aside(aside.speaker)),
     ]
     states = tuple(
-        (word.start_ms <= position < word.end_ms, word.start_ms > position)
+        (
+            word.start_ms <= position < word.end_ms
+            and (active_index is None or active_index == _source_index(owner, i)),
+            word.start_ms > position,
+        )
         for owner in owners
-        for word, value in zip(owner.words, owner.items, strict=True)
+        for i, (word, value) in enumerate(zip(owner.words, owner.items, strict=True))
         if value
     )
     names = tuple(
@@ -482,6 +507,59 @@ def reading_markup_signature(turn, position, speaker_name, *, dark=False, row_hi
         else None
     )
     return dark, names, states, find_sig
+
+
+class PlaybackWords:
+    """Index the latest sounding onset, breaking ties by original transcript index."""
+
+    def __init__(self, rows):
+        intervals = sorted(
+            (
+                word.start_ms,
+                -_source_index(owner, i),
+                word.end_ms,
+                row.index,
+                owner.speaker if owner is not row else None,
+            )
+            for row in rows
+            for owner in (row, *(aside for _, aside in row.asides))
+            for i, (word, value) in enumerate(zip(owner.words, owner.items, strict=True))
+            if value and word.start_ms < word.end_ms
+        )
+        self.starts, self.heads = [], []
+        self.candidates = []
+        # Keep the older candidates for each onset. Page visibility can change
+        # without rebuilding the layout (for example, opening a background run).
+        head = -1
+
+        def expire(before, head):
+            while head >= 0 and self.candidates[head][0] <= before:
+                end = self.candidates[head][0]
+                while head >= 0 and self.candidates[head][0] <= end:
+                    head = self.candidates[head][-1]
+                self.starts.append(end)
+                self.heads.append(head)
+            return head
+
+        for start, negative_index, end, row, aside_speaker in intervals:
+            head = expire(start, head)
+            self.candidates.append((end, -negative_index, row, aside_speaker, head))
+            head = len(self.candidates) - 1
+            self.starts.append(start)
+            self.heads.append(head)
+        expire(float("inf"), head)
+
+    def at(self, position, visible=None):
+        """Return the latest sounding word whose layout owner is visible."""
+        from bisect import bisect_right
+
+        i = bisect_right(self.starts, position) - 1
+        head = self.heads[i] if i >= 0 else -1
+        while head >= 0:
+            end, source, row, aside_speaker, head = self.candidates[head]
+            if position < end and (visible is None or visible(row, aside_speaker)):
+                return source
+        return -1
 
 
 class FollowRows:
@@ -554,6 +632,7 @@ class LayoutRow(Turn):
 @dataclass(slots=True, kw_only=True)
 class LayoutChip(Turn):
     anchor: Word
+    anchor_index: int
     opens: bool
     closes: bool
 
@@ -639,6 +718,7 @@ def _split_layout_row(row, index):
                             word_indices=aside_indices[start:end],
                             display=aside_display[start:end],
                             anchor=aside.words[0],
+                            anchor_index=aside_indices[0],
                             opens=start == 0,
                             closes=end == count,
                         )
@@ -671,6 +751,7 @@ class ReadingRows(tuple):
         ):
             result.layout = ReadingRows(_layout_rows(result), build_layout=False)
             result.layout.logical = result
+        result.playback = PlaybackWords(result)
         return result
 
 

@@ -71,6 +71,7 @@ def meeting_bindings():
         meeting=meeting,
         window=SimpleNamespace(get_application=lambda: app),
         player=SimpleNamespace(position=0),
+        _active_word_index=0,
         _can_listen=True,
         _exact=False,
         narrow=False,

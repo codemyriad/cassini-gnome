@@ -29,6 +29,7 @@ def test_header_refresh_updates_chip_names_and_theme_without_replacing_rows(monk
         _header_pending=[],
         bound={0: (turn, words, row)},
         _refresh_header=Mock(),
+        _active_word_index=0,
         player=SimpleNamespace(position=0),
         _style_manager=SimpleNamespace(get_dark=lambda: dark[0]),
         meeting=SimpleNamespace(speaker_for=lambda s: SimpleNamespace(name=names[s])),

@@ -320,6 +320,7 @@ class FolderPlayer(Player):
         self.duration = (
             duration_ms if duration_ms is not None else max(s.end_frame * 1000 // s.rate for s in self.sources)
         )
+        self.seek_origin = None
         self.position = 0
         self._pending_seek = None
         self._prerolled = False
