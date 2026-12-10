@@ -65,7 +65,9 @@ class CallLifecycle:
             return "stop:tabClosed" if now - self.closed >= CALL_END_GRACE else None
         if whole_tab:
             self.missing = self.ended = None
-            return "stop:pageGone" if page == "navigating" else None
+            # Navigating can mean a same-address reload. The companion
+            # reports an address change separately from this page-state hint.
+            return None
         if multistream and not control_alive and pcm_live:
             # A missing control worker is not page loss while the retained
             # browser audio transport is still admitting remote samples.

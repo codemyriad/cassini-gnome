@@ -1855,10 +1855,12 @@ class BrowserService:
         )
         new_generation = current.get("callGeneration")
         old_url = binding[1] if active and binding and binding[1] is not None else previous.get("url")
-        changed = (
-            old_url is not None
-            and old_url != current["url"]
-            or (old_generation is not None and new_generation is not None and old_generation != new_generation)
+        address_changed = old_url is not None and old_url != current["url"]
+        whole_tab = getattr(capture, "whole_tab", False) or browser.states.get(tab, {}).get("mode") == "tab"
+        if whole_tab and not address_changed:
+            return  # A call can change within the document that owns the tab grant.
+        changed = address_changed or (
+            old_generation is not None and new_generation is not None and old_generation != new_generation
         )
         if not changed:
             return
@@ -1871,7 +1873,7 @@ class BrowserService:
         self._cancel_call(logical)
         self._clear_attempt(browser, tab)
         if active:
-            self._cancel_capture(capture_id, identity, "callEnded")
+            self._cancel_capture(capture_id, identity, "pageGone" if whole_tab else "callEnded")
 
     def _configure_signals(self, browser, capabilities):
         requested = frozenset(capabilities)

@@ -651,15 +651,21 @@ def test_tab_track_survives_missing_inventory_until_explicit_departure(tmp_path,
     browser.capabilities = {"page-state-v1", "multi-stream-v1"}
     service.browsers[browser.id] = browser
     state = dict(recording=True, captureId=capture.capture_id, tabId=3)
-    service._status(browser, state)
+    address = "https://example.test/music"
+    browser.meetings[3] = dict(tabId=3, sourceCount=0, url=address, callGeneration="first")
+    service._status(browser, dict(state, pageState="navigating"))
     try:
+        # A reload and an in-page call change retain the tab grant.
+        service._retire_changed_call(browser, 3, browser.meetings[3], dict(url=address, callGeneration="second"))
         for tick in (0, 3, 121):
             now[0] = tick
             service.policy()
             assert not capture.stop_requested.is_set() and not capture.browser_lost
-        service._status(browser, dict(state, pageState=page))
-        service.policy()
-        if page == "closed":
+        if page == "navigating":
+            service._retire_changed_call(browser, 3, browser.meetings[3], dict(url=address + "/next"))
+        else:
+            service._status(browser, dict(state, pageState=page))
+            service.policy()
             assert not capture.stop_requested.is_set()
             now[0] += CALL_END_GRACE
             service.policy()

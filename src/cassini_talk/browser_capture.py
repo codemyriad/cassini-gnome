@@ -719,12 +719,7 @@ class BrowserCapture:
             raise ValueError("Invalid fallback reason")
         if self.whole_tab:
             # The tab grant never authorizes switching to computer sound.
-            if cause is None:
-                return self.snapshot()
-            reason = "tabClosed" if self.tab_closed or cause == "tabClosed" else "error"
-            if cause in ("navigation", "frameClosed"):
-                reason = "pageGone"
-            return self.stop(detail, reason=reason, user_stopped=False)
+            return self.snapshot()
         loss = {}
         if reason == "lost":
             # Optional diagnostics never classify the failure or change policy.
@@ -1320,7 +1315,9 @@ class BrowserCapture:
                 reason = stop_reason(message)
                 problem = optional_string(message.get("problem"), None, "state") or None
                 if not self.stop_requested.is_set() and message.get("failureReason") == "lost":
-                    return False
+                    if not self.whole_tab:
+                        return False
+                    reason = "tabClosed" if self.tab_closed or message.get("cause") == "tabClosed" else "error"
                 self.request_stop(arrived, reason=reason, problem=problem, user_stopped=reason == "user")
                 return True
 
@@ -1504,6 +1501,8 @@ class BrowserCapture:
         if not self.finished and self.host.session is not None:
             if self.stop_requested.is_set():
                 self.stop(user_stopped=False)
+            elif self.whole_tab:
+                self.stop(problem, reason="tabClosed" if self.tab_closed else "error", user_stopped=False)
             else:
                 try:
                     self.fallback(cause="transportClosed", detail=problem)
