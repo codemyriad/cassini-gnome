@@ -8,7 +8,7 @@ const utf8Encoder = new TextEncoder();
 const validTabId = value => Number.isSafeInteger(value) && value >= 0;
 // Opaque identifiers (documentGeneration, sourceTrackId, call generations) are 1 to 200 UTF-8 bytes.
 const validToken = value => typeof value === "string" && value.length > 0 && utf8Encoder.encode(value).length <= 200;
-const stripControlChars = (value, maxLength) => [...value.replace(/[\u0000-\u001f\u007f-\u009f]/g, "")].slice(0, maxLength).join("");
+const stripControlChars = (value, maxLength) => [...value.replace(/[\p{Cc}\p{Cf}]/gu, "")].slice(0, maxLength).join("");
 
 async function hasOffscreenDocument() {
   return (await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] })).length > 0;
@@ -201,8 +201,30 @@ async function readParticipants(tabId) {
   } catch { return []; }
 }
 const ON_DEMAND_CONNECT_MS = 2000;
-// The last open/Check-again reading of each tab's call evidence, bound to the document it came from.
+// The last open/Check-again or finalized verified-signal reading of each tab's call evidence,
+// bound to the Chrome document it came from.
 const evidenceChecks = new Map();
+function recordEvidenceSnapshot(snapshot) {
+  if (!snapshot || !Array.isArray(snapshot.tabs)) return;
+  let changed = false;
+  for (const row of snapshot.tabs) {
+    const current = mainFrame(row.tabId);
+    if (!current || current.browserDocumentId !== row.documentGeneration) continue;
+    const previous = evidenceChecks.get(row.tabId);
+    const next = {document: current.browserDocumentId, row: {callEvidence: row.callEvidence, remoteAudio: row.remoteAudio}};
+    if (previous?.document !== next.document ||
+        previous.row.callEvidence?.state !== next.row.callEvidence?.state ||
+        previous.row.callEvidence?.reason !== next.row.callEvidence?.reason ||
+        previous.row.callEvidence?.callGeneration !== next.row.callEvidence?.callGeneration ||
+        previous.row.remoteAudio !== next.row.remoteAudio) {
+      evidenceChecks.delete(row.tabId);
+      evidenceChecks.set(row.tabId, next);
+      changed = true;
+    }
+  }
+  while (evidenceChecks.size > 100) evidenceChecks.delete(evidenceChecks.keys().next().value);
+  if (changed && popupPorts.size) notifyPopups();
+}
 async function connectTabOnDemand(tabId) {
   const live = () => { const frame = mainFrame(tabId); return !!frame && !frame.obsolete && frame.relayAlive === true; };
   // A capture or Start in progress already owns this tab's relay; never delay its status.
@@ -235,7 +257,7 @@ function repairOpenTabs() {
   repairingTabs = (async () => {
     await recovery;
     const tabs = await chrome.tabs.query({});
-    await Promise.all(tabs.filter(t => /^https?:/.test(t.url || "")).map(t => repairTab(t.id)));
+    await Promise.all(tabs.filter(t => !t.discarded && /^https?:/.test(t.url || "")).map(t => repairTab(t.id)));
   })().catch(() => {}).finally(() => { repairingTabs = null; });
   return repairingTabs;
 }
@@ -471,6 +493,9 @@ function sourceWarning(session, message, fallback) {
   if (validToken(key) &&
       (message.recovered === true || typeof message.message === "string" && message.message.length > 0)) {
     session.sourceWarnings ??= new Map();
+    if (message.audioBlocked === true && message.transient && !message.recovered) {
+      (session.blockedAudioSources ??= new Set()).add(key);
+    } else session.blockedAudioSources?.delete(key);
     if (message.recovered === true) session.sourceWarnings.delete(key);
     else {
       const error = stripControlChars(message.message, 2000);
@@ -497,7 +522,7 @@ function popupTabStatus(tabId) {
   const value = session ? status(session) : {tabId, path:null, tracks:0, stopping:false, failedSources:[],
     message:starting ? "Preparing browser capture." : "No browser capture is active for this tab."};
   const request = popupRecordRequest(tabId);
-  return {...value, tabId, starting, recording:!!session?.ready && !starting, appRecording:appControl.recordAvailability(),
+  return {...value, tabId, starting, audioBlocked:!!session?.blockedAudioSources?.size, recording:!!session?.ready && !starting, appRecording:appControl.recordAvailability(),
     ...(request ? {recordRequest:{action:request.action, state:request.state}} : {})};
 }
 const pendingStartRequest = tabId => [...pendingStarts].find(([key,request]) => key === tabId || request.tabId === tabId)?.[1];
@@ -725,7 +750,8 @@ async function start(mode, tabId = null, options = {}) {
         if (![...frames].some(frame => frame.tabId === tab.id && relayReady(frame))) throw refused("Cassini cannot reach this page yet. Reload the meeting tab, then try again.", "pageUnreachable");
         requireTrackReadiness(tab.id);
       } else {
-        streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
+        try { streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id }); }
+        catch { throw refused("Open the extension on the meeting tab and click Record the whole tab instead again.", "pageUnreachable"); }
       }
       // No output folder exists until discovery or the invocation grant has succeeded.
       checkStarting();
@@ -1091,7 +1117,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
           const snapshot=await genericProducer.snapshot({verified:true,preview:true,tabId:message.tabId});
           row=snapshot?.tabs.find(row=>row.tabId===message.tabId);
           const current=mainFrame(message.tabId);
-          if (row && current) { evidenceChecks.delete(message.tabId); evidenceChecks.set(message.tabId,{document:current.browserDocumentId,row:{callEvidence:row.callEvidence,remoteAudio:row.remoteAudio}}); }
+          if (row && current) { evidenceChecks.delete(message.tabId); evidenceChecks.set(message.tabId,{document:current.browserDocumentId,row:{callEvidence:row.callEvidence,remoteAudio:row.remoteAudio,unverifiedMicSenderObserved:row.unverifiedMicSenderObserved}}); }
           else evidenceChecks.delete(message.tabId);
           if (evidenceChecks.size>100) evidenceChecks.delete(evidenceChecks.keys().next().value);
         } else {
@@ -1106,7 +1132,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         }
         const page=readiness?.state||(frame?(relayReady(frame)?'ready':frame.checking?'checking':'reloadRequired'):'unavailable');
         const kind=['separated','mixed'].includes(row?.remoteAudio)?row.remoteAudio:frame&&relayReady(frame)&&!readiness?'unavailable':'unknown';
-        result.tabEvidence={tabId:message.tabId,transport:{page,documentStart:frame&&relayReady(frame)?frame.observerDocumentStart===true:null,
+        result.tabEvidence={tabId:message.tabId,...(row?.unverifiedMicSenderObserved ? {unverifiedMicSenderObserved:true} : {}),transport:{page,documentStart:frame&&relayReady(frame)?frame.observerDocumentStart===true:null,
           // Content-free counts and flags for "Connection details"; no URLs, titles or page text.
           detail:{frames:[...frames].filter(f=>f.tabId===message.tabId).length,main:!!frame,obsolete:[...frames].some(f=>f.tabId===message.tabId&&f.obsolete===true),
             relayAlive:frame?frame.relayAlive===true:null,hookReady:frame?frame.hookReady===true:null,checking:frame?frame.checking===true:null,
@@ -1307,12 +1333,16 @@ const controlCapabilities = ["independent-sessions-v1", "call-evidence-v1", "pag
 const appControl = new AppControl({
   changed: () => { pruneRecordRequests(); notifyPopups(); },
   runtime: chrome.runtime, alarms: chrome.alarms, busy: startBusy, capabilities: controlCapabilities, signalSnapshot:options=>options.verified?genericProducer.snapshot(options):signalProducer.snapshot(), identity: () => ({extensionVersion,extensionInstance,...companionDiagnostics}), cancelPending: cancelPendingStart,
-  signalFinalize:(value,options)=>options.verified?genericProducer.finalize(value):value,
-  connected: repairOpenTabs,
+  signalFinalize:(value,options)=>{
+    if (!options.verified) return value;
+    const finalized = genericProducer.finalize(value);
+    recordEvidenceSnapshot(finalized);
+    return finalized;
+  },
   snapshot: async options => { await recovery; return [await meetings(options), controlStatus()]; },
   command: controlCommand
 });
 void Promise.all([identityReady,diagnosticsReady,browserIdentityReady]).then(() => {
   if (browserInstance) controlCapabilities.push('call-signals-v1','verified-auto-admission-v1');
-  appControl.start(); void repairOpenTabs();
+  appControl.start();
 });

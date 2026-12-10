@@ -17,8 +17,8 @@ recorder microphone must not acoustically hear the far-end tone. Do not invite r
    The existing local profile may be ~/cassini-ext-test. Use its fake input similarly, or a
    real microphone with a controlled spoken phrase and record that weaker signal check.
 4. Start the product-specific procedure. Record elapsed session time of mute/unmute, device
-   switch, far-end change, leave and Stop. Always use **Stop and save**; wait for saved status.
-5. Retain the popup's complete recording folder path, session.json, per-track WAVs and summary.
+   switch, far-end change, leave and Stop. Always use **Stop recording**; wait for saved status.
+5. Retain the saved recording folder path from the Cassini Library, session.json, per-track WAVs and summary.
    Example: `python3 conformance/summarize.py /path/Recording-UUID --tones 440,880`.
    For a settled 6-second interval inside a 10-second mute:
    `python3 conformance/summarize.py /path/Recording-UUID --start MUTE_TIME_PLUS_2 --duration 6 --tones 440,880`.

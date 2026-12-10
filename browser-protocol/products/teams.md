@@ -5,8 +5,8 @@ Required: 2 participants including the recorder, independent test profiles/accou
 
 1. Join the dedicated test call. Confirm the far-end tone is audible before recording. Note
    Chrome/product versions and each participant's input frequency. Approve test guests if needed.
-2. Open Cassini popup and click **Start recording**. Note the shown source count and
-   complete Recording-UUID path. If still waiting after joining, record that as a gap; never
+2. Open Cassini popup and click **Start recording**. Note the shown source count. After saving, identify the
+   Recording-UUID folder in the Cassini Library and retain its complete path. If still waiting after joining, record that as a gap; never
    infer success from a red badge alone. A single mixed remote receiver is allowed. Record the actual source count/kinds; do not label the mix as one verified person.
 3. Record at least 10 seconds of steady signal. Mute the local participant in the product for
    10 seconds, then unmute for 10 seconds; log elapsed times. Expect local silence and continued

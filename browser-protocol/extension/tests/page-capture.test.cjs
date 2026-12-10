@@ -27,10 +27,10 @@ test('equal labels have different identities; a receiver replacement retains its
  assert.equal(f.captures[1].stopped,false,'the other participant continues');
 }));
 test('sender replace/mute/restore keeps one source key without overlapping spans',()=>fixture(async f=>{
- const sender={track:{id:'mic-a',label:'Microphone',kind:'audio',readyState:'live',enabled:true,muted:false},getParameters:()=>({encodings:[]})};
+ const sender={track:(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0],getParameters:()=>({encodings:[]})};
  f.peer.senders=[sender];await f.start();const first=f.captures[0];assert.ok(first);
  sender.track=null;await f.scan();assert.equal(f.captures.length,1);assert.equal(first.stopped,false);
- sender.track={id:'mic-b',label:'Microphone',kind:'audio',readyState:'live',enabled:true,muted:false};await f.scan();
+ sender.track=(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0];await f.scan();
  assert.equal(first.stopped,true);assert.equal(f.captures.length,2);assert.equal(f.captures[1].sourceTrackId,first.sourceTrackId);
 }));
 
@@ -76,7 +76,7 @@ test('an old remote-description completion cannot rebind an old peer to the new 
 }));
 
 test('a late old peer sender is not recorded by the new call',()=>fixture(async f=>{
- f.peer.senders=[{track:{id:'old-mic',kind:'audio',readyState:'live',enabled:true,muted:false},getParameters:()=>({encodings:[]})}];
+ f.peer.senders=[{track:(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0],getParameters:()=>({encodings:[]})}];
  await f.start('A');assert.equal(f.captures.length,1);
  f.window.location.href='https://meet.test/call-B';await f.tick();await f.scan();
  await f.stop();await f.start('B');
@@ -138,7 +138,7 @@ for(const cloned of [false,true])test(`rendered receiver ${cloned?'clone':'alias
 
 test('starting after an address change refreshes the call generation before the first scan',()=>fixture(async f=>{
  f.window.location.href='https://meet.test/call-B';
- f.peer.senders=[{track:{id:'new-call-mic',label:'Microphone',kind:'audio',readyState:'live',enabled:true,muted:false},getParameters:()=>({encodings:[]})}];
+ f.peer.senders=[{track:(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0],getParameters:()=>({encodings:[]})}];
  // Bind the existing peer to B, but deliberately do not run discovery first.
  await f.peer.setRemoteDescription({type:'answer',sdp:'B'});
  await f.start('B',{sourceOutcomes:true});assert.equal(f.captures.length,1);
@@ -151,7 +151,7 @@ test('a replacement relay is ready only after the departing capture token drains
  assert.equal(f.messages.some(m=>m.type==='hookReady'),false);
  await f.stop();
  assert.equal(f.messages.find(m=>m.type==='hookReady').instanceId,'replacement');
- assert.equal(f.messages.find(m=>m.type==='hookReady').revision,3,'the relay accepts only a hook with the display-share exclusion and WebAudio lineage');
+ assert.equal(f.messages.find(m=>m.type==='hookReady').revision,4,'the relay accepts only a hook with microphone provenance and WebAudio lineage');
  await f.start('replacement-capture');
  assert.equal(f.captures.length,2,'the same live peer can record through the replacement relay');
 }));
@@ -197,7 +197,7 @@ test('a cached-constructor receiver observed through its getter is captured once
 
 test('internal capture scans and sender checks use original getters',()=>fixture(async f=>{
  const remote=f.remote();await f.tick();remote.packets=10;await f.tick();
- const sender={track:{id:'mic',label:'Microphone',kind:'audio',readyState:'live',enabled:true,muted:false},getParameters:()=>({encodings:[]})};
+ const sender={track:(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0],getParameters:()=>({encodings:[]})};
  f.peer.senders=[sender];
  for(const name of ['getTransceivers','getSenders','getReceivers'])f.peer[name]=()=>{throw Error('library getter '+name+' must not be called internally');};
  await f.start();assert.equal(f.captures.length,2);
@@ -450,7 +450,7 @@ test('a microphone handed to another peer after its first peer closes keeps its 
  assert.equal(live[0].enabled(),true,'Me is audible while the new peer sends it');
 }));
 
-test('page media that the page then sends is recorded as Me, not as page media',()=>fixture(async f=>{
+test('generated page media keeps its identity when the page sends it',()=>fixture(async f=>{
  // A generated track (say a Web Audio voice changer) plays on the page before it is sent.
  const mic=new f.Track({id:'generated',label:'Processed voice',kind:'audio',readyState:'live',enabled:true,muted:false});
  f.render(mic);
@@ -458,8 +458,8 @@ test('page media that the page then sends is recorded as Me, not as page media',
  assert.deepEqual(f.captures.map(c=>c.kind),['media']);
  f.peer.senders=[micSender(mic)];await f.scan();
  const live=f.captures.filter(c=>!c.stopped);
- assert.deepEqual(live.map(c=>c.kind),['local'],'the sent microphone is Me under its own source');
- assert.notEqual(live[0].sourceTrackId,f.captures[0].sourceTrackId);
+ assert.deepEqual(live.map(c=>c.kind),['media']);
+ assert.equal(live[0],f.captures[0]);
  assert.equal(live[0].enabled(),true);
 }));
 
@@ -481,3 +481,69 @@ test('createMediaStreamTrackSource and MediaStreamTrackAudioSourceNode keep Me l
   await f.stop();
  }
 }));
+
+test('a rendered WebAudio receiver alias is recorded once and a processed mic preview stays out',()=>fixture(async f=>{
+ const remote=f.remote(),mic=await f.navigator.mediaDevices.getUserMedia({audio:true});
+ const context=new f.AudioContext();
+ for(const track of [remote.receiver.track,mic.getAudioTracks()[0]]){
+   const output=context.createMediaStreamDestination();
+   context.createMediaStreamTrackSource(track).connect(output);
+   f.render(output.stream.getAudioTracks()[0]);
+ }
+ await f.tick();remote.packets=10;await f.tick();await f.start();
+ assert.deepEqual(f.captures.map(c=>c.kind),['remote']);
+}));
+
+test('a mixed Me span survives input mute and gates the shared audio during mute',()=>fixture(async f=>{
+ const mic=await f.navigator.mediaDevices.getUserMedia({audio:true});
+ const screen=await f.navigator.mediaDevices.getDisplayMedia({audio:true,video:true});
+ await webAudioSenders(f,{mic,screen});await f.start();
+ const me=f.captures[0];assert.ok(me.enabled());
+ mic.getAudioTracks()[0].enabled=false;await f.scan();
+ assert.equal(me.enabled(),false);assert.equal(me.stopped,false);
+ mic.getAudioTracks()[0].enabled=true;await f.scan();
+ assert.equal(me.enabled(),true);assert.deepEqual(f.captures,[me]);
+}));
+
+test('a worker-processed microphone keeps Me lineage, gates PCM on input mute, and excludes display/synthetic/split workers',()=>fixture(async f=>{
+ const [mic]=(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks();
+ const [screen]=(await f.navigator.mediaDevices.getDisplayMedia({audio:true,video:true})).getAudioTracks();
+ const synthetic=new f.Track({id:'synthetic',label:'Oscillator',kind:'audio',readyState:'live',enabled:true,muted:false});
+ const workerMic=new f.Worker(),workerScreen=new f.Worker(),workerSynth=new f.Worker(),workerSplitIn=new f.Worker(),workerSplitOut=new f.Worker();
+ const micProc=new f.MediaStreamTrackProcessor({track:mic}),micGen=new f.MediaStreamTrackGenerator({kind:'audio'});
+ workerMic.postMessage({in:micProc.readable,out:micGen.writable},{transfer:[micProc.readable,micGen.writable]});
+ const screenProc=new f.MediaStreamTrackProcessor({track:screen}),screenGen=new f.MediaStreamTrackGenerator({kind:'audio'});
+ workerScreen.postMessage({in:screenProc.readable,out:screenGen.writable},{transfer:[screenProc.readable,screenGen.writable]});
+ const synthProc=new f.MediaStreamTrackProcessor({track:synthetic}),synthGen=new f.MediaStreamTrackGenerator({kind:'audio'});
+ workerSynth.postMessage({in:synthProc.readable,out:synthGen.writable},{transfer:[synthProc.readable,synthGen.writable]});
+ const splitProc=new f.MediaStreamTrackProcessor({track:mic.clone()}),splitGen=new f.MediaStreamTrackGenerator({kind:'audio'});
+ workerSplitIn.postMessage({in:splitProc.readable},[splitProc.readable]);
+ workerSplitOut.postMessage({out:splitGen.writable},[splitGen.writable]);
+ f.peer.senders=[micSender(micGen),micSender(screenGen),micSender(synthGen),micSender(splitGen)];
+ f.render(screenGen);
+ await f.start('worker-lineage',{captureLocal:true,sourceOutcomes:true});
+ assert.equal(f.captures.length,1,'only the worker-processed microphone is recorded as Me');
+ const me=f.captures[0];
+ assert.equal(me.kind,'local');
+ assert.equal(me.enabled(),true);
+ mic.enabled=false;await f.scan();
+ assert.equal(me.enabled(),false,'muting the input microphone gates worker-generator PCM');
+ assert.equal(me.stopped,false,'the Me span survives input mute');
+ mic.enabled=true;await f.scan();
+ assert.equal(me.enabled(),true,'unmuting resumes PCM on the same Me span');
+ assert.deepEqual(f.captures,[me]);
+}));
+
+test('a failed span stop reports the affected source rather than dropping source identity',()=>fixture(async f=>{
+ const remote=f.remote();await f.tick();remote.packets=10;await f.tick();
+ await f.start('stop-fail',{sourceOutcomes:true});
+ const entry=f.captures[0];
+ remote.receiver.track.readyState='ended';
+ await f.scan();
+ const warning=f.messages.find(m=>m.type==='warning');
+ assert.equal(warning.transient,false);
+ assert.equal(warning.sourceTrackId,entry.sourceTrackId);
+ assert.equal(warning.message,'span stop flush timed out');
+ const lastSources=f.messages.filter(m=>m.type==='packet'&&m.packet.type==='sources').at(-1).packet.discoveredSources;
+ assert.equal(lastSources.find(s=>s.sourceTrackId===entry.sourceTrackId)?.failed,true);
+},{capture:async()=>({failed:false,async stop(){throw new Error('span stop flush timed out');}})}));

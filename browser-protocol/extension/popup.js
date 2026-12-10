@@ -84,6 +84,10 @@ async function refresh() {
       if (fresh) openCheckDone = true;
       const result = await chrome.runtime.sendMessage({target: 'background', type: 'status',
         ...(Number.isSafeInteger(tab?.id) && tab.id >= 0 ? {tabId: tab.id} : {}), ...(fresh ? {fresh: true} : {})});
+      if (result && chrome.permissions?.contains && /^https?:/.test(tab?.url || '')) {
+        const url = new URL(tab.url);
+        result.siteAccess = await chrome.permissions.contains({origins:[url.protocol + '//' + url.hostname + '/*']}).catch(() => undefined);
+      }
       if (fresh && result && !result.error) roster = {tabId: tab.id, names: result.participants || []};
       if (result && !result.error) result.participants = roster.tabId === tab?.id ? roster.names : [];
       return {result, tab};

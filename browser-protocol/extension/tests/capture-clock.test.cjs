@@ -255,7 +255,7 @@ test('ten-second source budget pipelines four requests, counts drops and leaves 
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(maximum, 4);
     assert.equal(recorder.droppedFrames, 12 * 8192);
-    assert.ok(warnings.length > 0);
+    assert.deepEqual(warnings, []);
     const healthyPackets = [];
     const healthy = await capture({ stream: {}, id: 'healthy', label: 'Healthy', kind: 'local', origin: Date.now(), workletURL: '',
       fail: message => failures.push(message), send: async packet => { ordered(packet); healthyPackets.push(packet); } });
@@ -668,7 +668,7 @@ test('D61.1: held chunks count toward the ten-second source buffer', async () =>
     assert.equal(rig.audio('A').length, 4 + 58);
     const offsets = rig.audio('A').map(packet => packet.offsetMs);
     assert.ok(offsets.every((offset, i) => i === 0 || offset > offsets[i - 1]));
-  }, { retries: ['gap', 'gap', 'gap', 'gap'] });
+  });
 });
 
 test('D61.1: a re-anchor of more than 60 s retires the span and the retry starts on the new anchor', async () => {

@@ -184,3 +184,11 @@ test('the collector mic diagnostic stays out of call-signal rows and cannot gran
  assert.equal(snapshot.tabs[0].callEvidence.state,'unknown');
  assert.equal(JSON.stringify(snapshot).includes('unverifiedMicSenderObserved'),false);
 });
+
+test('an unverified sender diagnostic is local to the popup preview',async()=>{
+ const f=fixture();Object.assign(f.sample,{cohortQualified:false,unverifiedMicSenderObserved:true});
+ const local=await f.producer.snapshot({verified:true,preview:true});
+ assert.equal(local.tabs[0].unverifiedMicSenderObserved,true);
+ const wire=await f.producer.snapshot({verified:true});
+ assert.equal('unverifiedMicSenderObserved' in wire.tabs[0],false);
+});

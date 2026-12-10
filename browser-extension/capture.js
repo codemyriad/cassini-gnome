@@ -587,7 +587,6 @@ async function captureOnce({ stream, id, label, labelSource, kind, origin, workl
       const frames = data.pcm.byteLength / (channels * 2);
       if (pendingFrames + frames > context.sampleRate * 10) {
         droppedFrames += frames;
-        warn("One track fell more than ten seconds behind and has a gap. The other tracks continue.", {kind:"gap"});
         return;
       }
       pendingFrames += frames;
@@ -701,7 +700,7 @@ export async function capture(options) {
     if (healthySince !== null && at - healthySince >= 60000) retries = 0;
     healthySince = null;
     recovering = true;
-    warn(error.message, {kind:"retry", sourceTrackId:options.sourceTrackId || options.id});
+    warn(error.message, {kind:"retry", sourceTrackId:options.sourceTrackId || options.id, audioBlocked:error.resultCode === "audioBlocked"});
     const delay = options.retryDelayMs ?? retryDelay(retries);
     retryTimer = later(async () => {
       retryTimer = null;

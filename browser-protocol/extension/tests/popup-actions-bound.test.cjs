@@ -77,7 +77,7 @@ test('whole-tab Start names the displayed tab, never the active one', async () =
   try {
     app.chrome.tabCapture.getMediaStreamId = async options => { requested.push(options.targetTabId); throw Error('stop here: no gesture in the fixture'); };
     const reply = await rpc(app, { type: 'start', mode: 'tab', tabId: 2 });
-    assert.match(reply.error, /gesture/);
+    assert.match(reply.error, /Open the extension on the meeting tab/);
     assert.deepEqual(requested, [2], 'tab 2 was rendered, tab 99 is the active tab');
   } finally { app.close(); }
 });

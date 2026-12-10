@@ -1,26 +1,26 @@
-tree 0a8d4359f2071afc5492fc1d571b1250d86ddf9a
-parent e6849ed496d1b0fe4f0f59cd75791e95b259b272
-parent 8ba38ef3fe5c93ae99f2b7cea67ff41158320b86
-author Silvio Tomatis <silviot@gmail.com> 1796349647 +0100
-committer GitHub <noreply@github.com> 1796349647 +0100
+tree 6d2c4e2e93d8eb5a2c9bafed42872337aa5289c4
+parent 9b1c8a6e2c5ee3d1db3b2d69719d51f4c12b4841
+parent be1534d0faaa6df1998f3157d6420123986a88be
+author Silvio Tomatis <silviot@gmail.com> 1796838360 +0100
+committer GitHub <noreply@github.com> 1796838360 +0100
 gpgsig -----BEGIN PGP SIGNATURE-----
  
- wsFcBAABCAAQBQJrEh7PCRC1aQ7uu5UhlAAASS0QABJ8yAWSTWrSfEb0nxK3Gf0x
- 5s0LG1bjpsQIhvESf2MMIERRCSKOcIosr0rN8VrLZz3w3zluI0oCuhE1iaZupICl
- MsN+mdoQvXC8pY/EW7UkixUCpOYRuznwoSqhnf17OfafOmGxPMojTSYb2tl8ylU4
- 632qAbKzBudJypQTWM3a+MDmkpYZoVPTsvFsdNvWXZ2jK4tRtWoY/WofL6FrveEI
- LwRjG90iY38wGE3MobxwWXN4cE/CUbNbUyQptQoBeBdojDky5GPb311yHaA5RZ/W
- c8BIlRWHKuhtGZixHFCWsUNniwfs9AL/GZEbocrWcaDDIE4TwL2ehF7l6naTY0qE
- Y+6SDYD7cL10j5Q5lQTVF+LAzc/TVj0dNRKaJDE2UgzV0H/TCy9pW6MkotAeaRKr
- Pgt5/N1eWrNIWeRfbJGseJTmsMr4mdVEmhH28JGGDXxJX3+mvzf02pdHwtTo0+w5
- 9A+bcmTV9lMCWMG6eWpefOAZtEn7oLSDtUx4tev4OTWn250w7fXQIPGVRJtW18XB
- 5E1YrvFHonrpi/CFW7nE1BxXeC2nq5s02g+5BiVrkfLozB22MVRNVSGJneuyzaaG
- BYc3ktLMeo/FyhItBoGAnjAJY7DS+T9bGO5mYp2S1BagCP829YYaIQOfI5g0bj6C
- yYite19sBh5T/1VFoKN3
- =iHjB
+ wsFcBAABCAAQBQJrGZPYCRC1aQ7uu5UhlAAANicQABWyeI7TM/5k64JqkzYENFvZ
+ qnggaoIuak5WEwGWMcHql+G+A2o9fvNbBkohKT5kZ7PepDCYG4pYcWgs4P/awwow
+ fu/oxfIWbia0tAFLe6V67cIUJwdtuWcgOTuQ9RDlXoy16/IaMlgdzucJyEffRlUS
+ b11t2aBJpT6Df7rLOpKwgNALfllKReZPjktFI8n1DybS70EwmqJxZV8jJXCneB0E
+ FqlIL8WF7xZaGvfLJ6AY6CXtqOG+jJodojg9uAZlZtmTrwahvyVQKh3CSjBvESWh
+ Li88bN3OJfCCPQIozaA9UhoydOYZcnRMOBnG+v1f05pdtygLaxyLbXYUlt8tRsqI
+ r+HpgTEg6pkHmJC9zQQB1LuAVGgl6VzHOAaaruFBAMjfc9Ums554lE7F2+Hf0HX4
+ UHEV7EesdQu1lWVKb3IeugsMWU4zz5k+U2OufcSHQCAmklVROhcaE50vISVfhg2W
+ zPSdKxwO9tThgbFFkPM/hXEsTeDejMF2eBhbovNADXIYdIc2DPMR+QMCHMWz5wTf
+ k9sZuSzy+9foPdPy5wWXR39m6SsKjpHnVwe5NocG3u732Kd/BQM5ldDN+WmeOTtk
+ l5M32Ya1UA3fsFsOqRNd54+4oGE3KNEUvEXVhvIAnHkbv/b04ZwsZTacctLjjnv8
+ NLxf7P3+jRbiif73puqL
+ =1J6n
  -----END PGP SIGNATURE-----
  
 
-Merge pull request #119 from codemyriad/participate/d-1266
+Merge pull request #124 from codemyriad/participate/d-1363
 
-Sync vendored cassini-ux pin to current main (D-1266)
+Recover verified detection during ongoing Nextcloud Talk call (0.2.43, D-1363)

@@ -282,7 +282,9 @@ walk is treated as shared-screen audio. A page opened
 before the update keeps its older MAIN hook; its readiness reply lacks hook
 revision 3 (0.2.28: WebAudio lineage; revision 2 was 0.2.27's display-share exclusion),
 so the relay reports it unavailable and the tab is `reloadRequired`
-rather than ready. Without the capability an app keeps sending
+rather than ready. Revision 4 (extension 0.2.43) requires observed microphone provenance for
+a local span. An existing processed microphone span can stay open through input mute,
+with muted PCM gated until microphone audio returns. Without the capability an app keeps sending
 `captureLocal: false` and records Me from its own microphone, as before.
 
 When an independent recording stops because its page/PCM path was lost, its stop
@@ -999,9 +1001,8 @@ reload refusals, relay policy, wire version and capabilities are unchanged.
 ## Status popup (extension 0.2.20)
 
 The browser companion popup displays active-tab source readiness independently
-from the native app-control connection. It has no mode controls; since extension
-0.2.30 its Start/Stop asks the app (see "Popup Start and Stop" below) and never
-uses the direct capture RPC, which remains available to isolated browser fixtures.
+from the native app-control connection. The separate-track Start/Stop asks the app (see "Popup Start and Stop" below).
+The whole-tab fallback uses the direct capture RPC.
 This is a presentation change, with no wire-version, capability, audio, or
 recording-policy change.
 
@@ -1031,10 +1032,9 @@ the popup does not infer or fabricate them.
 ## Popup Start and Stop (`popup-record-v1`, extension 0.2.30, D-983)
 
 The popup offers **Start recording** for the browser-owned current tab and, while
-that tab is recording or starting, **Stop recording**. The popup never records by
-itself: it asks the connected app, which applies its own manual Record/Stop rules
+that tab is recording or starting, **Stop recording**. For separate tracks the popup asks the connected app, which applies its own manual Record/Stop rules
 (capture choices, Library entry, manual-Stop memory, native ownership) and acts
-through its ordinary control `command`. Whole-tab capture is not offered.
+through its ordinary control `command`. The explicit whole-tab fallback uses a separate browser action.
 
 Hello advertises `popup-record-v1`. An adopting app opts in on each control
 connection, after hello, with `{"type":"recordRequests","enabled":true}`; the
@@ -1251,7 +1251,7 @@ framework paths are exercised only by trusted extension test fixtures. No AudioN
 hooks, page-audio capture or app policy/timer implementation. Native protocol is
 unchanged; old consumers get no callSignals without configure.
 
-D74 supersedes D73's graph-capture proposal. A site with one mixed remote feed
+D74 supersedes D73's graph-capture proposal. Under D74, a site with a reviewed mixed-audio descriptor
 (D74 examples: Teams and WhatsApp Web Audio) is SIGNAL-ONLY: the extension records
 no audio from that site. It reports positive call lifecycle evidence; the app
 records Others from system audio and its own independently selected microphone.
@@ -1465,6 +1465,9 @@ progress belong to the same current browser document and frame. The producer's
 `webrtc-interactive` adapter version `2` denotes this revised rule; the private
 native snapshot is version 2 and older snapshot versions cannot grant admission.
 No hostname/label registry or SDP/server-identity join supplies evidence or routing.
+For this generic adapter, `separated` identifies the existing per-receiver RTP capture
+route. A receiver may itself contain mixed speakers. A Teams topology fixture describes
+one observed call and does not register a D74 mixed-site adapter.
 
 ### Qualification and negotiation
 
@@ -1504,11 +1507,43 @@ microphone in a silent room does). For the terminal check, an output track is en
 when its context closed, or when every source track that ever fed it a rooted
 microphone has ended (through nested outputs too, each walked once per check
 under a work budget whose exhaustion means not ended); disconnecting or suspending a
-graph is not an end. Not covered:
-microphone audio carried outside the graph (AudioWorklet or ScriptProcessor message
-ports, `MediaStreamTrackProcessor`/`Generator`, Insertable Streams) and nodes made by
-constructors reached through a prototype's `constructor`; these stay unknown, with
-manual recording preserved. Edges are bounded per node; an unrecorded edge can only
+graph is not an end.
+
+**Worker pipeline lineage (extension 0.2.41, D-1278).** Google Meet now carries the
+microphone through a dedicated `Worker`: the readable of a `MediaStreamTrackProcessor`
+on the microphone goes in, and the worker writes either a `MediaStreamTrackGenerator`
+that the page sends (its lowpass path) or the encoded writable of an `RTCRtpSender`
+that never has a track (its WebAssembly encoder path, `createEncodedStreams()` on a
+sendonly transceiver). The collector records these links only from native calls that
+succeeded in its own document/frame: an audio `MediaStreamTrackProcessor` (constructor,
+options read once as own data properties) maps its native `readable` to its source
+track; an audio `MediaStreamTrackGenerator` maps its native `writable` to the generator
+track; `RTCRtpSender.prototype.createEncodedStreams()` maps the returned unlocked
+`writable` to that sender. A `Worker.prototype.postMessage` transfer links a recorded
+stream to that worker only when the transfer list is an array (or an own data
+`transfer` array in the options bag) whose elements are own data properties; the
+collector hands the native call its own copy with its own iterator, and each stream
+must go from unlocked to locked across the successful call. A generator track whose
+writable went to a worker, and a trackless encoded sender whose writable went to a
+worker, are rooted while that worker received a processor readable whose track is
+live, enabled, unmuted and itself rooted (recursively, each worker walked at most once
+per read under the shared depth and work budget). The trackless sender's captured
+endpoint for the terminal check is its worker itself, read at each check rather than
+copied at qualification: it ends only when every processor track that worker holds has
+ended and the worker never overflowed; a worker-fed generator ends natively or under
+the same worker rule. Terminating a worker or cancelling a stream is not an end. A worker keeps at
+most 16 processor tracks (ended ones retired first); beyond that it never qualifies a
+trackless sender and never ends. Like the WebAudio rule this is structural: it does
+not prove the worker wrote the microphone into the sink. A page that hands a live,
+enabled, captured microphone and a sender's sink to the same worker and then sends
+other audio qualifies, as it already would by sending the microphone (D80.4); a
+worker holding only generated, received or display audio, a microphone held by a
+different worker, a disabled microphone, a main-thread pipe and a transfer list read
+through a getter stay negative (`tests/rtc-evidence-pipelines.mjs`). Not covered:
+microphone audio carried outside the graph and these worker links (AudioWorklet or
+ScriptProcessor message ports, `MessagePort`, `SharedWorker`, `RTCRtpScriptTransform`,
+main-thread stream pipes) and nodes or streams made by constructors reached through a
+prototype's `constructor`; these stay unknown, with manual recording preserved. Edges are bounded per node; an unrecorded edge can only
 withhold lineage. A `disconnect()` made through another frame's or realm's
 `AudioNode` methods is invisible to this collector, so the edge it removed can keep
 an output rooted. Exploiting that requires a live, enabled, captured microphone in
@@ -1525,6 +1560,8 @@ at least one connected PC there must have live received-media progress in the
 same fresh observation window. These may be the same PC or separate PCs. The
 window is the existing 2500 ms maximum for BOTH directional progress proofs;
 expiry uses the older of the two selected proofs, including browser read latency.
+A held received observation (see "Received-media hold" below) is a received
+progress proof for this window.
 A newly progressing receiver cannot renew an old sender, or vice versa.
 
 The worker binds each protected read to Chrome's exact `documentId` and `frameId`,
@@ -1693,11 +1730,13 @@ media-progress verification, and the consumer owns the receipt-time expiry below
 | --- | --- |
 | Maximum age of each direction's native qualifying progress when publishing active | 2500 ms, including asynchronous collection/read delay |
 | Maximum interval between media-backed active refresh snapshots while qualifying progress continues | 2000 ms |
-| Producer deadline to post unknown after either direction stops progressing | 5000 ms after the older of the last qualifying received-progress and captured-sender-progress times |
+| Producer deadline to post unknown after either direction stops progressing | 5000 ms after the older of the last qualifying received-progress (or held received observation) and captured-sender-progress times |
+| Received-media hold after the last received burst | 30000 ms (extension 0.2.42, D-1279; below) |
 | Consumer active-proof expiry | 5000 ms after receipt of the last accepted media-backed active row; expired at elapsed >=5000 ms |
 
 Each active refresh MUST earn fresh qualifying counter progress in BOTH directions
-since that row's preceding active publication, with current live tracks/session and
+since that row's preceding active publication (on the received side, a held
+received observation under "Received-media hold" below also qualifies), with current live tracks/session and
 identity rechecked. A newer collector poll/revision, unchanged counter, cached
 boolean, increased snapshot sequence, or healthy transport alone is insufficient.
 The 2500 ms age check also applies at actual publication after async reads/queues;
@@ -1738,6 +1777,56 @@ Explicit manual recording remains subject to its existing controls, not this
 automatic-admission lease. Shared freshness vectors cover exact boundaries,
 healthy-heartbeat expiry, cached refresh refusal, media-backed renewal, revocation
 and unchanged owner/route behavior.
+
+#### Received-media hold (extension 0.2.42, D-1279)
+
+Some relays send no inbound RTP at all while no other participant speaks. A live
+Microsoft Teams web meeting (teams.live.com, observed 2026-12-07) forwards zero
+audio packets to a listener during remote silence, with no comfort noise, while
+the local captured microphone keeps sending DTX packets. Without a hold, active
+evidence lasted only while someone else was speaking and the popup check usually
+landed in a silence.
+
+The collector therefore counts a **held received observation** as received
+progress, under all of these conditions:
+
+* The same receiver, on the same live receiver track, in the same collector
+  generation, earned a qualifying burst at most 30000 ms earlier: two consecutive
+  fresh samples (each at most 2500 ms old and at most 2500 ms apart) whose
+  inbound-rtp audio `packetsReceived` rose by at least 10, the floor that already
+  rejects isolated DTX packets. Smaller increases are progress but never arm or
+  extend the hold.
+* Every one-second sample since that burst found the same report id fresh, at
+  most 2500 ms after the previous sample, with `packetsReceived` unchanged or
+  progressing. A missing, stale, late, failed or decreasing sample, a replaced
+  track, a closed or disconnected peer, or an address/generation fence ends the
+  hold until a new burst re-arms it. A tracked receiver that any sample skips or
+  invalidates (peer not connected, receive direction removed, receiver or track
+  replaced or ended, including while its stats were pending) also loses its last
+  received-progress time and counter continuity: once it returns it needs two
+  fresh samples to prove progress again, and silence alone never renews it.
+* The held observation's time is that sample's fresh report timestamp, so the
+  2500 ms age rule and producer withdrawal apply unchanged; an expired hold
+  withdraws within those bounds.
+
+The hold renews only the received half. The captured-sender half still needs its
+own fresh counter progress, so a muted, disabled, ended or replaced microphone
+withdraws active exactly as before, and a passive viewer, preview or synthetic
+sender stays negative. A held received observation is never vote evidence for
+the legacy `heard` latch. Its accepted cost: a remote side that has gone silent
+(or left without closing the transport) keeps an interactive session active for
+at most 30 s plus the withdrawal bounds while the local microphone sends.
+
+#### Open-popup verdict mirroring (extension 0.2.43, D-1363)
+
+When the extension finalizes a verified `callSignals` snapshot for the app, it
+mirrors each tab's finalized verdict (`callEvidence` and `remoteAudio`, bound to
+that tab's current Chrome `browserDocumentId`) into its local popup cache and
+notifies open popup ports only when a tab's verdict or capture capability
+actually changes. An open popup therefore updates automatically when same-call
+qualifying evidence withdraws or returns without re-reading the page, reloading,
+rejoining, or relaxing admission proof; unchanged active renewals do not emit
+extra popup notifications.
 
 ### Three namespaces and the wire mapping
 

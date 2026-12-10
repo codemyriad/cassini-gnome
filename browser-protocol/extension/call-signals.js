@@ -224,6 +224,7 @@ export class GenericCallEvidenceProducer {
       return {tabId:frame.tabId,url:tab.url,documentGeneration:frame.browserDocumentId,
         sourceDocumentGeneration:observed?.documentGeneration ||
           (frame.observerDocumentStart===true&&frame.nativeSourceVerified===true&&signalToken(frame.documentGeneration)?frame.documentGeneration:null),
+        ...(preview && observed?.unverifiedMicSenderObserved === true ? {unverifiedMicSenderObserved:true} : {}),
         remoteAudio:captureReady?'separated':'unknown',
         callEvidence:{state:active?'active':observed?.ended?'inactive':'unknown',reason:active?'activeCall':observed?.ended?'callEnded':'unverified',
           adapter:{name:'webrtc-interactive',version:'2'},callGeneration:active||observed?.ended?generation:null}};

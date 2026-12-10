@@ -3,10 +3,17 @@
 Required: 4 participants including the recorder, independent test profiles/accounts;
 220 Hz local; three independent remotes at 440 / 660 / 880 Hz. Complete setup.md first. Status: no live version pass recorded yet.
 
+Meet may send the microphone through a worker (a generated track, or an encoded sender with
+no track) and decode received audio in WebAssembly. Since extension 0.2.41 the collector
+follows the worker path (SPEC-CONTROL.md, worker pipeline lineage), so after joining the
+popup should say a call is in progress; record whether it does. If received audio is decoded
+in WebAssembly, separate receiver tracks may be silent: compare their tone powers with the
+whole-tab recording and log silent tracks as a gap, not a pass.
+
 1. Join the dedicated test call. Confirm the far-end tone is audible before recording. Note
    Chrome/product versions and each participant's input frequency. Approve test guests if needed.
-2. Open Cassini popup and click **Start recording**. Note the shown source count and
-   complete Recording-UUID path. If still waiting after joining, record that as a gap; never
+2. Open Cassini popup and click **Start recording**. Note the shown source count. After saving, identify the
+   Recording-UUID folder in the Cassini Library and retain its complete path. If still waiting after joining, record that as a gap; never
    infer success from a red badge alone. Three switching receiver slots are a model to investigate, not a required track count. Mute/unmute remote participants in turn and record whether the same source IDs change content. Labels may be static and unverified.
 3. Record at least 10 seconds of steady signal. Mute the local participant in the product for
    10 seconds, then unmute for 10 seconds; log elapsed times. Expect local silence and continued

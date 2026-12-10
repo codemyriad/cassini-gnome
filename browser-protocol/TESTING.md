@@ -542,6 +542,26 @@ No release, installed-worktree change, UI action or new graph/native capture pat
 D88 separates the frozen-evidence policy deadline from host scheduling. The actual worker/AppControl unit harness advances its virtual clock and invokes the registered publisher timer while repeated pings receive pongs; it must withdraw unchanged proof by 3000 ms, with refresh intervals at most 1000 ms. The real Chromium fixture still freezes the shipped MAIN collector, waits for unknown evidence, and verifies request-correlated pongs on the same native-control port before and after withdrawal. Its elapsed withdrawal value is diagnostic only; the existing packet timeout only guards a hang. No real media/security cases are skipped.
 
 
+## Worker pipeline lineage (D-1278, extension 0.2.41)
+
+`tests/rtc-evidence-pipelines.mjs` (in `npm test`) loads the extension and reads the
+shipped MAIN collector directly while real loopback RTC media flows. It models the two
+worker shapes current Google Meet uses for the microphone: a `MediaStreamTrackProcessor`
+readable transferred to a dedicated worker that writes a sent `MediaStreamTrackGenerator`
+(lowpass), and one that writes the encoded writable of a sender with no track (the
+WebAssembly encoder; genuine encoded frames come from a second, synthetic sender). Both
+must qualify, and closing the peers and stopping the microphone must report `ended`.
+A third case qualifies the encoded sender, then transfers 17 more live microphone clones
+into its worker (past the 16-track bound); closing every peer and stopping the 16 tracks
+the worker retained must not report `ended` while the seventeenth is live.
+Negatives keep real send and receive progress and must stay unqualified over several
+samples: the microphone and the sink in different workers, a synthetic track behind the
+processor, a disabled microphone (which then qualifies once enabled), a main-thread
+pipe, and a transfer list read through a getter. Waits are on collector reads with a
+failure-only bound. This is collector proof from a controlled model, not a live Meet
+session, worker publication or app admission; Meet's own scripts were read to derive
+the shapes, and no Meet page or account is used.
+
 ## D73 Web Audio baseline: automatic admission stays negative
 
 `npm run test:webaudio` runs the same five passive-media cases included in
