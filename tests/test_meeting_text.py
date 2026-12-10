@@ -471,3 +471,25 @@ def test_playback_word_overlaps_across_rows_and_inside_chip():
         assert active == expected
         markup = "".join(reading_markup(row, position, str, active_index=active) for row in rows)
         assert markup.count('background="#BDDCE4"') == int(expected >= 0)
+
+
+def test_hidden_background_reply_leaves_sounding_host_highlighted():
+    from cassini_talk.meeting_text import reading_markup, reading_turns
+
+    rows = reading_turns(
+        [
+            Word("a", 0, 1000, "We should"),
+            Word("bg", 300, 600, "mm"),
+            Word("a", 1000, 2000, "go."),
+        ]
+    )
+    row = rows[0]
+
+    def hide_aside(speaker):
+        return speaker == "bg"
+
+    assert rows.playback.at(400) == 1
+    active = rows.playback.at(400, lambda index, aside: index == row.index and not hide_aside(aside))
+    markup = reading_markup(row, 400, str, active_index=active, hide_aside=hide_aside)
+    assert 'background="#BDDCE4" foreground="#191B1F">We should</span>' in markup
+    assert "mm" not in markup

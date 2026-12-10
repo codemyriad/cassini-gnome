@@ -514,37 +514,52 @@ class PlaybackWords:
 
     def __init__(self, rows):
         intervals = sorted(
-            (word.start_ms, -_source_index(owner, i), word.end_ms)
+            (
+                word.start_ms,
+                -_source_index(owner, i),
+                word.end_ms,
+                row.index,
+                owner.speaker if owner is not row else None,
+            )
             for row in rows
             for owner in (row, *(aside for _, aside in row.asides))
             for i, (word, value) in enumerate(zip(owner.words, owner.items, strict=True))
             if value and word.start_ms < word.end_ms
         )
-        self.starts, self.indices = [], []
-        # The newest onset takes precedence. Resume the preceding word at its
-        # end if still sounding. Each interval is pushed and popped once.
-        stack = []
+        self.starts, self.heads = [], []
+        self.candidates = []
+        # Keep the older candidates for each onset. Page visibility can change
+        # without rebuilding the layout (for example, opening a background run).
+        head = -1
 
-        def expire(before):
-            while stack and stack[-1][0] <= before:
-                end, _ = stack.pop()
-                while stack and stack[-1][0] <= end:
-                    stack.pop()
+        def expire(before, head):
+            while head >= 0 and self.candidates[head][0] <= before:
+                end = self.candidates[head][0]
+                while head >= 0 and self.candidates[head][0] <= end:
+                    head = self.candidates[head][-1]
                 self.starts.append(end)
-                self.indices.append(stack[-1][1] if stack else -1)
+                self.heads.append(head)
+            return head
 
-        for start, negative_index, end in intervals:
-            expire(start)
-            stack.append((end, -negative_index))
+        for start, negative_index, end, row, aside_speaker in intervals:
+            head = expire(start, head)
+            self.candidates.append((end, -negative_index, row, aside_speaker, head))
+            head = len(self.candidates) - 1
             self.starts.append(start)
-            self.indices.append(-negative_index)
-        expire(float("inf"))
+            self.heads.append(head)
+        expire(float("inf"), head)
 
-    def at(self, position):
+    def at(self, position, visible=None):
+        """Return the latest sounding word whose layout owner is visible."""
         from bisect import bisect_right
 
         i = bisect_right(self.starts, position) - 1
-        return self.indices[i] if i >= 0 else -1
+        head = self.heads[i] if i >= 0 else -1
+        while head >= 0:
+            end, source, row, aside_speaker, head = self.candidates[head]
+            if position < end and (visible is None or visible(row, aside_speaker)):
+                return source
+        return -1
 
 
 class FollowRows:
@@ -728,15 +743,15 @@ def _layout_rows(rows):
 class ReadingRows(tuple):
     """Rows and their worker-built playback lookup share one lifetime."""
 
-    def __new__(cls, rows, *, build_layout=True, playback=None):
+    def __new__(cls, rows, *, build_layout=True):
         result = super().__new__(cls, rows)
         result.follow = FollowRows(result)
-        result.playback = playback if playback is not None else PlaybackWords(result)
         if build_layout and any(
             len(row.words) + sum(len(aside.words) for _, aside in row.asides) > LAYOUT_WORD_LIMIT for row in result
         ):
-            result.layout = ReadingRows(_layout_rows(result), build_layout=False, playback=result.playback)
+            result.layout = ReadingRows(_layout_rows(result), build_layout=False)
             result.layout.logical = result
+        result.playback = PlaybackWords(result)
         return result
 
 

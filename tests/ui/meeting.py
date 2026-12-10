@@ -556,8 +556,10 @@ with tempfile.TemporaryDirectory() as temporary:
             for i in range(400)
         )
 
-        def show_synthetic(words):
-            current = replace(meeting, words=words, turns=reading_turns(words), transcript="done", eta_minutes=None)
+        def show_synthetic(words, **metadata):
+            current = replace(
+                meeting, words=words, turns=reading_turns(words), transcript="done", eta_minutes=None, **metadata
+            )
             snapshot = replace(
                 window._source_snapshot,
                 meetings=tuple(current if m.key == current.key else m for m in window._source_snapshot.meetings),
@@ -586,6 +588,11 @@ with tempfile.TemporaryDirectory() as temporary:
         inline.emit("activate-link", "aside:0:0")
         until(lambda: window.player.position == 900)
         assert 'background="#BDDCE4" foreground="#191B1F">Yes &lt;&amp;&gt;.' in inline.get_label()
+        background = tuple(replace(s, background=s.id == second) for s in meeting.speakers)
+        show_synthetic(interrupted, speakers=background)
+        until(lambda: 'href="aside:0:0"' not in inline.get_label())
+        assert 'background="#BDDCE4" foreground="#191B1F">We should</span>' in inline.get_label()
+
         from cassini_talk.meeting_text import LayoutRow
 
         chunk_list = [

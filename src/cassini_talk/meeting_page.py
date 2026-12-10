@@ -1640,6 +1640,13 @@ class MeetingPage(Adw.NavigationPage):
             return None
         return self._speaker_background
 
+    def _word_visible(self, index, aside_speaker):
+        turn = self._turns[index]
+        fold = self._fold_info(turn)
+        if fold is not None:
+            return fold[2]
+        return aside_speaker is None or not self._speaker_background(aside_speaker)
+
     def next_shown(self, index, step=1):
         """The nearest row at or after *index* (before, with step -1) that isn't folded away.
 
@@ -1698,6 +1705,7 @@ class MeetingPage(Adw.NavigationPage):
         else:
             self._unfolded.add(key)
         self._relayout_folds()
+        self._position()
 
     def _relayout_folds(self):
         self._fold_key = None
@@ -1862,7 +1870,12 @@ class MeetingPage(Adw.NavigationPage):
 
         def seek_word():
             if not self._closed and self._turns is layout and self.player is player:
-                self._clicked_word = (word, source_index, turn.index)
+                self._clicked_word = (
+                    word,
+                    source_index,
+                    turn.index,
+                    word.speaker if uri.startswith("aside:") else None,
+                )
                 player.seek(word.start_ms, origin=self._clicked_word)
             return GLib.SOURCE_REMOVE
 
@@ -2617,13 +2630,15 @@ class MeetingPage(Adw.NavigationPage):
         positions = self._turn_rows.get(turn.index, ()) if turn else ()
         if loaded_here and positions and listen._current(position_ms) is not None:
             index = max(min(positions), min(index, max(positions)))
-        self._active_word_index = self._playback_words.at(position_ms) if loaded_here else -1
+        visible = self._word_visible if self._fold_background else None
+        self._active_word_index = self._playback_words.at(position_ms, visible) if loaded_here else -1
         if self._clicked_word is not None:
-            word, source_index, clicked_row = self._clicked_word
+            word, source_index, clicked_row, aside_speaker = self._clicked_word
             if (
                 loaded_here
                 and self.player.seek_origin is self._clicked_word
                 and word.start_ms <= position_ms < word.end_ms
+                and (visible is None or visible(clicked_row, aside_speaker))
             ):
                 self._active_word_index = source_index
                 index = clicked_row
