@@ -21,6 +21,8 @@ def resolve_merges(entries, known):
         source, target = entry.get("from"), entry.get("into")
         if not isinstance(source, str) or not isinstance(target, str) or source not in known or target not in known:
             continue
+        if source in links:
+            continue  # An earlier merge already consumed this source.
         target = final(target)
         if source == target:
             continue  # Self edges and edges that would close a cycle are ignored.

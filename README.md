@@ -211,3 +211,9 @@ To build Cassini from source, run the tests, or build packages, see [CONTRIBUTIN
 ## License
 
 Cassini for GNOME is free software, licensed under the [GNU General Public License, version 3 or later](COPYING). The conformance vectors in `tests/conformance` are CC0-1.0.
+
+For local semantic passage search, run `cassini-talk --install-search-model`
+to download the pinned desktop EmbeddingGemma 2 model (289 MB). Native
+installations need the Python SentencePiece binding. Search uses
+the installed tokenizer and CPU runtime offline. Lexical search is available
+while the model downloads and while the local passage cache is being built.

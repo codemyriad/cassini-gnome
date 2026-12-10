@@ -40,6 +40,11 @@ configure_language(localedir)
 gettext.install("cassini-talk", localedir)
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--install-search-model"]:
+        from cassini_talk.embedding_model import install
+        print(install(VERSION))
+        sys.exit(0)
+
     # Freeze the running identity before lazy imports can see a later upgrade.
     from cassini_talk.installed_build import InstalledBuild
 

@@ -1,0 +1,529 @@
+{
+  "chunking": [
+    {
+      "name": "merge boundary, reply ownership, original positions and out-of-order time",
+      "prefixCost": 8,
+      "wordCosts": {},
+      "items": [
+        {
+          "speaker": "A",
+          "startMs": 0,
+          "endMs": 0,
+          "text": " "
+        },
+        {
+          "speaker": "A",
+          "startMs": 0,
+          "endMs": 0,
+          "text": " Later "
+        },
+        {
+          "speaker": "A",
+          "startMs": 10,
+          "endMs": 30,
+          "text": "first"
+        },
+        {
+          "speaker": "A",
+          "startMs": 2030,
+          "endMs": 2040,
+          "text": "yes"
+        },
+        {
+          "speaker": "B",
+          "startMs": 2010,
+          "endMs": 2045,
+          "text": "indeed"
+        },
+        {
+          "speaker": "A",
+          "startMs": 2040,
+          "endMs": 2050,
+          "text": "again"
+        },
+        {
+          "speaker": "A",
+          "startMs": 4051,
+          "endMs": 4060,
+          "text": "late"
+        }
+      ],
+      "expected": [
+        {
+          "speaker": "A",
+          "turns": [0],
+          "positions": [1, 2, 3],
+          "text": "Later first yes",
+          "start": 0,
+          "end": 2040,
+          "dense": true
+        },
+        {
+          "speaker": "B",
+          "turns": [4],
+          "positions": [4],
+          "text": "indeed",
+          "start": 2010,
+          "end": 2045,
+          "dense": true
+        },
+        {
+          "speaker": "A",
+          "turns": [5],
+          "positions": [5],
+          "text": "again",
+          "start": 2040,
+          "end": 2050,
+          "dense": true
+        },
+        {
+          "speaker": "A",
+          "turns": [5],
+          "positions": [6],
+          "text": "late",
+          "start": 4051,
+          "end": 4060,
+          "dense": true
+        }
+      ]
+    },
+    {
+      "name": "prompt-inclusive cap, latest preferred boundary, oversized word",
+      "prefixCost": 10,
+      "wordCosts": {
+        "a.": 100,
+        "b": 100,
+        "c": 100,
+        "d": 200,
+        "big": 501
+      },
+      "items": [
+        {
+          "speaker": "X",
+          "startMs": 0,
+          "endMs": 1,
+          "text": "a."
+        },
+        {
+          "speaker": "X",
+          "startMs": 1,
+          "endMs": 2,
+          "text": "b"
+        },
+        {
+          "speaker": "X",
+          "startMs": 2002,
+          "endMs": 2003,
+          "text": "c"
+        },
+        {
+          "speaker": "X",
+          "startMs": 2003,
+          "endMs": 2004,
+          "text": "d"
+        },
+        {
+          "speaker": "X",
+          "startMs": 2004,
+          "endMs": 2005,
+          "text": "big"
+        }
+      ],
+      "expected": [
+        {
+          "speaker": "X",
+          "turns": [0],
+          "positions": [0, 1],
+          "text": "a. b",
+          "start": 0,
+          "end": 2,
+          "dense": true
+        },
+        {
+          "speaker": "X",
+          "turns": [0],
+          "positions": [2, 3],
+          "text": "c d",
+          "start": 2002,
+          "end": 2004,
+          "dense": true
+        },
+        {
+          "speaker": "X",
+          "turns": [0],
+          "positions": [4],
+          "text": "big",
+          "start": 2004,
+          "end": 2005,
+          "dense": false
+        }
+      ]
+    },
+    {
+      "name": "nil slice in a transcript body",
+      "prefixCost": 8,
+      "wordCosts": {},
+      "items": null,
+      "expected": []
+    }
+  ],
+  "vectors": [
+    {
+      "input": {
+        "0": 254,
+        "1": 1,
+        "2": -1,
+        "255": -254,
+        "256": 9999
+      },
+      "codes": {
+        "0": 127,
+        "1": 1,
+        "2": -1,
+        "255": -127
+      }
+    },
+    {
+      "input": {
+        "767": 1
+      },
+      "codes": null
+    }
+  ],
+  "cosines": [
+    {
+      "a": [
+        [127, 256]
+      ],
+      "b": [
+        [-127, 256]
+      ],
+      "score": -1
+    },
+    {
+      "a": [
+        [1, 128],
+        [0, 128]
+      ],
+      "b": [
+        [127, 256]
+      ],
+      "score": 0.7071067811865476
+    }
+  ],
+  "rows": [
+    {
+      "recording_id": "a",
+      "ordinal": 2,
+      "speaker": "S",
+      "date": "2026-12-09",
+      "lexical": 1,
+      "dense": 1,
+      "visible": true
+    },
+    {
+      "recording_id": "a",
+      "ordinal": 10,
+      "speaker": "old",
+      "date": "2026-12-09",
+      "lexical": 1,
+      "dense": 4,
+      "visible": true
+    },
+    {
+      "recording_id": "b",
+      "ordinal": 0,
+      "speaker": "T",
+      "date": null,
+      "lexical": 0,
+      "dense": null,
+      "visible": true
+    },
+    {
+      "recording_id": "b",
+      "ordinal": 1,
+      "speaker": "S",
+      "date": "2026-12-08",
+      "lexical": null,
+      "dense": -1,
+      "visible": true
+    },
+    {
+      "recording_id": "a",
+      "ordinal": 11,
+      "speaker": "TV-mic",
+      "date": "2026-12-09",
+      "lexical": 100,
+      "dense": 100,
+      "visible": true
+    },
+    {
+      "recording_id": "hidden",
+      "ordinal": 12,
+      "speaker": "S",
+      "date": "2026-12-09",
+      "lexical": 100,
+      "dense": 100,
+      "visible": false
+    }
+  ],
+  "queries": [
+    {
+      "query": " Q ",
+      "filters": {},
+      "expected": [
+        ["a", 2, "123/3782"],
+        ["a", 10, "123/3782"],
+        ["b", 0, "1/63"],
+        ["b", 1, "1/63"]
+      ]
+    },
+    {
+      "query": " Q ",
+      "filters": {
+        "speaker": {
+          "recording_id": "b",
+          "id": "S"
+        },
+        "recording_id": "b",
+        "date_from": "2026-12-08",
+        "date_to": "2026-12-08"
+      },
+      "expected": [
+        ["b", 1, "1/61"]
+      ]
+    },
+    {
+      "query": " Q ",
+      "filters": {
+        "date_from": "2026-12-10",
+        "date_to": "2026-12-08"
+      },
+      "expected": []
+    },
+    {
+      "query": " Q ",
+      "filters": {
+        "date_from": "2026-12-08"
+      },
+      "expected": [
+        ["a", 2, "123/3782"],
+        ["a", 10, "123/3782"],
+        ["b", 1, "1/63"]
+      ]
+    },
+    {
+      "query": " ",
+      "filters": {},
+      "expected": []
+    },
+    {
+      "query": "Q",
+      "snapshot": "current",
+      "filters": {
+        "speaker": {
+          "recording_id": "a",
+          "id": "S"
+        }
+      },
+      "expected": [
+        ["a", 2, "123/3782"],
+        ["a", 10, "123/3782"]
+      ]
+    },
+    {
+      "query": "Q",
+      "snapshot": "undo",
+      "filters": {
+        "speaker": {
+          "recording_id": "a",
+          "id": "S"
+        }
+      },
+      "expected": [
+        ["a", 2, "2/61"]
+      ]
+    },
+    {
+      "query": "Q",
+      "snapshot": "current",
+      "filters": {
+        "speaker": {
+          "recording_id": "a",
+          "id": "TV"
+        }
+      },
+      "expected": []
+    },
+    {
+      "query": "Q",
+      "snapshot": "foreground",
+      "filters": {
+        "speaker": {
+          "recording_id": "a",
+          "id": "TV"
+        }
+      },
+      "expected": [
+        ["a", 11, "2/61"]
+      ]
+    }
+  ],
+  "keys": [
+    {
+      "fields": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "89cef0454bc6e723f9f7fc53df0e2c881ba672fd00d8678c02d677f0b1ebee2c", "turn-1", "r2"],
+      "digest": "04136027d20750aae29ca265fc924e8c70614c710fef62a8d6a7ebfa62c2ba05"
+    },
+    {
+      "fields": ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "89cef0454bc6e723f9f7fc53df0e2c881ba672fd00d8678c02d677f0b1ebee2c", "turn-1", "r2"],
+      "digest": "2ade7566fdb1038f97d417e08b6886fcc936b3a55c79099d62c7e916136c32a7"
+    },
+    {
+      "fields": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "turn-1", "r2"],
+      "digest": "baab7ee8c4910063c89b6673be603a698c7bc7ba154b07b655eabcca44d4c3f1"
+    },
+    {
+      "fields": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "89cef0454bc6e723f9f7fc53df0e2c881ba672fd00d8678c02d677f0b1ebee2c", "turn-2", "r2"],
+      "digest": "69b2e3941bec00ccc6553366e3b03d3f9c8c674cb8a4f293548c11a4bf121756"
+    },
+    {
+      "fields": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "89cef0454bc6e723f9f7fc53df0e2c881ba672fd00d8678c02d677f0b1ebee2c", "turn-1", "r3"],
+      "digest": "a956373926022296d050f80d156df3858bc4302a10e47d94dd572d7abe097502"
+    }
+  ],
+  "meetings": {
+    "current": {
+      "a": {
+        "speakers": [
+          {
+            "id": "S"
+          },
+          {
+            "id": "mid"
+          },
+          {
+            "id": "old"
+          },
+          {
+            "id": "TV",
+            "background": true
+          },
+          {
+            "id": "TV-mic"
+          }
+        ],
+        "speakerMerges": [
+          {
+            "from": "TV-mic",
+            "into": "TV"
+          },
+          {
+            "from": "old",
+            "into": "mid"
+          },
+          {
+            "from": "mid",
+            "into": "S"
+          }
+        ]
+      },
+      "b": {
+        "speakers": [
+          {
+            "id": "S"
+          },
+          {
+            "id": "T"
+          }
+        ]
+      }
+    },
+    "undo": {
+      "a": {
+        "speakers": [
+          {
+            "id": "S"
+          },
+          {
+            "id": "mid"
+          },
+          {
+            "id": "old"
+          },
+          {
+            "id": "TV",
+            "background": true
+          },
+          {
+            "id": "TV-mic"
+          }
+        ],
+        "speakerMerges": [
+          {
+            "from": "TV-mic",
+            "into": "TV"
+          },
+          {
+            "from": "old",
+            "into": "mid"
+          }
+        ]
+      },
+      "b": {
+        "speakers": [
+          {
+            "id": "S"
+          },
+          {
+            "id": "T"
+          }
+        ]
+      }
+    },
+    "foreground": {
+      "a": {
+        "speakers": [
+          {
+            "id": "S"
+          },
+          {
+            "id": "mid"
+          },
+          {
+            "id": "old"
+          },
+          {
+            "id": "TV"
+          },
+          {
+            "id": "TV-mic"
+          }
+        ],
+        "speakerMerges": [
+          {
+            "from": "TV-mic",
+            "into": "TV"
+          },
+          {
+            "from": "old",
+            "into": "mid"
+          },
+          {
+            "from": "mid",
+            "into": "S"
+          }
+        ]
+      },
+      "b": {
+        "speakers": [
+          {
+            "id": "S"
+          },
+          {
+            "id": "T"
+          }
+        ]
+      }
+    }
+  }
+}

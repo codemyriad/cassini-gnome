@@ -205,14 +205,18 @@ def embedding_info(model_path, runtime_path):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from cassini_talk.inference_gate import speech_priority
+
     try:
-        if sys.argv[1:] == ["--voices"]:
-            sys.exit(voice_job())
-        if len(sys.argv) == 4 and sys.argv[1] == "--diarization-info":
-            sys.exit(diarization_info(*sys.argv[2:]))
-        if len(sys.argv) == 4 and sys.argv[1] == "--embedding-info":
-            sys.exit(embedding_info(*sys.argv[2:]))
-        sys.exit(main(*sys.argv[1:]))
+        with speech_priority():
+            if sys.argv[1:] == ["--voices"]:
+                sys.exit(voice_job())
+            if len(sys.argv) == 4 and sys.argv[1] == "--diarization-info":
+                sys.exit(diarization_info(*sys.argv[2:]))
+            if len(sys.argv) == 4 and sys.argv[1] == "--embedding-info":
+                sys.exit(embedding_info(*sys.argv[2:]))
+            sys.exit(main(*sys.argv[1:]))
     except Exception as error:
         emit("error", message=str(error))
         sys.exit(1)

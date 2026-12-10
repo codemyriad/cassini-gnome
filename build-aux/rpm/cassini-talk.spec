@@ -115,6 +115,7 @@ Requires:       python3-gobject
 # Writing meetings down offline. Both Fedora and openSUSE provide this name;
 # on Tumbleweed only the primary Python flavour does, which is what we want.
 Requires:       python3dist(numpy)
+Recommends:     python3dist(sentencepiece)
 %if 0%{?suse_version}
 # hicolor-icon-theme comes with GTK; openSUSE's rpmlint rejects requiring it.
 Requires:       libzstd1
