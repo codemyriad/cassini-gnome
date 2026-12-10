@@ -1,7 +1,6 @@
 {
   "schema": "cassini.transcription-parity.cohere.v1",
   "model": "cohere-transcribe-2-nano-q4km-v1@96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81",
-  "promotedFixtureDir": "cohere-final-v1",
   "profileSelectionCases": [
     {
       "id": "default-when-none",
@@ -14,680 +13,231 @@
       "expected": "cohere-vad-final-v1"
     },
     {
-      "id": "explicit-vad-default",
+      "id": "explicit-canonical",
       "rawProfile": "cohere-vad-final-v1",
       "expected": "cohere-vad-final-v1"
     },
     {
-      "id": "explicit-context-opt-in",
+      "id": "retired-preference",
       "rawProfile": "cohere-final-v1",
-      "expected": "cohere-final-v1"
+      "expected": "cohere-vad-final-v1"
     }
   ],
-  "repetitionAndRateCases": [
+  "spanCases": [
     {
-      "id": "period-1-run-7-accepted",
-      "parts": [
-        {
-          "startSample": 0,
-          "endSample": 16000
-        },
-        {
-          "startSample": 24000,
-          "endSample": 40000
-        }
-      ],
-      "offsetMs": 0,
-      "words": [
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        }
-      ],
-      "expectedAccept": true
-    },
-    {
-      "id": "period-1-run-8-rejected",
-      "parts": [
-        {
-          "startSample": 0,
-          "endSample": 16000
-        },
-        {
-          "startSample": 24000,
-          "endSample": 40000
-        }
-      ],
-      "offsetMs": 0,
-      "words": [
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "no"
-        }
-      ],
-      "expectedAccept": false
-    },
-    {
-      "id": "period-2-run-6-accepted",
-      "parts": [
-        {
-          "startSample": 0,
-          "endSample": 16000
-        },
-        {
-          "startSample": 24000,
-          "endSample": 40000
-        }
-      ],
-      "offsetMs": 0,
-      "words": [
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "a"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "b"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "a"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "b"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "a"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "b"
-        }
-      ],
-      "expectedAccept": true
-    },
-    {
-      "id": "period-2-run-8-rejected",
-      "parts": [
-        {
-          "startSample": 0,
-          "endSample": 16000
-        },
-        {
-          "startSample": 24000,
-          "endSample": 40000
-        }
-      ],
-      "offsetMs": 0,
-      "words": [
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "a"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "b"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "a"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "b"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "a"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "b"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "a"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "b"
-        }
-      ],
-      "expectedAccept": false
-    },
-    {
-      "id": "period-3-run-12-rejected",
-      "parts": [
-        {
-          "startSample": 0,
-          "endSample": 16000
-        },
-        {
-          "startSample": 24000,
-          "endSample": 40000
-        }
-      ],
-      "offsetMs": 0,
-      "words": [
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "one"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "two"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "three"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "one"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "two"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "three"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "one"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "two"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "three"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "one"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "two"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "three"
-        }
-      ],
-      "expectedAccept": false
-    },
-    {
-      "id": "period-4-run-16-rejected",
-      "parts": [
-        {
-          "startSample": 0,
-          "endSample": 16000
-        },
-        {
-          "startSample": 24000,
-          "endSample": 40000
-        }
-      ],
-      "offsetMs": 0,
-      "words": [
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w1"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w2"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w3"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w4"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w1"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w2"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w3"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w4"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w1"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w2"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w3"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w4"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w1"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w2"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w3"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w4"
-        }
-      ],
-      "expectedAccept": false
-    },
-    {
-      "id": "rate-exact-8-wps-accepted",
-      "parts": [
-        {
-          "startSample": 0,
-          "endSample": 16000
-        },
-        {
-          "startSample": 24000,
-          "endSample": 40000
-        }
-      ],
-      "offsetMs": 0,
-      "words": [
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w0"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w1"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w2"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w3"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w4"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w5"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w6"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w7"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w8"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w9"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w10"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w11"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w12"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w13"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w14"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w15"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w16"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w17"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w18"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w19"
-        }
-      ],
-      "expectedAccept": true
-    },
-    {
-      "id": "rate-above-8-wps-rejected",
-      "parts": [
-        {
-          "startSample": 0,
-          "endSample": 16000
-        },
-        {
-          "startSample": 24000,
-          "endSample": 40000
-        }
-      ],
-      "offsetMs": 0,
-      "words": [
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w0"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w1"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w2"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w3"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w4"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w5"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w6"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w7"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w8"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w9"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w10"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w11"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w12"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w13"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w14"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w15"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w16"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w17"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w18"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w19"
-        },
-        {
-          "startMs": 0,
-          "endMs": 100,
-          "text": "w20"
-        }
-      ],
-      "expectedAccept": false
-    }
-  ],
-  "extraGroupCases": [
-    {
-      "id": "physical-span-ownership-prevents-merge",
+      "id": "inclusive-pause-and-cap",
       "spans": [
+        {
+          "startSample": 0,
+          "endSample": 160000,
+          "reason": "silence"
+        },
+        {
+          "startSample": 184000,
+          "endSample": 216000,
+          "reason": "durationPause"
+        },
+        {
+          "startSample": 216000,
+          "endSample": 384000,
+          "reason": "silence"
+        },
+        {
+          "startSample": 384000,
+          "endSample": 400000,
+          "reason": "flush"
+        }
+      ],
+      "expected": [
         [
-          0,
-          16000
+          {
+            "startSample": 0,
+            "endSample": 160000,
+            "reason": "silence"
+          }
         ],
         [
-          24000,
-          40000
-        ]
-      ],
-      "track": {
-        "spans": [
           {
-            "file": "mic.wav",
-            "ownershipWindows": [
-              [
-                0,
-                1000
-              ],
-              [
-                1500,
-                null
-              ]
-            ]
+            "startSample": 184000,
+            "endSample": 216000,
+            "reason": "durationPause"
+          }
+        ],
+        [
+          {
+            "startSample": 216000,
+            "endSample": 384000,
+            "reason": "silence"
+          }
+        ],
+        [
+          {
+            "startSample": 384000,
+            "endSample": 400000,
+            "reason": "flush"
           }
         ]
-      },
-      "presence": null,
-      "offsetMs": 0,
-      "expectedLengths": [
-        1,
-        1
       ]
+    },
+    {
+      "id": "one-sample-past-pause",
+      "spans": [
+        {
+          "startSample": 0,
+          "endSample": 16000,
+          "reason": "silence"
+        },
+        {
+          "startSample": 40001,
+          "endSample": 56000,
+          "reason": "silence"
+        }
+      ],
+      "expected": [
+        [
+          {
+            "startSample": 0,
+            "endSample": 16000,
+            "reason": "silence"
+          }
+        ],
+        [
+          {
+            "startSample": 40001,
+            "endSample": 56000,
+            "reason": "silence"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "one-sample-past-cap",
+      "spans": [
+        {
+          "startSample": 0,
+          "endSample": 160000,
+          "reason": "silence"
+        },
+        {
+          "startSample": 184000,
+          "endSample": 216000,
+          "reason": "silence"
+        },
+        {
+          "startSample": 216000,
+          "endSample": 384001,
+          "reason": "silence"
+        }
+      ],
+      "expected": [
+        [
+          {
+            "startSample": 0,
+            "endSample": 160000,
+            "reason": "silence"
+          }
+        ],
+        [
+          {
+            "startSample": 184000,
+            "endSample": 216000,
+            "reason": "silence"
+          }
+        ],
+        [
+          {
+            "startSample": 216000,
+            "endSample": 384001,
+            "reason": "silence"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "two-context-rich-neighbors-stay-separate",
+      "spans": [
+        {
+          "startSample": 0,
+          "endSample": 64001,
+          "reason": "silence"
+        },
+        {
+          "startSample": 70000,
+          "endSample": 134001,
+          "reason": "silence"
+        }
+      ],
+      "expected": [
+        [
+          {
+            "startSample": 0,
+            "endSample": 64001,
+            "reason": "silence"
+          }
+        ],
+        [
+          {
+            "startSample": 70000,
+            "endSample": 134001,
+            "reason": "silence"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "four-seconds-is-short",
+      "spans": [
+        {
+          "startSample": 0,
+          "endSample": 64000,
+          "reason": "silence"
+        },
+        {
+          "startSample": 70000,
+          "endSample": 134001,
+          "reason": "silence"
+        }
+      ],
+      "expected": [
+        [
+          {
+            "startSample": 0,
+            "endSample": 64000,
+            "reason": "silence"
+          }
+        ],
+        [
+          {
+            "startSample": 70000,
+            "endSample": 134001,
+            "reason": "silence"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "singleton-preserves-reason",
+      "spans": [
+        {
+          "startSample": 512,
+          "endSample": 240640,
+          "reason": "durationLimit"
+        }
+      ],
+      "expected": [
+        [
+          {
+            "startSample": 512,
+            "endSample": 240640,
+            "reason": "durationLimit"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "empty-track",
+      "spans": [],
+      "expected": []
     }
   ]
 }

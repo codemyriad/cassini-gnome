@@ -7,7 +7,6 @@ import tempfile
 from pathlib import Path
 
 from cassini_talk.cohere import CohereTranscribe
-from cassini_talk.cohere_final import DEFAULT, PROFILES
 from cassini_talk.cohere_model import model_path
 from cassini_talk.speech_pipeline import process_tracks
 from cassini_talk.transcript_publish import TranscriptPublisher
@@ -16,7 +15,6 @@ from cassini_talk.transcript_publish import TranscriptPublisher
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("audio", type=Path)
-    p.add_argument("--profile", choices=PROFILES, default=DEFAULT)
     p.add_argument("--vad", type=Path, required=True)
     args = p.parse_args()
     model = CohereTranscribe(model_path())
@@ -33,7 +31,7 @@ def main():
                 [dict(id="track", path=str(args.audio), offsetMs=0)],
                 args.vad,
                 observe,
-                cohere_profile=args.profile,
+                cohere_final=True,
             )
             publisher.final_language(result["language"])
             publisher.flush(force=True, complete=True)

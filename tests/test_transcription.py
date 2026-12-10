@@ -1171,8 +1171,7 @@ def test_stop_during_voice_extraction_preserves_dirty_recognition_cache_and_word
 
 
 def test_cohere_queue_saves_final_label_and_revision_without_new_words(tmp_path):
-    from cassini_talk.cohere_final import PROFILE
-    from cassini_talk.cohere_model import MODEL_ID
+    from cassini_talk.cohere_model import FINAL_PROFILE, MODEL_ID
 
     class Client:
         def process_tracks(self, tracks, notify):
@@ -1186,7 +1185,7 @@ def test_cohere_queue_saves_final_label_and_revision_without_new_words(tmp_path)
                     words=[dict(text="Grazie", startMs=10, endMs=110)],
                 )
             )
-            return dict(language="it", cohereFinal=dict(profile=PROFILE), diagnostics=[])
+            return dict(language="it", cohereFinal=dict(profile=FINAL_PROFILE), diagnostics=[])
 
         def close(self):
             pass
@@ -1208,7 +1207,7 @@ def test_cohere_queue_saves_final_label_and_revision_without_new_words(tmp_path)
         finished.wait(1)
         metadata = read_metadata(session.directory)
         assert metadata["transcript"]["status"] == "done"
-        assert metadata["recordingDetails"]["writingDown"]["recognitionProfile"] == PROFILE
+        assert metadata["recordingDetails"]["writingDown"]["recognitionProfile"] == FINAL_PROFILE
         assert json.loads((session.directory / "transcript.json").read_bytes())["language"] == "it"
     finally:
         queue.close()

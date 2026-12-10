@@ -17,8 +17,7 @@ does that stage in production, never through the cassini-ux reference:
 * Stage 3b Parakeet D16: `parakeet.words_from_tokens` on float32 timings, then
   the same cache entry and placement. (The 28 s window dedup cases are mobile
   `SpeechFeed` only: desktop decodes each SpeechGate span whole, §3.2.)
-* Stage 3c Cohere: `cohere_final.select_profile/accept/groups`
-  (`cohere-final-v1/policy.json` runs in test_cohere_final.py).
+* Stage 3c Cohere: canonical final profile and SpeechGate spans in `process_tracks`.
 * Stage 5/6: `cohere_language.Evidence` blocking and aggregation,
   `transcript.normalize_quote_items` (D47) and `transcript.build_turns`.
 
@@ -34,7 +33,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk import cohere_final, recognition_cache, silent_tracks
+from cassini_talk import recognition_cache, silent_tracks
 from cassini_talk.transcript import normalize_quote_items
 
 UX = Path(__file__).parent / "ux"
@@ -240,25 +239,59 @@ def test_parakeet_d16_token_assembly_vectors(case):
 
 
 # ---------------------------------------------------------------------------
-# Stage 3c: Cohere profiles, candidate acceptance and span grouping
+# Stage 3c: Cohere VAD finalization
 # ---------------------------------------------------------------------------
 
 
 @by_id(COHERE["profileSelectionCases"])
-def test_cohere_profile_selection_vectors(case):
-    assert cohere_final.select_profile(case["rawProfile"]) == case["expected"]
+def test_cohere_profile_selection_vectors(case, monkeypatch):
+    pytest.importorskip("numpy")
+    from cassini_talk.speech_pipeline import process_tracks
+
+    if case["rawProfile"] is None:
+        monkeypatch.delenv("CASSINI_COHERE_FINAL_PROFILE", raising=False)
+    else:
+        monkeypatch.setenv("CASSINI_COHERE_FINAL_PROFILE", case["rawProfile"])
+    result = process_tracks(
+        None, [], None, lambda *a, **k: None, detector=SimpleNamespace(runtime={}), cohere_final=True
+    )
+    assert result["cohereFinal"]["profile"] == case["expected"]
 
 
-@by_id(COHERE["repetitionAndRateCases"])
-def test_cohere_candidate_acceptance_vectors(case):
-    assert cohere_final.accept(case["words"], case["parts"], case["offsetMs"]) is case["expectedAccept"]
+@by_id(COHERE["spanCases"])
+def test_cohere_span_vectors(case, monkeypatch, tmp_path):
+    pytest.importorskip("numpy")
+    from cassini_talk import speech_pipeline as pipeline
 
+    spans = case["spans"]
+    path = tmp_path / "source.wav"
+    with wave.open(str(path), "wb") as stream:
+        stream.setparams((1, 2, RATE, 0, "NONE", ""))
+        stream.writeframes(bytes(2 * max((s["endSample"] for s in spans), default=0)))
+    monkeypatch.setattr(pipeline, "segment_ranges_with_prefix", lambda *a, **k: (spans, False))
+    calls = []
 
-@by_id(COHERE["extraGroupCases"])
-def test_cohere_group_vectors(case):
-    spans = [dict(startSample=a, endSample=b) for a, b in case["spans"]]
-    groups = cohere_final.groups(spans, case["track"], case["presence"], case["offsetMs"])
-    assert [len(g) for g in groups] == case["expectedLengths"]
+    def transcribe(samples, **options):
+        calls.append(len(samples))
+        return dict(text="", words=[], language="und")
+
+    emitted = []
+
+    def observe(kind, **values):
+        if kind == "progress":
+            segment = values["segment"]
+            emitted.append([{k: segment[k] for k in ("startSample", "endSample", "reason")}])
+
+    pipeline.process_tracks(
+        SimpleNamespace(transcribe=transcribe),
+        [dict(id="track", path=str(path), offsetMs=0)],
+        None,
+        observe,
+        detector=SimpleNamespace(runtime={}),
+        cohere_final=True,
+    )
+    assert emitted == case["expected"]
+    assert calls == [s["endSample"] - s["startSample"] for s in spans]
 
 
 # ---------------------------------------------------------------------------

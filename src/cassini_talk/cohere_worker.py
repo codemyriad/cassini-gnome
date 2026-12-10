@@ -26,7 +26,6 @@ def main(bundle, model_path, runtime_path):
     if runtime is not None:
         sys.path.insert(0, str(verify_onnxruntime(runtime)))
     sys.addaudithook(block_network)
-    from cassini_talk import cohere_final
     from cassini_talk.cohere import CohereTranscribe
     from cassini_talk.diarization_audio import close_diarization_store, discard_staged_for_track
     from cassini_talk.recognition_cache import cohere_identity
@@ -102,7 +101,7 @@ def main(bundle, model_path, runtime_path):
                         extra_seconds=estimate(tracks, options),
                         recognition_cache=message.get("recognitionCache"),
                         detector=detector,
-                        cohere_profile=cohere_final.select_profile(os.environ.get("CASSINI_COHERE_FINAL_PROFILE")),
+                        cohere_final=True,
                         prefix_store=prefix_store,
                         on_prefix_mismatch=lambda tr: discard_staged_for_track(diarization_store, tr),
                     )
