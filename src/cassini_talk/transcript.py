@@ -305,8 +305,15 @@ def _attach_asides(turns: list[Turn]) -> None:
             if right_start - turn.end_ms > SIDE_GAP_MS:
                 continue
             points = starts[index]
-            if bisect.bisect_right(points, turn.end_ms) - bisect.bisect_right(points, turn.start_ms) > 1:
-                continue
+            first = bisect.bisect_right(points, turn.start_ms)
+            last = bisect.bisect_right(points, turn.end_ms)
+            if last - first > 1:
+                # A two-part reply may cross one host resumption in each
+                # audible part. Starts during silence do not attest a reply.
+                if last - first != 2 or len(pool) != 2 or turn.end_ms - turn.start_ms > 1000:
+                    continue
+                if not all(start < point < end for (start, end), point in zip(pool, points[first:last], strict=True)):
+                    continue
             score = (left_end, host.end_ms - host.start_ms, -host.index)
             if best is None or score > best[0]:
                 best = score, host, after
