@@ -169,7 +169,7 @@ with tempfile.TemporaryDirectory() as tmp:
     live_queue.live_changed(live.directory)
     until(lambda: page.live_transcript.speakers[0][0] == "Speaker 1")
     assert page.live_transcript._shown[0].speaker_label.has_css_class("live-transcript-speaker-0")
-    live_queue.live.name_speaker([live.directory], "system", 0, "Alex", "voice_a")
+    live_queue.live.name_speakers([live.directory], {("system", 0): ("Alex", "voice_a")})
     live_queue.live_changed(live.directory)
     until(lambda: page.live_transcript.speakers[0][0] == "Alex")
     assert page.live_transcript._shown == rows_before

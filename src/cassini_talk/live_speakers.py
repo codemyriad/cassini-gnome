@@ -47,6 +47,8 @@ EDGE_TRIM_MS = 200
 MAX_TURNS = 20000
 # Distinct live speakers per window the app accepts (Sortformer emits at most 4).
 MAX_SPEAKERS = 8
+# Live voice prints one recording keeps for joint matching (one per live speaker).
+MAX_PRINTS = 64
 
 # Track kinds that are a single person on this computer.
 OWN_KINDS = frozenset(("microphone", "local"))
@@ -213,6 +215,7 @@ class LiveSpeakers:
         self._turns: dict[str, list[tuple[int, int, int]]] = {}
         self.names: dict[tuple[str, int], str] = {}
         self.voices: dict[tuple[str, int], str] = {}
+        self.prints: dict[tuple[str, int], tuple[float, ...]] = {}
 
     def add_turns(self, track: str, turns) -> bool:
         rows = self._turns.setdefault(track, [])
@@ -238,18 +241,34 @@ class LiveSpeakers:
             self.revision += 1
         return added
 
-    def name(self, track: str, live: int, name: str, voice_id: str = "") -> bool:
-        name = _clean_label(name) if isinstance(name, str) else ""
+    def add_print(self, track: str, live: int, embedding) -> dict | None:
+        """Keep live speaker *live*'s print; all prints of the recording, or None when it is not kept."""
         key = (track, live)
-        if not name or self.names.get(key) == name:
+        if key not in self.prints and len(self.prints) >= MAX_PRINTS:
+            return None
+        self.prints[key] = tuple(embedding)
+        return dict(self.prints)
+
+    def set_voice_names(self, assigned) -> bool:
+        """Name live speakers from one joint saved-voice match: {(track, live): (name, voice id)}.
+
+        The match covers every print of the recording, so it is the whole truth: a speaker
+        it no longer names loses its name, and one saved voice names at most one speaker.
+        """
+        wanted, used = {}, set()
+        for key, (name, voice_id) in sorted(assigned.items()):
+            name = _clean_label(name) if isinstance(name, str) else ""
+            if name and voice_id not in used:
+                wanted[key] = (name, voice_id)
+                used.add(voice_id)
+        current = {key: (self.names[key], voice) for key, voice in self.voices.items() if key in self.names}
+        if wanted == current:
             return False
-        # One saved voice names one live speaker: a later, better match moves the name.
-        for other, voice in list(self.voices.items()):
-            if voice_id and voice == voice_id and other != key:
-                self.names.pop(other, None)
-                self.voices.pop(other, None)
-        self.names[key] = name
-        if voice_id:
+        for key in current:
+            self.names.pop(key, None)
+            self.voices.pop(key, None)
+        for key, (name, voice_id) in wanted.items():
+            self.names[key] = name
             self.voices[key] = voice_id
         self.revision += 1
         return True

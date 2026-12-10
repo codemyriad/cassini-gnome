@@ -937,6 +937,51 @@ def test_live_speakers_reach_the_store_and_a_saved_voice_names_them_in_place(fol
         queue.preempt_follower(drain=True, wait=True)
 
 
+@pytest.mark.parametrize("strong_first", [True, False])
+def test_a_weaker_later_print_never_takes_a_saved_name_from_a_better_match(follow_env, strong_first):
+    # Review of #515: prints are matched together (voices_logic.match weighs rival speakers),
+    # so whichever arrives first, Alex names live 0 (cosine 1.00), never live 1 (cosine 0.80).
+    from cassini_talk import voices_logic
+
+    session, _bundle, make = follow_env
+    alex = [0.0] * voices_logic.DIMENSION
+    alex[0] = 1.0
+    near = [0.0] * voices_logic.DIMENSION
+    near[0], near[1] = 0.8, 0.6
+    voice = dict(id="voice_a", name="Alex", model=voices_logic.REVISION, mean=alex)
+    strong = dict(type="follow-voiceprint", track="system", speaker=0, embedding=alex)
+    weak = dict(type="follow-voiceprint", track="system", speaker=1, embedding=near)
+    seen = []
+    LiveFollowClient.events = [
+        dict(type="follow-speakers", track="system", turns=[[0, 3000, 0], [3000, 6000, 1]]),
+        *([strong, weak] if strong_first else [weak, strong]),
+    ]
+    FollowClient.instances = []
+    queue = make(
+        None,
+        diarization_models=FakeDiarizationModels(),
+        voice_models=FakeVoiceModels(),
+        voice_store=FakeVoiceStore([voice]),
+        live_changed=lambda directory: seen.append(dict(queue.live_speakers(directory)[1].names)),
+    )
+    queue.client_factory = LiveFollowClient
+    try:
+        assert queue.follow_recording(session.directory)
+        with queue._idle:
+            assert queue._idle.wait_for(lambda: FollowClient.instances, timeout=10)
+        assert FollowClient.instances[0].replayed.wait(timeout=10)
+        _serial, snapshot = queue.live_speakers(session.directory)
+        assert snapshot.names == {("system", 0): "Alex"}
+        # Live 1 may hold the name only until live 0's better print arrives; never after it.
+        named = [names for names in seen if names]
+        if strong_first:
+            assert named == [{("system", 0): "Alex"}]
+        else:
+            assert named == [{("system", 1): "Alex"}, {("system", 0): "Alex"}]
+    finally:
+        queue.preempt_follower(drain=True, wait=True)
+
+
 def test_without_d24_the_child_gets_no_live_speakers(follow_env):
     session, _bundle, make = follow_env
     LiveFollowClient.events = []

@@ -1007,7 +1007,9 @@ class TranscriptionQueue:
                 self.live_changed(directory)
 
         def match_live_voice(event):
-            # D118: a live CAM++ print names its speaker only on an automatic saved-voice match.
+            # D118: live CAM++ prints name speakers only on an automatic saved-voice match. All
+            # prints of the recording are matched together, so voices_logic.match weighs rival
+            # speakers and a weaker later print cannot take a name from a better-matched one.
             track, speaker, embedding = event.get("track"), event.get("speaker"), event.get("embedding")
             if (
                 self.voice_store is None
@@ -1018,14 +1020,19 @@ class TranscriptionQueue:
                 or not all(type(value) in (int, float) and math.isfinite(value) for value in embedding)
             ):
                 return
+            if not live_is_current():
+                return
+            prints = self.live.add_voice_print(aliases, track, speaker, embedding)
+            if not prints:
+                return
             voices = self.voice_store.snapshot().get("voices") or []
-            found = voices_logic.match({speaker: embedding}, voices).get(speaker)
-            if found is None or found["state"] != "auto":
-                return
-            voice = next((voice for voice in voices if voice.get("id") == found["voiceId"]), None)
-            if voice is None or not isinstance(voice.get("name"), str):
-                return
-            if live_is_current() and self.live.name_speaker(aliases, track, speaker, voice["name"], voice["id"]):
+            by_id = {voice.get("id"): voice for voice in voices if isinstance(voice, dict)}
+            assigned = {}
+            for key, found in voices_logic.match(prints, voices).items():
+                voice = by_id.get(found["voiceId"])
+                if found["state"] == "auto" and voice is not None and isinstance(voice.get("name"), str):
+                    assigned[key] = (voice["name"], voice["id"])
+            if live_is_current() and self.live.name_speakers(aliases, assigned):
                 self.live_changed(directory)
 
         def live_speaker_options(diarization):

@@ -34,6 +34,10 @@ from .live_speakers import (
     print_pieces,
     window_state,
 )
+from .voices_logic import MAX_WINDOW_MS
+
+# CAM++ takes at most this many samples per chunk (SpeakerExtractor.embed, D25 windows).
+MAX_CHUNK_SAMPLES = MAX_WINDOW_MS * RATE // 1000
 
 LOG = logging.getLogger(__name__)
 
@@ -195,8 +199,9 @@ class LiveSpeakerEngine:
             for start, end in pieces:
                 left = max(0, (start - window_start) * RATE // 1000)
                 right = min(len(samples), (end - window_start) * RATE // 1000)
-                if right > left:
-                    chunks.append(samples[left:right])
+                # One long clean turn is fed as consecutive chunks the extractor accepts.
+                for cut in range(left, right, MAX_CHUNK_SAMPLES):
+                    chunks.append(samples[cut : min(right, cut + MAX_CHUNK_SAMPLES)])
             try:
                 found = extractor.embed(chunks)
             except Exception:

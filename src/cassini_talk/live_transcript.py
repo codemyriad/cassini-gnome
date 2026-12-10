@@ -123,13 +123,21 @@ class LiveTranscripts:
         with self._lock:
             return self._transcript_locked(keys).speakers.add_turns(track, turns)
 
-    def name_speaker(self, aliases, track: str, live: int, name: str, voice_id: str = "") -> bool:
-        """D118: a saved voice matched live speaker *live* of *track*; its lines read *name* in place."""
+    def add_voice_print(self, aliases, track: str, live: int, embedding) -> dict | None:
+        """D118: keep a live CAM++ print; every print of the recording, for one joint match."""
+        keys = [self._key(alias) for alias in aliases]
+        if not keys:
+            return None
+        with self._lock:
+            return self._transcript_locked(keys).speakers.add_print(track, live, embedding)
+
+    def name_speakers(self, aliases, assigned) -> bool:
+        """D118: the automatic saved-voice matches of the recording's prints; lines read them in place."""
         keys = [self._key(alias) for alias in aliases]
         if not keys:
             return False
         with self._lock:
-            return self._transcript_locked(keys).speakers.name(track, live, name, voice_id)
+            return self._transcript_locked(keys).speakers.set_voice_names(assigned)
 
     def speakers(self, directory, revision=None):
         """A snapshot of the live speakers of *directory*, or None when *revision* is still current."""

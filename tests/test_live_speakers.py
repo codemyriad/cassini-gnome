@@ -73,7 +73,7 @@ def test_tier1_lines_use_their_track_until_tier2_places_them():
     assert speaker_label(you, snapshot).text == "You"
     assert speaker_label(LiveSegment(20000, "sys", "k4", "system", "Later."), snapshot).text == "Others"
 
-    speakers.name("sys", 1, "Sam", "voice_1")
+    speakers.set_voice_names({("sys", 1): ("Sam", "voice_1")})
     named = speaker_label(them, speakers.snapshot())
     assert (named.key, named.text, named.provisional) == ("sys~1", "Sam", False)
 
@@ -149,7 +149,7 @@ def test_print_pieces_trim_edges_and_skip_overlapped_speech():
 # --- App-side store and snapshot ------------------------------------------------------------
 
 
-def test_live_speakers_store_names_in_place_and_moves_a_voice_to_its_best_match():
+def test_live_speakers_store_names_in_place_from_the_whole_joint_match():
     speakers = LiveSpeakers()
     assert speakers.add_turns("sys", [[0, 1000, 0], [1000, 2000, 1], "bad", [5, 1, 0], [0, 1, -1], [0.5, 2, 0]])
     assert speakers.revision == 1
@@ -158,13 +158,28 @@ def test_live_speakers_store_names_in_place_and_moves_a_voice_to_its_best_match(
     assert snapshot.speaker_at("sys", 100, 900) == 0
     assert snapshot.speaker_at("sys", 800, 1900) == 1  # more speech of live 1
     assert snapshot.speaker_at("other", 0, 10) is None
-    assert speakers.name("sys", 0, "Alex", "voice_a")
-    assert not speakers.name("sys", 0, "Alex", "voice_a")  # no change, no new revision
-    # The same saved voice later matches live 1 better: it moves.
-    assert speakers.name("sys", 1, "Alex", "voice_a")
-    assert speakers.names == {("sys", 1): "Alex"}
+    assert speakers.set_voice_names({("sys", 0): ("Alex", "voice_a")})
+    revision = speakers.revision
+    assert not speakers.set_voice_names({("sys", 0): ("Alex", "voice_a")})  # no change, no new revision
+    assert speakers.revision == revision
+    # A later joint match gives the voice to live 1: live 0 loses it, the voice names one speaker.
+    assert speakers.set_voice_names({("sys", 1): ("Alex", "voice_a")})
+    assert speakers.names == {("sys", 1): "Alex"} and speakers.voices == {("sys", 1): "voice_a"}
+    assert speakers.set_voice_names({("sys", 0): ("Alex", "voice_a"), ("sys", 1): ("Alex", "voice_a")})
+    assert speakers.names == {("sys", 0): "Alex"}
+    assert speakers.set_voice_names({})  # nobody matches any more: no stale names
+    assert speakers.names == {}
     # Old snapshots never change under a reader.
     assert snapshot.names == {}
+
+
+def test_live_speakers_keep_a_bounded_set_of_prints_for_joint_matching(monkeypatch):
+    monkeypatch.setattr(live_speakers, "MAX_PRINTS", 2)
+    speakers = LiveSpeakers()
+    assert speakers.add_print("sys", 0, [1.0, 0.0]) == {("sys", 0): (1.0, 0.0)}
+    assert set(speakers.add_print("sys", 1, [0.0, 1.0])) == {("sys", 0), ("sys", 1)}
+    assert speakers.add_print("sys", 2, [1.0, 1.0]) is None  # full: a new speaker is not kept
+    assert speakers.add_print("sys", 0, [0.5, 0.5])[("sys", 0)] == (0.5, 0.5)  # a known one updates
 
 
 def test_live_speakers_store_is_bounded_and_lookups_stay_local(monkeypatch):
@@ -189,7 +204,7 @@ def test_live_transcripts_hand_out_speaker_snapshots_only_when_they_change(tmp_p
     assert live.add_speaker_turns([folder], "sys", [[0, 1000, 0]])
     serial, second = live.speakers(folder, (serial, 0))
     assert second.revision == 1
-    assert live.name_speaker([folder], "sys", 0, "Alex")
+    assert live.name_speakers([folder], {("sys", 0): ("Alex", "voice_a")})
     assert live.speakers(folder, (serial, 1))[1].names == {("sys", 0): "Alex"}
     assert not live.add_speaker_turns([], "sys", [[0, 1, 0]])
     assert not live.add_speaker_turns([folder], 3, [[0, 1, 0]])
@@ -335,12 +350,20 @@ class FakeDiarizer:
 
 
 class FakeExtractor:
+    """Enforces the real SpeakerExtractor.embed limits (campplus.py): chunk size and speech budget."""
+
     def __init__(self):
         self.calls = []
+        self.chunks = []
         self.closed = False
 
     def embed(self, chunks):
+        if any(not 0 < len(c) <= 160000 for c in chunks):
+            raise ValueError("Invalid speaker window")
         total = sum(len(c) for c in chunks)
+        if total > voices_logic.MAX_SECONDS * 16000:
+            raise ValueError("Speaker print exceeds its speech budget")
+        self.chunks.append([len(c) for c in chunks])
         self.calls.append(total)
         return dict(embedding=[1.0] + [0.0] * 511, seconds=total / 16000)
 
@@ -423,6 +446,24 @@ def test_engine_emits_stable_live_turns_and_one_print_per_speaker():
     report = engine.report()
     assert report["runs"] == 2 and report["state"]["windowed"] is True
     assert report["state"]["turnCount"] == 4 and len(report["state"]["turnsSHA256"]) == 64
+
+
+def test_engine_prints_a_long_unbroken_turn_in_chunks_the_extractor_accepts():
+    # Review of #515: one 14 s turn used to be one 13.6 s chunk, which CAM++ rejects, and
+    # the failure switched live voice naming off for the rest of the recording.
+    pytest.importorskip("numpy")
+    from cassini_talk.live_diarizer import MAX_CHUNK_SAMPLES, LiveWindow
+
+    assert MAX_CHUNK_SAMPLES == 160000
+    engine, events, _model, _diarizer, extractor = engine_for([[turn(0, 14000, 0), turn(14000, 28000, 1)]])
+    window = LiveWindow("sys", lambda sample: sample * 1000 // 16000)
+    feed(window, 28)
+    assert engine.step(window)
+    prints = [p for k, p in events if k == "follow-voiceprint"]
+    assert sorted(p["speaker"] for p in prints) == [0, 1]
+    assert not engine._extractor_failed and not extractor.closed
+    # Each 13.6 s clean turn goes in whole, as consecutive chunks of at most 10 s.
+    assert extractor.chunks == [[160000, 57600], [160000, 57600]]
 
 
 def test_engine_sheds_prints_then_speakers_and_frees_the_print_model():
