@@ -1316,8 +1316,14 @@ class BrowserService:
             )
 
         if "requestId" not in packet:
-            # Only the old manual protocol lacks an echo. It needs one actual,
-            # unclaimed host ask; a popup never enters this independent channel.
+            # A whole-tab popup has its own browser grant and no host ask.
+            # This path must never open the native microphone on Start.
+            if packet.get("mode") == "tab":
+                if packet.get("microphone") is not False:
+                    raise StartCancelled("Whole-tab Start requires the microphone off")
+                self._set_capture_origin(identifier, False)
+                return None
+            # A legacy manual tracks start needs one unclaimed host ask.
             candidates = [
                 entry
                 for entry in self._native_requests.values()
@@ -1540,6 +1546,7 @@ class BrowserService:
             key: value[key]
             for key in (
                 "recording",
+                "mode",
                 "tabId",
                 "path",
                 "message",
@@ -1579,6 +1586,7 @@ class BrowserService:
                     key: item[key]
                     for key in (
                         "recording",
+                        "mode",
                         "tabId",
                         "path",
                         "message",
@@ -1648,7 +1656,7 @@ class BrowserService:
             ):
                 # Keep ownership through a page-state delta, including before
                 # the audio socket opens. Explicit changes still take priority.
-                for key in ("captureId", "path"):
+                for key in ("captureId", "path", "mode"):
                     if key in old:
                         state.setdefault(key, old[key])
                 if "sessions" not in value and "stopping" in old:
@@ -1686,6 +1694,8 @@ class BrowserService:
         for tab, state in states.items():
             owner = self.captures.get(state.get("captureId"))
             if owner is not None and not owner.finished and state.get("recording"):
+                if state.get("mode") == "tab":
+                    owner.whole_tab = True
                 owner.call_tab = tab  # Under any peer, with or without browserInstance.
         for tab in received_pages.keys() | received_documents.keys():
             owner = self.captures.get(states.get(tab, previous.get(tab, {})).get("captureId"))
@@ -1713,7 +1723,10 @@ class BrowserService:
             if tab not in received_pages and tab not in browser.meetings and browser.page_states[tab] != "closed":
                 browser.page_states.pop(tab, None)
         for tab, old in previous.items():
-            if old.get("recording") and not states.get(tab, {}).get("recording"):
+            current = states.get(tab, {})
+            if not current.get("recording") or current.get("captureId") != old.get("captureId"):
+                browser.missing_since.pop(tab, None)
+            if old.get("recording") and not current.get("recording"):
                 close = browser.notifications.pop(tab, None)
                 if close:
                     self.workers.submit(self._close_notification, close)
@@ -3064,7 +3077,7 @@ class BrowserService:
                     capture.lifecycle_capable = True
                 if peer is not None and "multi-stream-v1" in peer[0].capabilities:
                     capture.multistream_capable = True
-                if capture.lifecycle_capable:
+                if capture.lifecycle_capable or capture.whole_tab:
                     lifecycle = self._capture_lifecycles.setdefault(key, CallLifecycle())
                     if key not in self._capture_observed and capture.browser_lost and lifecycle.missing is None:
                         lifecycle.missing = capture.browser_lost_since
@@ -3136,6 +3149,7 @@ class BrowserService:
                         now,
                         page,
                         count,
+                        whole_tab=capture.whole_tab,
                         fallback=capture.browser_lost,
                         others=capture.others,
                         restore_ready=readiness.ready and not capture.restore_blocked,
@@ -3228,6 +3242,11 @@ class BrowserService:
                             browser.stop_attempted.add(stopped_key)
                             browser.scheduled.add(tab)
                             tasks.append((self._meeting_id(browser, tab), "stop", None))
+                        continue
+                    if state.get("mode") == "tab":
+                        # The companion handles explicit tab departure for its
+                        # own sessions. A call inventory cannot end its tab grant.
+                        browser.missing_since.pop(tab, None)
                         continue
                     if browser.meetings.get(tab, {}).get("sourceCount", 0) > 0:
                         browser.missing_since.pop(tab, None)

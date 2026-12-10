@@ -633,3 +633,74 @@ def test_d52_each_new_loss_waits_for_its_own_committed_fallback(tmp_path, monkey
     ]
     case = dict(name="each-loss-waits-for-its-commit", resumeCapture=True, callGeneration="call-A", steps=steps)
     test_shared_actions_use_actual_capture_devices_spans_and_end(tmp_path, monkeypatch, d52(case))
+
+
+@pytest.mark.parametrize(("page", "reason"), [("navigating", "pageGone"), ("closed", "tabClosed")])
+def test_tab_track_survives_missing_inventory_until_explicit_departure(tmp_path, monkeypatch, page, reason):
+    now = [0.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    service = BrowserService(tmp_path / "config.json")
+    service.workers.shutdown()
+    service.workers = Inline()
+    monkeypatch.setattr(service, "command", lambda *args, **kwargs: None)
+    capture = BrowserCapture(service._capture_changed, parent=tmp_path)
+    capture.start(dict(type="start", captureId="tab-track", timelineOriginMs=0, microphone=False))
+    capture.handle(dict(type="track", id="tab", kind="tab", sampleRate=48000, channels=2))
+    service.captures[capture.capture_id] = capture
+    browser = BrowserConnection(None)
+    browser.capabilities = {"page-state-v1", "multi-stream-v1"}
+    service.browsers[browser.id] = browser
+    state = dict(recording=True, captureId=capture.capture_id, tabId=3)
+    service._status(browser, state)
+    try:
+        for tick in (0, 3, 121):
+            now[0] = tick
+            service.policy()
+            assert not capture.stop_requested.is_set() and not capture.browser_lost
+        service._status(browser, dict(state, pageState=page))
+        service.policy()
+        if page == "closed":
+            assert not capture.stop_requested.is_set()
+            now[0] += CALL_END_GRACE
+            service.policy()
+        assert capture.end_reason == reason
+    finally:
+        capture.stop()
+
+
+@pytest.mark.parametrize("inventory", [True, False])
+def test_browser_owned_tab_and_next_recording_have_independent_deadlines(tmp_path, monkeypatch, inventory):
+    now = [0.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    service = BrowserService(tmp_path / "config.json")
+    browser = BrowserConnection(None)
+    service.browsers[browser.id] = browser
+    browser.meetings[3] = dict(tabId=3, sourceCount=0)
+    stops = []
+    monkeypatch.setattr(service.workers, "submit", lambda _fn, *args: stops.append(args))
+
+    def status(**row):
+        row.update(tabId=3)
+        packet = dict(recording=row["recording"], sessions=[row]) if inventory else row
+        service._status(browser, packet)
+        service.policy()
+
+    try:
+        status(recording=True, mode="tracks", captureId="call")
+        now[0] += CALL_END_GRACE
+        service.policy()
+        assert len(stops) == 1
+        browser.scheduled.clear()
+        status(recording=False)
+        assert not browser.missing_since
+        status(recording=True, mode="tab", captureId="music")
+        now[0] += 10
+        service.policy()
+        assert len(stops) == 1 and not browser.missing_since
+        status(recording=True, mode="tracks", captureId="next-call")
+        assert browser.missing_since == {3: now[0]}
+        now[0] += CALL_END_GRACE
+        service.policy()
+        assert len(stops) == 2
+    finally:
+        service.workers.shutdown()
