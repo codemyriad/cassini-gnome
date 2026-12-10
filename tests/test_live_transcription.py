@@ -814,3 +814,184 @@ def test_session_follower_reports_session_time_for_fresh_and_cached_segments(tmp
     # A second follower over the same audio recognises nothing new but still places every segment.
     again_cached, again_placed = run(cached_from=[c["key"] for c in cached])
     assert again_cached == [] and again_placed == placed
+
+
+# --- D118 (D-1368): live speakers through the queue ------------------------------------------
+
+
+class FakeDiarizationModels:
+    def request(self, _directory, *, origin):
+        return dict(modelPath="/m", runtimePath="/r")
+
+
+class FakeVoiceModels:
+    def __init__(self):
+        self.requests = 0
+
+    def request(self, _directory, *, origin):
+        self.requests += 1
+        return dict(modelPath="/campplus", runtimePath="/r")
+
+
+class FakeVoiceStore:
+    def __init__(self, voices):
+        self.voices = voices
+
+    def snapshot(self):
+        return dict(ready=True, readOnly=False, voices=self.voices, generation=1)
+
+
+class LadderGate(ScriptedGate):
+    """A gate whose ladder (speakers, voice prints) follows a script alongside recognition."""
+
+    def __init__(self, levels):
+        super().__init__([True])
+        self.levels = list(levels)
+        self.speakers = self.voiceprints = True
+
+    def check(self, worker_pid=None):
+        if self.levels:
+            self.speakers, self.voiceprints = self.levels.pop(0)
+        return super().check(worker_pid)
+
+
+class LiveFollowClient(FollowClient):
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self.live_sent = []
+        self.live_options = "unset"
+
+    def start_follow(self, directory, model, *, poll_interval_ms=50):
+        self.live_options = getattr(self, "live_speakers", None)
+        super().start_follow(directory, model, poll_interval_ms=poll_interval_ms)
+
+    def set_live_speakers(self, diarize, voiceprints):
+        self.live_sent.append((diarize, voiceprints))
+
+
+def test_live_speakers_reach_the_store_and_a_saved_voice_names_them_in_place(follow_env):
+    from cassini_talk import voices_logic
+
+    session, _bundle, make = follow_env
+    alex = [0.0] * voices_logic.DIMENSION
+    alex[0] = 1.0
+    voice = dict(id="voice_a", name="Alex", model=voices_logic.REVISION, mean=alex)
+    stranger = [0.0] * voices_logic.DIMENSION
+    stranger[1] = 1.0
+
+    def cache(i, words):
+        return dict(
+            type="follow-cache",
+            cacheEntry=dict(key=key(i), sampleCount=32000, text=words, language="en", relativeWords=[]),
+        )
+
+    LiveFollowClient.events = [
+        cache(1, "Shall we start?"),
+        dict(
+            type="follow-segment",
+            segment=dict(key=key(1), sessionMs=4000, durationMs=2000, track="system", kind="system"),
+        ),
+        dict(type="follow-speakers", track="system", turns=[[3500, 6500, 0], [6500, 9000, 1], "bad"]),
+        dict(type="follow-voiceprint", track="system", speaker=1, embedding=stranger),  # no match
+        dict(type="follow-voiceprint", track="system", speaker=0, embedding=alex),
+        dict(type="follow-voiceprint", track="system", speaker=0, embedding=[float("nan")] * 512),
+        dict(type="follow-speakers", track="system", turns="nope"),
+    ]
+    FollowClient.instances = []
+    changed = []
+    voice_models = FakeVoiceModels()
+    gate = LadderGate([(True, True), (True, True), (True, False), (False, False)])
+    queue = make(
+        gate,
+        diarization_models=FakeDiarizationModels(),
+        voice_models=voice_models,
+        voice_store=FakeVoiceStore([voice]),
+        live_changed=changed.append,
+    )
+    queue.client_factory = LiveFollowClient
+    try:
+        assert queue.follow_recording(session.directory)
+        with queue._idle:
+            assert queue._idle.wait_for(lambda: FollowClient.instances, timeout=10)
+        client = FollowClient.instances[0]
+        assert client.replayed.wait(timeout=10)
+        with queue._idle:
+            assert queue._idle.wait_for(lambda: (False, False) in client.live_sent, timeout=10)
+        # The child was offered live speakers and the CAM++ model for prints.
+        assert client.live_options["diarize"] is True and client.live_options["voices"]["modelPath"] == "/campplus"
+        # The ladder sheds prints, then speakers (HARMONY §3.1), each sent once.
+        assert client.live_sent == [(True, False), (False, False)]
+
+        found = queue.live_speakers(session.directory)
+        assert found is not None
+        serial, snapshot = found
+        segment = queue.live_since(session.directory)[0][0]
+        from cassini_talk.live_speakers import speaker_label
+
+        label = speaker_label(segment, snapshot)
+        assert (label.key, label.text, label.provisional) == ("system~0", "Alex", False)
+        assert snapshot.names == {("system", 0): "Alex"}
+        assert queue.live_speakers(session.directory, (serial, snapshot.revision)) is None
+        assert changed
+    finally:
+        queue.preempt_follower(drain=True, wait=True)
+
+
+@pytest.mark.parametrize("strong_first", [True, False])
+def test_a_weaker_later_print_never_takes_a_saved_name_from_a_better_match(follow_env, strong_first):
+    # Review of #515: prints are matched together (voices_logic.match weighs rival speakers),
+    # so whichever arrives first, Alex names live 0 (cosine 1.00), never live 1 (cosine 0.80).
+    from cassini_talk import voices_logic
+
+    session, _bundle, make = follow_env
+    alex = [0.0] * voices_logic.DIMENSION
+    alex[0] = 1.0
+    near = [0.0] * voices_logic.DIMENSION
+    near[0], near[1] = 0.8, 0.6
+    voice = dict(id="voice_a", name="Alex", model=voices_logic.REVISION, mean=alex)
+    strong = dict(type="follow-voiceprint", track="system", speaker=0, embedding=alex)
+    weak = dict(type="follow-voiceprint", track="system", speaker=1, embedding=near)
+    seen = []
+    LiveFollowClient.events = [
+        dict(type="follow-speakers", track="system", turns=[[0, 3000, 0], [3000, 6000, 1]]),
+        *([strong, weak] if strong_first else [weak, strong]),
+    ]
+    FollowClient.instances = []
+    queue = make(
+        None,
+        diarization_models=FakeDiarizationModels(),
+        voice_models=FakeVoiceModels(),
+        voice_store=FakeVoiceStore([voice]),
+        live_changed=lambda directory: seen.append(dict(queue.live_speakers(directory)[1].names)),
+    )
+    queue.client_factory = LiveFollowClient
+    try:
+        assert queue.follow_recording(session.directory)
+        with queue._idle:
+            assert queue._idle.wait_for(lambda: FollowClient.instances, timeout=10)
+        assert FollowClient.instances[0].replayed.wait(timeout=10)
+        _serial, snapshot = queue.live_speakers(session.directory)
+        assert snapshot.names == {("system", 0): "Alex"}
+        # Live 1 may hold the name only until live 0's better print arrives; never after it.
+        named = [names for names in seen if names]
+        if strong_first:
+            assert named == [{("system", 0): "Alex"}]
+        else:
+            assert named == [{("system", 1): "Alex"}, {("system", 0): "Alex"}]
+    finally:
+        queue.preempt_follower(drain=True, wait=True)
+
+
+def test_without_d24_the_child_gets_no_live_speakers(follow_env):
+    session, _bundle, make = follow_env
+    LiveFollowClient.events = []
+    FollowClient.instances = []
+    queue = make(None, voice_store=FakeVoiceStore([]))
+    queue.client_factory = LiveFollowClient
+    assert queue.follow_recording(session.directory)
+    with queue._idle:
+        assert queue._idle.wait_for(lambda: FollowClient.instances and FollowClient.instances[0].started, timeout=10)
+    client = FollowClient.instances[0]
+    assert client.replayed.wait(timeout=10)
+    assert client.live_options is None and client.live_sent == []
+    queue.preempt_follower(drain=True, wait=True)

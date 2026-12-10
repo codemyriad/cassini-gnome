@@ -794,7 +794,9 @@
    "en": "Speaker {n}",
    "platforms": [
     "gnome",
-    "mac"
+    "mac",
+    "ios",
+    "android"
    ],
    "role": "label",
    "boards": [
@@ -13224,6 +13226,209 @@
    }
   },
   {
+   "id": "recording.stopped.title",
+   "en": "Recording stopped",
+   "role": "notification",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Notification title; the body joins one cause line, recording.stopped.saved and, when the call may still be going on, recording.stopped.resume. Buttons: common.record (only with resume) and common.show.",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Registrazione interrotta"
+    },
+    "fr": {
+     "text": "Enregistrement arrêté"
+    },
+    "es": {
+     "text": "Grabación detenida"
+    },
+    "pt-BR": {
+     "text": "Gravação interrompida"
+    },
+    "pt-PT": {
+     "text": "Gravação interrompida"
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.verificationLost",
+   "en": "Cassini stopped recording because it could not confirm for 2 minutes that you were still in the call. The call may still be going on.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Cause: the verified call proof lapsed and did not return within the 120 s privacy deadline (end reason pageGone). Cassini does not know whether the call ended.",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Cassini ha interrotto la registrazione perché per 2 minuti non ha potuto confermare che fossi ancora nella chiamata. La chiamata potrebbe essere ancora in corso."
+    },
+    "fr": {
+     "text": "Cassini a arrêté l’enregistrement car il n’a pas pu confirmer pendant 2 minutes que vous étiez toujours dans l’appel. L’appel est peut-être toujours en cours."
+    },
+    "es": {
+     "text": "Cassini detuvo la grabación porque durante 2 minutos no pudo confirmar que seguías en la llamada. Es posible que la llamada siga en curso."
+    },
+    "pt-BR": {
+     "text": "O Cassini parou de gravar porque não conseguiu confirmar por 2 minutos que você ainda estava na chamada. A chamada pode ainda estar em andamento."
+    },
+    "pt-PT": {
+     "text": "O Cassini parou de gravar porque durante 2 minutos não conseguiu confirmar que ainda estava na chamada. A chamada pode ainda estar a decorrer."
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.pageGone",
+   "en": "Cassini stopped recording because the meeting page did not come back for 2 minutes. The call may still be going on.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Cause: the meeting page or its browser connection stayed away past the 120 s deadline (end reason pageGone, no verified call proof). Cassini does not know whether the call ended.",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Cassini ha interrotto la registrazione perché la pagina della riunione non è tornata disponibile per 2 minuti. La chiamata potrebbe essere ancora in corso."
+    },
+    "fr": {
+     "text": "Cassini a arrêté l’enregistrement car la page de la réunion n’est pas réapparue pendant 2 minutes. L’appel est peut-être toujours en cours."
+    },
+    "es": {
+     "text": "Cassini detuvo la grabación porque la página de la reunión no volvió durante 2 minutos. Es posible que la llamada siga en curso."
+    },
+    "pt-BR": {
+     "text": "O Cassini parou de gravar porque a página da reunião não voltou por 2 minutos. A chamada pode ainda estar em andamento."
+    },
+    "pt-PT": {
+     "text": "O Cassini parou de gravar porque a página da reunião não voltou durante 2 minutos. A chamada pode ainda estar a decorrer."
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.callEnded",
+   "en": "Cassini stopped recording because the call ended.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Cause: the meeting reported the call ended (end reason callEnded).",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Cassini ha interrotto la registrazione perché la chiamata è terminata."
+    },
+    "fr": {
+     "text": "Cassini a arrêté l’enregistrement car l’appel est terminé."
+    },
+    "es": {
+     "text": "Cassini detuvo la grabación porque la llamada terminó."
+    },
+    "pt-BR": {
+     "text": "O Cassini parou de gravar porque a chamada terminou."
+    },
+    "pt-PT": {
+     "text": "O Cassini parou de gravar porque a chamada terminou."
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.tabClosed",
+   "en": "Cassini stopped recording because the meeting tab was closed.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Cause: the meeting tab reported closing (end reason tabClosed).",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Cassini ha interrotto la registrazione perché la scheda della riunione è stata chiusa."
+    },
+    "fr": {
+     "text": "Cassini a arrêté l’enregistrement car l’onglet de la réunion a été fermé."
+    },
+    "es": {
+     "text": "Cassini detuvo la grabación porque se cerró la pestaña de la reunión."
+    },
+    "pt-BR": {
+     "text": "O Cassini parou de gravar porque a aba da reunião foi fechada."
+    },
+    "pt-PT": {
+     "text": "O Cassini parou de gravar porque o separador da reunião foi fechado."
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.saved",
+   "en": "Everything recorded up to then is saved.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Always follows the cause line: the partial recording is in the Library.",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Tutto ciò che è stato registrato fino a quel momento è salvato."
+    },
+    "fr": {
+     "text": "Tout ce qui a été enregistré jusque-là est sauvegardé."
+    },
+    "es": {
+     "text": "Todo lo grabado hasta ese momento está guardado."
+    },
+    "pt-BR": {
+     "text": "Tudo o que foi gravado até então está salvo."
+    },
+    "pt-PT": {
+     "text": "Tudo o que foi gravado até então está guardado."
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.resume",
+   "en": "If you are still in the call, press Record to keep recording. It starts a new recording.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Only when Cassini cannot tell whether the call ended (verificationLost, pageGone). Record (common.record) starts a new recording by hand and never stops one already running.",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Se sei ancora nella chiamata, premi Registra per continuare a registrare. Verrà avviata una nuova registrazione."
+    },
+    "fr": {
+     "text": "Si vous êtes toujours dans l’appel, appuyez sur Enregistrer pour continuer. Un nouvel enregistrement commencera."
+    },
+    "es": {
+     "text": "Si sigues en la llamada, pulsa Grabar para seguir grabando. Se iniciará una grabación nueva."
+    },
+    "pt-BR": {
+     "text": "Se você ainda estiver na chamada, clique em Gravar para continuar gravando. Uma nova gravação será iniciada."
+    },
+    "pt-PT": {
+     "text": "Se ainda estiver na chamada, clique em Gravar para continuar a gravar. Será iniciada uma nova gravação."
+    }
+   }
+  },
+  {
    "id": "recording.pill.open.a11y",
    "en": "Open recording, {time}",
    "platforms": [
@@ -25639,6 +25844,7 @@
    "en": "Transcript so far",
    "platforms": [
     "gnome",
+    "mac",
     "ios",
     "android"
    ],
@@ -25648,7 +25854,7 @@
     "Transcribing-Android"
    ],
    "milestone": "WP5 (L-45)",
-   "note": "L-45: section heading above live draft turns on iOS and Android while transcribing. D-1283: GNOME uses it above the lines recognised while recording (recording view, when the computer has room to transcribe while recording) and on the transcribing page until its first published words.",
+   "note": "L-45: section heading above live draft turns on iOS and Android while transcribing. D-1283 / D118 (D-1367): all four apps use it above live recognised turns and speaker headers during recording (and on the transcribing page until the first published words).",
    "status": "drawn",
    "l10n": {
     "it": {
@@ -39049,6 +39255,66 @@
     },
     "pt-PT": {
      "text": "Cohere Transcribe 2 Nano"
+    }
+   }
+  },
+  {
+   "id": "live.speaker.you",
+   "en": "You",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D118 (D-1367)",
+   "note": "D118 (D-1367): Desktop Tier 1 zero-ML live speaker header in 'Transcript so far' for the local microphone track during recording.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Tu"
+    },
+    "fr": {
+     "text": "Vous"
+    },
+    "es": {
+     "text": "Tú"
+    },
+    "pt-BR": {
+     "text": "Você"
+    },
+    "pt-PT": {
+     "text": "Eu"
+    }
+   }
+  },
+  {
+   "id": "live.speaker.others",
+   "en": "Others",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D118 (D-1367)",
+   "note": "D118 (D-1367): Desktop Tier 1 zero-ML live speaker header in 'Transcript so far' for unseparated remote/system audio during recording.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Altri"
+    },
+    "fr": {
+     "text": "Autres"
+    },
+    "es": {
+     "text": "Otros"
+    },
+    "pt-BR": {
+     "text": "Outros"
+    },
+    "pt-PT": {
+     "text": "Outros"
     }
    }
   }

@@ -18,6 +18,12 @@ two busy samples in a row (or at once when memory is tight) and resumes only
 with clearly more room than it paused at. Paused, capture is untouched; the
 audio stays on disk and Stop's normal transcription finishes the meeting.
 
+D118 (D-1368) adds the rungs above live recognition, shed strictly in the
+HARMONY §3.1 order as room runs out: live CAM++ voice prints first, then live
+Sortformer speakers, then live recognition; capture is never touched. Each rung
+needs more room than the one below it and can only run while that one runs, so
+a busy computer always loses them top-down and regains them bottom-up.
+
 Pure and gi-free. The probe and the clock are injected, so tests decide every
 sample (D88: no wall-clock assertions).
 """
@@ -47,6 +53,21 @@ PAUSE_AFTER = 2
 RESUME_AFTER = 2
 # Seconds between samples.
 INTERVAL = 2.0
+
+# D118 shedding ladder above live recognition (HARMONY §3.1): (min CPUs, pause/resume free
+# CPUs, pause/resume MemAvailable). Every threshold is above the rung below it.
+DIARIZE_MIN_CPUS = 6
+PAUSE_DIARIZE_FREE_CPUS, RESUME_DIARIZE_FREE_CPUS = 3.0, 4.0
+PAUSE_DIARIZE_MEMORY, RESUME_DIARIZE_MEMORY = 1280 * 1024 * 1024, 2048 * 1024 * 1024
+VOICEPRINT_MIN_CPUS = 6
+PAUSE_VOICEPRINT_FREE_CPUS, RESUME_VOICEPRINT_FREE_CPUS = 4.0, 5.0
+PAUSE_VOICEPRINT_MEMORY, RESUME_VOICEPRINT_MEMORY = 1792 * 1024 * 1024, 2560 * 1024 * 1024
+
+# Ladder levels: what still runs (HARMONY §3.1 shedding order).
+LEVEL_FULL = 0  # recognition, speakers and voice prints
+LEVEL_NO_VOICEPRINTS = 1  # recognition and speakers
+LEVEL_NO_SPEAKERS = 2  # recognition only (Tier 1 track names stay)
+LEVEL_NO_RECOGNITION = 3  # nothing live; capture continues
 
 
 def _ticks_per_second() -> int:
@@ -273,6 +294,47 @@ def free_cpus(previous: Sample, current: Sample, cpus: int) -> float | None:
     return max(0.0, free)
 
 
+class _Rung:
+    """One rung of the ladder above recognition, with its own hysteresis."""
+
+    def __init__(self, name, min_cpus, pause_free, resume_free, pause_memory, resume_memory):
+        self.name = name
+        self.min_cpus = min_cpus
+        self.pause_free, self.resume_free = pause_free, resume_free
+        self.pause_memory, self.resume_memory = pause_memory, resume_memory
+        self.reset()
+
+    def reset(self):
+        self.allowed = False
+        self._busy = self._good = 0
+
+    def observe(self, cpus, free, memory, below: bool) -> bool:
+        if not below or cpus < self.min_cpus:
+            if self.allowed:
+                LOG.info("Live %s shed while recording", self.name)
+            self.reset()
+            return False
+        if self.allowed:
+            if memory is not None and memory < self.pause_memory:
+                self._busy = PAUSE_AFTER
+            elif free is not None and free < self.pause_free:
+                self._busy += 1
+            elif free is not None:
+                self._busy = 0
+            if self._busy >= PAUSE_AFTER:
+                self.reset()
+                LOG.info("Live %s shed while recording: the computer is busy (free CPUs %s)", self.name, free)
+            return self.allowed
+        roomy = free is not None and free >= self.resume_free and (memory is None or memory >= self.resume_memory)
+        self._good = self._good + 1 if roomy else 0
+        # A rung starts only after the one below it ran a sample, and always needs RESUME_AFTER.
+        if self._good >= RESUME_AFTER:
+            self.allowed = True
+            self._busy = self._good = 0
+            LOG.info("Live %s while recording: running (free CPUs %.1f)", self.name, free)
+        return self.allowed
+
+
 class LiveTranscriptionGate:
     """Allow, defer or pause recognition while recording; thread-confined to the follower thread."""
 
@@ -285,7 +347,43 @@ class LiveTranscriptionGate:
         self.probe = probe
         self.clock = clock
         self.interval = float(interval)
+        self._speakers = _Rung(
+            "speakers",
+            DIARIZE_MIN_CPUS,
+            PAUSE_DIARIZE_FREE_CPUS,
+            RESUME_DIARIZE_FREE_CPUS,
+            PAUSE_DIARIZE_MEMORY,
+            RESUME_DIARIZE_MEMORY,
+        )
+        self._voiceprints = _Rung(
+            "voice prints",
+            VOICEPRINT_MIN_CPUS,
+            PAUSE_VOICEPRINT_FREE_CPUS,
+            RESUME_VOICEPRINT_FREE_CPUS,
+            PAUSE_VOICEPRINT_MEMORY,
+            RESUME_VOICEPRINT_MEMORY,
+        )
         self.reset()
+
+    @property
+    def speakers(self) -> bool:
+        """Whether live Sortformer speakers may run (never without live recognition)."""
+        return self.allowed and self._speakers.allowed
+
+    @property
+    def voiceprints(self) -> bool:
+        """Whether live CAM++ voice prints may run (never without live speakers)."""
+        return self.speakers and self._voiceprints.allowed
+
+    @property
+    def level(self) -> int:
+        if self.voiceprints:
+            return LEVEL_FULL
+        if self.speakers:
+            return LEVEL_NO_VOICEPRINTS
+        if self.allowed:
+            return LEVEL_NO_SPEAKERS
+        return LEVEL_NO_RECOGNITION
 
     def reset(self) -> None:
         """Start over for a new recording: recognition waits for room again."""
@@ -295,9 +393,17 @@ class LiveTranscriptionGate:
         self._busy = 0
         self._good = 0
         self._ever_allowed = False
+        self._speakers.reset()
+        self._voiceprints.reset()
 
     def observe(self, free: float | None, memory: int | None) -> bool:
-        """Advance the decision with one observation; returns whether recognition may run."""
+        """Advance the ladder with one observation; returns whether recognition may run."""
+        allowed = self._observe_recognition(free, memory)
+        speakers = self._speakers.observe(self.cpus, free, memory, allowed)
+        self._voiceprints.observe(self.cpus, free, memory, speakers)
+        return allowed
+
+    def _observe_recognition(self, free: float | None, memory: int | None) -> bool:
         if self.cpus < MIN_CPUS:
             self.allowed = False
             return False

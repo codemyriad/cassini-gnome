@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import selectors
@@ -25,10 +26,13 @@ from pathlib import Path
 
 from . import placement
 from .library_files import regular
+from .live_speakers import participant_name
 from .recognition_cache import is_valid_model_identity
 from .recording_session import KINDS, METADATA_LIMIT, strict_json
 from .source_ownership import FrameMask
 from .source_ownership import windows as ownership_windows
+
+LOG = logging.getLogger(__name__)
 
 RATE_16K = 16000
 RATE_48K = 48000
@@ -501,6 +505,10 @@ class TrackFollower:
         self.order = order
         self.primary_file = str(track.get("file", ""))
         self.kind = _track_kind(track, self.primary_file)
+        # D118 Tier 1: the name a Browser Companion participant track carries (None otherwise).
+        self.participant_name = participant_name(track)
+        # D118 Tier 2: set by SessionFollower on the one mixed track live speakers follow.
+        self.live_window = None
         raw_offset = track.get("startOffsetMs")
         self.offset_ms = (
             float(raw_offset) if isinstance(raw_offset, (int, float)) and not isinstance(raw_offset, bool) else None
@@ -582,6 +590,7 @@ class TrackFollower:
         self._emit_start_idx = 0
 
     def update(self, track: dict, events: list, session_ended: bool) -> None:
+        self.participant_name = participant_name(track)
         self._rows = _span_rows(track)
         self._track_ended = bool(track.get("ended"))
         self._session_ended = bool(session_ended)
@@ -1015,6 +1024,8 @@ class TrackFollower:
             for left, right in sections:
                 selected[left:right] = block[left:right]
             block = selected
+        if self.live_window is not None:
+            self.live_window.feed(self._emitted_16k, block)
         self._emitted_16k += len(block)
         return block
 
@@ -1111,6 +1122,8 @@ class TrackFollower:
                 self._collect_gate_chunks(self._gate.flush())
                 self.flushed = True
                 self.done = True
+                if self.live_window is not None:
+                    self.live_window.ended = True
         finally:
             self._detector_state = self._detector.snapshot()
 
@@ -1232,6 +1245,7 @@ class SessionFollower:
         record_trace: bool = False,
         diarization_options: dict | None = None,
         statvfs=None,
+        live_speakers: bool = False,
     ):
         self.directory = Path(directory)
         try:
@@ -1254,6 +1268,9 @@ class SessionFollower:
         self._manifest_loaded = False
         self._staged_track_id: str | None = None
         self._eligible_for_diarizer = False
+        # D118 Tier 2: the mixed track whose audio feeds live speakers, if any.
+        self.live_speakers = bool(live_speakers)
+        self._live_track_id: str | None = None
         self._record_trace = bool(record_trace)
         self.schedule_trace: list[tuple[str, str, int]] = []  # Opt-in diagnostics/tests trace
         from . import recognition_cache
@@ -1264,11 +1281,8 @@ class SessionFollower:
             else set()
         )
 
-    def _sync_diarization_staging(self, manifest_tracks: list) -> None:
-        if self.diarization_options is None:
-            return
-        from .diarization_audio import TrackDiarizationStager
-
+    def _mixed_rows(self, manifest_tracks: list):
+        """(rows, D24-eligible meeting, per-track single-source test), as diarization.group_tracks groups them."""
         valid_rows = []
         all_kinds = set()
         system_count = 0
@@ -1290,7 +1304,7 @@ class SessionFollower:
             identity_counts[identity] = identity_counts.get(identity, 0) + 1
             valid_rows.append((tid, kind, identity))
 
-        self._eligible_for_diarizer = bool(
+        eligible = bool(
             system_count >= 1
             or (all_kinds & {"remote", "tab", "media", "application"})
             or (len(all_kinds) == 1 and me_count >= 1)
@@ -1307,6 +1321,45 @@ class SessionFollower:
             if kind in {"microphone", "local"}:
                 return len(all_kinds) == 1 and me_count == 1
             return False
+
+        return valid_rows, eligible, is_single_source_eligible
+
+    def _sync_live_window(self, manifest_tracks: list) -> None:
+        """D118 Tier 2: tap the first mixed track with no participant name (the D24 group) for live speakers."""
+        if not self.live_speakers:
+            return
+        from .live_diarizer import LiveWindow
+
+        valid_rows, eligible, is_single_source_eligible = self._mixed_rows(manifest_tracks)
+        current = self.tracks.get(self._live_track_id) if self._live_track_id is not None else None
+        if current is not None and current.live_window is not None:
+            meta = next((item for item in valid_rows if item[0] == self._live_track_id), None)
+            if eligible and meta is not None and is_single_source_eligible(*meta):
+                return
+            current.live_window = None
+        self._live_track_id = None
+        if not eligible:
+            return
+        for tid, kind, identity in valid_rows:
+            track = self.tracks[tid]
+            if track.participant_name or not is_single_source_eligible(tid, kind, identity):
+                continue
+            track.live_window = LiveWindow(
+                tid, lambda sample, track=track: placement.word_ms(track.placed_offset, sample)
+            )
+            self._live_track_id = tid
+            return
+
+    def live_window(self):
+        track = self.tracks.get(self._live_track_id) if self._live_track_id is not None else None
+        return track.live_window if track is not None else None
+
+    def _sync_diarization_staging(self, manifest_tracks: list) -> None:
+        if self.diarization_options is None:
+            return
+        from .diarization_audio import TrackDiarizationStager
+
+        valid_rows, self._eligible_for_diarizer, is_single_source_eligible = self._mixed_rows(manifest_tracks)
 
         if self._staged_track_id is not None:
             current_meta = next((item for item in valid_rows if item[0] == self._staged_track_id), None)
@@ -1378,6 +1431,7 @@ class SessionFollower:
                 follower.order = order
                 follower.update(track, events, self.session_ended)
         self._sync_diarization_staging(bounded_tracks)
+        self._sync_live_window(bounded_tracks)
         self._manifest_sig = sig
         self._manifest_loaded = True
         return True
@@ -1432,7 +1486,16 @@ class SessionFollower:
                     self.segments_decoded += 1
                     self.on_cache_entry(dict(raw, key=key))
             if key in self._cached_keys and self.on_segment is not None:
-                self.on_segment(dict(key=key, sessionMs=int(ready.session_ms), track=chosen.track_id, kind=chosen.kind))
+                segment = dict(
+                    key=key,
+                    sessionMs=int(ready.session_ms),
+                    durationMs=max(0, int(ready.end_sample - ready.start_sample) * 1000 // RATE_16K),
+                    track=chosen.track_id,
+                    kind=chosen.kind,
+                )
+                if chosen.participant_name:
+                    segment["name"] = chosen.participant_name
+                self.on_segment(segment)
         return True
 
     def all_drained(self) -> bool:
@@ -1527,6 +1590,22 @@ def run_follow_loop(
     def on_segment(segment):
         emit("follow-segment", directory=directory, segment=segment)
 
+    # D118 Tier 2: live speakers need the D24 model the app already enabled for this meeting.
+    live_options = message.get("liveSpeakers") if isinstance(message.get("liveSpeakers"), dict) else None
+    engine = None
+    if live_options is not None and diarization_options is not None and warm_diarizer is not None:
+        from .live_diarizer import LiveSpeakerEngine
+
+        engine = LiveSpeakerEngine(
+            emit,
+            directory,
+            diarizer=warm_diarizer,
+            diarization_options=diarization_options,
+            voices=live_options.get("voices"),
+            diarize=live_options.get("diarize", True) is not False,
+            voiceprints=live_options.get("voiceprints", True) is not False,
+        )
+
     follower = SessionFollower(
         directory,
         model,
@@ -1535,6 +1614,7 @@ def run_follow_loop(
         on_cache_entry=on_cache,
         on_segment=on_segment,
         diarization_options=diarization_options,
+        live_speakers=engine is not None,
     )
     idle_notified = False
     warm_attempted = False
@@ -1542,7 +1622,15 @@ def run_follow_loop(
     # audio and runs no model; the capture files keep growing and resume (or Stop) catches up.
     paused = False
 
+    def close_engine():
+        if engine is not None:
+            engine.close()
+
+    def live_report():
+        return engine.report() if engine is not None else None
+
     def cleanup_abort():
+        close_engine()
         follower.close_diarization_staging()
         close_diarization_store(diarization_store)
         if warm_diarizer is not None:
@@ -1576,6 +1664,8 @@ def run_follow_loop(
             except (OSError, ValueError):
                 pass
             maybe_prewarm_diarizer()
+            report = live_report()
+            close_engine()
             exported = follower.export_prefixes()
             prefix_store.clear()
             prefix_store.update(exported)
@@ -1587,6 +1677,7 @@ def run_follow_loop(
             else:
                 follower.close_diarization_staging()
         else:
+            report = None
             cleanup_abort()
             exported = {}
             prefix_store.clear()
@@ -1598,6 +1689,8 @@ def run_follow_loop(
             prefixes=len(exported),
             diarizationStaged=staged_count,
             diarizerWarmed=bool(warm_diarizer is not None and warm_diarizer.model is not None),
+            # HARMONY §3.1: windowed live speakers are never batch-equivalent; Stop reruns D24.
+            **({"liveSpeakers": report} if report is not None else {}),
         )
         return "continue", detector
 
@@ -1617,6 +1710,11 @@ def run_follow_loop(
         if cmd_type in ("follow-pause", "follow-resume"):
             paused = cmd_type == "follow-pause"
             idle_notified = False
+            return None
+        if cmd_type == "follow-live":
+            # D118 shedding ladder: prints first, then speakers (recognition is follow-pause).
+            if engine is not None:
+                engine.set_allowed(cmd.get("diarize") is True, cmd.get("voiceprints") is True)
             return None
         cleanup_abort()
         raise ValueError(f"Unexpected command during follow mode: {cmd_type}")
@@ -1642,6 +1740,15 @@ def run_follow_loop(
             if worked:
                 idle_notified = False
                 continue
+
+            # D118 Tier 2: live speakers run only when recognition has caught up.
+            if engine is not None:
+                try:
+                    if engine.step(follower.live_window()):
+                        continue
+                except (OSError, ValueError):
+                    LOG.warning("Live speakers stopped", exc_info=True)
+                    engine.unavailable = True
 
             # When caught up with ASR work, pre-verify/pre-warm Nemotron once at background priority.
             maybe_prewarm_diarizer()

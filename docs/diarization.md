@@ -108,3 +108,37 @@ real model store against tiny loopback fixture weights. Only its native
 capability check is injected. Both light and dark modes cover Download, Cancel,
 failed transfer, Try again, On and Remove. The settings-transcription board shows
 On using the existing screenshot fixture mechanism; it never downloads weights.
+
+## Live speakers while recording (D118, D-1368)
+
+"Transcript so far" names who speaks while a meeting records (HARMONY §3.1):
+
+- **Tier 1, no model:** each line is labelled from its capture track as it
+  arrives: the microphone is "You" (`live.speaker.you`), a Browser Companion
+  participant track carries the name the call showed (`labelSource: "dom"`),
+  and system or other unseparated remote audio is "Others"
+  (`live.speaker.others`).
+- **Tier 2, mixed audio:** when the Speakers model is enabled, the follow child
+  also keeps the newest 28 s of the one mixed track D24 would diarize (system
+  audio, a shared tab, or a sole room microphone; never a named participant
+  track) in memory, and every 14 s of new audio, once recognition has caught
+  up, runs the warm D24 model over that window. Window speakers are tied to
+  stable live ids by their overlap with the previous window, so lines read
+  "Speaker 1", "Speaker 2", …. When saved voices exist, one CAM++ print is
+  taken per live speaker once it has 4 s of clean speech; the app matches it
+  against the voice store and, on an automatic match only, the speaker's lines
+  read the saved name in place. The chip has a fixed width, so relabelling
+  never moves the transcript.
+
+`live_resources.LiveTranscriptionGate` sheds live work strictly top-down as the
+computer gets busy: voice prints (below 4 free CPUs or 1.75 GiB available),
+then speakers (3 CPUs, 1.25 GiB), then recognition (2 CPUs, 768 MiB); capture
+is never touched. Live speakers need at least 6 logical CPUs. Each rung resumes
+only after the one below it, with its own hysteresis.
+
+At Stop, the live ASR cache (`cassini.recognition-cache.v2`) is reused as
+before. The windowed live speakers are not batch-equivalent to D24's
+whole-group pass (`live_speakers.batch_equivalent`), so Stop always reruns D24
+over the complete audio and the published transcript is unchanged
+(TRANSCRIPTION-PARITY §5). The warm model and the staged group audio are still
+handed to that pass.

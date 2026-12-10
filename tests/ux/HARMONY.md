@@ -85,9 +85,9 @@ Every badge is a pill (`22 px` tall, `12 px` weight-600 text, `8 px` horizontal 
 
 What the person can do (canvas "States" board):
 - recording: rename, add a note, Stop.
-  On GNOME (D-1283), when the computer has room, the lines recognised so far appear under "Transcript so far" below what is recorded; a busy computer pauses this without touching the capture, and Stop's transcription writes the meeting down as usual.
+  When the device has headroom under `transcribeWhileRecording` (`D111`, `D118`, §3.1), lines and speaker headers recognised so far appear under `"Transcript so far"` (`transcribing.transcriptSoFar`); a busy device sheds live work per §3.1 without touching capture, and Stop's finalization writes the meeting down as usual.
 - saving: nothing; the audio is already safe.
-- transcribing: play, rename; on iOS and Android, read live draft turns under "Transcript so far" as they arrive, while on macOS the transcript area stays empty until transcription finishes because the desktop engine does not stream lines (L-45). GNOME shows the transcript so far (D-1162), and before its first published words the lines it recognised while recording, under "Transcript so far" (D-1283).
+- transcribing: play, rename; read live draft turns under `"Transcript so far"` as they arrive (before its first published words, desktop keeps the lines recognised while recording, `D-1283`, `D118`).
 - ready: everything.
 - interrupted: everything, on what was captured. This is history, not an error.
 - received: everything except transcribing it again.
@@ -99,6 +99,31 @@ Rules:
   blocks a second time.
 - Clearing an error removes the badge; the meeting then shows whatever the other fields give.
 - The vectors in `vectors/states/states-vectors.json` version 3 are binding. Apps run both meeting and transient-entry cases. See [Status badges](STATUS-BADGES.md) for L-25/L-26, glyphs, catalog ids and explicitly provisional current values.
+
+### 3.1 Live speaker display & streaming diarization (`D118`, `D-1367`)
+
+Builds on [`contract/HEAD-START-TRANSCRIPTION.md`](HEAD-START-TRANSCRIPTION.md) (capture isolation, read-only disk following, `transcribeWhileRecording`). Desktop and Mobile keep platform-appropriate internals (Option B) behind one shared UI, shedding, and finalization contract:
+
+- **Speaker headers in `"Transcript so far"` (`transcribing.transcriptSoFar`):**
+  - **Desktop (GNOME, macOS):**
+    - *Tier 1 (zero ML):* Immediately label known tracks from `session.json` — `"You"` (`live.speaker.you`) for the local microphone, Browser Companion remote participant names when present, and `"Others"` (`live.speaker.others`) for unseparated remote/system audio.
+    - *Tier 2 (mixed audio):* On mixed single-track audio (`system` audio or room-mic calls without per-participant tracks), run resource-guarded streaming Sortformer + opportunistic live CAM++ voiceprint matching when headroom permits.
+  - **Mobile (iOS, Android):**
+    - Run streaming Sortformer (`28 s` rolling windows + `VoiceClipCache`) and opportunistic live CAM++ voiceprint naming once a speaker has `>= 4 s` of clean speech and available memory headroom is `>= 200 MiB` (iOS) / `>= 384 MiB` (Android).
+    - Skip live diarization and live CAM++ on iOS `< 3.25 GiB` RAM (`D75.1` floor, Whistle-only), Android API 26–28 (`AacCapture`), and backgrounded mobile capture; run full diarization + CAM++ at Stop.
+  - Colours follow §10.10–10.12 (`speaker-0` stone while provisional/unnamed; assigned `speaker-1`..`speaker-6` once named; `common.autoTag` `"auto"` for saved-voice matches).
+- **Seamless provisional → named relabeling:**
+  - When a provisional speaker (`Speaker 1`, `common.speaker.unnamed`) is matched to a saved voice (`Alex`) or resolved to a known participant, update existing turns in `"Transcript so far"` in place retroactively without jumping scroll position, resetting text selection, or flickering.
+- **Canonical shedding ladder (recording durability always wins):**
+  - Under CPU, memory, or thermal pressure, backgrounding, or preemption, apps MUST shed live work strictly in this order:
+    1. Shed live **CAM++** voiceprint matching (keep provisional `Speaker n` labels).
+    2. Shed live **Sortformer** diarization (keep live ASR text; Tier 1 zero-ML track labels remain free on desktop).
+    3. Shed live **ASR** (keep `"Transcript so far"` frozen with what was already decoded).
+    4. **Never** degrade, block, or interrupt audio capture.
+- **Fast Stop-time finalization invariant:**
+  - When recording completes without ASR shedding or cache/checkpoint validation misses, Stop reuses validated live ASR state (`cassini.recognition-cache.v2` on desktop; committed-prefix checkpoints on mobile) to finish only the tail.
+  - **Batch-equivalence gate for live diarization/embedding reuse:** Stop MAY reuse live diarization/embedding state **only when proven batch-equivalent to `afterStop`**. Because desktop D24 runs offline diarization over complete, timeline-aligned audio groups, desktop live-diarization reuse MUST require explicit validation of model/configuration, grouped-PCM alignment, and serialized state checksum/version, backed by cold-versus-live conformance fixtures.
+  - If live diarization/embedding state is unvalidated, fails the batch-equivalence gate, or was shed/interrupted, Stop MUST rerun standard D24 offline diarization while **retaining valid live ASR cache entries** (`cassini.recognition-cache.v2`). Any ASR cache/checkpoint validation miss falls back deterministically to standard full batch processing. In all cases, final published output MUST preserve exact parity with [`contract/TRANSCRIPTION-PARITY.md`](TRANSCRIPTION-PARITY.md) §5 and [`contract/LIBRARY.md`](LIBRARY.md).
 
 ## 4. Library folder
 

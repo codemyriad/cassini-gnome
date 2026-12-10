@@ -137,6 +137,10 @@ class WhistleClient:
         diar_opts = diarization if diarization is not None else getattr(self, "diarization", None)
         if diar_opts is not None:
             payload["diarization"] = diar_opts
+        # D118 Tier 2: live speakers (and the CAM++ model for live prints), when the app allows them.
+        live = getattr(self, "live_speakers", None)
+        if diar_opts is not None and isinstance(live, dict):
+            payload["liveSpeakers"] = live
         packet = json.dumps(payload).encode() + b"\n"
         if len(packet) > 512 * 1024:
             raise ValueError("Worker request exceeds limit")
@@ -151,6 +155,20 @@ class WhistleClient:
         if not self.is_alive():
             raise RuntimeError(self.worker_name + " worker is not running")
         packet = (json.dumps(dict(type="follow-pause" if paused else "follow-resume")) + "\n").encode()
+        try:
+            self.process.stdin.write(packet)
+            self.process.stdin.flush()
+        except OSError as error:
+            raise RuntimeError(self.worker_name + " worker stopped accepting requests") from error
+
+    def set_live_speakers(self, diarize, voiceprints):
+        """D118 shedding ladder: allow or shed live speakers and live voice prints while following."""
+        if not self.is_alive():
+            raise RuntimeError(self.worker_name + " worker is not running")
+        packet = (
+            json.dumps(dict(type="follow-live", diarize=bool(diarize), voiceprints=bool(voiceprints) and bool(diarize)))
+            + "\n"
+        ).encode()
         try:
             self.process.stdin.write(packet)
             self.process.stdin.flush()
@@ -193,7 +211,7 @@ class WhistleClient:
             msg_type = value.get("type")
             if msg_type == "follow-stopped":
                 return value
-            if msg_type in ("follow-cache", "follow-segment", "follow-idle"):
+            if msg_type in ("follow-cache", "follow-segment", "follow-idle", "follow-speakers", "follow-voiceprint"):
                 if on_event is not None:
                     on_event(value)
                 continue

@@ -4,6 +4,7 @@
 Widget building and the preview index are covered with a real ListView in tests/ui/moments.py.
 """
 
+import gc
 import time
 
 import pytest
@@ -71,16 +72,31 @@ def test_removing_or_adding_one_moment_changes_one_position():
 
 
 def test_replacing_scales_linearly_with_the_moment_count():
-    """BUG-CLASSES #1/#17: thread CPU time, 2N against N, never wall clock."""
+    """BUG-CLASSES #1/#17: thread CPU time, 2N against N, never wall clock.
 
-    def cost(count):
+    The cyclic GC is paused while measuring: each replace allocates a key per moment, and a
+    gen-2 collection walks the whole test process's heap, a cost unrelated to N that would land
+    in one run but not the other. Best of three absorbs scheduler and cache noise.
+    """
+
+    def once(count):
         items = moments_of(count)
         model = MomentsModel()
         model.replace(items)
-        started = time.thread_time()
-        for removed in range(1, 21):
-            model.replace(items[:-removed])
-        return time.thread_time() - started
+        gc.collect()
+        was_enabled = gc.isenabled()
+        gc.disable()
+        try:
+            started = time.thread_time()
+            for removed in range(1, 21):
+                model.replace(items[:-removed])
+            return time.thread_time() - started
+        finally:
+            if was_enabled:
+                gc.enable()
+
+    def cost(count):
+        return min(once(count) for _ in range(3))
 
     small, large = cost(10_000), cost(20_000)
     assert large < 0.5, f"20 removals over 20k moments took {large:.3f}s of CPU"
