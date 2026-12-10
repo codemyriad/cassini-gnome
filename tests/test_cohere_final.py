@@ -8,7 +8,6 @@ import pytest
 
 from cassini_talk.cohere_language import Evidence
 
-
 VECTORS = json.loads(
     (Path(__file__).parent / "ux/transcription-parity/formatting-and-language-vectors.json").read_bytes()
 )
