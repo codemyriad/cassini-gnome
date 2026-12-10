@@ -2,7 +2,7 @@
 # which makes the source tarball from the working tree and puts Source1-5
 # (from .whistle-cache) next to it.
 Name:           cassini-talk
-Version:        0.4.3
+Version:        0.4.4
 Release:        1%{?dist}
 # The package rename must remove the legacy files through the package manager.
 Obsoletes:      cassini-viewer < 0.4.0
@@ -240,6 +240,11 @@ python3 sherpa/fetch.py --cache .sherpa-cache --verify %{buildroot}%{_libdir}/ca
 %{_mandir}/man1/cassini-talk.1*
 
 %changelog
+* Thu Dec 10 2026 Silvio Tomatis <silviot@gmail.com> - 0.4.4-1
+- Show live transcripts and speakers while recording.
+- Add local semantic search.
+- Update Browser Companion to 0.2.40 and improve recording reliability.
+
 * Mon Nov 16 2026 Silvio Tomatis <silviot@gmail.com> - 0.4.3-1
 - Refresh Library, recording, speaker naming and transcription progress.
 - Add title search, stars, in-app Trash, Saved voices and more import/export formats.
