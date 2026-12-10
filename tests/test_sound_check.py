@@ -962,6 +962,7 @@ def test_closing_the_last_window_discards_the_test(application_class, tmp_path, 
 def test_exiting_holds_the_app_until_the_running_test_is_deleted(application_class, tmp_path, order):  # noqa: F811
     application = Application(tmp_path / "cache/cassini-talk/test")
     check, folder = running_test(tmp_path, order, application)
+    closed_models = []
     app = SimpleNamespace(
         sound_check=check,
         _quitting=False,
@@ -972,6 +973,7 @@ def test_exiting_holds_the_app_until_the_running_test_is_deleted(application_cla
         set_auto_recording_hold=lambda _held: None,
         _record_start_executor=SimpleNamespace(shutdown=lambda **_kwargs: None),
         speech_models=None,
+        embedding_models=SimpleNamespace(close=lambda: closed_models.append("embedding")),
         diarization_models=None,
         voice_models=None,
         library_relocator=None,
@@ -982,6 +984,7 @@ def test_exiting_holds_the_app_until_the_running_test_is_deleted(application_cla
         _transcription_holds=0,
     )
     application_class.begin_exit(app)
+    assert closed_models == ["embedding"]
     assert order.events == ["test stopped"] and application.holds == 1 and folder.exists()
     exited(application)
     assert application.left == [[]] and check.closed
