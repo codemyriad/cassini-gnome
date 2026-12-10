@@ -460,6 +460,15 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
 .live-transcript-heading { font-size: 9.75pt; font-weight: 700; color: var(--cx-ink-2); }
 .live-transcript-time { font-size: 9.75pt; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; color: var(--cx-ink-2); min-width: 54px; }
 .live-transcript-text { font-size: 11.25pt; color: var(--cx-ink); }
+.live-transcript-speaker { font-size: 9.75pt; font-weight: 600; }
+.live-transcript-speaker-0 { color: var(--cx-speaker-0); }
+.live-transcript-speaker-1 { color: var(--cx-speaker-1); }
+.live-transcript-speaker-2 { color: var(--cx-speaker-2); }
+.live-transcript-speaker-3 { color: var(--cx-speaker-3); }
+.live-transcript-speaker-4 { color: var(--cx-speaker-4); }
+.live-transcript-speaker-5 { color: var(--cx-speaker-5); }
+.live-transcript-speaker-6 { color: var(--cx-speaker-6); }
+.live-transcript-speaker-repeat { opacity: 0; }
 .meeting-live-transcript { padding: 24px 48px; }
 .recording-change-chevron { color: var(--cx-ink-3); }
 .recording-path-card { background: var(--app-wash-subtle); border-radius: 12px; padding: 12px 14px; }

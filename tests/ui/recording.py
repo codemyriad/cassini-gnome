@@ -158,6 +158,26 @@ with tempfile.TemporaryDirectory() as tmp:
     live_queue.live_changed(live.directory)
     until(lambda: len(page.live_transcript.lines) == 2)
     assert page.live_transcript.lines == [("00:00:02", "Earlier."), ("00:00:09", "Later.")]
+    # D118 (D-1368): Tier 1 names each line from its track at once; Tier 2 turns the mixed
+    # track's line into "Speaker 1", then a saved voice's name, in place: same rows, same height.
+    assert page.live_transcript.speakers == [("Others", False), ("You", False)]
+    while GLib.MainContext.default().iteration(False):
+        pass
+    rows_before = list(page.live_transcript._shown)
+    heights = [row.get_height() for row in rows_before]
+    live_queue.live.add_speaker_turns([live.directory], "system", [[1500, 4000, 0]])
+    live_queue.live_changed(live.directory)
+    until(lambda: page.live_transcript.speakers[0][0] == "Speaker 1")
+    assert page.live_transcript._shown[0].speaker_label.has_css_class("live-transcript-speaker-0")
+    live_queue.live.name_speaker([live.directory], "system", 0, "Alex", "voice_a")
+    live_queue.live_changed(live.directory)
+    until(lambda: page.live_transcript.speakers[0][0] == "Alex")
+    assert page.live_transcript._shown == rows_before
+    assert page.live_transcript.lines == [("00:00:02", "Earlier."), ("00:00:09", "Later.")]
+    assert not page.live_transcript._shown[0].speaker_label.has_css_class("live-transcript-speaker-0")
+    while GLib.MainContext.default().iteration(False):
+        pass
+    assert [row.get_height() for row in rows_before] == heights
     live_queue.live.clear(live.directory)
     page.refresh_live()
     assert not page.live_transcript.get_visible() and page.live_transcript.lines == []

@@ -4,6 +4,7 @@
 import contextlib
 import importlib.util
 import logging
+import math
 import os
 import platform
 import sys
@@ -14,7 +15,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from . import recognition_cache
+from . import recognition_cache, voices_logic
 from .library import LibraryScanner, library_root, meeting_id, track_identity, track_rows
 from .library_edits import mutation, transaction
 from .live_transcript import LiveSegment, LiveTranscripts, segment_text
@@ -947,6 +948,12 @@ class TranscriptionQueue:
             if ev_type == "follow-segment":
                 show_segment(event.get("segment"))
                 return
+            if ev_type == "follow-speakers":
+                show_speakers(event)
+                return
+            if ev_type == "follow-voiceprint":
+                match_live_voice(event)
+                return
             if ev_type != "follow-cache":
                 return
             entry = event.get("cacheEntry")
@@ -978,11 +985,67 @@ class TranscriptionQueue:
             if entry is None:
                 return
             kind = segment.get("kind") if isinstance(segment.get("kind"), str) else ""
-            live = LiveSegment(session_ms, track, key, kind, segment_text(entry))
+            duration = segment.get("durationMs")
+            duration = duration if type(duration) is int and 0 <= duration <= 3_600_000 else 0
+            name = segment.get("name") if isinstance(segment.get("name"), str) else ""
+            live = LiveSegment(session_ms, track, key, kind, segment_text(entry), duration, name[:200])
             with self.lock:
                 current = self._follow_generation == generation and not self.closed
             if current and self.live.add(aliases, live):
                 self.live_changed(directory)
+
+        def live_is_current():
+            with self.lock:
+                return self._follow_generation == generation and not self.closed
+
+        def show_speakers(event):
+            # D118 Tier 2: live Sortformer turns of the mixed track.
+            track, turns = event.get("track"), event.get("turns")
+            if not isinstance(track, str) or not isinstance(turns, list) or len(turns) > 4096:
+                return
+            if live_is_current() and self.live.add_speaker_turns(aliases, track, turns):
+                self.live_changed(directory)
+
+        def match_live_voice(event):
+            # D118: a live CAM++ print names its speaker only on an automatic saved-voice match.
+            track, speaker, embedding = event.get("track"), event.get("speaker"), event.get("embedding")
+            if (
+                self.voice_store is None
+                or not isinstance(track, str)
+                or type(speaker) is not int
+                or not isinstance(embedding, list)
+                or len(embedding) != voices_logic.DIMENSION
+                or not all(type(value) in (int, float) and math.isfinite(value) for value in embedding)
+            ):
+                return
+            voices = self.voice_store.snapshot().get("voices") or []
+            found = voices_logic.match({speaker: embedding}, voices).get(speaker)
+            if found is None or found["state"] != "auto":
+                return
+            voice = next((voice for voice in voices if voice.get("id") == found["voiceId"]), None)
+            if voice is None or not isinstance(voice.get("name"), str):
+                return
+            if live_is_current() and self.live.name_speaker(aliases, track, speaker, voice["name"], voice["id"]):
+                self.live_changed(directory)
+
+        def live_speaker_options(diarization):
+            # D118 Tier 2 runs only where D24 is enabled; prints only with saved voices to match.
+            if diarization is None:
+                return None
+            voices = None
+            if self.voice_models is not None and self.voice_store is not None:
+                try:
+                    if self.voice_store.snapshot().get("voices"):
+                        voices = self.voice_models.request(canonical, origin="own")
+                except (OSError, ValueError):
+                    voices = None
+            allowed_speakers = gate is None or bool(getattr(gate, "speakers", False))
+            allowed_prints = gate is None or bool(getattr(gate, "voiceprints", False))
+            return dict(
+                diarize=allowed_speakers,
+                voiceprints=allowed_prints and allowed_speakers and voices is not None,
+                **({"voices": voices} if voices is not None else {}),
+            )
 
         def register_follow_client(candidate):
             nonlocal client
@@ -1110,13 +1173,18 @@ class TranscriptionQueue:
             cache_budget = recognition_cache.CacheBudget(cache_model, cache_entries)
             follow_started = False
             if not stop_event.is_set() and not self.closed:
+                live_options = live_speaker_options(follow_diarization)
                 client.diarization = follow_diarization
+                client.live_speakers = live_options
                 try:
                     client.start_follow(canonical, cache_model, poll_interval_ms=self._follow_poll_interval_ms)
                 finally:
                     client.diarization = None
+                    client.live_speakers = None
                 follow_started = True
                 pause_follow = getattr(client, "pause_follow", None) if gate is not None else None
+                set_live = getattr(client, "set_live_speakers", None) if live_options is not None else None
+                live_level = (live_options["diarize"], live_options["voiceprints"]) if live_options else None
                 paused = False
                 while not stop_event.is_set() and not self.closed:
                     if pause_follow is not None:
@@ -1126,6 +1194,13 @@ class TranscriptionQueue:
                             # D-1283: busy now (or room again): pause or resume recognition only.
                             pause_follow(not allowed)
                             paused = not allowed
+                        if set_live is not None:
+                            # D118 ladder: shed prints, then speakers; regain them bottom-up.
+                            speakers = bool(getattr(gate, "speakers", False))
+                            prints = speakers and bool(getattr(gate, "voiceprints", False)) and "voices" in live_options
+                            if (speakers, prints) != live_level:
+                                set_live(speakers, prints)
+                                live_level = (speakers, prints)
                     event = client.poll_follow_event(timeout=0.05)
                     if event is None:
                         continue
@@ -1200,6 +1275,10 @@ class TranscriptionQueue:
     def live_since(self, directory, cursor=None, limit=None):
         """D-1283: the live partial transcript of a recording (see LiveTranscripts.since)."""
         return self.live.since(directory, cursor, limit)
+
+    def live_speakers(self, directory, revision=None):
+        """D118: a snapshot of the live speakers of a recording (see LiveTranscripts.speakers)."""
+        return self.live.speakers(directory, revision)
 
     def has_live_transcript(self, directory) -> bool:
         return self.live.has(directory)

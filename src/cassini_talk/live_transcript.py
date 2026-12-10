@@ -8,6 +8,9 @@ session order, until Stop's transcription publishes the real transcript.
 
 It is a preview, never a file: placement, presence filtering, speakers and
 voices all run after Stop on the one codepath that writes transcript.json.
+D118 (D-1368) adds who speaks: each line keeps its track (Tier 1 labels) and
+the recording keeps its live speaker turns and names (live_speakers.LiveSpeakers,
+Tier 2), which a reader takes as an immutable snapshot whenever they change.
 
 Pure and gi-free. Appends are O(log n) to locate plus the list insert (segments
 almost always arrive at the end); readers take only what arrived since their
@@ -24,6 +27,8 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .live_speakers import LiveSpeakers
+
 # Recordings whose live transcript is kept at once (live, then saving, then
 # transcribing); older ones are dropped first.
 MAX_RECORDINGS = 4
@@ -37,6 +42,9 @@ class LiveSegment:
     key: str = field(compare=False)
     kind: str = field(compare=False, default="")
     text: str = field(compare=False, default="")
+    # D118: length of the recognised audio and the participant name its track carries.
+    duration_ms: int = field(compare=False, default=0)
+    name: str = field(compare=False, default="")
 
 
 def segment_text(entry) -> str:
@@ -64,6 +72,7 @@ class LiveTranscript:
         self.segments: list[LiveSegment] = []
         self.arrivals: list[LiveSegment] = []
         self._keys: set[tuple[str, str]] = set()
+        self.speakers = LiveSpeakers()
 
     def add(self, segment: LiveSegment) -> bool:
         identity = (segment.track, segment.key)
@@ -94,14 +103,44 @@ class LiveTranscripts:
         if not keys:
             return False
         with self._lock:
-            transcript = next((self._by_folder[key] for key in keys if key in self._by_folder), None)
+            return self._transcript_locked(keys).add(segment)
+
+    def _transcript_locked(self, keys) -> LiveTranscript:
+        transcript = next((self._by_folder[key] for key in keys if key in self._by_folder), None)
+        if transcript is None:
+            transcript = LiveTranscript()
+        for key in keys:
+            self._by_folder[key] = transcript
+            self._by_folder.move_to_end(key)
+        self._trim_locked()
+        return transcript
+
+    def add_speaker_turns(self, aliases, track: str, turns) -> bool:
+        """D118 Tier 2: live speaker turns ([start_ms, end_ms, live id]) of *track*; True when any is new."""
+        keys = [self._key(alias) for alias in aliases]
+        if not keys or not isinstance(track, str) or not isinstance(turns, list):
+            return False
+        with self._lock:
+            return self._transcript_locked(keys).speakers.add_turns(track, turns)
+
+    def name_speaker(self, aliases, track: str, live: int, name: str, voice_id: str = "") -> bool:
+        """D118: a saved voice matched live speaker *live* of *track*; its lines read *name* in place."""
+        keys = [self._key(alias) for alias in aliases]
+        if not keys:
+            return False
+        with self._lock:
+            return self._transcript_locked(keys).speakers.name(track, live, name, voice_id)
+
+    def speakers(self, directory, revision=None):
+        """A snapshot of the live speakers of *directory*, or None when *revision* is still current."""
+        with self._lock:
+            transcript = self._by_folder.get(self._key(directory))
             if transcript is None:
-                transcript = LiveTranscript()
-            for key in keys:
-                self._by_folder[key] = transcript
-                self._by_folder.move_to_end(key)
-            self._trim_locked()
-            return transcript.add(segment)
+                return None
+            speakers = transcript.speakers
+            if revision is not None and revision == (transcript.serial, speakers.revision):
+                return None
+            return transcript.serial, speakers.snapshot()
 
     def link(self, aliases) -> None:
         """Make every name in *aliases* reach the live transcript any of them has (a job's aliases)."""
