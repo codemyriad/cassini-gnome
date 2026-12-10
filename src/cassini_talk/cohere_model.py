@@ -11,6 +11,7 @@ from .model_download import model_root
 from .received import regular_input
 
 MODEL_ID = "cohere-transcribe-2-nano-q4km-v1"
+FINAL_PROFILE = "cohere-vad-final-v1"
 _PINS = json.loads(Path(__file__).with_name("models.json").read_text())["models"]
 PIN = _PINS[MODEL_ID]
 REVISION = PIN["source_sha256"]

@@ -152,7 +152,6 @@ talk_sources = files(
   'cassini_talk/sherpa_runtime.py',
   'cassini_talk/sherpa-pins.json',
   'cassini_talk/cohere.py',
-  'cassini_talk/cohere_final.py',
   'cassini_talk/cohere_language.py',
   'cassini_talk/lid.176.ftz',
   'cassini_talk/fasttext-NOTICE.md',

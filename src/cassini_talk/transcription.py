@@ -2047,11 +2047,11 @@ class TranscriptionQueue:
             self._check_open()
             # A completed transcript is published once, after optional attribution.
             # Until this succeeds the running job remains resumable after restart.
-            from .cohere_final import PROFILES
-
             final_info = complete.get("cohereFinal")
             is_cohere_final = (
-                tag == cohere_model.MODEL_TAG and isinstance(final_info, dict) and final_info.get("profile") in PROFILES
+                tag == cohere_model.MODEL_TAG
+                and isinstance(final_info, dict)
+                and final_info.get("profile") == cohere_model.FINAL_PROFILE
             )
             if is_cohere_final:
                 publisher.final_language(complete["language"])

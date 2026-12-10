@@ -570,6 +570,33 @@
       "expectedLabel": "und"
     }
   ],
+  "lidEndToEndCases": [
+    {
+      "tracks": [
+        "Buongiorno a tutti oggi parliamo della nostra prossima riunione"
+      ],
+      "expectedLabel": "it"
+    },
+    {
+      "tracks": [
+        "Today we are going to discuss the results of our last meeting"
+      ],
+      "expectedLabel": "en"
+    },
+    {
+      "tracks": [
+        "Buongiorno a tutti oggi parliamo della nostra prossima riunione",
+        "Today we are going to discuss the results of our last meeting"
+      ],
+      "expectedLabel": "und"
+    },
+    {
+      "tracks": [
+        "Grazie mille"
+      ],
+      "expectedLabel": "und"
+    }
+  ],
   "divergenceTraceCases": [
     {
       "id": "diff-exact-match",

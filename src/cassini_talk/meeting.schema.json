@@ -531,7 +531,7 @@
        "type": "string",
        "minLength": 1,
        "maxLength": 200,
-       "description": "D-1353: optional versioned recognition profile revision selected for this transcription attempt (for example 'cohere-vad-final-v1' or 'cohere-final-v1'). Omitted when not applicable."
+       "description": "D-1353: optional versioned recognition profile revision selected for this transcription attempt (for example 'cohere-vad-final-v1'). Omitted when not applicable."
       }
      },
      "required": [

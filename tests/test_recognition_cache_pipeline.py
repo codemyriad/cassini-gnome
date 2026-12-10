@@ -293,23 +293,14 @@ def test_eleven_hour_plan_fits_and_scales_linearly():
     assert full_cpu < 10
 
 
-@pytest.mark.parametrize("reject", [True, False])
-def test_cohere_live_independent_finalization(tmp_path, monkeypatch, reject):
-    from cassini_talk.cohere_final import PROFILE
-    from cassini_talk.cohere_model import MODEL_TAG
+def test_cohere_live_independent_finalization(tmp_path):
+    from cassini_talk.cohere_model import FINAL_PROFILE, MODEL_TAG
     from cassini_talk.transcript_publish import TranscriptPublisher
 
     class Italian:
-        calls = 0
-
         def transcribe(self, samples, language, word_timestamps):
-            self.calls += 1
             assert language is None and word_timestamps
-            # Joined candidates and exact live-sized pieces must be distinguishable.
-            if len(samples) > 2 * RATE:
-                phrase = "no " * 10 if reject else "La nostra riunione è stata molto utile"
-            else:
-                phrase = "Buongiorno oggi parliamo della nostra prossima riunione"
+            phrase = "Buongiorno oggi parliamo della nostra prossima riunione"
             return dict(text=phrase, language="und", words=[dict(start=0.1, end=0.15, word=w) for w in phrase.split()])
 
     job = [dict(id="track", path=str(write(tmp_path / "speech.wav", speech(10))), offsetMs=1234.5)]
@@ -332,7 +323,7 @@ def test_cohere_live_independent_finalization(tmp_path, monkeypatch, reject):
             None,
             observe,
             detector=detector()(),
-            cohere_profile=PROFILE if final else None,
+            cohere_final=final,
             recognition_cache=dict(path=str(cache_file), model=identity) if cache_on else None,
         )
         publisher.final_language(summary["language"])
@@ -340,24 +331,20 @@ def test_cohere_live_independent_finalization(tmp_path, monkeypatch, reject):
         return (tmp_path / "transcript.json").read_bytes(), summary, fresh
 
     cold, summary, _ = replay(Italian(), final=True, cache_on=False)
-    assert json.loads(cold)["language"] == "it" and summary["cohereFinal"]["joined"] > 0
-    assert bool(summary["cohereFinal"]["retried"]) is reject
+    assert json.loads(cold)["language"] == "it"
+    assert summary["cohereFinal"]["profile"] == FINAL_PROFILE
     _, _, live = replay(Italian(), final=False, cache_on=True)
     assert live
     cache_file.write_text(json.dumps(cache.document(identity, live)))
-    warm = Italian()
-    saved, _, fresh = replay(warm, final=True, cache_on=True)
-    assert saved == cold and warm.calls == summary["cohereFinal"]["joined"]
-    cache_file.write_text(json.dumps(cache.document(identity, live | fresh)))
     assert replay(Forbidden(), final=True, cache_on=True)[0] == cold
 
 
 def test_cohere_default_keeps_original_decodes_and_spans(tmp_path):
-    from cassini_talk.cohere_final import DEFAULT
+    from cassini_talk.cohere_model import FINAL_PROFILE
 
     job = [dict(id="track", path=str(write(tmp_path / "speech.wav", speech(10))), offsetMs=0)]
 
-    def replay(profile):
+    def replay(final):
         events = []
         model = RunModel()
 
@@ -365,10 +352,10 @@ def test_cohere_default_keeps_original_decodes_and_spans(tmp_path):
             if kind == "progress":
                 events.append((v["inputSha256"], v["segment"], v["words"]))
 
-        summary = pipeline.process_tracks(model, job, None, observe, detector=detector()(), cohere_profile=profile)
+        summary = pipeline.process_tracks(model, job, None, observe, detector=detector()(), cohere_final=final)
         return events, model.calls, summary
 
-    original, calls, _ = replay(None)
-    current, updated, summary = replay(DEFAULT)
+    original, calls, _ = replay(False)
+    current, updated, summary = replay(True)
     assert current == original and updated == calls > 0
-    assert summary["cohereFinal"] == dict(profile=DEFAULT, joined=0, retried=0)
+    assert summary["cohereFinal"] == dict(profile=FINAL_PROFILE)

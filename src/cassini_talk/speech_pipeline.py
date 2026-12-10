@@ -21,7 +21,6 @@ from pathlib import Path
 
 import numpy as np
 
-from . import cohere_final as refinement
 from . import placement
 
 RATE = 16000
@@ -187,8 +186,7 @@ def audio_segments(track, segments, heartbeat=None, *, clock=None):
         current, cursor = np.empty(0, dtype="<f4"), 0
         for segment in segments:
             start, end = segment["startSample"], segment["endSample"]
-            limit = refinement.CAP if segment.get("reason") == refinement.REASON else 16 * RATE
-            if not 0 < end - start <= limit or start < cursor:
+            if not 0 < end - start <= 16 * RATE or start < cursor:
                 raise ValueError("Invalid or overlapping speech segment")
             pieces = []
             while cursor < end:
@@ -727,7 +725,7 @@ def process_tracks(
     detector=None,
     prefix_store=None,
     on_prefix_mismatch=None,
-    cohere_profile=None,
+    cohere_final=False,
 ):
     """One complete queue job; all inference and floating PCM stay in the child."""
     import time
@@ -746,15 +744,11 @@ def process_tracks(
     )
     cached_segments = read_recognition_cache(recognition_cache) if cache_enabled else {}
     detector = detector if detector is not None else SpeechDetector(vad_model)
-    if cohere_profile is not None and cohere_profile not in refinement.PROFILES:
-        raise ValueError("Unknown Cohere final transcription profile")
-    if cohere_profile:
+    if cohere_final:
         from .cohere_language import Evidence
 
         evidence = Evidence()
 
-    joined = {}
-    retried = 0
     plan = []
     meters = {}
     diagnostics = []
@@ -779,17 +773,7 @@ def process_tracks(
             prefixes_reused += 1
         elif prefix is not None and on_prefix_mismatch is not None:
             on_prefix_mismatch(track)
-        if cohere_profile == refinement.PROFILE:
-            for parts in refinement.groups(segments, track, meter.presence, offset):
-                segment = parts[0]
-                if len(parts) > 1:
-                    joined[order, segment["startSample"]] = parts
-                    segment = dict(
-                        startSample=segment["startSample"], endSample=parts[-1]["endSample"], reason=refinement.REASON
-                    )
-                plan.append((order, track, segment, offset))
-        else:
-            plan.extend((order, track, segment, offset) for segment in segments)
+        plan.extend((order, track, segment, offset) for segment in segments)
     remaining = sum((s["endSample"] - s["startSample"]) / RATE for _, _, s, _ in plan)
     initial_factor = getattr(model, "initial_realtime_factor", 0.15)
     notify(
@@ -811,7 +795,7 @@ def process_tracks(
         # discarded fallback window or a replaced VAD segment.
         nonlocal language
         language = event["language"]
-        if cohere_profile:
+        if cohere_final:
             evidence.add(event["trackOrder"], event["words"])
         # A held event goes out after later tracks: its ETA is the one when sent.
         notify("progress", **dict(event, etaMinutes=eta()))
@@ -930,23 +914,6 @@ def process_tracks(
             event["segment"] = dict(event["segment"], text=" ".join(word["text"] for word in kept))
             emit(event)
 
-    def final_events(order, track, segment, offset, samples, audio_end):
-        nonlocal remaining, retried
-        event = recognise(order, track, segment, offset, samples, audio_end)
-        parts = joined.get((order, segment["startSample"]))
-        if parts is None or refinement.accept(event["words"], parts, offset):
-            yield event
-            return
-        # Never publish a rejected candidate. Cold jobs decode these exact slices;
-        # a warm job can reuse their raw PCM-keyed results without changing placement.
-        retried += 1
-        base = segment["startSample"]
-        remaining += sum(p["endSample"] - p["startSample"] for p in parts) / RATE
-        for p in parts:
-            heartbeat(track)
-            pcm = samples[p["startSample"] - base : p["endSample"] - base]
-            yield recognise(order, track, p, offset, pcm, audio_end)
-
     for order, track in audible:
         speaker = speakers[order]
         entries = by_order.get(order, [])
@@ -955,18 +922,18 @@ def process_tracks(
         context[order] = offset, _source_end(track)
         with closing(audio_segments(track, [entry[2] for entry in entries], partial(heartbeat, track))) as source:
             for (order, track, segment, offset), samples in zip(entries, source, strict=True):
-                for event in final_events(order, track, segment, offset, samples, context[order][1]):
-                    facts[order]["vadWords"] += len(event["words"])
-                    spoken[speaker] += len(event["words"])
-                    if speaker not in held:
+                event = recognise(order, track, segment, offset, samples, context[order][1])
+                facts[order]["vadWords"] += len(event["words"])
+                spoken[speaker] += len(event["words"])
+                if speaker not in held:
+                    emit(event)
+                    continue
+                held[speaker].append(event)
+                # Held events send nothing; keep the parent's reply deadline alive.
+                heartbeat(track)
+                if not fallback.fires(frames[speaker], spoken[speaker]):
+                    for event in held.pop(speaker):
                         emit(event)
-                        continue
-                    held[speaker].append(event)
-                    # Held events send nothing; keep the parent's reply deadline alive.
-                    heartbeat(track)
-                    if not fallback.fires(frames[speaker], spoken[speaker]):
-                        for event in held.pop(speaker):
-                            emit(event)
         if facts[order]["vadWords"] == 0 and meter.samples >= 5 * RATE:
             floor, threshold = meter.threshold_db()
             diagnostics.append(
@@ -1020,9 +987,11 @@ def process_tracks(
                     if event["trackOrder"] == member:
                         emit(event)
     result = dict(language=language, diagnostics=diagnostics, segments=len(plan), vad=detector.runtime)
-    if cohere_profile:
+    if cohere_final:
+        from .cohere_model import FINAL_PROFILE
+
         result["language"] = evidence.finish()
-        result["cohereFinal"] = dict(profile=cohere_profile, joined=len(joined), retried=retried)
+        result["cohereFinal"] = dict(profile=FINAL_PROFILE)
     if decided:
         windows = dict(windowMs=fallback.WINDOW * 1000 // RATE, overlapMs=fallback.OVERLAP * 1000 // RATE)
         result["fallback"] = dict(method="vadFreeWindows", **windows, tracks=[decided[o] for o in sorted(decided)])
