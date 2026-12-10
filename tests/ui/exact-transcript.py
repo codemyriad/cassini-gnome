@@ -467,7 +467,7 @@ with tempfile.TemporaryDirectory() as temporary:
         words.emit("activate-link", f"item:{min(2, len(target.words) - 1)}")
         until(lambda page=page, word=word: page.player.position == word.start_ms)
         paint(window)
-        assert page._reading_index == page._follow_rows.at(page.player.position)
+        assert page._reading_index == target.index
         ok, bounds = page.bound[target.index][2].compute_bounds(page.scroller)
         assert ok and bounds.get_y() < page.scroller.get_height() and bounds.get_y() + bounds.get_height() > 0
         report["wordActivationAndFollow"] = True
