@@ -82,6 +82,8 @@ class CassiniApplication(Adw.Application):
         self.transcriber = None
         self.library_recovery = None
         self.speech_models = None
+        self.embedding_models = None
+        self._embedding_installed = False
         self.diarization_models = None
         self.voice_models = None
         self._voice_library_keys = None
@@ -230,12 +232,17 @@ class CassiniApplication(Adw.Application):
 
         has_parakeet = parakeet_available()
         has_cohere = cohere_available()
+        from . import embedding_model
+        from .model_download import ModelStore, installed_packaging, user_agent
+
+        store = ModelStore(user_agent=user_agent(self.version, installed_packaging()))
+        if embedding_model.available():
+            from .embedding_models import EmbeddingModels
+
+            self.embedding_models = EmbeddingModels(lambda: GLib.idle_add(self._embedding_changed), store=store)
         if self.writing_available and (has_parakeet or has_cohere):
-            from .model_download import ModelStore, installed_packaging, user_agent
             from .speech_models import SpeechModels
 
-            # D54: one store, one app-wide User-Agent, for every model request.
-            store = ModelStore(user_agent=user_agent(self.version, installed_packaging()))
             self.speech_models = SpeechModels(
                 self.recording_settings.get_string("speech-model"),
                 lambda value: self.recording_settings.set_string("speech-model", value),
@@ -464,7 +471,11 @@ class CassiniApplication(Adw.Application):
         self._startup_finished = True
         if self._watchdog:
             self._watchdog.arm()
-        models = [m for m in (self.speech_models, self.diarization_models, self.voice_models) if m is not None]
+        models = [
+            m
+            for m in (self.speech_models, self.diarization_models, self.voice_models, self.embedding_models)
+            if m is not None
+        ]
         if models:
             import threading
 
@@ -1863,6 +1874,17 @@ class CassiniApplication(Adw.Application):
     def _advance_voice_setup(self):
         self.voice_setup.advance(self.diarization_models, self.voice_models)
 
+    def _embedding_changed(self):
+        if self.settings_dialog and not self.settings_dialog.closed:
+            self.settings_dialog.render_embedding()
+        installed = self.embedding_models.snapshot()["downloaded"]
+        if installed != self._embedding_installed:
+            self._embedding_installed = installed
+            for window in self.get_windows():
+                if page := getattr(window, "search_page", None):
+                    page.request()
+        return False
+
     def _models_changed(self):
         self._advance_voice_setup()
         self._model_notices()
@@ -2098,6 +2120,8 @@ class CassiniApplication(Adw.Application):
         self._record_start_executor.shutdown(wait=False, cancel_futures=True)
         if self.speech_models:
             self.speech_models.close()
+        if self.embedding_models:
+            self.embedding_models.close()
         if self.diarization_models:
             self.diarization_models.close()
         if self.voice_models:

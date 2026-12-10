@@ -77,6 +77,7 @@ talk_sources = files(
   'cassini_talk/passages.py',
   'cassini_talk/passage_index.py',
   'cassini_talk/embedding_model.py',
+  'cassini_talk/embedding_models.py',
   'cassini_talk/embedding_worker.py',
   'cassini_talk/inference_gate.py',
   'cassini_talk/search_index.py',

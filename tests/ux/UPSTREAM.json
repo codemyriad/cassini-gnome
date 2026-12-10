@@ -117,7 +117,8 @@
     "transcription-parity/parakeet-policy-vectors.json": "tests/ux/transcription-parity/parakeet-policy-vectors.json",
     "transcription-parity/vad-and-silence-vectors.json": "tests/ux/transcription-parity/vad-and-silence-vectors.json",
     "transcription-parity/whistle-policy-vectors.json": "tests/ux/transcription-parity/whistle-policy-vectors.json",
-    "head-start/desktop-segment-cache-vectors.json": "tests/ux/head-start/desktop-segment-cache-vectors.json"
+    "head-start/desktop-segment-cache-vectors.json": "tests/ux/head-start/desktop-segment-cache-vectors.json",
+    "MODELS.md": "tests/ux/MODELS.md"
   },
   "sha256": {
     "format-vectors.json": "e418d48c7e551a90756699f42e939c7dd918f444deb302e4410af312afc32279",
@@ -154,7 +155,7 @@
     "library-vectors/assets/plain-title.opus": "8d0c09765cb6e6cb6c37b0e9655fbf53e30a3a030ac62e2c12147fd3f078d280",
     "library-vectors/assets/plain-untitled.opus": "6b4d618c42e0b1cc5c8a84fb9e782ebe79bafbe6e23f7b7ff6dfed97a0ee0cc8",
     "library-vectors/assets/build.py": "4fe25ea82f6971f2deae6887d879bfa5e1cdf174a4a2df7cdf934c79cff9c1ad",
-    "strings.json": "11ccbe1ce232c786b488b0146009c9079daaffa992e706c2be95a7b8f53bdebf",
+    "strings.json": "a1e614a63f9baa4fbbf23c06573ead659106fe99ee2182bd7bd877e7783241bd",
     "LIBRARY.md": "6cd4063cdd58567c75a4733c8862e9fe0983863df890b86a91e9a9bb17749751",
     "session-events/session.json": "6bcec60cf4024421b57683d86a44d7ffd92efdc84a3e5b67e24cb09fcfb55723",
     "session-events/expected.json": "905ad1966fa3cac23aa348109d4f694a5606ea685f3a5689cc052cf092a8a920",
@@ -235,7 +236,8 @@
     "transcription-parity/parakeet-policy-vectors.json": "97f4e8e9b361f4903ef50ccd5b18e613dc51500cfff63dbe29563eac00da0516",
     "transcription-parity/vad-and-silence-vectors.json": "6cb73d6d4d06d0fe72800aef5f8c9b1e957e71c84c624e21f69764bf89ce5e6b",
     "transcription-parity/whistle-policy-vectors.json": "9787be9f7be64cc92a4e9f0e9749a32df6e579e19a9528932a2e457c6029aa5f",
-    "head-start/desktop-segment-cache-vectors.json": "584036c46308665926ef6237c06118a5c66c2045c84f38358323017130e49466"
+    "head-start/desktop-segment-cache-vectors.json": "584036c46308665926ef6237c06118a5c66c2045c84f38358323017130e49466",
+    "MODELS.md": "0a059684091d7bcdc2b8cb1e8250dcd8ee0e06165c0017fc37ad2bf732a5ea45"
   },
   "sourcePaths": {
     "LIBRARY-RULES.md": "contract/LIBRARY-RULES.md",
@@ -353,6 +355,11 @@
     "transcription-parity/parakeet-policy-vectors.json": "vectors/transcription-parity/parakeet-policy-vectors.json",
     "transcription-parity/vad-and-silence-vectors.json": "vectors/transcription-parity/vad-and-silence-vectors.json",
     "transcription-parity/whistle-policy-vectors.json": "vectors/transcription-parity/whistle-policy-vectors.json",
-    "head-start/desktop-segment-cache-vectors.json": "vectors/head-start/desktop-segment-cache-vectors.json"
+    "head-start/desktop-segment-cache-vectors.json": "vectors/head-start/desktop-segment-cache-vectors.json",
+    "MODELS.md": "contract/MODELS.md"
+  },
+  "fileCommits": {
+    "strings.json": "4a9e8928583a4469c710a7bfb456ce4c2a1e585d",
+    "MODELS.md": "45b5447b1305f7ff95e815d641eb8743a5a83745"
   }
 }

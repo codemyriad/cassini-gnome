@@ -13,24 +13,49 @@ from threading import Lock
 from .model_download import ModelStore, installed_packaging, user_agent
 from .passages import PASSAGE_PREFIX, QUERY_PREFIX
 
-MODEL = "embeddinggemma-2-text-int8"
-REVISION = "89cef0454bc6e723f9f7fc53df0e2c881ba672fd00d8678c02d677f0b1ebee2c"
-FILES = {
-    "model_quantized.onnx": (495165, "d06edd601f851c633a2519304cbeb8dc6170d7ceb61b436625c17fb9b6e74953"),
-    "model_quantized.onnx_data": (313724928, "278a7ff1248c3618e4bd11a607fc54f7bdc7778854230f3956d3f86bd9db4f3b"),
-    "tokenizer.model": (4689013, "e594c8a90eb08d8bda498ff4747977dc827ae0c3c56b5c0d41a605a22d02ef03"),
-}
+MODEL_ID = "embeddinggemma-2-text-int8"
+PIN = json.loads(Path(__file__).with_name("models.json").read_bytes())["models"][MODEL_ID]
+REVISION = PIN["source_sha256"]
+FILES = {name: (p["size"], p["sha256"], p["downloadBytes"]) for name, p in PIN["files"].items()}
+DECODED_FILES = {name: (size, sha) for name, (size, sha, _) in FILES.items()}
+DOWNLOAD_BYTES = sum(p[2] for p in FILES.values())
+INSTALLED_BYTES = sum(p[0] for p in FILES.values())
+
+
+def available():
+    from .whistle_worker import onnxruntime_dir
+
+    return importlib.util.find_spec("sentencepiece") is not None and (
+        onnxruntime_dir() is not None or importlib.util.find_spec("onnxruntime") is not None
+    )
+
+
+def check_manifest(model):
+    if (model.id, model.source_sha256, model.license) != (MODEL_ID, REVISION, PIN["license"]):
+        raise ValueError("Unexpected embedding model revision or license")
+    actual = {
+        f.path: (
+            f.artifact.uncompressed_size,
+            f.artifact.uncompressed_sha256,
+            f.artifact.size,
+            f.artifact.sha256,
+            f.artifact.url,
+        )
+        for f in model.files
+    }
+    expected = {name: (*FILES[name], p["artifactSHA256"], p["url"]) for name, p in PIN["files"].items()}
+    if actual != expected or len(model.files) != len(expected):
+        raise ValueError("Embedding model differs from its desktop pin")
+    return model
 
 
 def install(version):
-    if importlib.util.find_spec("sentencepiece") is None:
-        raise SystemExit("Install the Python SentencePiece binding before downloading the search model.")
+    if not available():
+        raise SystemExit("Install SentencePiece and ONNX Runtime before downloading the search model.")
     store = ModelStore(user_agent=user_agent(version, installed_packaging()))
     manifest = store.fetch_manifest()
-    model = manifest.model(MODEL, REVISION)
-    if {f.path: (f.artifact.uncompressed_size, f.artifact.uncompressed_sha256) for f in model.files} != FILES:
-        raise ValueError("Embedding model differs from its desktop pin")
-    return store.download(MODEL, REVISION, manifest=manifest)
+    check_manifest(manifest.model(MODEL_ID, REVISION))
+    return store.download(MODEL_ID, REVISION, manifest=manifest)
 
 
 class EmbeddingModel:

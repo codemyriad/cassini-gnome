@@ -272,7 +272,8 @@ class ModelStore:
             if length is not None and (not length.isdigit() or int(length) > SMALL_LIMIT):
                 raise ValueError("Invalid model metadata length")
             result = bytearray()
-            while True:
+            expected = int(length) if length is not None else None
+            while expected is None or len(result) < expected:
                 _cancelled(event)
                 block = response.read1(BLOCK)
                 if not block:
@@ -564,7 +565,7 @@ class ModelStore:
                     _json(metadata, dict(url=artifact.url, sha256=artifact.sha256, etag=response.headers.get("ETag")))
                     count = offset
                     try:
-                        while True:
+                        while count < artifact.size:
                             _cancelled(event)
                             block = response.read1(BLOCK)
                             if not block:
