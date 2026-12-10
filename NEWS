@@ -1,3 +1,36 @@
+Version 0.4.4
+~~~~~~~~~~~~~
+Released: 2026-12-10
+
+Highlights
+
+- Open Transcript so far during a recording to follow what people are saying.
+  When your computer has processing time to spare, Cassini writes down speech
+  and labels speakers as they talk. It can show names from Saved voices.
+- Choose Cohere Transcribe 2 Nano in Preferences to write down meetings
+  locally in 14 languages, including Arabic, Japanese and Vietnamese.
+- Find a passage even when you remember the idea but forget the exact words.
+  Download the EmbeddingGemma 2 model under Semantic search in Preferences.
+  Searches run on your computer, and word search works during the download.
+- Mark a moment while recording and jump back to it later while listening.
+
+Before you update
+
+- If you installed the Browser Companion manually, follow the companion setup
+  instructions to update it to version 0.2.40.
+
+Improvements
+
+- In Nextcloud Talk recordings, Cassini can label each participant’s audio
+  with the name shown in the call.
+- Reopening the window shows your Library while Cassini checks for changes.
+
+Fixes
+
+- Recordings keep going if a background status check briefly fails.
+- Clicking a word where two speakers overlap keeps playback on the word you
+  selected.
+
 Version 0.4.3
 ~~~~~~~~~~~~~
 Released: 2026-11-16

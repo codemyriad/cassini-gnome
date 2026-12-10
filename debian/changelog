@@ -1,3 +1,11 @@
+cassini-talk (0.4.4) unstable; urgency=medium
+
+  * Show live transcripts and speakers while recording.
+  * Add Cohere Transcribe 2 Nano and local semantic search.
+  * Update Browser Companion to 0.2.40 and improve recording reliability.
+
+ -- Silvio Tomatis <silviot@gmail.com>  Thu, 10 Dec 2026 12:00:00 +0100
+
 cassini-talk (0.4.3) unstable; urgency=medium
 
   * Refresh Library, recording, speaker naming and transcription progress.
