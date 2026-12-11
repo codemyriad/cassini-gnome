@@ -172,7 +172,7 @@ def test_successful_job_records_this_attempt_wall_time_and_skip_reason(
             speechSegments=3,
             speakerSeparation=dict(
                 status="skipped",
-                reason="modelsNotInstalled",
+                reason="notApplicable" if overlap else "modelsNotInstalled",
                 futureSeparation={"keep": True},
             ),
             futureWriting={"keep": True},
