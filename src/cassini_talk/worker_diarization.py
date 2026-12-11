@@ -165,6 +165,13 @@ def group_remaining_seconds(duration_ms: int, factor: float, done: int = 0, tota
     return estimate * (1 - fraction)
 
 
+def group_checked_ms(duration_ms: int, done: int = 0, total: int = 0) -> int:
+    """D121 (D-1411): how much of one running group the diarizer has checked so far."""
+    if type(done) is not int or type(total) is not int or total <= 0 or done <= 0:
+        return 0
+    return min(duration_ms, duration_ms * done // total)
+
+
 def read_cache(path):
     if not path:
         return {}
@@ -241,6 +248,11 @@ def run(tracks, options, notify, *, statvfs=None, diarization_store=None, warm_d
             idx: sum(eligible_groups[j]["durationMs"] for j in exec_order[pos + 1 :]) * factor / 1000
             for pos, idx in enumerate(exec_order)
         }
+        # D121 (D-1411): Speakers & matching progress, as group audio checked of the
+        # eligible groups' total. A finished group (run, reused, too short or skipped)
+        # counts whole; the running one counts by the diarizer's own done/total.
+        speakers_total_ms = sum(group["durationMs"] for group in eligible_groups)
+        checked_ms = 0
 
         for idx in exec_order:
             group = eligible_groups[idx]
@@ -282,12 +294,20 @@ def run(tracks, options, notify, *, statvfs=None, diarization_store=None, warm_d
                 else:
                     pace = dict(done=0, total=0, started=None)
 
-                    def heartbeat(group=group, identifier=identifier, pace=pace, later=later_seconds[idx]):
+                    def heartbeat(
+                        group=group, identifier=identifier, pace=pace, later=later_seconds[idx], checked=checked_ms
+                    ):
                         elapsed = time.monotonic() - pace["started"] if pace["started"] is not None else 0.0
                         left = group_remaining_seconds(
                             group["durationMs"], factor, pace["done"], pace["total"], elapsed
                         )
-                        notify("diarizing", groupId=identifier, etaMinutes=eta_minutes(left + later))
+                        notify(
+                            "diarizing",
+                            groupId=identifier,
+                            etaMinutes=eta_minutes(left + later),
+                            speakersDoneMs=checked + group_checked_ms(group["durationMs"], pace["done"], pace["total"]),
+                            speakersTotalMs=speakers_total_ms,
+                        )
 
                     with rejoin_with_staged(
                         [by_id[t] for t in group["tracks"]],
@@ -356,6 +376,7 @@ def run(tracks, options, notify, *, statvfs=None, diarization_store=None, warm_d
                 if staged is not None:
                     staged.close()
                 outcomes[idx] = ("diag", dict(code="diarization-kept-d11", group=identifier, message=str(error)))
+            checked_ms += group["durationMs"]
 
             while next_emit in outcomes:
                 kind, payload = outcomes.pop(next_emit)
@@ -379,6 +400,8 @@ def run(tracks, options, notify, *, statvfs=None, diarization_store=None, warm_d
                             reused=reused,
                             # Only the groups yet to run are left (D-1270).
                             etaMinutes=eta_minutes(later_seconds[idx]),
+                            speakersDoneMs=checked_ms,
+                            speakersTotalMs=speakers_total_ms,
                         )
                     completed.append(emit_id)
                 except Exception as error:

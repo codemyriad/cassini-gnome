@@ -37,6 +37,23 @@ MAX_RELATIVE_MS = 86_400_000
 _HEX64 = re.compile(r"\A[0-9a-f]{64}\Z")
 
 
+def present(directory) -> bool:
+    """D121 (D-1411): a non-empty cache file or journal is kept recognition work.
+
+    One `lstat` per name, no read or validation (the reader decides validity when a
+    job starts). Worker threads only: the GTK side reads `Meeting.recognition_cache_kept`,
+    which the background Library scan fills in (library._cache_kept).
+    """
+    for name in (FILE, JOURNAL_FILE):
+        try:
+            info = os.lstat(Path(directory) / name)
+        except (OSError, ValueError):
+            continue
+        if stat.S_ISREG(info.st_mode) and info.st_size > 0:
+            return True
+    return False
+
+
 def segment_key(model, pcm_sha256, sample_count):
     """HEAD-START §4.2: the 64-hex key of one segment for one model identity."""
     if not is_valid_model_identity(model):

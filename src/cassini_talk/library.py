@@ -13,7 +13,7 @@ from fractions import Fraction
 from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from . import portable, track_source, ux_formats
+from . import portable, recognition_cache, track_source, ux_formats
 from .library_files import FileCache, basename, key
 from .library_schema import valid
 from .meeting_state import MeetingError, MeetingState
@@ -26,6 +26,7 @@ from .strings import text
 from .transcript import row_text
 
 MAX_JSON = METADATA_LIMIT
+_RECOGNITION_CACHE_NAMES = (recognition_cache.FILE, recognition_cache.JOURNAL_FILE)
 
 
 def library_root(root=None):
@@ -233,6 +234,9 @@ class Meeting(MeetingState):
     extensions: dict = field(default_factory=dict, compare=False, repr=False)
     # D63 #2: speaker id -> its own 16 kHz gap ranges (library.turn_gaps).
     turn_gaps: dict = field(default_factory=dict, compare=False, repr=False)
+    # D121 (D-1411): the folder keeps a non-empty recognition cache or journal. Read by
+    # the background scan, so the meeting page picks Resume without touching storage.
+    recognition_cache_kept: bool = False
 
     collection_key: str | None = None
 
@@ -400,6 +404,15 @@ class LibrarySnapshot:
         return dict(scan="failed" if self.unavailable else "ok" if self.meetings else "empty", groups=groups)
 
 
+def _cache_kept(fd, name):
+    """D121 (D-1411): a regular, non-empty recognition cache file; a link is never followed."""
+    try:
+        item = os.stat(name, dir_fd=fd, follow_symlinks=False)
+    except OSError:
+        return False
+    return stat.S_ISREG(item.st_mode) and item.st_size > 0
+
+
 def _compacted_signature(fd, limit=256):
     """Stat keys of `tracks/*.opus`; a symlinked or unreadable tracks/ is keyed by itself."""
     try:
@@ -550,6 +563,7 @@ class LibraryScanner:
                     fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW, dir_fd=root_fd)
                     try:
                         signature = []
+                        cache_kept = False
                         for child in os.listdir(fd):
                             if child in ("session.json", "meeting.json", "transcript.json") or child.endswith(
                                 (".opus", ".wav")
@@ -561,7 +575,11 @@ class LibraryScanner:
                                     continue
                             elif child == track_source.TRACKS:
                                 signature.extend(_compacted_signature(fd))
-                        fingerprint = (key(info)[:2], tuple(sorted(signature)), activity.get(identifier))
+                            elif child in _RECOGNITION_CACHE_NAMES and not cache_kept:
+                                cache_kept = _cache_kept(fd, child)
+                        # D121 (D-1411): only whether work is kept joins the fingerprint, so a
+                        # growing journal during a job does not re-read the meeting on every scan.
+                        fingerprint = (key(info)[:2], tuple(sorted(signature)), activity.get(identifier), cache_kept)
                         cached = self._row_cache.get(name)
                         if cached and cached[0] == fingerprint:
                             meeting = cached[1]
@@ -569,6 +587,8 @@ class LibraryScanner:
                             meeting = self._read(
                                 fd, directory, identifier, activity.get(identifier), [s[0] for s in signature]
                             )
+                            if meeting is not None and cache_kept:
+                                meeting = replace(meeting, recognition_cache_kept=True)
                             self._row_cache[name] = fingerprint, meeting
                     finally:
                         os.close(fd)

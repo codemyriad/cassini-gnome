@@ -875,13 +875,19 @@ def test_multi_group_remote_then_system_tight_disk_and_max_one_scratch_file(tmp_
     assert res_later["groupIds"] == ["track-remote-1", "others"]
     assert [e["groupId"] for e in events_later if e["type"] == "diarized"] == ["track-remote-1", "others"]
 
-    # D-1270: etaMinutes counts the groups still to run, which depends on the
-    # staged-first execution order; the results themselves must be identical.
+    # D-1270: etaMinutes counts the groups still to run, and D121 speakersDoneMs the
+    # audio already checked; both depend on the staged-first execution order. The
+    # results themselves must be identical.
     def without_eta(events):
-        return [{k: v for k, v in e.items() if k != "etaMinutes"} for e in events if e["type"] == "diarized"]
+        return [
+            {k: v for k, v in e.items() if k not in ("etaMinutes", "speakersDoneMs")}
+            for e in events
+            if e["type"] == "diarized"
+        ]
 
     assert without_eta(events_later) == without_eta(diarized_batch)
     assert events_later[-1]["type"] == "diarized" and events_later[-1]["etaMinutes"] == 0
+    assert events_later[-1]["speakersDoneMs"] == events_later[-1]["speakersTotalMs"]
     assert meter.max_open == 1
     assert len(meter.open_files) == 0
     assert max(observed_open_counts) <= 1

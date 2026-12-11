@@ -364,6 +364,7 @@ class PublishedIndex:
                 embedded_transcript=embedded_transcript,
                 plain_audio=origin != "Recording" and embedded.state == portable.State.PLAIN_AUDIO,
                 recording_offset_minutes=working.recording_offset_minutes if working else None,
+                recognition_cache_kept=working.recognition_cache_kept if working else False,
                 audio_size_bytes=audio.size,
                 has_audio=audio.duration is not None,
                 metadata_editable=(

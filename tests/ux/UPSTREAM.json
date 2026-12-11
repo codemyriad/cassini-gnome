@@ -152,7 +152,7 @@
     "library-vectors/assets/plain-title.opus": "8d0c09765cb6e6cb6c37b0e9655fbf53e30a3a030ac62e2c12147fd3f078d280",
     "library-vectors/assets/plain-untitled.opus": "6b4d618c42e0b1cc5c8a84fb9e782ebe79bafbe6e23f7b7ff6dfed97a0ee0cc8",
     "library-vectors/assets/build.py": "4fe25ea82f6971f2deae6887d879bfa5e1cdf174a4a2df7cdf934c79cff9c1ad",
-    "strings.json": "a1e614a63f9baa4fbbf23c06573ead659106fe99ee2182bd7bd877e7783241bd",
+    "strings.json": "6dd9a9d78503820eb60ddda242a616e7b82bab330d842a8fc759660fa4331eaa",
     "LIBRARY.md": "6cd4063cdd58567c75a4733c8862e9fe0983863df890b86a91e9a9bb17749751",
     "session-events/session.json": "6bcec60cf4024421b57683d86a44d7ffd92efdc84a3e5b67e24cb09fcfb55723",
     "session-events/expected.json": "905ad1966fa3cac23aa348109d4f694a5606ea685f3a5689cc052cf092a8a920",
@@ -350,7 +350,7 @@
     "MODELS.md": "contract/MODELS.md"
   },
   "fileCommits": {
-    "strings.json": "4a9e8928583a4469c710a7bfb456ce4c2a1e585d",
+    "strings.json": "4f4ebbf254ff723bbc749cae8c5e0f13ed08e132",
     "MODELS.md": "45b5447b1305f7ff95e815d641eb8743a5a83745",
     "meeting.schema.json": "45b5447b1305f7ff95e815d641eb8743a5a83745",
     "transcription-parity/README.md": "45b5447b1305f7ff95e815d641eb8743a5a83745",

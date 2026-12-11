@@ -303,6 +303,7 @@ button.meeting-date-btn.wrapped:focus-visible { outline: none; }
   color: var(--cx-ink-2);
 }
 .transcribing-status-heading { font-size: 10.5pt; font-weight: 600; color: var(--cx-ink); }
+.transcribing-stopped-line { font-size: 10.5pt; color: var(--cx-ink-2); }
 .transcribing-status-eta { font-size: 10.5pt; font-weight: 400; color: var(--cx-ink-2); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 .library-window button.transcribing-stop-link {
   min-height: 24px;
