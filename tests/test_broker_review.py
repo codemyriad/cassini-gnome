@@ -15,6 +15,7 @@ from test_broker_identity import BOUND, close_broker, private  # noqa: F401
 from test_installed_build import application, controller, payload
 
 from cassini_talk import broker_identity, broker_lifecycle, browser_service, flatpak_bridge, installed_build
+from cassini_talk.broker_identity import matches
 from cassini_talk.browser_audio_proxy import BrowserAudioProxy
 
 
@@ -98,10 +99,10 @@ def test_flatpak_polls_status_and_audio_share_one_host_probe_per_build(host, pri
             lease = None
             for _ in range(12):
                 reply = worker.submit(watch._read).result(BOUND)
-                assert reply["brokerStale"] is False
+                assert matches(reply.get("identity"))
                 lease = lease or watch.lease
                 assert watch.lease is lease and lease.fileno() >= 0
-            assert not browser_service.request(path=private)["brokerStale"]
+            assert matches(browser_service.request(path=private).get("identity"))
             with contextlib.closing(BrowserAudioProxy(path=private)) as proxy:
                 assert not proxy.broker_stale
             assert len(host["calls"]) == (3 if error is None else 2), (
@@ -361,10 +362,12 @@ def test_cold_diagnostics_return_valid_reply_before_host_probe_finishes(host, pr
     with serving(private):
         try:
             if client == "status":
+                # A status reply no longer probes the host at all (its
+                # brokerStale was never read, D-1440): it cannot wait on one.
                 assert browser_service.request(path=private)["identity"]["buildId"] == host["local"]["buildId"]
-            else:
-                with contextlib.closing(BrowserAudioProxy(path=private, spawn=False)) as proxy:
-                    assert proxy.identity["buildId"] == host["local"]["buildId"]
+                return
+            with contextlib.closing(BrowserAudioProxy(path=private, spawn=False)) as proxy:
+                assert proxy.identity["buildId"] == host["local"]["buildId"]
             assert host["entered"].wait(BOUND)
             assert not host["release"].is_set(), "diagnostics must not gate a valid status or audio handshake"
         finally:

@@ -161,6 +161,7 @@ class BrowserCapture:
         self.output_muted = False
         self.spectrogram = SpectroSource()
         self._spectro_starts = {}
+        self._last_snapshot = None  # The last snapshot() taken under the lock.
 
     @property
     def directory(self):
@@ -219,6 +220,28 @@ class BrowserCapture:
         return -math.inf if self.stop_at_ms is None else self.stop_at_ms
 
     def snapshot(self):
+        """The capture's state for a status reply, never waiting for its lock:
+        a checkpoint holds it while it fsyncs (D-1440), and status has 250 ms.
+        A held lock answers with the state last published under it."""
+        if not self.lock.acquire(blocking=self._last_snapshot is None):
+            return self._copy(self._last_snapshot)
+        try:
+            self._last_snapshot = self._fresh_snapshot()
+            return self._copy(self._last_snapshot)
+        finally:
+            self.lock.release()
+
+    @staticmethod
+    def _copy(published):
+        return dict(
+            published,
+            levels=list(published["levels"]),
+            permittedSources=list(published["permittedSources"]),
+            events=list(published["events"]),
+            armed=dict(published["armed"]),
+        )
+
+    def _fresh_snapshot(self):
         with self.lock:
             return dict(
                 recording=not self.finished and not self.stopping,

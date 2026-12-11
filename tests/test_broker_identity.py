@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from cassini_talk import browser_service
+from cassini_talk.broker_identity import matches
 from cassini_talk.browser_audio_proxy import BrowserAudioProxy
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,12 +92,11 @@ def close_broker(path):
 
 
 def test_matching_broker_is_reused_and_audio_ready_carries_its_identity(private):
-    from cassini_talk.broker_identity import matches
 
     try:
         browser_service.ensure_service(private)
         first = browser_service.request(path=private)
-        assert matches(first["identity"]) and first["brokerStale"] is False
+        assert matches(first["identity"])
         assert first["identity"]["pid"] != os.getpid()
         assert first["identity"]["startedAt"] <= time.time_ns() // 1_000_000
         browser_service.ensure_service(private)
@@ -113,7 +113,7 @@ def test_idle_legacy_broker_retires_before_current_broker_starts(private):
             browser_service.ensure_service(private)
             assert old.wait(BOUND) == 0
             status = browser_service.request(path=private)
-            assert status["identity"]["pid"] != old.pid and not status["brokerStale"]
+            assert status["identity"]["pid"] != old.pid and matches(status.get("identity"))
         finally:
             close_broker(private)
 
@@ -334,7 +334,7 @@ def test_legacy_broker_status_flush_completes_before_retirement_sigint(private, 
         assert state.final_socket.closed
         assert rc == 0, f"Legacy broker exited with {rc}:\n{stderr}"
         status = browser_service.request(path=private)
-        assert status["identity"]["pid"] != old.pid and not status["brokerStale"]
+        assert status["identity"]["pid"] != old.pid and matches(status.get("identity"))
 
 
 def test_legacy_broker_eof_timeout_keeps_status_socket_open_through_retirement(private, monkeypatch):
@@ -359,7 +359,7 @@ def test_legacy_broker_eof_timeout_keeps_status_socket_open_through_retirement(p
         assert state.final_socket.closed
         assert rc == 0, f"Legacy broker exited with {rc} on EOF timeout path:\n{stderr}"
         status = browser_service.request(path=private)
-        assert status["identity"]["pid"] != old.pid and not status["brokerStale"]
+        assert status["identity"]["pid"] != old.pid and matches(status.get("identity"))
 
 
 def test_legacy_broker_retirement_lock_timeout_escalates_and_closes_status_socket(private, monkeypatch):
@@ -437,7 +437,7 @@ def test_recording_legacy_or_unrelated_socket_owner_is_never_signalled(private, 
         browser_service.ensure_service(private)
         assert old.poll() is None
         status = browser_service.request(path=private)
-        assert status["brokerStale"] and status["statuses"][0]["recording"] is active
+        assert not matches(status.get("identity")) and status["statuses"][0]["recording"] is active
 
 
 def test_newer_idle_protocol_retires_a_stale_payload_without_signals(private, monkeypatch):
@@ -454,7 +454,7 @@ def test_newer_idle_protocol_retires_a_stale_payload_without_signals(private, mo
         browser_service.ensure_service(path)
         thread.join(BOUND)
         assert not thread.is_alive() and service.closed.is_set()
-        assert not browser_service.request(path=path)["brokerStale"]
+        assert matches(browser_service.request(path=path).get("identity"))
     finally:
         close_broker(path)
         stop_broker(service, thread, path)

@@ -152,6 +152,13 @@ running. The client waits for the old service lock before spawning its replaceme
 SIGTERM takes the broker's normal capture-finalization path. BuildRefresh performs
 its own idle recheck before restarting the app.
 
+Native messaging hosts never start or retire a broker (D-1440): the control
+host and the audio host only connect. With no broker listening, the control host
+exits cleanly and the companion reconnects with its own backoff; an independent
+Start or resume is refused. The app starts the broker. A status reply reads each
+capture's last published snapshot when a checkpoint holds the capture lock, and
+an application's lease survives a status timeout.
+
 ### Browser loss evidence
 
 A lost Stop keeps its optional bounded ASCII `cause` and the first 1,000

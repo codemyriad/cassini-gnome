@@ -64,11 +64,25 @@ An affirmative matching callEnded is latched even while startup or a pending
 lifecycle action delays its Stop, so a later unknown snapshot cannot erase it. A renewal arriving after
 the full loss grace cannot retroactively rescue an expired recording.
 
+A muted microphone withdraws proof (no local sender) while the call goes on
+(D-1440). While the recording tab's same top document reports `unknown` (not
+`callEnded` or `nonCall`) and the recording still receives remote PCM (within
+the last 2 s), proof loss does not end it: the 120-second grace restarts from the
+last moment remote audio arrived. Tab close, navigation, reload, the peers
+leaving and Stop still end it.
+
+Strict proof is negotiated only while it can matter (D-1440): automatic
+recording is on and an app is attached, or an admitted recording still renews
+it. Otherwise the broker configures `call-signals-v1` alone, so the companion
+does not probe every tab twice a second. Renegotiation waits for the previous
+`configured` acknowledgement, which carries no sequence.
+
 With an old 0.2.25 companion, automatic Start and automatic fallback fail closed.
 The ordinary source inventory, explicit manual control and setup Done behavior
 remain available. Setup explains that automatic detection is unverified, using
 `setup.companion.autoUnverified` from the approved shared catalog. The broker's
-`automaticVerified` UI field describes capability acknowledgement, not a second
+`automaticVerified` UI field describes capability acknowledgement (or, while
+strict proof is not requested, the companion's capability), not a second
 per-call eligibility signal.
 
 ## Draft rollout and proofs

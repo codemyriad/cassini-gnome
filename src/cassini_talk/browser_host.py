@@ -56,9 +56,11 @@ def main(
                     from .browser_audio_proxy import BrowserAudioProxy
 
                     try:
-                        # D52.3c: a resume joins a capture the broker owns; it
-                        # never spawns one, so no broker is no target.
-                        proxy = BrowserAudioProxy(spawn=kind == "start")
+                        # D52.3c: a resume joins a capture the broker owns. A
+                        # start is the app's own command, through its running
+                        # broker: a native host never starts or retires one
+                        # (D-1440), so no broker is no target for either.
+                        proxy = BrowserAudioProxy(spawn=False)
                     except OSError:
                         if kind != "resume":
                             raise

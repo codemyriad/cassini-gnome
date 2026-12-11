@@ -264,10 +264,6 @@ def request(action="status", *, path=None, **values):
             raise OSError("Browser connection service closed")
         if response.get("error"):
             raise ValueError(response["error"])
-        if action == "status":
-            from .broker_identity import matches
-
-            response["brokerStale"] = not matches(response.get("identity"))
         return response
 
 
@@ -367,6 +363,7 @@ class BrowserConnection(Transport):
         self.verified_configured = False
         self.verified_joined = {}  # tab -> proof binding already joined to inventory
         self.signals_waiting = False
+        self.signals_requested = frozenset()
         self.signals_sequence = -1
         self.signal_rows = {}
         self.stop_attempted = set()
@@ -1093,7 +1090,14 @@ class BrowserService:
             browser=browser.browser_name,
             capabilities=sorted(browser.capabilities),
             diagnostics=dict(browser.diagnostics),
-            automaticVerified=browser.verified_configured,
+            # Whether this companion proves calls for automatic recording:
+            # negotiated when asked for, else its capability (not asked for
+            # while automatic recording is off or no app is attached).
+            automaticVerified=(
+                browser.verified_configured
+                if browser.signals_requested == VERIFIED_CAPABILITIES
+                else browser.capabilities >= VERIFIED_CAPABILITIES
+            ),
             browserHealth=browser.browser_health,
             busyTabs=sorted(busy),
         )
@@ -1879,6 +1883,45 @@ class BrowserService:
         if active:
             self._cancel_capture(capture_id, identity, "pageGone" if whole_tab else "callEnded")
 
+    def _verified_wanted(self):
+        """Strict call proof costs every browser tab a page probe twice a
+        second (D-1440), so it is asked for only while it can admit a
+        recording, or while an admitted recording still renews it."""
+        if self.auto_record and (not self.require_application or any(self.applications.values())):
+            return True
+        return any(
+            (capture := self.captures.get(key)) is not None and not capture.finished for key in self._verified_owners
+        )
+
+    def _wanted_signals(self, browser):
+        from .call_signals import CAPABILITY
+
+        if browser.capabilities >= VERIFIED_CAPABILITIES and self._verified_wanted():
+            return VERIFIED_CAPABILITIES
+        return frozenset([CAPABILITY])
+
+    def _reconcile_signals(self):
+        """Renegotiate call signals where the wanted set changed (under lock)."""
+        from .call_signals import CAPABILITY
+
+        for browser in self.browsers.values():
+            if (
+                browser.closed
+                or browser.shut_down.is_set()
+                or not browser.hello_seen
+                or CAPABILITY not in browser.capabilities
+                # Acknowledgements carry no sequence: one configure at a
+                # time, so a late answer is never taken for the next one.
+                or browser.signals_waiting
+            ):
+                continue
+            wanted = self._wanted_signals(browser)
+            if wanted != browser.signals_requested:
+                try:
+                    self._configure_signals(browser, wanted)
+                except (OSError, ValueError) as error:
+                    LOG.debug("Could not renegotiate call signals: %s", error)
+
     def _configure_signals(self, browser, capabilities):
         requested = frozenset(capabilities)
         if (
@@ -2101,11 +2144,9 @@ class BrowserService:
                 browser.signals_sequence = -1
                 browser.signal_rows = {}
                 self.signal_calls.claim(browser, self.clock())
+                browser.signals_requested = frozenset()
                 if CAPABILITY in browser.capabilities:
-                    self._configure_signals(
-                        browser,
-                        VERIFIED_CAPABILITIES if browser.capabilities >= VERIFIED_CAPABILITIES else [CAPABILITY],
-                    )
+                    self._configure_signals(browser, self._wanted_signals(browser))
             else:
                 # Forward compatible: a newer companion's message is not a
                 # broken link. Log each new type once per connection.
@@ -2989,6 +3030,37 @@ class BrowserService:
                     self.signal_calls.invalidate(browser, tab, now)
                     browser.verified_joined.pop(tab, None)
 
+    def _held_without_proof(self, key, binding):
+        """Whether an admitted recording without current proof is still in
+        its call: the same top document reports no verdict (unknown, as for
+        a muted microphone; not callEnded or nonCall) and remote audio still
+        arrives. None while the capture's lock is busy. Tab close,
+        navigation, reload and the peers leaving all fail it."""
+        in_document = False
+        for browser in self.browsers.values():
+            if (
+                browser.signals_instance != binding.profile
+                or not self.signal_calls.current(browser)
+                or not browser.verified_configured
+            ):
+                continue
+            row = browser.signal_rows.get(binding.tab)
+            if (
+                row is not None
+                and row.get("documentGeneration") == binding.browser_document
+                and row.get("callEvidence", {}).get("state") == "unknown"
+            ):
+                in_document = True
+        if not in_document:
+            return False
+        capture = self.captures.get(key)
+        if capture is None or capture.finished:
+            return False
+        readiness = capture.readiness(wait=False)
+        if readiness is None:
+            return None
+        return readiness.since()
+
     def _verified_owner_action(self, key):
         if key in self._verified_ended:
             return self._verified_ended[key]
@@ -3015,6 +3087,15 @@ class BrowserService:
                     self._verified_owners[key] = proof.binding
                     self._verified_losses.pop(key, None)
                     return None
+        held = self._held_without_proof(key, binding)
+        if held is None:
+            return None  # Its capture lock is busy (#230): decide on a later tick.
+        if held:
+            # Muting yourself withdraws the proof (no local sender) while the
+            # call goes on (D-1440, D-1360). The loss clock restarts when the
+            # remote audio stops arriving, not from the mute.
+            self._verified_losses[key] = now
+            return None
         lost = self.signal_calls.withdrawals.get(binding, now)
         since = self._verified_losses.setdefault(key, lost)
         if now - since >= 120:
@@ -3029,6 +3110,7 @@ class BrowserService:
         capture_tasks, cancels = [], []
         with self.lock:
             generation = self._stop_generation
+            self._reconcile_signals()
             self._refresh_verified()
             now = time.monotonic()
             observed = {

@@ -74,6 +74,7 @@ def _require_gtk():
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
+    config.addinivalue_line("markers", "signal_gating: keep the broker's real call-proof gate (D-1440)")
     if os.environ.get("CASSINI_TEST_REQUIRE_GTK") == "1":
         _require_gtk()
     if os.environ.get("CASSINI_TEST_TIMINGS") == "1":
@@ -179,6 +180,24 @@ def private_broker_diagnostics(tmp_path, monkeypatch):
 
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(broker_logging, "journal_stream", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def verified_signals_wanted(request, monkeypatch):
+    """Admission and lifecycle tests drive strict call proof from hello on.
+
+    Since D-1440 the broker asks a companion for it only while automatic
+    recording is on with an app attached (or an admitted recording renews it).
+    Tests of that gate itself are marked ``signal_gating`` and keep the real
+    rule; the others keep proof negotiated, as their peers expect.
+    """
+    if request.node.get_closest_marker("signal_gating") is not None:
+        return
+    try:
+        from cassini_talk.browser_service import BrowserService
+    except ImportError:
+        return
+    monkeypatch.setattr(BrowserService, "_verified_wanted", lambda _service: True)
 
 
 @pytest.fixture
