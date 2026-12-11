@@ -13,6 +13,7 @@ import contextlib
 import struct
 import threading
 import time
+import uuid
 
 from cassini_talk.browser_service import BrowserService, connect, read_packet, request, send_packet
 from cassini_talk.call_history import CallHistory
@@ -211,7 +212,9 @@ class Companion:
         if callable(self.answer):
             result = self.answer(packet)
         else:
-            capture = f"capture-{packet['tabId']}-{len(self.commands)}"
+            # A fresh identity per Start, as the companion's UUIDs: the service
+            # refuses an identity it already holds, even a finished one.
+            capture = f"capture-{packet['tabId']}-{uuid.uuid4()}"
             title = self.rows.get(packet["tabId"], {}).get("title", "Meeting")
             self.audio[packet["tabId"]] = Audio(
                 self.path,

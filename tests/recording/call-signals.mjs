@@ -168,7 +168,8 @@ try {
  // Saved: completed, or interrupted when the quiet hold left a recorded gap (savedCapture).
  assert.ok(['completed', 'interrupted'].includes(saved.state), saved.state);
  assert.equal(saved.events.filter(e => e.type === 'end').at(-1).reason, 'pageGone');
- assert.ok(!(await call()).statuses.some(s => s.recording), 'nothing else records');
+ // The manifest is final just before the service retires the capture from its status.
+ await until(async () => !(await call()).statuses.some(s => s.recording), 'nothing else records', 10000);
  evidence.scenarios.push({name: 'reload without return stops with pageGone after the grace', directory});
  assert.deepEqual(evidence.errors, []);
  console.log('PASS calls-v2: passive pages never record; a reload holds the recording, continues it, or saves it after the grace');

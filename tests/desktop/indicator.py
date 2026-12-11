@@ -480,6 +480,7 @@ def browser_only(appid, microphone):
         meeting = until(lambda: request(path=socket)["meetings"], "the companion's meeting")[0]["id"]
         request("start", path=socket, id=meeting)
         proxy = companion.started(2)
+        assert proxy.started["type"] == "started", proxy.started
         if microphone:
             proxy.handle(
                 dict(
