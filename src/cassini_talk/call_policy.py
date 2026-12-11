@@ -94,11 +94,12 @@ class CallPolicy:
 
         return self._run(now, step)
 
-    def meetings(self, now, rows):
-        """A replacement snapshot: {tabId: callId or None}. It reconciles lost events."""
+    def meetings(self, now, rows, owns=None):
+        """A replacement snapshot: {tabId: callId or None}. It reconciles lost events.
+        With several browsers, owns(key) names the recordings this snapshot covers."""
 
         def step():
-            for tab in [key for key in self.recordings if key != PIPEWIRE]:
+            for tab in [key for key in self.recordings if key != PIPEWIRE and (owns is None or owns(key))]:
                 rec = self.recordings[tab]
                 if tab not in rows:
                     if rec.hold_until is None:
@@ -256,12 +257,7 @@ class CallPolicy:
 
     def _eligible(self):
         return (
-            self.linux
-            and self.auto
-            and not self.recordings
-            and self.mic
-            and self.output
-            and not self.fallback_blocked
+            self.linux and self.auto and not self.recordings and self.mic and self.output and not self.fallback_blocked
         )
 
     def _settle(self, now):

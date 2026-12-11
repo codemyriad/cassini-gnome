@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Isolated host for the upstream stdio runner; failed artifacts are retained.
+"""Isolated stdio host for the upstream recording conformance runner (SPEC.md).
 
-The runner gives every case a private test Library in CASSINI_LIBRARY_DIR and
-stops the run if a meeting lands anywhere else, so there is no default.
+The product's native host is a thin relay to the browser service (D-1441), so
+this test-only host speaks the native wire to the service's session writer
+(recording_session.BrowserHost) directly. The runner gives every case a
+private test Library in CASSINI_LIBRARY_DIR and stops the run if a meeting
+lands anywhere else, so there is no default.
 """
 
 import os
@@ -11,6 +14,26 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from cassini_talk.browser_host import main  # noqa: E402
+from cassini_talk.recording_session import BrowserHost, ProtocolError, read_message, write_message  # noqa: E402
 
-sys.exit(main(directory=os.environ["CASSINI_LIBRARY_DIR"], open_completed=False))
+
+def main(directory):
+    incoming, outgoing = sys.stdin.buffer, sys.stdout.buffer
+    host = BrowserHost(directory)
+    try:
+        while (message := read_message(incoming)) is not None:
+            write_message(outgoing, host.handle(message))
+        host.close()
+        return 0
+    except Exception as error:
+        code = error.code if isinstance(error, ProtocolError) else "io" if isinstance(error, OSError) else "state"
+        try:
+            host.close(str(error), problem_kind="io" if code == "io" else "capture")
+        except Exception as cleanup_error:
+            print(f"Failed to finalize partial recording: {cleanup_error}", file=sys.stderr)
+        write_message(outgoing, {"type": "error", "code": code, "message": str(error)})
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(os.environ["CASSINI_LIBRARY_DIR"]))

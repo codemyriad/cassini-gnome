@@ -1715,7 +1715,9 @@ class LibraryWindow(Adw.ApplicationWindow):
         available = self.get_application().browser_companion_available
         self.first_companion.set_visible(False)
         if available and self._activity_source is None and os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1":
-            self._activity_source = BrowserActivity(self._activity_tick)
+            self._activity_source = BrowserActivity(
+                self._activity_tick, snapshot=getattr(self.get_application(), "_browser_snapshot", {})
+            )
         if self.meeting_page:
             self.meeting_page.set_connected(self._activity_source.connected if self._activity_source else False)
         self.browser_connection_changed()

@@ -120,17 +120,15 @@ class CassiniApplication(Adw.Application):
         self.native_captures = {}
         self._last_native = None
         self._observed_saving_directories: tuple[str, ...] = ()
+        # The browser service's state, as BrowserWatch's persistent link pushes it.
         self._browser_snapshot = {}
-        # Monotonic receive time of the broker reply _browser_snapshot holds,
-        # on this clock (broker_silent); _browser_expiry tokens the timer that
-        # expires it while no BrowserWatch polls.
-        self._browser_answered_at = None
-        self._broker_clock = time.monotonic
-        self._browser_expiry = 0
+        self._automatic_notified = set()
+        self._discarded_paths = set()
         self.browser_watch = None
         self._companion_ready = not self.in_flatpak
         self.browser_connection = None
         self._browser_seen_saved = None
+        self._browser_listeners = []
         self._auto_recording_held = False
         self._auto_recording_pending = None
         self._auto_recording_request = 0
@@ -190,6 +188,9 @@ class CassiniApplication(Adw.Application):
         self._add_action("resume-browser-recording", self.on_resume_browser_recording)
         self._add_action("open-recording", self.on_open_recording)
         self._add_action("show-recording", self.on_show_recording, parameter_type=GLib.VariantType.new("s"))
+        string = GLib.VariantType.new("s")
+        self._add_action("stop-browser-recording", self.on_stop_browser_recording, parameter_type=string)
+        self._add_action("discard-browser-recording", self.on_discard_browser_recording, parameter_type=string)
         self.set_accels_for_action("window.close", ["<primary>w"])
         self.set_accels_for_action("win.play-pause", ["space", "AudioPlay", "AudioPause"])
         self.set_accels_for_action("win.skip-back", ["Left"])
@@ -601,47 +602,15 @@ class CassiniApplication(Adw.Application):
             self.browser_watch = BrowserWatch(
                 self._browser_changed,
                 profiles_changed=self.retry_browser_connection,
-                unanswered=self._browser_unanswered,
                 absent=self._browser_absent,
-                incompatible=self._browser_incompatible,
-                clock=self._broker_clock,
             )
 
     def _stop_browser_watch(self):
-        """The companion went unavailable: the watch closes, and no failed poll
-        follows to expire its snapshot, so a timer does at the same bound."""
+        """The companion went unavailable: nothing pushes state any more."""
         if self.browser_watch:
             self.browser_watch.close()
             self.browser_watch = None
-        self._expire_unwatched()
-
-    def _expire_unwatched(self, token=None):
-        """While no BrowserWatch polls, the snapshot's capture state expires by a
-        one-shot timer UNANSWERED_BOUND after its last reply (broker_silent), as
-        a failed poll would expire it. A newer arming supersedes this one."""
-        import math
-
-        from .capture_activity import UNANSWERED_BOUND
-
-        if token is None:
-            self._browser_expiry += 1
-            token = self._browser_expiry
-        if not self._browser_snapshot.get("statuses"):
-            return
-        answered_at = self._browser_answered_at
-        remaining = 0.0 if answered_at is None else answered_at + UNANSWERED_BOUND - self._broker_clock()
-        GLib.timeout_add(max(0, math.ceil(remaining * 1000)), self._unwatched_expiry, token)
-
-    def _unwatched_expiry(self, token):
-        from .capture_activity import broker_silent
-
-        if token == self._browser_expiry and self.browser_watch is None and not self._quitting:
-            now = self._broker_clock()
-            if broker_silent(self._browser_answered_at, now):
-                self._browser_unanswered(now)
-            else:
-                self._expire_unwatched(token)  # Early by the clock: wait out the rest.
-        return GLib.SOURCE_REMOVE
+        self._browser_absent()
 
     def retry_browser_connection(self, *_, force=False):
         if self.browser_connection and not self._quitting:
@@ -770,47 +739,33 @@ class CassiniApplication(Adw.Application):
         self.set_auto_recording_hold(enabled)
         return token
 
-    def finish_auto_recording_change(self, token, snapshot, received_at=None):
+    def finish_auto_recording_change(self, token, snapshot, _received_at=None):
         if self._auto_recording_pending and self._auto_recording_pending[0] == token:
             self._auto_recording_pending = None
             if snapshot is not None:
-                self._browser_changed(snapshot, received_at)
+                self._browser_changed(snapshot, reply=True)
             else:
                 self.set_auto_recording_hold(self._browser_snapshot.get("autoRecord", False))
         self.release()
         return False
 
-    def _browser_changed(self, snapshot, received_at=None):
-        """A broker reply (BrowserWatch's poll, Settings' configure or Record's
-        start-all), stamped with its monotonic receive time, or this snapshot
-        expired (no stamp)."""
-        from .capture_activity import advance_capture_snapshot
-
-        # Terminal facts remain valid even when this callback's receive stamp
-        # is older. Only preference/connection metadata follows receive order.
-        snapshot = advance_capture_snapshot(self, snapshot)
-        # BrowserActivity can lag Watch by a tick. Its stale window snapshot
-        # must not hide the broker's recording -> idle transition.
-        was_recording = any(s.get("recording") for s in self._browser_snapshot.get("statuses", ()))
-        answered_at = getattr(self, "_browser_answered_at", None)
-        if received_at is not None and answered_at is not None and received_at < answered_at:
-            # The newer reply wins: one received earlier but delivered later
-            # (a configure reply after a Watch poll) carries only its preference,
-            # which its revision orders below.
+    def _browser_changed(self, snapshot, *, reply=False):
+        """The service pushed its state (BrowserWatch), or a request's reply
+        carries it. Pushes arrive in order on one link, so the newest is the
+        state; a reply only brings its automatic-recording preference."""
+        if reply:
             snapshot = dict(
                 self._browser_snapshot,
                 autoRecord=snapshot.get("autoRecord", False),
                 autoRecordRevision=snapshot.get("autoRecordRevision", 0),
             )
-        elif received_at is not None:
-            self._browser_answered_at = received_at
+        was_recording = any(s.get("recording") for s in self._browser_snapshot.get("statuses", ()))
         snapshot = dict(snapshot)
         revision = snapshot.get("autoRecordRevision", 0)
         if type(revision) is not int or revision < self._auto_recording_revision:
             snapshot["autoRecord"] = self._browser_snapshot.get("autoRecord", False)
         else:
             self._auto_recording_revision = revision
-        snapshot = advance_capture_snapshot(self, snapshot)
         self._browser_snapshot = snapshot
         if getattr(self, "recording_failures", None):
             self._prune_recording_failures(snapshot)
@@ -820,14 +775,17 @@ class CassiniApplication(Adw.Application):
             )
         if self.browser_connection:
             self.browser_connection.observe(snapshot)
+        self.observe_automatic_recordings(snapshot)
         self.observe_browser_recordings(snapshot, self._browser_seen_saved)
         self._browser_seen_saved = {r["path"] for r in snapshot.get("recordings", []) if isinstance(r.get("path"), str)}
         desired = self._auto_recording_pending
         self.set_auto_recording_hold(desired[1] if desired else snapshot.get("autoRecord", False))
         for window in self.get_windows():
             window._browser_snapshot = snapshot
-        if received_at is not None and getattr(self, "browser_watch", None) is None:
-            self._expire_unwatched()  # A reply while no watch polls: bounded all the same.
+            if (source := getattr(window, "_activity_source", None)) is not None:
+                source.update(snapshot)
+        for listener in list(self._browser_listeners):
+            listener(snapshot)
         self._native_changed()
         if self.build_refresh:
             if was_recording and not any(s.get("recording") for s in snapshot.get("statuses", ())):
@@ -835,96 +793,35 @@ class CassiniApplication(Adw.Application):
             else:
                 self.build_refresh.capture_changed()
 
-    def _browser_unanswered(self, failed_at):
-        """BrowserWatch's poll failed (or, with no watch, its expiry timer
-        fired). The last reply's capture state stands until the broker has
-        been silent for the bound (broker_silent), then reads as idle in the
-        app's and windows' snapshots, as a reply that nothing records would.
-        A newer reply, from any path, restores it."""
-        from .capture_activity import broker_silent
+    def add_browser_listener(self, listener):
+        """listener(snapshot) for each pushed state (Settings, Companion setup); returns a remover."""
+        self._browser_listeners.append(listener)
+        return lambda: listener in self._browser_listeners and self._browser_listeners.remove(listener)
 
-        answered_at = getattr(self, "_browser_answered_at", None)
-        if self._browser_snapshot.get("statuses") and broker_silent(answered_at, failed_at):
+    def _browser_absent(self, *_args):
+        """The service's link is gone, or no service runs: nothing records."""
+        if self._browser_snapshot.get("statuses"):
             self._browser_changed(dict(self._browser_snapshot, statuses=[]))
 
-    def _browser_incompatible(self, _failed_at):
-        """The running browser service speaks another protocol (brokerStale).
-        It is kept, never replaced (D-1406): the status says so until a
-        compatible service answers (it ends itself once idle)."""
-        if self.browser_connection:
-            self.browser_connection.mark_broker_stale()
-
-    def _browser_absent(self, found_at):
-        """BrowserWatch's poll found no broker (BROKER_ABSENT): its socket is gone
-        or nothing listens on it. That is an answer, received at `found_at`:
-        nothing records. Stamped like a reply, it is the newest, so it also
-        supersedes an older live BrowserActivity cache (standing_broker_caches)
-        and Library, Record and Quit read idle at once, not after the bound."""
-        self._browser_changed(dict(self._browser_snapshot, statuses=[]), found_at)
-
     def browser_capture_active(self):
-        """Whether a browser recording runs: both caches project the broker's
-        state the same way, "recording" only, so whichever answered last a
-        capture that only saves reads the same (it is not one)."""
-        from pathlib import Path
-
-        from .capture_activity import retired_captures, standing_broker_caches
-        from .library import meeting_id
-
-        app_stands, sources = standing_broker_caches(self)
-        retired = retired_captures(self)
-        snapshots = [self, *self.get_windows()] if app_stands else []
-        return any(
-            s.get("recording") and not (isinstance(s.get("path"), str) and meeting_id(Path(s["path"])) in retired)
-            for target in snapshots
-            for s in getattr(target, "_browser_snapshot", {}).get("statuses", [])
-        ) or any(
-            state == "recording" and identifier not in retired
-            for source in sources
-            for identifier, state in (source.snapshot or {}).items()
-        )
+        """Whether a browser recording runs (one that only saves is not one)."""
+        return any(s.get("recording") for s in self._browser_snapshot.get("statuses", []))
 
     def recording_to_stop(self):
         """What Record stops, named: a recording that runs or starts. A browser
         capture that only saves (stopped, still publishing) is not one: Record
-        then starts a new recording (D18) instead of a silent Stop, while the
-        top bar already shows the app as ready. A test recording never counts."""
-        from .capture_activity import retired_captures, standing_broker_caches
+        then starts a new recording (D18) instead of a silent Stop. A test
+        recording never counts."""
         from .capture_guard import recorder_busy
-        from .library import meeting_id
 
         reasons = []
         if self._record_start_future:
             reasons.append("start")
-        # Only broker replies that stand count: each cache expires on its own
-        # (broker_silent) and the newest reply among them wins.
-        app_stands, sources = standing_broker_caches(self)
-        statuses = []
-        for target in [self, *self.get_windows()] if app_stands else ():
-            statuses.extend(getattr(target, "_browser_snapshot", {}).get("statuses", []))
-        # A stopped or finished phase in any cache wins over "recording" in
-        # another, whatever order their replies were received in (#237).
-        retired = retired_captures(self)
-
-        def known_retired(status):
-            path = status.get("path")
-            return isinstance(path, str) and meeting_id(Path(path)) in retired
-
-        # The broker's per-capture phase is the one start_all uses: a capture
-        # that is stopping never blocks a new session.
         if any(
-            (s.get("phase") == "recording" if "phase" in s else s.get("recording")) and not known_retired(s)
-            for s in statuses
+            (s.get("phase") == "recording" if "phase" in s else s.get("recording"))
+            for s in self._browser_snapshot.get("statuses", [])
         ):
             reasons.append("browser")
-        # The broker's status for a capture wins over the Library's 1 s
-        # BrowserActivity cache of it: a cached "recording" for a capture the
-        # broker already reports stopping must not turn Record into Stop.
-        reported = {meeting_id(Path(s["path"])) for s in statuses if isinstance(s.get("path"), str)}
-        for source in sources:
-            for identifier, state in (source.snapshot or {}).items():
-                if state == "recording" and identifier not in reported and identifier not in retired:
-                    reasons.append("browser activity")
         if any(recorder_busy(r) for r in self.native_captures.values()):
             reasons.append("native")
         return reasons
@@ -1066,17 +963,14 @@ class CassiniApplication(Adw.Application):
                 player.pause()
         self.hold()
 
-        received = []
-
         def start():
             target = browser_service.ensure_service()
             reply = browser_service.request("start-all", path=target, groupId=group)
-            received.append(self._broker_clock())  # A broker reply: stamped like Watch's.
             return reply
 
         self._record_start_future = self._record_start_executor.submit(start)
         self._record_start_future.add_done_callback(
-            lambda future: GLib.idle_add(self._recordings_started, future, generation, None, received)
+            lambda future: GLib.idle_add(self._recordings_started, future, generation, None)
         )
 
     def retry_meeting(self, entry):
@@ -1097,17 +991,14 @@ class CassiniApplication(Adw.Application):
         only = dict(id=entry["id"], callGeneration=entry.get("callGeneration"))
         self.hold()
 
-        received = []
-
         def start():
             target = browser_service.ensure_service()
             reply = browser_service.request("start-all", path=target, groupId=group, only=only)
-            received.append(self._broker_clock())
             return reply
 
         self._record_start_future = self._record_start_executor.submit(start)
         self._record_start_future.add_done_callback(
-            lambda future: GLib.idle_add(self._recordings_started, future, generation, entry, received)
+            lambda future: GLib.idle_add(self._recordings_started, future, generation, entry)
         )
         self._native_changed()
 
@@ -1137,9 +1028,9 @@ class CassiniApplication(Adw.Application):
             and not meetings[entry["id"]].get("recording")
         ]
 
-    def _recordings_started(self, future, generation, retried=None, received=()):
-        """start-all's reply; `received` holds its monotonic receive time,
-        stamped on the worker: it is a broker reply like Watch's, newest wins."""
+    def _recordings_started(self, future, generation, retried=None):
+        """start-all's reply: what started and what failed. The state itself
+        arrives through BrowserWatch's pushes."""
         self._record_start_future = None
         self._record_start_group = None
         try:
@@ -1151,7 +1042,6 @@ class CassiniApplication(Adw.Application):
                 or snapshot.get("cancelled")
             ):
                 return False
-            self._browser_changed(snapshot, received[0] if received else None)
             if retried is not None:
                 # A D17 retry: a new failure replaces its line; success or a gone
                 # call clears it (pruning); attempted 0 keeps it.
@@ -1424,13 +1314,6 @@ class CassiniApplication(Adw.Application):
             def delivered():
                 try:
                     paths = result.result()
-                    phases = getattr(self, "_browser_capture_phases", None)
-                    if isinstance(phases, dict):
-                        from .library import meeting_id
-
-                        for path in paths:
-                            if (identifier := meeting_id(Path(path))) and phases.get(identifier) != "finished":
-                                phases[identifier] = "stopping"
                     for path in paths:
                         self._notify_shortcut_saved(path)
                     if _auto_write_enabled(self):
@@ -2096,21 +1979,70 @@ class CassiniApplication(Adw.Application):
                         v for v in window._browser_snapshot.get(field, []) if v.get("path") != path
                     ]
 
+    def observe_automatic_recordings(self, snapshot):
+        """Every automatic start shows a notification with Stop and Discard
+        (calls-v2 false starts); it goes when that recording ends."""
+        from .strings import text
+
+        live = {
+            s["path"]: s
+            for s in snapshot.get("statuses", [])
+            if s.get("automatic") and s.get("recording") and isinstance(s.get("path"), str)
+        }
+        for path, status in live.items():
+            if path not in self._automatic_notified:
+                self._automatic_notified.add(path)
+                notice = Gio.Notification.new(text("recording.background.notification"))
+                if isinstance(status.get("title"), str) and status["title"].strip():
+                    notice.set_body(status["title"].strip())
+                target = GLib.Variant("s", path)
+                notice.set_default_action("app.open-recording")
+                notice.add_button_with_target(text("common.stop"), "app.stop-browser-recording", target)
+                notice.add_button_with_target(text("common.moveToTrash"), "app.discard-browser-recording", target)
+                self.send_notification("automatic-" + Path(path).name, notice)
+        for path in self._automatic_notified - live.keys():
+            self._automatic_notified.discard(path)
+            self.withdraw_notification("automatic-" + Path(path).name)
+
+    def on_stop_browser_recording(self, _action, path):
+        self.stop_browser_recordings(path.get_string())
+
+    def on_discard_browser_recording(self, _action, path):
+        """Stop (if it still runs) and move to the Trash: the service marks it, and
+        observe_browser_recordings trashes it when it is saved."""
+        from . import browser_service
+
+        directory = path.get_string()
+
+        def discard():
+            browser_service.request("discard", directory=directory)
+
+        self._record_start_executor.submit(discard)
+
+    def discard_browser_recording(self, path):
+        """The service discarded this recording (a false start, or the user's
+        Discard): it goes to the Library trash, with its call history."""
+        if path in self._discarded_paths:
+            return
+        self._discarded_paths.add(path)
+        self.meeting_trash.discard_recording(path)
+
     def observe_browser_recordings(self, snapshot, previous):
+        for recording in snapshot.get("recordings", []):
+            if recording.get("discard") and isinstance(recording.get("path"), str):
+                self.discard_browser_recording(recording["path"])
         if previous is None:
             return
         for recording in snapshot.get("recordings", []):
             path = recording.get("path")
-            if isinstance(path, str) and path not in previous:
+            if isinstance(path, str) and path not in previous and not recording.get("discard"):
                 cause = recording.get("stopCause")
-                if cause in ("verificationLost", "pageGone", "callEnded", "tabClosed") and not self.meeting_trash.hides(
-                    path
-                ):
+                if cause in ("pageGone", "callEnded", "tabClosed") and not self.meeting_trash.hides(path):
                     from .strings import text
 
                     notice = Gio.Notification.new(text("recording.stopped.title"))
                     lines = [text("recording.stopped." + cause), text("recording.stopped.saved")]
-                    if cause in ("verificationLost", "pageGone"):
+                    if cause == "pageGone":
                         lines.append(text("recording.stopped.resume"))
                         notice.add_button(text("common.record"), "app.resume-browser-recording")
                     notice.set_body("\n".join(lines))

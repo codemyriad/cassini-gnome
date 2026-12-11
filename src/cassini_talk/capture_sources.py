@@ -117,6 +117,8 @@ class BrowserStreams:
         self.picture = None
         self.local_level = None
         self.tab_level = None
+        # on_pcm(kind, pcm, rate, channels) for each recorded chunk (the false-start speech gate).
+        self.on_pcm = None
 
     def enabled(self, track):
         return (
@@ -230,6 +232,8 @@ class BrowserStreams:
             if selected:
                 self.session.append(track.recorded, selected, selected_offset)
                 track.recorded_at = time.monotonic()
+                if self.on_pcm is not None:
+                    self.on_pcm(track.kind, selected, track.rate, track.channels)
                 if track.meter is not None and track.meter.feed(selected):
                     if track.kind == "tab":
                         self.tab_level = track.meter.level

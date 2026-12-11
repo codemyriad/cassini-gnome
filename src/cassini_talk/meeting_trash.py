@@ -86,6 +86,15 @@ def _stored_prefix(path):
     return None
 
 
+def forget_history(directory):
+    """A deleted or discarded recording's call transitions go with it (D-1441)."""
+    from . import call_history
+    from .library import meeting_id
+
+    if identifier := meeting_id(Path(directory)):
+        call_history.forget(identifier)
+
+
 def trash_meeting(meeting, *, queue=None):
     """Worker only: move one meeting into the Library's trash. Returns (root, entry id)."""
     from . import meeting_store
@@ -233,6 +242,44 @@ class MeetingTrash:
         future = self.executor.submit(work)
         future.add_done_callback(lambda f: GLib.idle_add(self._moved, operation, f))
 
+    def discard_recording(self, directory, *, attempts=30, delay=2.0):
+        """A discarded browser recording (a calls-v2 false start, or Discard in
+        its notification) goes to the Trash once it is saved: hidden at once,
+        moved without a toast. It stays in the Library if it never saves."""
+        directory = Path(directory).absolute()
+        if directory in self.hidden:
+            return
+        self.hidden[directory] = None
+        self._refresh()
+        self.app.hold()
+        queue = self.app.transcriber
+
+        def work():
+            from .library import LibraryCollectionScanner
+
+            for _ in range(attempts):
+                meetings = LibraryCollectionScanner().scan().meetings
+                meeting = next((m for m in meetings if Path(m.directory).absolute() == directory), None)
+                if meeting is not None and meeting.lifecycle == "saved":
+                    return trash_meeting(meeting, queue=queue)
+                time.sleep(delay)
+            raise OSError("The discarded recording was not saved in time")
+
+        def done(future):
+            try:
+                future.result()
+                self.hidden[directory] = time.monotonic()
+                self.app.discard_meeting_paths(directory)
+                forget_history(directory)
+            except Exception as error:
+                LOG.warning("Could not move a discarded recording to the Trash: %s", error)
+                self.hidden.pop(directory, None)
+            self._refresh()
+            self.app.release()
+            return GLib.SOURCE_REMOVE
+
+        self.executor.submit(work).add_done_callback(lambda f: GLib.idle_add(done, f))
+
     def _toast_closed(self, operation):
         if self.toast is operation.toast:
             self.toast = None
@@ -295,6 +342,7 @@ class MeetingTrash:
         operation.phase = "done"
         self.hidden[directory] = time.monotonic()
         self.app.discard_meeting_paths(directory)
+        forget_history(directory)
         if operation.undo:
             self._restore_for_undo(operation)
         else:

@@ -33,7 +33,7 @@ def diagnostics(previous, value):
 
 
 def health(value):
-    if not isinstance(value, dict) or value.get("state") not in ("idle", "checking", "ready", "reloadRequired"):
+    if not isinstance(value, dict) or value.get("state") not in ("idle", "checking", "ready", "unavailable"):
         return None
     rows = value.get("tabs")
     if not isinstance(rows, list) or len(rows) > 100:
@@ -45,7 +45,7 @@ def health(value):
         tab = row.get("tabId")
         if type(tab) is not int or not 0 <= tab <= 9007199254740991 or tab in seen:
             return None
-        if row.get("state") not in ("checking", "ready", "reloadRequired"):
+        if row.get("state") not in ("checking", "ready", "unavailable"):
             return None
         seen.add(tab)
         tabs.append(
@@ -55,7 +55,6 @@ def health(value):
                 hookSeen=row.get("hookSeen") if type(row.get("hookSeen")) is bool else None,
                 relayAlive=row.get("relayAlive") if type(row.get("relayAlive")) is bool else None,
                 message=clean(row.get("message"), 2000),
-                action="reloadMeetingTab" if row.get("action") == "reloadMeetingTab" else None,
             )
         )
     return dict(
@@ -66,13 +65,6 @@ def health(value):
         if value.get("nativeControl") in ("connected", "disconnected")
         else None,
     )
-
-
-def reload_tabs(peer):
-    value = peer.get("browserHealth")
-    if not isinstance(value, dict) or value.get("state") == "idle":
-        return ()
-    return tuple(tab for tab in value["tabs"] if tab["state"] == "reloadRequired")
 
 
 def older(version, bundled):
@@ -122,13 +114,4 @@ def setup_complete(peers):
     # The caller still requires a live, reconciled control connection.
     return all(
         peer["diagnostics"].get("filesOk") is not False and "multi-stream-v1" in peer["capabilities"] for peer in peers
-    )
-
-
-def can_reload(peer, tab):
-    return (
-        "tab-readiness-v1" in peer["capabilities"]
-        and tab["action"] == "reloadMeetingTab"
-        and peer["busyTabs"] is not None
-        and tab["tabId"] not in peer["busyTabs"]
     )
