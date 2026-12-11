@@ -1,20 +1,15 @@
-// D-1278: worker pipeline lineage in the native collector, with real RTC media and
-// fake browser devices in a loaded extension. Current Google Meet sends the
+// D-1278: exercise the shipped page hook with real RTC media and fake devices. Current Google Meet sends the
 // microphone through a dedicated Worker: a MediaStreamTrackProcessor readable goes
 // in, and the worker writes either a MediaStreamTrackGenerator (lowpass) or the
 // encoded writable of a sender that has no track (WASM encoder). These are
 // controlled models of that structure, not a live Meet session or app admission.
 import assert from 'node:assert/strict';
-import {EventEmitter} from 'node:events';
 import {createServer} from 'node:http';
-import {generateKeyPairSync,createHash} from 'node:crypto';
-import {cp,mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
-import os from 'node:os';import path from 'node:path';
+import {readFile} from 'node:fs/promises';
+import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {eventValue} from './support/event-value.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const temporary=await mkdtemp(path.join(os.tmpdir(),'cassini-rtc-pipelines-'));
 const server=createServer(async(request,response)=>{
   if(request.url==='/capture.js'||request.url==='/pcm-worklet.js'){
     response.setHeader('Content-Type','text/javascript');
@@ -25,8 +20,7 @@ const server=createServer(async(request,response)=>{
   response.end('<!doctype html><title>Worker pipeline fixture</title>');
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const positive=['encoded-sender','lowpass-generator','encoded-worker-overflow'];
-const negative=['encoded-split-workers','encoded-synthetic-processor','encoded-disabled-mic','generator-synthetic-processor','main-thread-pipe','getter-transfer-list'];
+const fixtures=['encoded-sender','lowpass-generator','encoded-split-workers','encoded-synthetic-processor','encoded-disabled-mic','generator-synthetic-processor','main-thread-pipe','getter-transfer-list'];
 
 // Runs in the page. Two loopback PCs carry the sent audio, so the receive half is
 // always genuine; the cases differ only in how the sent audio is fed.
@@ -83,98 +77,54 @@ async function build(fixture) {
   Object.assign(window,{fixturePeers:peers,fixtureMic:micTrack,fixtureWorkers:workers,fixtureAudio:audio});
 }
 
-try{
-  const extension=path.join(temporary,'extension');await cp(path.join(root,'extension'),extension,{recursive:true});
-  const manifestPath=path.join(extension,'manifest.json'),manifest=JSON.parse(await readFile(manifestPath,'utf8'));
-  const key=generateKeyPairSync('rsa',{modulusLength:2048}).publicKey.export({type:'spki',format:'der'});
-  manifest.key=key.toString('base64');await writeFile(manifestPath,JSON.stringify(manifest));
-  const id=[...createHash('sha256').update(key).digest('hex').slice(0,32)].map(c=>String.fromCharCode(97+parseInt(c,16))).join('');
-  assert.notEqual(id,'pcafdaahfhjiolfpfnlhmljfgoabbaij');
-  for(const fixture of [...positive,...negative].filter(name=>!process.env.CASSINI_RTC_CASE||name===process.env.CASSINI_RTC_CASE)){
-    const context=await chromium.launchPersistentContext(path.join(temporary,'profile-'+fixture),{channel:'chromium',headless:true,
-      permissions:['microphone'],args:['--disable-audio-output','--autoplay-policy=no-user-gesture-required',
-      '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns',
-      `--disable-extensions-except=${extension}`,`--load-extension=${extension}`,`--allowlisted-extension-id=${id}`]});
-    try{
+const browser = await chromium.launch({channel:'chromium',headless:true,args:[
+  '--disable-audio-output','--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream',
+  '--use-fake-ui-for-media-stream','--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns',
+]});
+try {
+  for (const fixture of fixtures.filter(name=>!process.env.CASSINI_RTC_CASE||name===process.env.CASSINI_RTC_CASE)) {
+    const context=await browser.newContext({permissions:['microphone']});
+    try {
       const page=await context.newPage();
+      await page.addInitScript({path:path.join(root,'extension/page-hook.js')});
       await page.goto(`http://127.0.0.1:${server.address().port}/${fixture}`);
-      assert.equal(await page.evaluate(()=>__cassiniCallEvidenceV1.read()?.version),2,'collector installed at document start');
+      await page.evaluate(()=>{
+        const {port1,port2}=new MessageChannel();
+        window.pipelinePort=port1;
+        window.discovery=[];
+        window.trackKinds=new Map();
+        window.audioKinds=new Set();
+        window.errors=[];
+        port1.onmessage=({data})=>{
+          if (data.type==='discovery') discovery.push(data);
+          if (data.type==='stopped') window.stopped=true;
+          if (data.type==='error'||data.type==='warning') errors.push(data.type);
+          if (data.type==='packet') {
+            const packet=data.packet;
+            if (packet.type==='track') trackKinds.set(packet.id,packet.kind);
+            if (packet.type==='audio'&&packet.pcm instanceof ArrayBuffer&&packet.pcm.byteLength)
+              audioKinds.add(trackKinds.get(packet.id));
+            port1.postMessage({type:'ack',token:data.token,request:data.request});
+          }
+        };
+        window.dispatchEvent(new MessageEvent('cassini-port',{ports:[port2]}));
+      });
       await page.evaluate(build,fixture);
-      if(positive.includes(fixture)){
-        // Failure-only bound: the collector samples once per second.
-        await page.waitForFunction(()=>{const value=__cassiniCallEvidenceV1.read();return value.cohortQualified&&value.capturedSendingPeers===1&&value.receivedPeers>=1&&value.sentVersion>0},null,{timeout:30000});
-        if(fixture==='encoded-worker-overflow'){
-          // After qualification the worker receives 17 more live microphones, past its 16-track bound.
-          // Closing every peer and stopping the 16 it retained must not end the episode while the
-          // seventeenth microphone is live: the qualified endpoint is the worker, with its overflow latch.
-          await page.evaluate(()=>{
-            const clones=Array.from({length:17},()=>fixtureMic.clone()),readables=clones.map(track=>new MediaStreamTrackProcessor({track}).readable);
-            fixtureWorkers[0].postMessage({held:readables},readables);
-            for(const pc of fixturePeers)pc.close();fixtureMic.stop();for(const track of clones.slice(0,15))track.stop();
-            window.fixtureWatch={from:__cassiniCallEvidenceV1.read().revision,ended:false,live:clones.slice(15)};
-          });
-          await page.waitForFunction(()=>{
-            const value=__cassiniCallEvidenceV1.read();if(value.ended)fixtureWatch.ended=true;
-            return fixtureWatch.ended||value.revision>=fixtureWatch.from+4;
-          },null,{timeout:30000});
-          assert.deepEqual(await page.evaluate(()=>({ended:fixtureWatch.ended,live:fixtureWatch.live.map(track=>track.readyState)})),{ended:false,live:['live','live']},fixture);
-          console.log('PASS worker pipeline overflow:',fixture,'— a worker past its microphone bound never ends the episode while a microphone it holds is live');
-          continue;
-        }
-        if(fixture==='lowpass-generator'){
-          // Qualified worker-generator topology must also emit local audio with captureLocal: true.
-          const packets=[],errors=[],received=new EventEmitter();
-          await page.exposeFunction('recordPacket',packet=>{packets.push(packet);received.emit('packet')});
-          await page.exposeFunction('recordFailure',message=>errors.push(message));
-          await page.evaluate(()=>{
-            window.fixtureReady=false;window.fixtureStopped=false;
-            window.addEventListener('message',async event=>{
-              if(event.source!==window||event.data?.channel!=='cassini-page')return;
-              const message=event.data;
-              if(message.type==='packet'){
-                await window.recordPacket(message.packet);
-                window.postMessage({channel:'cassini-control',type:'ack',token:'fixture',request:message.request},'*');
-              }else if(message.type==='ready')window.fixtureReady=true;
-              else if(message.type==='stopped')window.fixtureStopped=true;
-              else if(['error','warning'].includes(message.type))window.recordFailure(message.type);
-            });
-            window.postMessage({channel:'cassini-control',type:'start',token:'fixture',captureLocal:true,origin:Date.now(),
-              moduleURL:location.origin+'/capture.js',workletURL:location.origin+'/pcm-worklet.js'},'*');
-          });
-          await page.waitForFunction(()=>window.fixtureReady,null,{timeout:30000});
-          const pcmBytes=id=>packets.filter(p=>p.type==='audio'&&p.id===id).reduce((sum,p)=>sum+Buffer.from(p.pcm,'base64').length,0);
-          await eventValue(changed=>{received.on('packet',changed);return()=>received.off('packet',changed)},()=>{
-            const tracks=packets.filter(p=>p.type==='track');
-            const local=tracks.find(p=>p.kind==='local'),remote=tracks.find(p=>p.kind==='remote');
-            return local&&remote&&pcmBytes(local.id)>0&&pcmBytes(remote.id)>0;
-          },{label:'local and remote worker-generator audio',timeout:30000});
-          await page.evaluate(()=>window.postMessage({channel:'cassini-control',type:'stop',token:'fixture'},'*'));
-          await page.waitForFunction(()=>window.fixtureStopped,null,{timeout:30000});
-          assert.deepEqual(errors,[],'worker-generator capture emitted no errors or warnings');
-          console.log('PASS worker pipeline capture:',fixture,'— captureLocal emits local and remote audio');
-        }
-        // The captured endpoint is the microphone: closing every peer and ending it ends the episode.
-        await page.evaluate(()=>{for(const pc of fixturePeers)pc.close();fixtureMic.stop()});
-        await page.waitForFunction(()=>__cassiniCallEvidenceV1.read().ended===true,null,{timeout:30000});
-        console.log('PASS worker pipeline positive:',fixture,'— captured sender qualifies; ending the microphone ends it');
-      }else{
-        // Watch several fresh samples with genuine send and receive progress; none may qualify.
-        await page.evaluate(()=>{window.fixtureWatch={from:__cassiniCallEvidenceV1.read().revision,qualified:false,received:false}});
-        await page.waitForFunction(()=>{
-          const value=__cassiniCallEvidenceV1.read();
-          if(value.cohortQualified||value.capturedSendingPeers>0)fixtureWatch.qualified=true;
-          if(value.receivedPeers>0&&value.receivedVersion>0)fixtureWatch.received=true;
-          return fixtureWatch.qualified||(fixtureWatch.received&&value.revision>=fixtureWatch.from+4);
-        },null,{timeout:30000});
-        assert.deepEqual(await page.evaluate(()=>({qualified:fixtureWatch.qualified,received:fixtureWatch.received})),{qualified:false,received:true},fixture);
-        const sent=await page.evaluate(async()=>{let packets=0;(await fixturePeers[0].getStats()).forEach(report=>{if(report.type==='outbound-rtp'&&report.kind==='audio')packets+=report.packetsSent});return packets});
-        assert.ok(sent>0,`${fixture}: the sender really sent audio`);
-        if(fixture==='encoded-disabled-mic'){
-          await page.evaluate(()=>{fixtureMic.enabled=true});
-          await page.waitForFunction(()=>__cassiniCallEvidenceV1.read().cohortQualified===true,null,{timeout:30000});
-        }
-        console.log('PASS worker pipeline negative:',fixture,'— sent audio without a worker-held microphone stays unqualified'+(fixture==='encoded-disabled-mic'?'; enabling the microphone qualifies':''));
+      await page.waitForFunction(()=>discovery.at(-1)?.callId&&discovery.at(-1).sourceCount>0);
+      if (fixture==='lowpass-generator') {
+        await page.evaluate(()=>pipelinePort.postMessage({type:'start',token:'fixture',captureLocal:true,origin:Date.now(),
+          moduleURL:location.origin+'/capture.js',workletURL:location.origin+'/pcm-worklet.js'}));
+        await page.waitForFunction(()=>audioKinds.has('local')&&audioKinds.has('remote'));
+        await page.evaluate(()=>pipelinePort.postMessage({type:'stop',token:'fixture'}));
+        await page.waitForFunction(()=>window.stopped);
+        assert.deepEqual(await page.evaluate(()=>errors),[]);
       }
-    }finally{await context.close()}
+      await page.evaluate(()=>{for(const pc of fixturePeers)pc.close()});
+      await page.waitForFunction(()=>discovery.at(-1)?.callId===null);
+      console.log('PASS remote audio detection through worker pipeline',fixture);
+    } finally { await context.close(); }
   }
-}finally{await new Promise(resolve=>server.close(resolve));await rm(temporary,{recursive:true,force:true})}
+} finally {
+  await browser.close();
+  await new Promise(resolve=>server.close(resolve));
+}

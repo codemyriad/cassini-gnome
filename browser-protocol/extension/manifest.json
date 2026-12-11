@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4bfHu05n/2FMxqgKy4P14UtVfbDrHyYM+vBu6p/VRs8o3G0TR6R7QzJRg1COSc8dyxiBE+alWBqWWRIa8lvr3mCkHidNWzsc42m1bcVGXf7j0jY9UlYPFQDi/QMBdnOWl0wxTkC6+WHzxftzqM92E+WMJpEjMeSeMQY3HHdTQJlrnNqyworOrMJADDq8/UsNCl7r6Ytp8t9fDhfKOX+u+FJFmCT+tEruZfVdtoId2YN8pahBIs+SRnOA9L9tPtW+G4fV/n4f64UO8z/58fBiGe7YMfxnZr5NPaHVkZh62IfdNNX4vdsvDc2o5VZyl0qeCmgUAtffv830+EgEpd4sewIDAQAB",
   "name": "Cassini Browser Companion",
-  "version": "0.2.45",
+  "version": "0.2.46",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon-16.png",
@@ -19,7 +19,8 @@
     "storage",
     "tabs",
     "alarms",
-    "scripting"
+    "scripting",
+    "webNavigation"
   ],
   "background": {
     "service_worker": "background.js",
@@ -33,50 +34,6 @@
     "default_popup": "popup.html",
     "default_title": "Cassini browser companion"
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "https://*/*",
-        "http://*/*"
-      ],
-      "exclude_matches": [
-        "https://*.challenges.cloudflare.com/*",
-        "https://*.hcaptcha.com/*",
-        "https://www.google.com/recaptcha/*",
-        "https://recaptcha.google.com/recaptcha/*",
-        "https://www.recaptcha.net/recaptcha/*"
-      ],
-      "js": [
-        "rtc-evidence.js",
-        "page-hook.js"
-      ],
-      "run_at": "document_start",
-      "all_frames": true,
-      "world": "MAIN",
-      "match_about_blank": true,
-      "match_origin_as_fallback": true
-    },
-    {
-      "matches": [
-        "https://*/*",
-        "http://*/*"
-      ],
-      "exclude_matches": [
-        "https://*.challenges.cloudflare.com/*",
-        "https://*.hcaptcha.com/*",
-        "https://www.google.com/recaptcha/*",
-        "https://recaptcha.google.com/recaptcha/*",
-        "https://www.recaptcha.net/recaptcha/*"
-      ],
-      "js": [
-        "relay.js"
-      ],
-      "run_at": "document_start",
-      "all_frames": true,
-      "match_about_blank": true,
-      "match_origin_as_fallback": true
-    }
-  ],
   "web_accessible_resources": [
     {
       "resources": [

@@ -89,7 +89,7 @@ test('result codes: a page whose frames are gone by Start is pageUnreachable', a
     const lookup = app.chrome.tabs.get;
     let once = true; // Only the Start lookup: a snapshot's lookup must not disconnect again.
     app.chrome.tabs.get = async id => { if (once) { once = false; app.pages[0].onDisconnect.emit(); } return lookup(id); };
-    await refusal(app, start('unreachable'), 'pageUnreachable', 'Cassini cannot reach this page yet. Reload the meeting tab, then try again.');
+    await refusal(app, start('unreachable'), 'pageUnreachable', 'Cassini cannot reach this page yet. Try again from the meeting tab.');
     assert.equal(app.audio.length, 0);
   } finally { app.close(); }
 });
@@ -123,7 +123,7 @@ test('result codes: an unconfirmed resume is resumeRefused; a host error keeps i
           : packet.type === 'stop' ? { type: 'stopped', path: '/test/stand-in' } : { type: 'ack' }));
       } }));
     try {
-      const command = start('resume', { independent: true, callGeneration: app.api.callInfo(2).generation, captureLocal: false, microphone: false,
+      const command = start('resume', { independent: true, callGeneration: app.api.activeCalls.get(2), captureLocal: false, microphone: false,
         resumeCapture: { captureId: 'stand-in', timelineOriginMs: 1000 } });
       if (reply === 'unconfirmed') await refusal(app, command, 'resumeRefused', 'That recording could not be resumed.');
       else await refusal(app, command, undefined, 'Target is no longer active.');
@@ -187,10 +187,10 @@ for (const abort of ['callChanged', 'tabClosed', 'stop']) test('result codes: a 
   try {
     const gate = new Promise(resolve => { release = resolve; }); let entered = false;
     app.chrome.tabs.sendMessage = async () => { entered = true; await gate; return {}; };
-    const pending = app.command(start('in-flight', { independent: true, callGeneration: app.api.callInfo(2).generation }));
+    const pending = app.command(start('in-flight', { independent: true, callGeneration: app.api.activeCalls.get(2) }));
     await until(() => entered);
     let stopped;
-    if (abort === 'callChanged') app.chrome.tabs.onUpdated.emit(2, { url: 'https://meet.example/another-call' });
+    if (abort === 'callChanged') app.chrome.webNavigation.onCommitted.emit({tabId:2,frameId:0,documentId:'new',url:'https://meet.example/another-call'});
     else if (abort === 'tabClosed') { app.tabs.delete(2); app.chrome.tabs.onRemoved.emit(2); }
     else stopped = app.command({ type: 'command', requestId: 'stop', action: 'stop', tabId: 2, independent: true });
     release();
@@ -228,7 +228,7 @@ test('result codes: a Start for a recording tab whose discovery dropped to zero 
     assert.equal((await app.api.meetings()).meetings[0].sourceCount, 0);
     await refusal(app, start('again', { independent: true }), 'busy', BUSY);
     await refusal(app, start('legacy-again'), 'busy', BUSY);
-    await refusal(app, start('resume-again', { independent: true, callGeneration: app.api.callInfo(2).generation,
+    await refusal(app, start('resume-again', { independent: true, callGeneration: app.api.activeCalls.get(2),
       resumeCapture: { captureId: 'stand-in', timelineOriginMs: 1000 } }), 'busy', BUSY);
     await refusal(app, start('bad-options', { independent: true, captureLocal: 'yes' }), 'busy', BUSY);
     assert.equal(app.api.controlStatus(2).recording, true, 'the first recording is still active');

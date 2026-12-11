@@ -29,7 +29,7 @@ module.exports = async function fixture(run, settings={}) {
   createMediaStreamDestination(){return new AudioNode(this,{stream:new Stream([new Track({id:'webaudio-output',label:'MediaStreamAudioDestinationNode',kind:'audio',readyState:'live',enabled:true,muted:false})])})}
   createGain(){return new AudioNode(this,{gain:new AudioParam()})}
  }
- const control=async data=>{for(const fn of listeners)await fn({isTrusted:true,source:window,data:{channel:'cassini-control',...data}})};
+ let port; const control=async data=>port.onmessage({data});
  const window={location:{href:'https://meet.test/call-A'},RTCPeerConnection:Peer,addEventListener:(_n,fn)=>listeners.push(fn),postMessage(message){
   messages.push(message);
   if(settings.deliver){settings.deliver(message);return;}
@@ -58,6 +58,7 @@ module.exports = async function fixture(run, settings={}) {
   crypto:{randomUUID:()=>`id-${++uuid}`},performance:{now:()=>now},setInterval:fn=>(timers.push(fn),timers.length),clearInterval(){},
   setTimeout,clearTimeout,queueMicrotask});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../../page-hook.js'),'utf8'),context,{importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
+ port={postMessage:window.postMessage,close(){}}; listeners[0]({ports:[port], stopImmediatePropagation(){}});
  const peer=new window.RTCPeerConnection();
  function remote(label='Guest',target=peer){
   const slot={currentDirection:'recvonly',packets:0};
@@ -65,8 +66,8 @@ module.exports = async function fixture(run, settings={}) {
    getStats:async()=>new Map([['rtp',{id:'rtp',type:'inbound-rtp',kind:'audio',packetsReceived:slot.packets}]])};
   target.slots.push(slot);return slot;
  }
- const tick=async()=>{now+=1000;await timers[0]();};
- const scan=async()=>{assert.ok(timers[1],'capture scan exists');await timers.at(-1)();};
+ const tick=async()=>{now+=1000;peer.getTransceivers();await control({type:"discover"});};
+ const scan=async()=>{assert.ok(timers.length,'capture scan exists');await timers.at(-1)();};
  let activeToken='recording';
  try {await run({peer,window,navigator,Track,AudioContext:context.AudioContext,MediaStreamTrackAudioSourceNode:context.MediaStreamTrackAudioSourceNode,MediaStreamTrackProcessor:context.MediaStreamTrackProcessor,MediaStreamTrackGenerator:context.MediaStreamTrackGenerator,Worker:context.Worker,remote,tick,scan,captures,messages,cachedPeer:()=>new Peer(),receive(data){if(data.type==="start")activeToken=data.token;return control(data)},render(track,card){const element={srcObject:new Stream([track]),closest:()=>card};media.push(element);return element},nativeStopFirst(){nativeFinished=true},breakContext(){contextError=true},async stop(){await control({type:'stop',token:activeToken})},async start(token='recording',options={}){activeToken=token;await control({type:'start',token,origin:0,moduleURL,workletURL:'',...options})}})}
  finally {await control({type:'stop',token:activeToken});delete globalThis.__cassiniPageCapture;}

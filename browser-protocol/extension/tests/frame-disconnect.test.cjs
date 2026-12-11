@@ -27,7 +27,7 @@ for(const message of [bfcache,'The frame unexpectedly disappeared.',undefined]) 
    const stops=app.audio[0].sent.filter(p=>p.type==='stop');
    assert.equal(stops.length,1);assert.equal(stops[0].failureReason,'lost');assert.equal(stops[0].cause,'frameClosed');
    assert.equal(app.audio[0].closed,true);assert.equal(app.api.frames.size,0);
-   await app.api.repairTab(2,0);assert.equal(app.api.browserHealth().tabs[0].state,'reloadRequired');
+   assert.equal(app.api.browserHealth().state,'idle');
   }finally{await app.api.stop();app.close()}
  });
 }
@@ -109,4 +109,26 @@ test('an attached child frame that contributed no sources does not end main capt
   assert.equal(stop.failureReason,'lost');
   assert.equal(stop.cause,'frameClosed');
  }finally{await app.api.stop();app.close()}
+});
+
+for (const loss of ['disconnect', 'navigation', 'replacement port before commit']) test('call-owning subframe ends on ' + loss, async () => {
+  const app = await setup(0);
+  try {
+    const control = app.ports[0];
+    control.onMessage.emit({type:'configure', capabilities:['calls-v2']});
+    const child = app.frame(2, 1, 5, 'sub-doc');
+    assert.ok(control.sent.some(packet => packet.type === 'callStarted' && packet.callId === 'call-2'));
+    if (loss === 'replacement port before commit') app.frame(2, 0, 5, 'thanks');
+    if (loss !== 'disconnect') {
+      app.chrome.webNavigation.onCommitted.emit({tabId:2, frameId:5, documentId:'thanks', url:'https://meet.example/thanks'});
+      assert.equal(app.api.activeCalls.has(2), false);
+    }
+    child.onDisconnect.emit();
+    assert.deepEqual(control.sent.filter(packet => packet.type === 'callEnded'), [
+      {type:'callEnded', tabId:2, callId:'call-2', reason:'peersClosed'},
+    ]);
+    const row = (await app.api.meetings({callsV2:true})).meetings.find(row => row.tabId === 2);
+    assert.equal(row.callId, undefined);
+    assert.equal(row.heard, false);
+  } finally { app.close(); }
 });

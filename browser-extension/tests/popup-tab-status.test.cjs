@@ -23,7 +23,7 @@ test('scoped popup status selects either recording and never leaks the first ses
   app.chrome.runtime.onConnect.emit(port);const hello=port.sent.find(m=>m.type==='relayHello');port.onMessage.emit(hello);
   port.onMessage.emit({type:'discovery',sourceCount:1,heard:true});port.onMessage.emit({...hello,type:'relayUnavailable'});
   const broken=await rpc(app,{tabId:3});
-  assert.equal(broken.recording,true);assert.equal(broken.tabId,3);assert.equal(broken.browserHealth.tabs.find(t=>t.tabId===3).state,'reloadRequired');
+  assert.equal(broken.recording,true);assert.equal(broken.tabId,3);assert.equal(broken.browserHealth.tabs.find(t=>t.tabId===3).state,'ready');
   await app.api.stop(); // Stop the first recording; targeted idle must not inherit its saved status.
   const stopped=await rpc(app,{tabId:2});assert.equal(stopped.recording,false);assert.equal(stopped.tabId,2);assert.equal(stopped.path,null);
   assert.equal((await rpc(app,{})).tabId,3,'omitted ID keeps first-session semantics');

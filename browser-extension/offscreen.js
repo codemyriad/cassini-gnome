@@ -1,4 +1,15 @@
 import { capture } from "./capture.js";
+function base64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let text = "";
+  // Convert bounded blocks: per-byte concatenation creates a string node for every
+  // PCM byte. Keep each call below engine argument limits, including large buffers.
+  for (let i = 0; i < bytes.length; i += 8192) {
+    text += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  }
+  return btoa(text);
+}
+
 let recording, stream, lastWarning;
 let operations = Promise.resolve();
 const fail = message => { void chrome.runtime.sendMessage({ target: "background", type: "error", message }); };
@@ -21,6 +32,7 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
           void chrome.runtime.sendMessage({target:"background",type:"warning",...warning});
         },
         send: async packet => {
+          if (packet.type === "audio") packet.pcm = base64(packet.pcm);
           const result = await chrome.runtime.sendMessage({ target: "background", type: "packet", packet });
           if (result?.error) throw Object.assign(new Error(result.error), {code: result.code, scope: result.scope, ...(result.retired === true ? {retired:true} : {})});
         } });

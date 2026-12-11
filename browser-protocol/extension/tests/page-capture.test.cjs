@@ -3,10 +3,10 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fixture=require('./support/page-capture-harness.cjs');
 
-test('remote span waits for a connected peer and a positive packet delta',()=>fixture(async f=>{
+test('remote span waits for a connected peer with live remote audio',()=>fixture(async f=>{
  const remote=f.remote();f.peer.connectionState='new';f.peer.iceConnectionState='new';
  await f.tick();await f.start();assert.equal(f.captures.length,0);
- f.peer.connectionState='connected';await f.tick();await f.scan();assert.equal(f.captures.length,0,'first appearance establishes only a baseline');
+ f.peer.connectionState='connected';await f.tick();await f.scan();assert.equal(f.captures.length,1,'connected live audio starts before packet progress');
  remote.packets=1;await f.tick();await f.scan();assert.equal(f.captures.length,1);
  assert.ok(f.captures[0].sourceTrackId);
 }));
@@ -21,7 +21,7 @@ test('equal labels have different identities; a receiver replacement retains its
  const a=f.remote(),b=f.remote();await f.tick();a.packets=b.packets=10;await f.tick();await f.start();
  assert.equal(f.captures.length,2);assert.notEqual(f.captures[0].sourceTrackId,f.captures[1].sourceTrackId);
  const first=f.captures[0];a.receiver.track={...a.receiver.track,id:'replacement'};
- await f.scan();assert.equal(first.stopped,true);assert.equal(f.captures.length,2,'replacement requires its own packet evidence');
+ await f.scan();assert.equal(first.stopped,true);assert.equal(f.captures.length,3,'a live replacement is immediately available');
  a.packets=20;await f.tick();await f.scan();assert.equal(f.captures.length,3);
  assert.equal(f.captures[2].sourceTrackId,first.sourceTrackId);assert.notEqual(f.captures[2].id,first.id);
  assert.equal(f.captures[1].stopped,false,'the other participant continues');
@@ -32,55 +32,6 @@ test('sender replace/mute/restore keeps one source key without overlapping spans
  sender.track=null;await f.scan();assert.equal(f.captures.length,1);assert.equal(first.stopped,false);
  sender.track=(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0];await f.scan();
  assert.equal(first.stopped,true);assert.equal(f.captures.length,2);assert.equal(f.captures[1].sourceTrackId,first.sourceTrackId);
-}));
-
-test('an in-page call switch retires A and never opens a B source under A token',()=>fixture(async f=>{
- const a=f.remote();await f.tick();a.packets=10;await f.tick();await f.start('A');const first=f.captures[0];
- f.window.location.href='https://meet.test/call-B';
- const next=new f.window.RTCPeerConnection(),b=f.remote('Guest',next);
- await f.tick();b.packets=10;await f.tick();await f.scan();
- assert.equal(first.stopped,true);assert.equal(f.captures.length,1,'old token cannot admit the new call');
- await f.stop();await f.start('B');assert.equal(f.captures.length,2);
- assert.notEqual(f.captures[1].sourceTrackId,first.sourceTrackId);
- assert.deepEqual(f.messages.filter(m=>m.type==='packet'&&m.packet.type==='track').map(m=>m.token),['A','B']);
- assert.equal(f.peer.signalingState,'stable','old A peer deliberately closes late');
-}));
-
-
-test('a reused peer needs a fresh applied remote description and fresh RTP in the new call',()=>fixture(async f=>{
- const a=f.remote();await f.tick();a.packets=10;await f.tick();await f.start('A');
- const first=f.captures[0];f.window.location.href='https://meet.test/call-B';
- await f.tick();await f.scan();assert.equal(first.stopped,true);
- await f.stop();await f.start('B');a.packets=20;await f.tick();await f.scan();
- assert.equal(f.captures.length,1,'old connected peer stays fenced without new negotiation');
- await f.peer.setRemoteDescription({type:'answer',sdp:'B'});await f.tick();await f.scan();
- assert.equal(f.captures.length,1,'a fresh stats baseline alone is not audio evidence');
- a.packets=30;await f.tick();await f.scan();
- assert.equal(f.captures.length,2,'a reused receiver can record the new call');
- assert.equal(f.captures[1].sourceTrackId,first.sourceTrackId);
- assert.notEqual(f.captures[1].id,first.id);
- assert.deepEqual(f.messages.filter(m=>m.type==='packet'&&m.packet.type==='track').map(m=>m.token),['A','B']);
-}));
-
-test('an old remote-description completion cannot rebind an old peer to the new call',()=>fixture(async f=>{
- const a=f.remote();await f.tick();a.packets=10;await f.tick();await f.start('A');
- let release;f.peer.descriptionTask=new Promise(resolve=>release=resolve);
- const pending=f.peer.setRemoteDescription({type:'answer',sdp:'old-A'});
- f.window.location.href='https://meet.test/call-B';await f.tick();release();await pending;
- await f.scan();await f.stop();await f.start('B');a.packets=20;await f.tick();await f.scan();
- assert.equal(f.captures.length,1,'delayed old negotiation remains fenced');
- f.peer.descriptionTask=Promise.reject(new Error('new negotiation failed'));
- await assert.rejects(f.peer.setRemoteDescription({type:'answer',sdp:'failed-B'}));
- a.packets=30;await f.tick();await f.scan();
- assert.equal(f.captures.length,1,'failed new negotiation cannot rebind the peer either');
-}));
-
-test('a late old peer sender is not recorded by the new call',()=>fixture(async f=>{
- f.peer.senders=[{track:(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0],getParameters:()=>({encodings:[]})}];
- await f.start('A');assert.equal(f.captures.length,1);
- f.window.location.href='https://meet.test/call-B';await f.tick();await f.scan();
- await f.stop();await f.start('B');
- assert.equal(f.captures.length,1,'old call sender cannot leak into B');
 }));
 
 test('discovery is acknowledged before an AudioContext attach failure and the failure is sent before Stop',()=>fixture(async f=>{
@@ -129,20 +80,11 @@ for(const cloned of [false,true])test(`rendered receiver ${cloned?'clone':'alias
  f.peer.connectionState='new';f.peer.iceConnectionState='new';await f.tick();await f.start('rendered',{sourceOutcomes:true});
  assert.equal(f.captures.length,0,'rendering an unconnected receiver is not a standalone media source');
  f.peer.connectionState='connected';f.peer.iceConnectionState='connected';await f.tick();await f.scan();
- assert.equal(f.captures.length,0,'zero-packet receiver aliases remain excluded');
+ assert.equal(f.captures.length,1,'live receiver is available before packets arrive');
  slot.packets=10;await f.tick();await f.scan();assert.equal(f.captures.length,1);assert.equal(f.captures[0].kind,'remote');
  const root=f.captures[0].sourceTrackId;f.peer.close();await f.scan();
  assert.equal(f.captures.length,1,'a closed receiver cannot return through its rendered alias');
  assert.equal(f.captures[0].sourceTrackId,root);assert.equal(f.captures[0].stopped,true);
-}));
-
-test('starting after an address change refreshes the call generation before the first scan',()=>fixture(async f=>{
- f.window.location.href='https://meet.test/call-B';
- f.peer.senders=[{track:(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0],getParameters:()=>({encodings:[]})}];
- // Bind the existing peer to B, but deliberately do not run discovery first.
- await f.peer.setRemoteDescription({type:'answer',sdp:'B'});
- await f.start('B',{sourceOutcomes:true});assert.equal(f.captures.length,1);
- assert.equal(f.messages.find(m=>m.type==='packet'&&m.packet.type==='track').token,'B');
 }));
 
 test('a replacement relay is ready only after the departing capture token drains',()=>fixture(async f=>{
@@ -151,7 +93,7 @@ test('a replacement relay is ready only after the departing capture token drains
  assert.equal(f.messages.some(m=>m.type==='hookReady'),false);
  await f.stop();
  assert.equal(f.messages.find(m=>m.type==='hookReady').instanceId,'replacement');
- assert.equal(f.messages.find(m=>m.type==='hookReady').revision,4,'the relay accepts only a hook with microphone provenance and WebAudio lineage');
+ assert.equal(f.messages.find(m=>m.type==='hookReady').revision,5,'the relay accepts only a hook with microphone provenance and WebAudio lineage');
  await f.start('replacement-capture');
  assert.equal(f.captures.length,2,'the same live peer can record through the replacement relay');
 }));
@@ -188,7 +130,7 @@ test('duplicate stops during a flush cannot close the shared context or announce
 test('a cached-constructor receiver observed through its getter is captured once after inbound progress',()=>fixture(async f=>{
  const pc=f.cachedPeer(),remote=f.remote('Remote source',pc);f.render(remote.receiver.track);
  pc.getReceivers();await f.tick();await f.start('getter-recovery');
- assert.equal(f.captures.length,0,'a live rendered receiver without inbound progress is not admitted');
+ assert.equal(f.captures.length,1,'the late hook captures a silent live receiver');
  remote.packets=10;await f.tick();await f.scan();
  assert.equal(f.captures.length,1);assert.equal(f.captures[0].kind,'remote');
  await f.scan();assert.equal(f.captures.length,1,'DOM alias does not duplicate the receiver span');

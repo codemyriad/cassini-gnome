@@ -18,6 +18,8 @@ async function setup(sourceCount = 3, previous = {}, hostFeatures = [], nativeFa
   const tabs = new Map([[2, { id: 2, title: 'Meeting B', url: 'https://meet.example/call' }], [99, { id: 99, title: 'Active unrelated page', url: 'https://other.example/' }]]);
   const getCalls = [], queries = [];
   const chrome = {
+    webNavigation:{onCommitted:event(), getAllFrames:async()=>[]},
+    scripting:{getRegisteredContentScripts:async()=>[],registerContentScripts:async()=>{}},
     runtime: { id: 'extension', getManifest:()=>JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../manifest.json'),'utf8')), onConnect: event(), onMessage: event(), onInstalled: event(), onStartup: event(), getURL: name => 'chrome-extension://extension/' + name,
       getContexts: async () => [], connectNative(name) {
         if (name === 'io.codemyriad.cassini' && nativeFactory) { const port = nativeFactory(); audio.push(port); return port; }
@@ -43,20 +45,20 @@ async function setup(sourceCount = 3, previous = {}, hostFeatures = [], nativeFa
   };
   const later = (fn, ms) => { const id = ++timerID; timers.set(id, { fn, ms }); return id; };
   const cancel = id => timers.delete(id);
-  const context = vm.createContext({ ...(diagnostics.Date ? {Date:diagnostics.Date} : {}), chrome, URL, TextEncoder, AbortController, fetch:diagnostics.fetch || (async()=>({ok:true,async text(){return "// English fixture script"}})), crypto: { randomUUID: () => uuidPrefix + (++uuid), subtle: require("node:crypto").webcrypto.subtle }, queueMicrotask, setTimeout, clearTimeout });
+  const context = vm.createContext({ ...(diagnostics.Date ? {Date:diagnostics.Date} : {}), chrome, URL, TextEncoder, AbortController, performance, fetch:(url,options)=>url.endsWith("/meeting-origins.json") ? Promise.resolve({json:async()=>require("../../meeting-origins.json")}) : (diagnostics.fetch || (async()=>({ok:true,async text(){return "// English fixture script"}})))(url,options), crypto: { randomUUID: () => uuidPrefix + (++uuid), subtle: require("node:crypto").webcrypto.subtle }, queueMicrotask, setTimeout, clearTimeout });
   const extension = path.resolve(__dirname, '../..');
   vm.runInContext(fs.readFileSync(path.join(extension, 'app-control.js'), 'utf8').replace('export class AppControl', 'class AppControl'), context);
   context.controlLater = later; context.controlCancel = cancel;
-  vm.runInContext(fs.readFileSync(path.join(extension, 'call-signals.js'), 'utf8').replace(/^export /gm, ''), context);
+  vm.runInContext(fs.readFileSync(path.join(extension, 'meeting-sites.mjs'), 'utf8').replace(/^export /gm, ''), context);
   vm.runInContext(fs.readFileSync(path.join(extension, 'participants.mjs'), 'utf8').replace(/^export /gm, ''), context);
   const background = fs.readFileSync(path.join(extension, 'background.js'), 'utf8').replace(/^import .*\n/gm, '').replace('runtime: chrome.runtime, alarms: chrome.alarms,', 'runtime: chrome.runtime, alarms: chrome.alarms, later: controlLater, cancel: controlCancel,');
-  vm.runInContext(background + '\nglobalThis.api={status,controlStatus,appControl,frames,start,stop,meetings,callInfo,callChanged,sessionTimers,repairTab,repairOpenTabs,browserHealth,relayTimers,checkCompanion,failure,NativeHost,signalProducer,signalAdapters,genericProducer,discoveryTimers,retireNativeDiscovery,pruneRecordRequests};', context);
+  vm.runInContext(background + '\nglobalThis.api={status,controlStatus,appControl,frames,start,stop,meetings,activeCalls,updateCall,sessionTimers,browserHealth,relayTimers,checkCompanion,failure,NativeHost,pruneRecordRequests};', context);
   beforeReady?.({chrome, api:context.api, frame, tabs});
   await until(() => ports.length && ports[0].sent.some(m => m.type === 'status'));
   function frame(tabId = 2, count = sourceCount, frameId = 0, documentId) {
-    const port = { name: 'cassini-frame', sender: { id: 'extension', tab: { id: tabId }, frameId, ...(documentId ? {documentId,url:tabs.get(tabId)?.url} : {}) }, onMessage: event(), onDisconnect: event(), sent: [],
+    const port = { name: 'cassini-frame', sender: { id: 'extension', tab: tabs.get(tabId) || {id:tabId}, frameId, documentId:documentId || 'document-'+tabId+'-'+frameId,url:tabs.get(tabId)?.url }, onMessage: event(), onDisconnect: event(), sent: [],
       postMessage(message) { this.sent.push(message); if (message.type === 'relayHello') { this.onMessage.emit({...message}); this.onMessage.emit({...message,type:'relayReady'}); } if (message.type === 'stop') queueMicrotask(() => this.onMessage.emit({ type: 'stopped' })); } };
-    chrome.runtime.onConnect.emit(port); port.onMessage.emit({ type: 'discovery', sourceCount: count, title: 'Spoofed title', url: 'https://spoofed.invalid/' }); pages.push(port); return port;
+    chrome.runtime.onConnect.emit(port); port.onMessage.emit({ type: 'discovery', sourceCount: count, callId:count ? 'call-'+tabId : null, title: 'Spoofed title', url: 'https://spoofed.invalid/' }); pages.push(port); return port;
   }
   frame();
   await until(() => [...context.api.frames].some(f => f.hookReady));
@@ -69,7 +71,7 @@ async function setup(sourceCount = 3, previous = {}, hostFeatures = [], nativeFa
   }
   return { api: context.api, localStore, chrome, ports, audio, timers, alarms, pages, tabs, getCalls, queries, command, frame,
     async reconnect() { const before = ports.length; ports.at(-1).disconnect(); const timer = [...timers.values()][0]; assert.ok(timer); timers.clear(); timer.fn(); await until(() => ports.length > before && ports.at(-1).sent.some(m => m.type === 'status')); return ports.at(-1); },
-    close() { for(const frame of context.api.frames)context.api.retireNativeDiscovery(frame);context.api.appControl.close();context.api.pruneRecordRequests(); }
+    close() { context.api.appControl.close();context.api.pruneRecordRequests(); }
   };
 }
 async function runCase(testCase) {
@@ -108,7 +110,7 @@ async function runCase(testCase) {
       const count = snapshot.meetings[0].sourceCount;
       for (const sourceCount of [-1, 65, '2', NaN]) app.pages[0].onMessage.emit({ type: 'discovery', sourceCount });
       assert.equal((await app.api.meetings()).meetings[0].sourceCount, count);
-      app.chrome.tabs.onUpdated.emit(2, { status: 'loading' }); assert.equal((await app.api.meetings()).meetings.length, 0);
+      app.chrome.webNavigation.onCommitted.emit({tabId:2,frameId:0,documentId:'next',url:'https://meet.example/new'}); assert.equal((await app.api.meetings()).meetings.length, 0);
       app.pages[0].onMessage.emit({ type: 'discovery', sourceCount: 2 }); app.pages[0].onDisconnect.emit();
       assert.equal((await app.api.meetings()).meetings.length, 0);
     }

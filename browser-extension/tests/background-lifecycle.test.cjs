@@ -26,18 +26,18 @@ async function setup({hold,previous,grantError,storageGetError=false}={}) {
   const clock=class extends Date { static now(){return now} };
   const connect=event(), messages=event(), stored=previous?{cassiniActive:previous}:{};
   let nativeConnections=0,badge='REC',offscreen=false; const ports=[];
-  const chrome={runtime:{id:'test',onConnect:connect,onMessage:messages,getURL:name=>'chrome-extension://test/'+name,getContexts:async()=>offscreen?[{contextType:'OFFSCREEN_DOCUMENT'}]:[],sendMessage:async()=>({}),connectNative(){
+  const chrome={webNavigation:{onCommitted:event()},scripting:{getRegisteredContentScripts:async()=>[],registerContentScripts:async()=>{}},runtime:{id:'test',onConnect:connect,onMessage:messages,getURL:name=>'chrome-extension://test/'+name,getContexts:async()=>offscreen?[{contextType:'OFFSCREEN_DOCUMENT'}]:[],sendMessage:async()=>({}),connectNative(){
     nativeConnections++; const port={onMessage:event(),onDisconnect:event(),closed:false,disconnect(){this.closed=true;this.onDisconnect.emit()},postMessage(packet){
       void (async()=>{if(packet.type==='start')await boundary('start-ack');
       this.onMessage.emit(packet.type==='start'?{type:'started',path:'/Recording-test'}:packet.type==='stop'?{type:'stopped',path:'/Recording-test'}:{type:'ack'});})();
     }};ports.push(port);return port;
-  }},storage:{session:{async get(){if(storageGetError)throw Error('storage unavailable');return {...stored}},async set(value){if(value.cassiniActive){await boundary('storage-set')}Object.assign(stored,value)},async remove(key){delete stored[key]}}},
+  }},storage:{local:{get:async()=>({})},session:{async get(){if(storageGetError)throw Error('storage unavailable');return {...stored}},async set(value){if(value.cassiniActive){await boundary('storage-set')}Object.assign(stored,value)},async remove(key){delete stored[key]}}},
   tabs:{query:async()=>[{id:1,url:'https://meeting.test',title:'Test'}],onRemoved:event(),onUpdated:event(),async sendMessage(){
     signal('discovery').resolve();
   }},tabCapture:{async getMediaStreamId(){await boundary('grant');if(grantError)throw Error('No invocation');return 'stream'}},
   offscreen:{async closeDocument(){offscreen=false},async createDocument(){await boundary('offscreen-create');offscreen=true}},action:{async setBadgeText(value){badge=value.text},async setBadgeBackgroundColor(){}}};
-  const context=vm.createContext({AppControl:class {start(){} publish(){} publishStatus(){}},chrome,TextEncoder,Date:clock,setTimeout:later,clearTimeout:cancel,crypto:{randomUUID:()=> 'token',subtle:require('node:crypto').webcrypto.subtle},queueMicrotask});
-  vm.runInContext(fs.readFileSync(path.join(__dirname,'../call-signals.js'),'utf8').replace(/^export /gm,''),context);
+  const context=vm.createContext({AppControl:class {start(){} publish(){} publishStatus(){}},chrome,URL,performance,fetch:async()=>({json:async()=>require("../meeting-origins.json")}),TextEncoder,Date:clock,setTimeout:later,clearTimeout:cancel,crypto:{randomUUID:()=> 'token',subtle:require('node:crypto').webcrypto.subtle},queueMicrotask});
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../meeting-sites.mjs'),'utf8').replace(/^export /gm,''),context);
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../background.js'),'utf8').replace(/^import .*\n/gm, '')+'\nglobalThis.api={start,stop,failure,status,recovery};',context);
   await context.api.recovery;
   return {api:context.api,stored,ports,advance,scheduled,entered:name=>signal(name).promise,release:name=>releases.get(name).resolve(),

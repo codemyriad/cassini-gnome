@@ -1,3 +1,4 @@
+import {enableFixtureSite} from './support/enable-fixture-site.mjs';
 // Deterministic PR replay of privacy-safe platform topology fixtures
 // (tests/fixtures/platforms/*.json) plus synthetic WebAudio negative control.
 // Uses local loopback WebRTC, fake media devices and the private test hosts;
@@ -540,13 +541,15 @@ try {
   const configStart = controlEvents.length;
   controlPeer.write(JSON.stringify({
     type: 'configure',
-    capabilities: ['call-signals-v1', 'verified-auto-admission-v1']
+    capabilities: ['calls-v2']
   }) + '\n');
   await waitForControlEvent(
     () => controlEvents.slice(configStart).find(e => e.type === 'configured'),
     'control configured'
   );
 
+  await enableFixtureSite(context,extensionId,baseUrl);
+  const meetingCall = id => waitForControlEvent(() => controlEvents.filter(e=>e.type==='meetings').at(-1)?.meetings.find(row=>row.tabId===id && row.hook==='ready' && row.callId), 'connected remote call');
   for (const { file, fixture } of fixtures) {
     const callerUrl = `${baseUrl}/replay/${fixture.platform}/caller`;
     const remoteUrl = `${baseUrl}/replay/${fixture.platform}/remote`;
@@ -626,39 +629,9 @@ try {
         callerUrl
       );
 
-      const signalBarrier = controlEvents.length;
-      controlPeer.write(JSON.stringify({
-        type: 'configure',
-        capabilities: ['call-signals-v1', 'verified-auto-admission-v1']
-      }) + '\n');
-      const expectedState = shouldAdmit ? 'active' : 'unknown';
-      const published = await waitForControlEvent(
-        () => controlEvents
-          .slice(signalBarrier)
-          .filter(e => e.type === 'callSignals')
-          .flatMap(e => e.tabs)
-          .find(tab => tab.tabId === tabId && tab.callEvidence.state === expectedState),
-        `${file}: worker callEvidence=${expectedState}`
-      );
-      const collectorSnapshot = await caller.evaluate(() => {
-        const v = globalThis.__cassiniCallEvidenceV1.read();
-        return {
-          cohortQualified: v.cohortQualified,
-          capturedSendingPeers: v.capturedSendingPeers,
-          receivedPeers: v.receivedPeers,
-          samePeerCount: v.samePeerCount
-        };
-      });
-      assert.equal(collectorSnapshot.cohortQualified, shouldAdmit, `${file}: native collector cohortQualified`);
+      const call = await meetingCall(tabId);
       let recordedTracksSummary = [];
       if (shouldAdmit) {
-        const verifiedMeeting = await waitForControlEvent(
-          () => (controlEvents.filter(e => e.type === 'meetings').at(-1)?.meetings || [])
-            .find(m => m.tabId === tabId && m.browserDocumentId === published.documentGeneration),
-          `${file}: correlated verified meeting inventory`
-        );
-        assert.equal(verifiedMeeting.callGeneration, published.callEvidence.callGeneration);
-
         // Exercise real separate-track capture on the replayed fixture: local
         // sender ("Me") + remote receiver track(s) must record cleanly without cross-bleed.
         const startId = `replay-start-${fixture.platform}`;
@@ -766,11 +739,11 @@ try {
           receivingPeers: topology.receivingPeers,
           samePeerConnection: topology.samePeerConnection
         },
-        collector: collectorSnapshot,
-        autoAdmissionState: published.callEvidence.state,
+        sourceCount: call.sourceCount,
+        autoAdmissionState: call.heard,
         recordedTracks: recordedTracksSummary
       });
-      console.log(`PASS platform topology replay: ${file} (auto-admission=${published.callEvidence.state}, tracks=${recordedTracksSummary.length})`);
+      console.log(`PASS platform topology replay: ${file} (auto-admission=${call.heard}, tracks=${recordedTracksSummary.length})`);
     } finally {
       await caller.close();
       await remote.close();
@@ -1092,37 +1065,12 @@ try {
           assert.equal(actualSlot.sender?.webAudioDestNodeId ?? null, expectedSlot.sender?.webAudioDestNodeId ?? null, `${name}: slot ${sIndex} destNodeId`);
         });
 
-        await regCaller.waitForFunction(() => globalThis.__cassiniCallEvidenceV1?.read().revision >= 3);
+        await regCaller.waitForFunction(() => globalThis.__cassiniPageHook?.revision >= 5);
         const regTabId = await worker.evaluate(
           async targetUrl => (await chrome.tabs.query({})).find(tab => tab.url === targetUrl).id,
           regCallerUrl
         );
-        const regBarrier = controlEvents.length;
-        controlPeer.write(JSON.stringify({
-          type: 'configure',
-          capabilities: ['call-signals-v1', 'verified-auto-admission-v1']
-        }) + '\n');
-        const expectedState = shouldAdmit ? 'active' : 'unknown';
-        const regRow = await waitForControlEvent(
-          () => controlEvents
-            .slice(regBarrier)
-            .filter(e => e.type === 'callSignals')
-            .flatMap(e => e.tabs)
-            .find(tab => tab.tabId === regTabId && (!shouldAdmit || tab.callEvidence.state === expectedState)),
-          `${name}: callSignals snapshot (${expectedState})`
-        );
-        const regCollector = await regCaller.evaluate(() => {
-          const v = globalThis.__cassiniCallEvidenceV1.read();
-          return {
-            cohortQualified: v.cohortQualified,
-            capturedSendingPeers: v.capturedSendingPeers,
-            receivedPeers: v.receivedPeers
-          };
-        });
-        assert.equal(regCollector.cohortQualified, shouldAdmit, `${name}: cohortQualified`);
-        assert.equal(regCollector.capturedSendingPeers, shouldAdmit ? 1 : 0, `${name}: capturedSendingPeers`);
-        assert.equal(regRow.callEvidence.state, expectedState, `${name}: callEvidence.state`);
-
+        const regRow = await meetingCall(regTabId);
         if (verifySecondDestAudio) {
           const startId = `replay-start-${name}`;
           controlPeer.write(JSON.stringify({
@@ -1178,10 +1126,10 @@ try {
 
         report.regressionControls.push({
           name,
-          collector: regCollector,
-          autoAdmissionState: regRow.callEvidence.state
+          sourceCount: regRow.sourceCount,
+          autoAdmissionState: regRow.heard
         });
-        console.log(`PASS regression control: ${name} (auto-admission=${regRow.callEvidence.state})`);
+        console.log(`PASS regression control: ${name} (auto-admission=${regRow.heard})`);
       } finally {
         await regCaller.close();
         await regRemote.close();
@@ -1282,38 +1230,13 @@ try {
       assert.equal(dumpedNeg.webAudioGraphs[0].outputTrackOrigin, 'synthetic');
       assert.equal(dumpedNeg.peers[0].transceivers[0].sender.lineage, 'webaudio-synthetic');
 
-      await negCaller.waitForFunction(() => globalThis.__cassiniCallEvidenceV1?.read().revision >= 3);
+      await negCaller.waitForFunction(() => globalThis.__cassiniPageHook?.revision >= 5);
       const negTabId = await worker.evaluate(
         async targetUrl => (await chrome.tabs.query({})).find(tab => tab.url === targetUrl).id,
         negCallerUrl
       );
-      const negBarrier = controlEvents.length;
-      controlPeer.write(JSON.stringify({
-        type: 'configure',
-        capabilities: ['call-signals-v1', 'verified-auto-admission-v1']
-      }) + '\n');
-      const negRow = await waitForControlEvent(
-        () => controlEvents
-          .slice(negBarrier)
-          .filter(e => e.type === 'callSignals')
-          .flatMap(e => e.tabs)
-          .find(tab => tab.tabId === negTabId),
-        'negative control callSignals snapshot'
-      );
-      const negCollector = await negCaller.evaluate(() => {
-        const v = globalThis.__cassiniCallEvidenceV1.read();
-        return {
-          cohortQualified: v.cohortQualified,
-          capturedSendingPeers: v.capturedSendingPeers,
-          receivedPeers: v.receivedPeers
-        };
-      });
-      assert.equal(negCollector.cohortQualified, false, 'synthetic WebAudio sender must never qualify');
-      assert.equal(negCollector.capturedSendingPeers, 0);
-      assert.equal(negRow.callEvidence.state, 'unknown');
-      assert.equal(negRow.callEvidence.callGeneration, null);
-      report.negativeControl = { collector: negCollector, autoAdmissionState: negRow.callEvidence.state };
-      console.log('PASS negative control: synthetic oscillator + AudioParam mic modulation stays unverified (cohortQualified=false)');
+      const negRow = await meetingCall(negTabId);
+      report.negativeControl = {remoteAudio:negRow.sourceCount, heard:negRow.heard};
     } finally {
       await negCaller.close();
       await negRemote.close();

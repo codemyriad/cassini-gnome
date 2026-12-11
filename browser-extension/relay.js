@@ -4,13 +4,8 @@
   const previous = globalThis.__cassiniRelay;
   if (previous?.valid()) { previous.discover(); return; }
   previous?.retire();
-  const observerDocumentStart = globalThis.__cassiniRepairInjection !== true;
   const protocol = 1;
-  // A page opened before an update keeps its old hook (reinjection never replaces it), and a
-  // revision 1 hook would record screen-share audio as Me, and a revision 2 page (with its
-  // document-start collector) loses the microphone through WebAudio, so automatic recording never
-  // starts on Microsoft Teams: that page needs a reload.
-  const hookRevision = 4;
+  const hookRevision = 5;
   let instanceId = null, hookReady = false, handshakeComplete = false, draining = false, retired = false, handshakeTimer = null;
   const waiters = new Set();
   const listeners = new Map();
@@ -54,16 +49,23 @@
     } else cleanup();
   }
   function send(message) {
-    if (['relayHello','relayDraining','relayReady','relayUnavailable'].includes(message.type)) message={...message,observerDocumentStart};
     try { port?.postMessage(message); }
     catch { retire(); }
   }
-  globalThis.__cassiniRelay = {valid, retire, observerDocumentStart, discover: () => control({type:"discover"})};
+  globalThis.__cassiniRelay = {valid, retire, discover: () => control({type:"discover"})};
   let port = null, token = null, drainingToken = null, pendingStart = null;
   const pending = new Set();
   let sourceCount, heard = false, hidden = false;
-  const control = message => window.postMessage({ channel: "cassini-control", ...message,
-    ...(message.type === "start" ? {moduleURL, workletURL} : {}) }, "*");
+  let channel;
+  function bind() {
+    channel?.close();
+    const {port1, port2} = new MessageChannel();
+    channel = port1;
+    channel.onmessage = receivePage;
+    window.dispatchEvent(new MessageEvent("cassini-port", {ports:[port2]}));
+  }
+  const control = message => channel?.postMessage({...message,
+    ...(message.type === "start" ? {moduleURL, workletURL} : {})});
   function armHandshake(ms) {
     clearTimeout(handshakeTimer);
     handshakeTimer = setTimeout(() => {
@@ -71,11 +73,17 @@
     }, ms);
   }
   function receive(message) {
+    if (message.type === "detach" && !token && !drainingToken) {
+      control({type:"detach"});
+      retire();
+      return;
+    }
     if (message.type === "relayHello") {
       if (message.protocol !== protocol || typeof message.instanceId !== "string") { retire(); return; }
       instanceId = message.instanceId; hookReady = false; handshakeComplete = false; draining = !!drainingToken;
       send({type:"relayHello", protocol, instanceId});
       if (draining) send({type:"relayDraining", protocol, instanceId});
+      if (!channel) bind();
       control({type:"handshake", protocol, instanceId});
       armHandshake(draining ? 10000 : 1500);
       return;
@@ -102,7 +110,7 @@
     pending.clear(); pendingStart = null; token = null; port = null;
     hookReady = false; handshakeComplete = false; draining = false; instanceId = null;
     if (!valid()) retire();
-    else if (sourceCount > 0 && !hidden) connect();
+    else if (heard && !hidden) connect();
   }
   function connect() {
     if (port || retired) return;
@@ -126,12 +134,20 @@
     else { waiters.add(respond); return true; }
   }
   chrome.runtime.onMessage.addListener(runtimeMessage);
+  // Chromium can start the isolated world before MAIN. Offer a fresh port
+  // when the hook installs, including a handshake already requested by the worker.
+  listen("cassini-hook-installed", () => {
+    if (hookReady || token || drainingToken || retired) return;
+    bind();
+    if (instanceId) control({type:"handshake", protocol, instanceId});
+  });
+  bind();
   connect();
   listen("pagehide", event => {
     if(event?.isTrusted!==true)return;
     hidden = true; sourceCount = 0; heard = false;
     send({ type: "pageState", state: "navigating" });
-    send({ type: "discovery", sourceCount, heard });
+
   });
   listen("pageshow", event => {
     if(event?.isTrusted!==true)return;
@@ -147,11 +163,7 @@
     send({ type: "pageState", state: "present" });
     control({ type: "discover" });
   });
-  listen("message", event => {
-    // isTrusted rejects synthetic dispatchEvent, not page postMessage forgery.
-    // Admission uses the unconditionally claimed immutable native global;
-    // discovery only wakes a browser-bound read of it, never supplies proof.
-    if (event.isTrusted !== true || event.source !== window || event.data?.channel !== "cassini-page") return;
+  function receivePage(event) {
     const { type, packet, request } = event.data;
     if (retired && !(drainingToken && event.data.token === drainingToken)) return;
     if (type === "hookDraining") {
@@ -178,13 +190,12 @@
       if (hidden) return;
       const count = event.data.sourceCount;
       if (Number.isInteger(count) && count >= 0 && count <= 64) {
-        if (count > 0 && !port && !retired) connect();
+        if (!port && !retired) connect();
         sourceCount = count;
-        heard = event.data.heard === true;
-        const generations = {};
-        for (const key of ["documentGeneration", "callGeneration"])
-          if (typeof event.data[key] === "string" && event.data[key].length > 0 && event.data[key].length <= 200) generations[key] = event.data[key];
-        send({ type, sourceCount, heard, ...generations });
+        const callId = event.data.callId;
+        if (callId !== null && (typeof callId !== "string" || !callId || utf8ByteLength(callId) > 200)) return;
+        heard = !!callId;
+        send({type, sourceCount, heard, callId});
       }
       return;
     }
@@ -204,7 +215,13 @@
     if (type === "packet" && ["track", "audio", "trackEnd", "sources"].includes(packet?.type)) {
       if (packet.type === "track" && typeof packet.label === "string") packet.label = stripControlChars(packet.label, 200);
       try {
-        if (JSON.stringify(packet).length > 400000) throw new Error();
+        if (packet.type === "audio") {
+          if (!(packet.pcm instanceof ArrayBuffer) || packet.pcm.byteLength > 294912) throw new RangeError();
+          const bytes = new Uint8Array(packet.pcm);
+          let text = "";
+          for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+          packet.pcm = btoa(text);
+        }
       } catch {
         control({type:"ack", token, request, error:"Audio packet exceeds the transport limit.", code:"invalid", scope:"source"});
         return;
@@ -227,5 +244,5 @@
       send({ type, ...details });
       if (type === "stopped") { token = null; pending.clear(); }
     }
-  });
+  }
 })();

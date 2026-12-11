@@ -39,6 +39,8 @@ function showActionError(message) {
 }
 function render(result, tab) {
   lastResult = result; lastTab = tab;
+  element("detect-site-label").hidden = !result.site || result.builtin;
+  element("detect-site").checked = result.siteEnabled === true;
   const current = result.browserHealth?.tabs?.find(item => item.tabId === tab?.id);
   const capture = result.tabId === tab?.id && (result.recording === true || result.starting === true);
   if (tab?.id !== reloadedTabId || current || capture) reloadedTabId = null;
@@ -193,6 +195,17 @@ element('record').addEventListener('click', async () => {
     refreshQueued = true;
     drainRefresh();
   }
+});
+element('detect-site').addEventListener('change', async event => {
+  const checkbox = event.currentTarget;
+  checkbox.disabled = true;
+  try {
+    const result = await boundedReply(chrome.runtime.sendMessage({target:'background',type:'detectSite',
+      tabId:lastTab.id,site:lastResult.site,enabled:checkbox.checked}));
+    if (result?.error) throw new Error(result.error);
+    openCheckDone = false;
+  } catch (error) { checkbox.checked = !checkbox.checked; showActionError(error.message); }
+  finally { checkbox.disabled = false; void refresh(); }
 });
 element('copy').addEventListener('click', async () => {
   try {

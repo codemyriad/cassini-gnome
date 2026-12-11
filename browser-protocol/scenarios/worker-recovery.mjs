@@ -67,13 +67,7 @@ export async function workerDeathDuringRecording({ context, meetingPage, popup, 
   assert.equal(after.recording, false);
   assert.match(after.message, /interrupted/i);
   assert.equal(after.path, before.path);
-  if (before.callGeneration) {
-    const restored = await popup.evaluate(async tabId => {
-      const value = await chrome.storage.session.get('cassiniCallGenerations');
-      return value.cassiniCallGenerations?.find(row => row.tabId === tabId)?.generation;
-    }, before.tabId);
-    assert.equal(restored, before.callGeneration, 'worker restart changed the retained call identity');
-  }
+  assert.equal(after.captureId, before.captureId, 'worker restart lost the interrupted capture identity');
   assert.equal(await popup.evaluate(() => chrome.action.getBadgeText({})), '');
   assert.ok(metadata.tracks.some(track => track.frames > track.sampleRate * 4), 'audio accepted before worker death survived');
   const retained = await Promise.all(metadata.tracks.map(track => readFile(path.join(before.path, track.file))));

@@ -16,7 +16,7 @@ async function twoMeetings() {
 test('independent capability starts two tabs, routes packets and stops only one', async () => {
   const app = await twoMeetings();
   try {
-    assert.deepEqual(Array.from(app.ports[0].sent[0].capabilities), ['independent-sessions-v1', 'call-evidence-v1', 'page-state-v1', 'multi-stream-v1', 'resume-capture-v1', 'heartbeat-v1', 'tab-readiness-v1', 'sender-me-v1', 'popup-record-v1', 'call-signals-v1', 'verified-auto-admission-v1']);
+    assert.deepEqual(Array.from(app.ports[0].sent[0].capabilities), ['independent-sessions-v1', 'calls-v2', 'page-state-v1', 'multi-stream-v1', 'resume-capture-v1', 'heartbeat-v1', 'tab-readiness-v1', 'sender-me-v1', 'popup-record-v1']);
     assert.equal((await app.command(command('one','start',2,{captureLocal:false,microphone:true}))).ok,true);
     const second = await app.command(command('two','start',3,{captureLocal:true,microphone:false}));
     assert.equal(second.ok,true);assert.equal(app.audio.length,2);
@@ -218,58 +218,4 @@ test('explicit Stop during startup finalizes instead of requesting native fallba
     assert.equal(app.audio[0].sent.find(packet => packet.type === 'stop')?.failureReason,undefined);
     assert.equal(app.audio[0].closed,true);
   } finally { release?.(); app.close(); }
-});
-
-test('call evidence reaches control snapshots without restricting manual Record',async()=>{
-  const app=await setup();
-  try {
-    let row=(await app.api.meetings()).meetings[0];
-    assert.equal(row.sourceCount,3);assert.equal(row.heard,false);
-    const before=app.ports[0].sent.length;
-    app.pages[0].onMessage.emit({type:'discovery',sourceCount:3,heard:true});
-    await until(()=>app.ports[0].sent.slice(before).some(m=>m.type==='meetings'&&m.meetings.some(row=>row.heard===true)));
-    assert.equal((await app.api.meetings()).meetings[0].heard,true);
-    const idle=app.frame(2,0);idle.onMessage.emit({type:'discovery',sourceCount:0,heard:true});
-    app.pages[0].onMessage.emit({type:'discovery',sourceCount:3,heard:'true'});
-    assert.equal((await app.api.meetings()).meetings[0].heard,false,'idle frame cannot lend evidence to another document');
-    assert.equal((await app.command(command('manual-prejoin','start',2))).ok,true,'manual Record does not require heard');
-    await app.command(command('stop-prejoin','stop',2));
-    app.pages[0].onDisconnect.emit();
-    assert.equal((await app.api.meetings()).meetings.length,0,'idle evidence does not keep a candidate listed');
-  } finally {app.close();}
-});
-
-
-test('tab loading and removal clear each frame count and heard together',async()=>{
-  const app=await setup();
-  try {
-    const frame=[...app.api.frames][0];
-    app.pages[0].onMessage.emit({type:'discovery',sourceCount:3,heard:true});
-    assert.equal(frame.heard,true);
-    app.chrome.tabs.onUpdated.emit(2,{status:'loading'});
-    assert.equal(frame.sourceCount,0);assert.equal(frame.heard,false);
-    app.pages[0].onMessage.emit({type:'discovery',sourceCount:3,heard:true});
-    app.chrome.tabs.onRemoved.emit(2);
-    assert.equal(frame.sourceCount,0);assert.equal(frame.heard,false);
-  } finally {app.close();}
-});
-
-
-const autoStartCases=JSON.parse(fs.readFileSync(path.join(contract,'conformance/control/auto-start-vectors.json')));
-for(const vector of autoStartCases)test('desktop manual vector: '+vector.name,async()=>{
-  const app=await setup(vector.meeting.sourceCount);
-  try {
-    const expectedCapabilities=vector.capabilities.includes('call-evidence-v1')
-      ?app.ports[0].sent.find(packet=>packet.type==='hello').capabilities:['independent-sessions-v1'];
-    assert.ok(vector.capabilities.every(cap => expectedCapabilities.includes(cap)), 'vectors use a real compatible transport hello');
-    app.pages[0].onMessage.emit({type:'discovery',sourceCount:vector.meeting.sourceCount,heard:vector.meeting.heard});
-    const result=await app.command(command('vector-manual','start',vector.meeting.tabId));
-    // D52.5: `recordings` live in the app's registry, which the extension never
-    // sees. A seeded same-call system/lost recording makes the app's Record all
-    // skip the row (expect.manual false), but an explicit Start that does reach
-    // the extension is still accepted for a tab with sources (R67 after Stop).
-    const wireManual=vector.recordings?vector.meeting.sourceCount>0:vector.expect.manual;
-    assert.equal(result.ok,wireManual,vector.name);
-    if(result.ok)await app.command(command('vector-stop','stop',vector.meeting.tabId));
-  } finally {app.close();}
 });

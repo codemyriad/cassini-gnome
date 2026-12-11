@@ -2091,6 +2091,8 @@ any producer capability or change current app policy.
 
 ## Simple call signals (`calls-v2`, D-1441)
 
+Implemented by extension 0.2.46.
+
 This section is controlling for every control connection that configured `calls-v2`,
 and for the extension release that implements it. It replaces, on such a connection,
 the call evidence, proof and admission machinery of "Page discovery interface"
@@ -2132,12 +2134,16 @@ There is one hook script (the former `rtc-evidence.js` and `page-hook.js`), whic
 wraps each prototype once per realm and is idempotent. Already-open tabs never
 need a reload: when a listed tab was open before install, update or enabling, the
 worker injects the hook on demand when the tab becomes audible
-(`tabs.onUpdated` `audible`) or when the user opens the popup on it. A late hook
+(`tabs.onUpdated` `audible`) or when the user opens the popup on it. When a same-document navigation enters a listed path, the worker also injects
+the hook on demand. A late hook
 finds existing peer connections through the prototype methods the page keeps
 calling on them (`getStats`, `getReceivers`, `getTransceivers`, `getSenders`,
 `addIceCandidate`, `setRemoteDescription`). A hook revision change never blocks a
 recording or asks for a reload: a relay that cannot use a page's hook reports
 `hook: "unavailable"` and the app falls back (below). Under `calls-v2`
+a completed, incompatible handshake gives the tab health state `unavailable`.
+Overall health is `ready` if any tab is ready, then `checking` if any handshake
+is pending, then `unavailable` if rows remain, otherwise `idle`.
 `browserHealth.state` is never `reloadRequired`.
 
 **Push, no sweeps.** The relay pushes hook changes over its port as they happen.

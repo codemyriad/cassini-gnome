@@ -1,11 +1,11 @@
-// D52: real same-document call switches, late peers and receiver reuse.
+// calls-v2 keeps a call through same-document routes, remote mute and overlapping peers.
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {createServer} from 'node:http';
-import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {connectReceiveSlots,switchReceiveSlot} from '../scenarios/product-topologies.mjs';
+import {connectReceiveSlots,switchReceiveSlot,muteSlot} from '../scenarios/product-topologies.mjs';
 import {eventValue} from './support/event-value.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
@@ -39,16 +39,21 @@ try{
  await page.exposeFunction('acceptPacket',packet=>{packets.push(packet);updates.emit('packet');});
  await page.exposeFunction('acceptNotice',notice=>{notices.push(notice);updates.emit('notice');});
  await page.goto(address);await remoteA.goto(address);await remoteB.goto(address);
- await page.evaluate(()=>addEventListener('message',async event=>{
-  if(event.source!==window||event.data?.channel!=='cassini-page')return;
-  const message=event.data;
-  if(message.type==='packet'){
-   await acceptPacket({...message.packet,token:message.token});
-   postMessage({channel:'cassini-control',type:'ack',token:message.token,request:message.request},'*');
-  }else await acceptNotice(message);
- }));
+ await page.evaluate(()=>{
+  const {port1,port2}=new MessageChannel();
+  window.fixturePort=port1;
+  port1.onmessage=async ({data:message})=>{
+   if(message.type==='packet'){
+    const packet=message.packet;
+    if(packet.type==='audio') packet.pcm=Array.from(new Uint8Array(packet.pcm));
+    await acceptPacket({...packet,token:message.token});
+    port1.postMessage({type:'ack',token:message.token,request:message.request});
+   }else await acceptNotice(message);
+  };
+  window.dispatchEvent(new MessageEvent('cassini-port',{ports:[port2]}));
+ });
  async function command(type,token){
-  await page.evaluate(({type,token})=>postMessage({channel:'cassini-control',type,token,captureLocal:false,sourceOutcomes:true,origin:Date.now(),moduleURL:location.origin+'/capture.js',workletURL:location.origin+'/pcm-worklet.js'},'*'),{type,token});
+  await page.evaluate(({type,token})=>fixturePort.postMessage({type,token,captureLocal:false,sourceOutcomes:true,origin:Date.now(),moduleURL:location.origin+'/capture.js',workletURL:location.origin+'/pcm-worklet.js'}),{type,token});
   await observe('notice',()=>notices.some(n=>n.type===(type==='start'?'ready':'stopped')&&n.token===token),`${type} ${token}`);
  }
  async function track(token,frequency,oldFrequency){
@@ -61,33 +66,29 @@ try{
    return wanted>0.001&&(!oldFrequency||power(data,oldFrequency)<wanted*0.01)?item:null;
   },`actual ${frequency} Hz under token ${token}`);
  }
- await connectReceiveSlots(page,remoteA,[[440]]);await command('start','A');const a=await track('A',440);
- await page.evaluate(()=>{window.oldPeer=topologyPeer;history.pushState({},'','/call-B');});
+ const discoveries=()=>notices.filter(n=>n.type==='discovery');
+ await connectReceiveSlots(page,remoteA,[[440]]);
+ const first=await observe('notice',()=>discoveries().find(n=>n.sourceCount===1&&n.callId),'first connected remote');
+ await command('start','A');
+ await track('A',440);
+ await muteSlot(remoteA,0);
+ await page.evaluate(()=>{window.oldPeer=topologyPeer;history.pushState({},'','/next');});
  await connectReceiveSlots(page,remoteB,[[880]]);
- await observe('packet',()=>packets.some(p=>p.type==='trackEnd'&&p.id===a.id),'A source closes at generation boundary');
- await command('stop','A');await command('start','B');const b=await track('B',880,440);
- assert.equal(await page.evaluate(()=>oldPeer.signalingState==='closed'),false,'old A deliberately closes late');
- const receiver=await page.evaluate(()=>topologyPeer.getReceivers()[0].track.id);
- await page.evaluate(()=>history.pushState({},'','/call-C'));
+ const overlap=await observe('notice',()=>discoveries().find(n=>n.sourceCount===2),'overlapping replacement peer');
+ assert.equal(overlap.callId,first.callId);
+ await page.evaluate(()=>oldPeer.close());
+ await command('stop','A');
+ await command('start','B');
+ const b=await track('B',880,440);
  await switchReceiveSlot(remoteB,0,[990]);
- // Re-negotiate the same peer and receiver for C; no object replacement can
- // accidentally make the generation test pass.
- const offer=await page.evaluate(async()=>{await topologyPeer.setLocalDescription(await topologyPeer.createOffer());return topologyPeer.localDescription.toJSON();});
- const answer=await remoteB.evaluate(async offer=>{const p=topologyRemote.peer;await p.setRemoteDescription(offer);await p.setLocalDescription(await p.createAnswer());return p.localDescription.toJSON();},offer);
- await page.evaluate(answer=>topologyPeer.setRemoteDescription(answer),answer);
- await observe('packet',()=>packets.some(p=>p.type==='trackEnd'&&p.id===b.id),'B source closes before C');
- await command('stop','B');await command('start','C');const c=await track('C',990,880);await command('stop','C');
- assert.equal(await page.evaluate(()=>topologyPeer.getReceivers()[0].track.id),receiver);
- assert.notEqual(a.sourceTrackId,b.sourceTrackId);assert.equal(b.sourceTrackId,c.sourceTrackId);
- assert.equal(new Set([a.id,b.id,c.id]).size,3);
- assert.deepEqual(packets.filter(p=>p.type==='track').map(p=>p.token),['A','B','C']);
- for(const item of [a,b])assert.equal(packets.find(p=>p.type==='trackEnd'&&p.id===item.id).reason,'callChanged');
- assert.deepEqual(notices.filter(n=>n.type==='error'||n.type==='warning'),[],'intentional call change is not a source failure');
- console.log('PASS real call generations: late A stays fenced, reused B receiver records C, no false capture failure');
- await mkdir(path.join(root,'artifacts'),{recursive:true});
- await writeFile(path.join(root,'artifacts/call-generation.json'),JSON.stringify({tracks:[a,b,c],ends:packets.filter(p=>p.type==='trackEnd'),notices},null,2));
-}catch(error){
- await mkdir(path.join(root,'artifacts'),{recursive:true});
- await writeFile(path.join(root,'artifacts/call-generation-failure.json'),JSON.stringify({error:error.stack,packets,notices},null,2));
- throw error;
+ const reused=await track('B',990,880);
+ assert.equal(reused.id,b.id);
+ await command('stop','B');
+ assert.ok(discoveries().filter(n=>n.sourceCount>0).every(n=>n.callId===first.callId));
+ await page.evaluate(()=>topologyPeer.close());
+ await observe('notice',()=>discoveries().at(-1)?.callId===null,'all connections closed');
+ await connectReceiveSlots(page,remoteA,[[440]]);
+ const next=await observe('notice',()=>discoveries().at(-1)?.callId,'subsequent call');
+ assert.notEqual(next,first.callId);
+ console.log('PASS call identity survives mute, same-document navigation and receiver replacement; closing every peer permits a new call');
 }finally{await browser?.close();server.close();}

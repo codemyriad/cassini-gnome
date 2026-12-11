@@ -21,7 +21,7 @@ export function tabEvidenceView(result, tabId) {
   const current = selected && Array.isArray(health?.tabs) ? health.tabs.find(row => row?.tabId === tabId) : null;
   const scoped = selected && result?.tabId === tabId;
   return {
-    algorithm:'webrtc-interactive-v1',
+    algorithm:'calls-v2',
     callEvidence:{state:member(source?.callEvidence?.state, ['active','inactive','unknown'], 'unknown'),
       reason:member(source?.callEvidence?.reason, ['activeCall','callEnded','nonCall','unverified','unsupported','evidenceConflict'], 'unverified')},
     captureCapability:{kind:member(source?.captureCapability?.kind, ['separated','mixed','unavailable','unknown'], 'unknown'),
@@ -37,9 +37,16 @@ export function tabEvidenceView(result, tabId) {
   };
 }
 
+const countTime = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+
 export function copyDiagnostics(result, tabId) {
   return {schemaVersion:1, controlProtocolVersion:1,
     extensionVersion:version(result?.browserHealth?.extensionVersion),
     filesOk:typeof result?.browserHealth?.filesOk === 'boolean' ? result.browserHealth.filesOk : null,
+    transitions:(result?.transitions || []).slice(-32).map(entry => ({
+      atMs:countTime(entry.atMs), tab:countTime(entry.tab),
+      event:member(entry.event, ['hooked','hookUnavailable','callStarted','callEnded','recordingStarted','recordingStopped'], null),
+      reason:member(entry.reason, ['peersClosed','navigated','reloaded','tabClosed','user','pageGone','callEnded','error','disk','appQuit'], null)
+    })),
     ...tabEvidenceView(result,tabId)};
 }

@@ -46,8 +46,8 @@ test('DOM names are sanitized, bounded by code points and frozen at registration
  assert.equal(packets(f,'sources').length,1,'no invented live label update');
 }));
 
-test('participant DOM cannot grant capture before RTP proof',()=>fixture(async f=>{
+test('participant DOM cannot grant capture on an unconnected peer',()=>fixture(async f=>{
  const a=f.remote('janus0');f.render(a.receiver.track,card('peer-a','Hypatia'));
- await f.start('no-proof',{captureLocal:false});assert.equal(f.captures.length,0);
- await prove(f,a);await f.scan();assert.equal(f.captures[0].label,'Hypatia');
+ f.peer.connectionState='connecting';await f.start('no-proof',{captureLocal:false});assert.equal(f.captures.length,0);
+ f.peer.connectionState='connected';await prove(f,a);await f.scan();assert.equal(f.captures[0].label,'Hypatia');
 }));

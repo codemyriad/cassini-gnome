@@ -52,7 +52,7 @@ async function fixture() {
     deferred.splice(0).forEach(fn=>fn());
     await Promise.allSettled([...pendingCommands]); app.close();
   };
-  job.generation = app.api.callInfo(2).generation;
+  job.generation = app.api.activeCalls.get(2);
   const start = id => ({type:'command',requestId:id,action:'start',mode:'tracks',tabId:2,independent:true,
     callGeneration:job.generation,captureLocal:false,microphone:false,resumeCapture:{captureId:job.captureId,timelineOriginMs:job.origin}});
   const stop = id => ({type:'command',requestId:id,action:'stop',tabId:2,independent:true,captureId:job.captureId});
@@ -261,7 +261,7 @@ for (const finished of ['disconnect', 'timeout'])
       assert.equal(f.packets.length, 0);
       if (finished === 'disconnect') assert.notEqual(await f.app.reconnect(), first);
       f.app.frame(99);
-      const b = {...f.start('ask-B'), tabId:99, callGeneration:f.app.api.callInfo(99).generation};
+      const b = {...f.start('ask-B'), tabId:99, callGeneration:f.app.api.activeCalls.get(99)};
       const answered = await f.app.command(b);
       assert.equal(answered.ok, false); // Refused natively: tab 99 is not the target.
       assert.deepEqual(f.packets.map(p => [p.type, p.requestId]), [['resume', 'ask-B']]);

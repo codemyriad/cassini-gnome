@@ -1,3 +1,4 @@
+import {enableFixtureSite} from './support/enable-fixture-site.mjs';
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Loaded extension, real WebRTC and native framing; private fixture control broker.
 // CASSINI_NATIVE_HOST/CASSINI_CONTROL_NATIVE_HOST can select the product adapters.
@@ -92,6 +93,7 @@ try {
   context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,ignoreDefaultArgs:['--mute-audio'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,`--allowlisted-extension-id=${id}`,'--autoplay-policy=no-user-gesture-required','--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns']});
   const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
   assert.equal(new URL(worker.url()).host,id);
+  await enableFixtureSite(context,id,address);
   remoteBrowser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required','--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns']});
   const remoteContext=await remoteBrowser.newContext();
   for(const [index,frequency] of [440,880].entries()){
@@ -104,7 +106,7 @@ try {
     meetings.push({page,remote,frequency});
   }
   const hello=await observePacket(()=>events.find(e=>e.type==='hello'&&e.capabilities?.includes('independent-sessions-v1')),'capability handshake');
-  assert.ok(hello.capabilities.includes('call-evidence-v1'));
+  assert.ok(hello.capabilities.includes('calls-v2'));
   const inventory=await observePacket(()=>{
     const latest=events.findLast(e=>e.type==='meetings');
     const active=latest?.meetings.filter(m=>m.title.startsWith('Independent meeting')&&m.sourceCount>0&&m.heard===true);

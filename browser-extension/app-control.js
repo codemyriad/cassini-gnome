@@ -2,9 +2,9 @@
 // Persistent app management, independent of the per-recording PCM connection.
 export class AppControl {
   constructor({ runtime, alarms, snapshot, command, capabilities = [], identity = () => ({}), cancelPending = () => {}, connected = async () => {},
-                later = (fn, ms) => setTimeout(fn, ms), cancel = id => clearTimeout(id), busy = () => false, signalSnapshot = null, signalFinalize = value => value,
+                later = (fn, ms) => setTimeout(fn, ms), cancel = id => clearTimeout(id), busy = () => false, 
                recordWaiting = () => {}, changed = () => {}, now = () => Date.now(), budgetStore = null, warn = message => console.warn(message) }) {
-    Object.assign(this, { runtime, alarms, snapshot, command, capabilities, identity, cancelPending, connected, later, cancel, busy, signalSnapshot, signalFinalize, recordWaiting, changed, now, budgetStore, warn });
+    Object.assign(this, { runtime, alarms, snapshot, command, capabilities, identity, cancelPending, connected, later, cancel, busy, recordWaiting, changed, now, budgetStore, warn });
     // D-1401 churn budget (conformance/control/reconnect-budget-vectors.json): a host that
     // keeps going away must not be relaunched in a tight loop, even though each short-lived
     // connection's pings reset the ordinary retry delay. Persisted across worker restarts.
@@ -14,7 +14,7 @@ export class AppControl {
     this.budgetReady = !budgetStore;
     this.budgetLoading = null;
     this.port = null;
-    this.resetSignals();
+    this.callsV2 = false;
     this.ready = false;
     this.connecting = false;
     this.retry = null;
@@ -100,7 +100,7 @@ export class AppControl {
     this.cancel(this.retry);
     this.alarms.onAlarm.removeListener(this.alarm);
     this.alarms.clear('cassini-app-control').catch(() => {});
-    const port = this.port; this.port = null; this.resetSignals(); this.ready = false; this.connecting = false;
+    const port = this.port; this.port = null; this.callsV2 = false; this.ready = false; this.connecting = false;
     port?.disconnect();
   }
   reconnect() {
@@ -118,7 +118,7 @@ export class AppControl {
   disconnected(port) {
     if (port !== this.port) return;
     this.port = null;
-    this.resetSignals();
+    this.callsV2 = false;
     this.ready = false;
     this.connecting = false;
     this.changed(); // The popup shows app availability.
@@ -138,7 +138,7 @@ export class AppControl {
     try { port = this.runtime.connectNative('io.codemyriad.cassini.control'); }
     catch { this.ended(0); this.reconnect(); return; }
     this.port = port;
-    this.resetSignals();
+    this.callsV2 = false;
     this.ready = false;
     this.connecting = true;
     this.tabTails.clear();
@@ -168,18 +168,17 @@ export class AppControl {
     if (port && this.ready) this.send(port, message);
   }
   publish() {
-    this.publishSignals();
     this.dirty = true;
     if (!this.port || this.connecting || this.publishing) return;
     this.publishing = (async () => {
       while (this.dirty && this.port && !this.connecting) {
         this.dirty = false;
-        const port = this.port, epoch = this.signalEpoch;
+        const port = this.port, callsV2 = this.callsV2;
         try {
-          const messages = await this.snapshot({verified:this.verifiedConfigured});
+          const messages = await this.snapshot({callsV2});
           // A configure/revoke crossing an asynchronous inventory lookup must
           // not publish aliases belonging to the previous negotiated shape.
-          if (epoch !== this.signalEpoch) { this.dirty = true; continue; }
+          if (port !== this.port || callsV2 !== this.callsV2 || this.dirty) { this.dirty = true; continue; }
           for (const message of messages) this.send(port, message);
           if (port === this.port) this.ready = true;
         }
@@ -187,52 +186,9 @@ export class AppControl {
       }
     })().finally(() => { this.publishing = null; if (this.dirty && this.port) this.publish(); });
   }
-  resetSignals() {
-    this.cancel(this.signalTimer);this.signalTimer=null;
-    this.signalConnectionEpoch=(this.signalConnectionEpoch||0)+1;
-    this.signalsConfigured = false;
-    this.verifiedConfigured = false;
-    this.signalEpoch = (this.signalEpoch || 0) + 1;
-    this.signalSequence = 0;
-    this.signalRun = null;
-    this.signalDirty = false;
-    this.lastSignals = null;
-  }
-  publishSignals() {
-    if (!this.port || !this.signalsConfigured) return;
-    this.signalDirty = true;
-    if (this.connecting || this.signalRun) return;
-    const run = this.signalRun = {startedAt:Date.now()};
-    void (async () => {
-      while (this.signalRun === run && this.signalDirty && this.port && this.signalsConfigured && !this.connecting) {
-        this.signalDirty = false;
-        const port = this.port, epoch = this.signalEpoch;
-        try {
-          let snapshot = await this.signalSnapshot({verified:this.verifiedConfigured,epoch:this.signalConnectionEpoch,configurationEpoch:this.signalEpoch});
-          if (this.signalRun !== run || port !== this.port || epoch !== this.signalEpoch || !this.signalsConfigured) break;
-          if (!snapshot) continue;
-          snapshot=this.signalFinalize(snapshot,{verified:this.verifiedConfigured});
-          if (!snapshot) continue;
-          const serialized = JSON.stringify(snapshot);
-          if (serialized === this.lastSignals && !this.verifiedConfigured) continue;
-          this.lastSignals = serialized;
-          this.send(port,{type:'callSignals',sequence:this.signalSequence++,...snapshot});
-        } catch { /* Failed metadata is not an audio failure or a capture command. */ }
-      }
-    })().finally(() => {
-      if (this.signalRun !== run) return;
-      this.signalRun = null;
-      if (this.signalDirty && this.signalsConfigured) this.publishSignals();
-      else if (this.verifiedConfigured && this.port && this.signalTimer==null) this.signalTimer=this.later(()=>{
-        this.signalTimer=null;this.publishSignals();
-      },Math.max(0,500-(Date.now()-run.startedAt)));
-    });
-  }
-  // What the popup can offer: the app must be connected, past its initial
-  // snapshot, and have opted in to popup-record-v1 on this connection.
   recordAvailability() {
     if (!this.port || !this.ready) return 'disconnected';
-    return this.recordConfigured ? 'available' : 'unsupported';
+    return this.callsV2 || this.recordConfigured ? 'available' : 'unsupported';
   }
   failRecordRequests() {
     this.recordConfigured = false;
@@ -317,6 +273,7 @@ export class AppControl {
   }
   handleRecordRequests(port, message) {
     if (typeof message.enabled !== 'boolean' || Object.keys(message).some(key => !['type','enabled'].includes(key))) return;
+    if (this.callsV2) return;
     const enabled = message.enabled && this.capabilities.includes('popup-record-v1');
     if (!enabled) this.failRecordRequests();
     this.recordConfigured = enabled;
@@ -336,17 +293,14 @@ export class AppControl {
   handleConfigure(port, message) {
     const values = message.capabilities;
     if (!Array.isArray(values) || values.length > 2 || new Set(values).size !== values.length ||
-        values.some(value => !['call-signals-v1','verified-auto-admission-v1'].includes(value)) ||
-        (values.includes('verified-auto-admission-v1') && !values.includes('call-signals-v1')) ||
-        Object.keys(message).some(key => !['type','capabilities'].includes(key))) return;
-    this.cancel(this.signalTimer); this.signalTimer = null;
-    this.signalEpoch++;
-    this.signalRun = null;
-    this.lastSignals = null;
-    this.signalsConfigured = values.includes('call-signals-v1') && this.capabilities.includes('call-signals-v1') && typeof this.signalSnapshot === 'function';
-    this.verifiedConfigured = this.signalsConfigured && values.includes('verified-auto-admission-v1') && this.capabilities.includes('verified-auto-admission-v1');
-    this.signalDirty = false;
-    this.send(port,{type:'configured',capabilities:this.signalsConfigured ? ['call-signals-v1',...(this.verifiedConfigured ? ['verified-auto-admission-v1'] : [])] : []});
+        values.some(value => !["calls-v2","call-signals-v1","verified-auto-admission-v1"].includes(value)) ||
+        (values.includes("calls-v2") && values.length !== 1) ||
+        (values.includes("verified-auto-admission-v1") && !values.includes("call-signals-v1")) ||
+        Object.keys(message).some(key => !["type","capabilities"].includes(key))) return;
+    if (this.callsV2 && !values.includes("calls-v2")) this.failRecordRequests();
+    this.callsV2 = values.includes("calls-v2") && this.capabilities.includes("calls-v2");
+    this.send(port, {type:"configured", capabilities:this.callsV2 ? ["calls-v2"] : []});
+    this.changed();
     this.publish();
   }
   // heartbeat-v1: answer at once, never through the command queues (a Stop

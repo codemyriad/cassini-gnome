@@ -1,6 +1,6 @@
 import { AppControl } from "./app-control.js";
 import { readTalkParticipants, cleanParticipants } from "./participants.mjs";
-import { browserProfileIdentity, SiteSignalAdapters, CallSignalProducer, GenericCallEvidenceProducer } from "./call-signals.js";
+import { siteKey, meetingSite, registerSites } from "./meeting-sites.mjs";
 
 // --- Shared helpers & constants ---
 
@@ -71,14 +71,94 @@ const identityReady = (async () => {
   extensionInstance = typeof stored.cassiniExtensionInstance === "string" && stored.cassiniExtensionInstance.length > 0 && stored.cassiniExtensionInstance.length <= 128 ? stored.cassiniExtensionInstance : crypto.randomUUID();
   await chrome.storage.session.set({cassiniExtensionInstance:extensionInstance});
 })().catch(() => { extensionInstance = crypto.randomUUID(); });
-let browserInstance = null;
-const browserIdentityReady = browserProfileIdentity(chrome.storage.local, () => crypto.randomUUID())
-  .then(value => { browserInstance = value; });
-const signalAdapters = new SiteSignalAdapters([]);
-// --- Frame readiness & tab repair ---
-
-const lostMeetings = new Map();
-const tabRepairs = new Map();
+let builtins = [], enabled = [];
+const listed = new Map(), activeCalls = new Map(), documents = new Map();
+const history = [], aliases = new Map();
+let nextAlias = 0;
+const unavailable = new Set();
+const lookup = url => meetingSite(url, builtins, enabled);
+let inventoryLoaded = false;
+function rememberTab(tab) {
+  const prior = listed.get(tab.id);
+  if (!lookup(tab.url)) return listed.delete(tab.id);
+  if (prior?.url === tab.url && prior.title === tab.title) return false;
+  listed.set(tab.id, {id:tab.id, url:tab.url, title:tab.title});
+  return true;
+}
+let inventoryWrite = Promise.resolve();
+function persistInventory() {
+  const write = () => chrome.storage.session.set({cassiniMeetingTabs:[...listed.values()]});
+  inventoryWrite = inventoryWrite.then(write, write).catch(() => {});
+}
+const sitesReady = (async () => {
+  builtins = (await (await fetch(chrome.runtime.getURL("meeting-origins.json"))).json()).sites;
+  const stored = await chrome.storage.local.get("enabledSites");
+  enabled = [...new Set((Array.isArray(stored.enabledSites) ? stored.enabledSites : []).map(siteKey).filter(Boolean))].slice(0,100);
+  await registerSites(chrome.scripting, builtins, enabled);
+  // A reconnect alarm can wake a cold worker. Restore the event-maintained
+  // inventory from session memory without enumerating the browser again.
+  const {cassiniMeetingTabs} = await chrome.storage.session.get("cassiniMeetingTabs").catch(() => ({}));
+  const cached = Array.isArray(cassiniMeetingTabs);
+  for (const tab of cached ? cassiniMeetingTabs : await chrome.tabs.query({})) rememberTab(tab);
+  inventoryLoaded = true;
+  if (!cached) persistInventory();
+})();
+let siteChanges = sitesReady;
+function changeSite(tabId, key, enable) {
+  const change = siteChanges.then(async () => {
+    const tab = await chrome.tabs.get(tabId);
+    if (!key || key !== siteKey(tab.url) || typeof enable !== "boolean" || meetingSite(tab.url, builtins, []))
+      throw refused("That meeting is no longer available.", "gone");
+    const next = new Set(enabled);
+    if (enable) next.add(key); else next.delete(key);
+    if (next.size > 100) throw refused("You can enable up to 100 sites.", "limit");
+    const values = [...next];
+    await registerSites(chrome.scripting, builtins, values);
+    try { await chrome.storage.local.set({enabledSites:values}); }
+    catch (error) { await registerSites(chrome.scripting, builtins, enabled); throw error; }
+    enabled = values;
+    if (!enable) for (const frame of frames) {
+      if (siteKey(frame.browserUrl) !== key || lookup(frame.browserUrl)) continue;
+      frame.disabled = true;
+      if (!sessions.has(frame.tabId)) { try { frame.port.postMessage({type:"detach"}); } catch {} }
+    }
+    if (enable) for (const frame of frames) if (lookup(frame.browserUrl)) frame.disabled = false;
+    for (const other of await chrome.tabs.query({url:key+"/*"})) {
+      rememberTab(other);
+      if (enable) await connectTabOnDemand(other.id);
+    }
+    persistInventory();
+    notifyControl();
+  });
+  siteChanges = change.catch(() => {});
+  return change;
+}
+function transition(tabId, event, reason) {
+  if (!aliases.has(tabId)) aliases.set(tabId, ++nextAlias);
+  history.push({atMs:Math.round(performance.now()), tab:aliases.get(tabId), event, ...(reason ? {reason} : {})});
+  if (history.length > 32) history.shift();
+}
+function updateCall(tabId, next, reason) {
+  const last = activeCalls.get(tabId);
+  if (last === next) return;
+  const publish = (type, callId, end) => {
+    transition(tabId, type, end);
+    if (appControl.port && appControl.callsV2) appControl.send(appControl.port,
+      {type, tabId, callId, ...(end ? {reason:end} : {})});
+  };
+  if (last) {
+    publish("callEnded", last, reason);
+    const pending = pendingStarts.get(tabId)?.session;
+    if (pending && !pending.ready && pending.callGeneration === last) pending.callChanged = true;
+  }
+  if (next) { activeCalls.set(tabId, next); publish("callStarted", next); }
+  else activeCalls.delete(tabId);
+}
+function refreshCall(tabId) {
+  const current = [...frames].filter(frame => frame.tabId === tabId && relayReady(frame) && frame.callId);
+  const chosen = current.find(frame => frame.frameId === 0) || current.find(frame => frame.callId === activeCalls.get(tabId)) || current[0];
+  updateCall(tabId, chosen?.callId, "peersClosed");
+}
 const relayReady = frame => frame.relayAlive === true && frame.hookReady === true && !frame.obsolete;
 // Handshake and browser-document verification may finish in either order.
 // Neither can attach before the other, or attach twice to the same session.
@@ -86,107 +166,42 @@ function attachFrame(frame) {
   if (!frames.has(frame) || !relayReady(frame)) return;
   const current = sessions.get(frame.tabId);
   if (current?.ready && current.mode === "tracks" && !current.stopping && !current.frames.has(frame)) {
+    frame.topDocumentId = documentFor(frame.tabId);
     current.frames.add(frame);
     frame.port.postMessage({type:"start",token:current.token,origin:current.origin,captureLocal:current.captureLocal,sourceOutcomes:current.sourceOutcomes});
   }
 }
-// One decision for health, idle inventory and new track captures. Undetected
-// idle frames do not create a warning or change popup admission by themselves.
 function tabReadiness(tabId) {
-  const current = [...frames].filter(f => f.tabId === tabId && !f.obsolete);
-  const relevant = current.filter(f => f.sourceCount > 0);
-  // A lost frame stays lost until it is gone (browser-confirmed) or the same frame's
-  // relay is back on a hook that answered this worker. A reconnected, ready relay is
-  // reachable again: reporting its sources is discovery's job, not a reload's (D-1213).
-  const lost = [...lostMeetings.values()].some(l => l.tabId === tabId &&
-    !current.some(f => f.frameId === l.frameId && relayReady(f)));
-  if (!lost && !relevant.length) return null;
-  const ready = !lost && relevant.every(relayReady);
-  const unavailable = relevant.some(f => f.relayAlive && !f.checking && !f.hookReady);
-  const repairing = [...tabRepairs.keys()].some(key => key === tabId || String(key).startsWith(`${tabId}:`));
-  const checking = !ready && !unavailable && (repairing || current.some(f => f.checking));
-  return {tabId, state:ready ? "ready" : checking ? "checking" : "reloadRequired",
-    hookSeen:current.some(f => f.hookSeen) || lost,
-    relayAlive:current.some(f => f.relayAlive),
-    ...(ready || checking ? {} : {message:"Reload the meeting tab so Cassini can record it.", action:"reloadMeetingTab"})};
-}
-function requireTrackReadiness(tabId) {
-  const readiness = tabReadiness(tabId);
-  if (readiness && readiness.state !== "ready")
-    throw refused("Cassini cannot reach this page yet. Reload the meeting tab, then try again.", "pageUnreachable");
+  const frame = mainFrame(tabId);
+  if (!frame) return null;
+  const state = relayReady(frame) ? "ready" : frame.relayAlive && !frame.checking ? "unavailable" : "checking";
+  return {tabId, state, hookSeen:frame.hookReady, relayAlive:frame.relayAlive};
 }
 function browserHealth() {
-  const candidates = new Set([...lostMeetings.values()].map(f => f.tabId).concat([...frames].filter(f => !f.obsolete && f.sourceCount > 0).map(f => f.tabId)));
-  const tabs = [...candidates].map(tabReadiness).filter(Boolean).slice(0, 100);
-  const state = tabs.some(t => t.state === "reloadRequired") ? "reloadRequired" : tabs.some(t => t.state === "checking") ? "checking" : tabs.length ? "ready" : "idle";
-  return {worker:"ready", nativeControl:appControl.port ? "connected" : "disconnected",
-    extensionVersion, extensionInstance, ...companionDiagnostics, state, tabs};
+  const tabs = [...new Set([...frames].map(frame => frame.tabId))].map(tabReadiness).filter(Boolean).slice(0,100);
+  const state = ["ready","checking","unavailable"].find(state => tabs.some(tab => tab.state === state)) || "idle";
+  return {worker:"ready", nativeControl:appControl.port ? "connected" : "disconnected", extensionVersion, extensionInstance,
+    ...companionDiagnostics, state, tabs};
 }
-// A status-only loading event can occur without a document replacement. Only
-// Chrome's current injection metadata may restore an obsolete port; a page's
-// discovery generation is never proof of browser document identity.
-function verifyCurrentFrame(frame) {
-  if (!frame.obsolete || !frame.browserDocumentId || !chrome.scripting?.executeScript) return Promise.resolve(false);
-  const epoch = frame.obsoleteEpoch;
-  if (frame.documentCheck?.epoch === epoch) return frame.documentCheck.promise;
-  const check = {epoch}; frame.documentCheck = check;
-  check.promise = (async () => {
+function eligibleFrame(entry, entries) {
+  while (entry) {
+    if (lookup(entry.url)) return true;
+    if (!["about:blank","about:srcdoc"].includes(entry.url) || entry.parentFrameId < 0) return false;
+    entry = entries.find(parent => parent.frameId === entry.parentFrameId);
+  }
+  return false;
+}
+async function connectTabOnDemand(tabId) {
+  await sitesReady;
+  const entries = await chrome.webNavigation.getAllFrames({tabId}).catch(() => []);
+  for (const entry of entries || []) {
+    if (!entry.documentId || !eligibleFrame(entry, entries) || [...frames].some(frame => !frame.obsolete && frame.browserDocumentId === entry.documentId)) continue;
+    const target = {tabId, documentIds:[entry.documentId]};
     try {
-      const results = await raceWithTimeout(
-        chrome.scripting.executeScript({target:{tabId:frame.tabId,frameIds:[frame.frameId]},world:"ISOLATED",func:()=>null}),
-        TAB_READY_DEADLINE_MS
-      );
-      if (!frames.has(frame) || frame.obsoleteEpoch !== epoch || pageState(frame.tabId) === "closed" ||
-          !results?.some(result => result.frameId === frame.frameId && result.documentId === frame.browserDocumentId)) return false;
-      frame.obsolete = false;
-      try { frame.port.postMessage({type:"discover"}); }
-      catch { frame.obsolete = true; return false; }
-      if (frame.frameId === 0) {
-        setPageState(frame.tabId, "present");
-        for (const sub of frames) if (sub.tabId === frame.tabId && sub.frameId !== 0 && relayReady(sub) && sub.observerDocumentStart === true && (!sub.nativeSourceVerified || sub.sourceCount === 0)) requestNativeDiscovery(sub);
-      }
-      attachFrame(frame);
-      notifyControl();
-      return true;
-    } catch { return false; }
-    finally {
-      if (frame.documentCheck === check) delete frame.documentCheck;
-    }
-  })();
-  return check.promise;
-}
-function verifyCurrentFrames(tabId, frameId = null) {
-  return Promise.all([...frames].filter(frame => frame.tabId === tabId && (frameId === null || frame.frameId === frameId))
-    .map(verifyCurrentFrame));
-}
-async function repairTab(tabId, frameId = null) {
-  const key = frameId === null ? tabId : `${tabId}:${frameId}`;
-  if (tabRepairs.has(key)) return tabRepairs.get(key);
-  const repair = (async () => {
-    await identityReady;
-    await verifyCurrentFrames(tabId, frameId);
-    const probe = () => raceWithTimeout(
-      chrome.tabs.sendMessage(tabId, {type:"cassini-connect"}, frameId === null ? {} : {frameId}).catch(() => null),
-      TAB_READY_DEADLINE_MS
-    );
-    const current = await probe();
-    await verifyCurrentFrames(tabId, frameId);
-    if ((current?.connected || current?.needsReload) && current.protocol === relayProtocol && current.instanceId === extensionInstance) return;
-    // Never wrap RTCPeerConnection again on an already-running page. A fresh
-    // isolated relay can reuse a compatible MAIN hook; older hooks require reload.
-    try {
-      await chrome.scripting.executeScript({target:frameId === null ? {tabId,allFrames:true} : {tabId,frameIds:[frameId]},func:()=>{globalThis.__cassiniRepairInjection=true;},world:"ISOLATED"});
-      await chrome.scripting.executeScript({target:frameId === null ? {tabId,allFrames:true} : {tabId,frameIds:[frameId]},files:["relay.js"],world:"ISOLATED"});
-      await probe();
-    } catch (error) {
-      // A browser-confirmed removed frame is gone, not a broken meeting relay.
-      // A permission failure proves neither removal nor a new meeting.
-      if (frameId !== null && /No frame with id|No tab with id|Frame with ID .* (removed|not found)/i.test(String(error.message)))
-        lostMeetings.delete(`${tabId}:${frameId}`);
-    }
-  })().finally(() => { tabRepairs.delete(key); notifyControl(); });
-  tabRepairs.set(key, repair);
-  return repair;
+      await chrome.scripting.executeScript({target, world:"MAIN", files:["page-hook.js"]});
+      await chrome.scripting.executeScript({target, world:"ISOLATED", files:["relay.js"]});
+    } catch { unavailable.add(tabId); transition(tabId,"hookUnavailable"); }
+  }
 }
 // Display-only names from the meeting page's own cards; never part of diagnostics or admission.
 async function readParticipants(tabId) {
@@ -200,71 +215,6 @@ async function readParticipants(tabId) {
     return Array.isArray(results) && results.length === 1 && results[0]?.documentId === frame.browserDocumentId ? cleanParticipants(results[0].result) : [];
   } catch { return []; }
 }
-const ON_DEMAND_CONNECT_MS = 2000;
-// The last open/Check-again or finalized verified-signal reading of each tab's call evidence,
-// bound to the Chrome document it came from.
-const evidenceChecks = new Map();
-function recordEvidenceSnapshot(snapshot) {
-  if (!snapshot || !Array.isArray(snapshot.tabs)) return;
-  let changed = false;
-  for (const row of snapshot.tabs) {
-    const current = mainFrame(row.tabId);
-    if (!current || current.browserDocumentId !== row.documentGeneration) continue;
-    const previous = evidenceChecks.get(row.tabId);
-    const next = {document: current.browserDocumentId, row: {callEvidence: row.callEvidence, remoteAudio: row.remoteAudio}};
-    if (previous?.document !== next.document ||
-        previous.row.callEvidence?.state !== next.row.callEvidence?.state ||
-        previous.row.callEvidence?.reason !== next.row.callEvidence?.reason ||
-        previous.row.callEvidence?.callGeneration !== next.row.callEvidence?.callGeneration ||
-        previous.row.remoteAudio !== next.row.remoteAudio) {
-      evidenceChecks.delete(row.tabId);
-      evidenceChecks.set(row.tabId, next);
-      changed = true;
-    }
-  }
-  while (evidenceChecks.size > 100) evidenceChecks.delete(evidenceChecks.keys().next().value);
-  if (changed && popupPorts.size) notifyPopups();
-}
-async function connectTabOnDemand(tabId) {
-  const live = () => { const frame = mainFrame(tabId); return !!frame && !frame.obsolete && frame.relayAlive === true; };
-  // A capture or Start in progress already owns this tab's relay; never delay its status.
-  if (sessions.has(tabId) || pendingStartFor(tabId)) return "busy";
-  if (live()) return "live";
-  try {
-    // Frame 0 only: a healthy child answering a tab-wide probe must not hide a missing main relay.
-    await raceWithTimeout(repairTab(tabId, 0), ON_DEMAND_CONNECT_MS);
-    // The hello/ready handshake follows injection. Wait only while a main frame is actually checking.
-    for (let waited = 0; waited < ON_DEMAND_CONNECT_MS && mainFrame(tabId)?.checking === true && !relayReady(mainFrame(tabId)); waited += 100)
-      await new Promise(resolve => relayTimers.later(resolve, 100));
-  } catch { return "failed"; }
-  const frame = mainFrame(tabId);
-  return frame && relayReady(frame) ? "connected" : live() ? "relay-only" : "none";
-}
-// Opening the popup retries each lost frame of this tab once more (bounded): a frame
-// Chrome confirms removed is forgotten, and a re-injected relay supersedes the loss.
-// Without this, one failed repair at disconnect time asked for a reload for the
-// rest of a still-live call (D-1213).
-async function retryLostFrames(tabId) {
-  if (sessions.has(tabId) || pendingStartFor(tabId)) return;
-  const lost = [...lostMeetings.values()].filter(f => f.tabId === tabId);
-  if (!lost.length) return;
-  try { await raceWithTimeout(Promise.all(lost.map(f => repairTab(tabId, f.frameId))), ON_DEMAND_CONNECT_MS); }
-  catch { /* Readiness below still reports what is known. */ }
-}
-let repairingTabs;
-function repairOpenTabs() {
-  if (repairingTabs) return repairingTabs;
-  repairingTabs = (async () => {
-    await recovery;
-    const tabs = await chrome.tabs.query({});
-    await Promise.all(tabs.filter(t => !t.discarded && /^https?:/.test(t.url || "")).map(t => repairTab(t.id)));
-  })().catch(() => {}).finally(() => { repairingTabs = null; });
-  return repairingTabs;
-}
-chrome.runtime.onInstalled?.addListener(() => { void repairOpenTabs(); });
-chrome.runtime.onStartup?.addListener(() => { void repairOpenTabs(); });
-// --- Page lifecycle & call generations ---
-
 // Browser-owned lifecycle evidence, never supplied by a page-posted packet.
 const pageStates = new Map();
 // The app stops a closed tab's retained session as tabClosed after its 2 s
@@ -312,43 +262,10 @@ function startBusy(command) {
 }
 const sessions = new Map();
 const pendingStarts = new Map();
-const callGenerations = new Map();
 let identitiesHydrated = false;
-const callAddress = value => typeof value === "string" ? value.split("#", 1)[0] : null;
-function callInfo(tabId) {
-  if (!callGenerations.has(tabId)) callGenerations.set(tabId, { generation: crypto.randomUUID(), url: null });
-  if (callGenerations.size > 200) for (const key of callGenerations.keys()) {
-    if (key !== tabId && !sessions.has(key)) callGenerations.delete(key);
-    if (callGenerations.size <= 200) break;
-  }
-  return callGenerations.get(tabId);
-}
+const callAddress = url => url?.split("#", 1)[0];
 const mainFrame = tabId => [...frames].find(f => f.tabId === tabId && !f.obsolete && f.frameId === 0);
-function documentFor(tabId) { return mainFrame(tabId)?.documentGeneration; }
-async function addressFingerprint(url) {
-  const digest = await crypto.subtle.digest("SHA-256", utf8Encoder.encode(callAddress(url)));
-  return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
-}
-function fenceBaseline(frame, info) {
-  if (typeof info.documentGeneration === "string" && typeof info.hookGeneration === "string")
-    frame.fencedGenerations.add(JSON.stringify([info.documentGeneration,info.hookGeneration]));
-  frame.identitySeeded = true;
-}
-function callChanged(tabId, url = null) {
-  const current = sessions.get(tabId);
-  const info = callInfo(tabId);
-  info.generation = crypto.randomUUID(); info.url = url; info.boundaryPending = true;
-  delete info.addressHash;
-  for (const frame of frames) if (frame.tabId === tabId) {
-    if (frame.frameId === 0) fenceBaseline(frame, info);
-    if (frame.callGeneration !== undefined) frame.fencedGenerations.add(JSON.stringify([frame.documentGeneration,frame.callGeneration]));
-    frame.callGeneration = undefined; frame.sourceCount = 0; frame.heard = false;
-  }
-  if (current && !current.callChanged) { current.callChanged = true; void stop(current, "callEnded"); }
-  void persistSessions().catch(() => {});
-  notifyControl();
-}
-
+const documentFor = tabId => mainFrame(tabId)?.browserDocumentId;
 // --- Session persistence & worker recovery ---
 
 const saved = new Map();
@@ -393,13 +310,6 @@ let storageTail = Promise.resolve();
 function persistSessions() {
   if (!identitiesHydrated) return recovery.then(() => persistSessions());
   const write = async () => {
-    const identities = [];
-    for (const [tabId, snapshot] of [...callGenerations].map(([tabId, info]) => [tabId, {...info}])) {
-      const {url, ...info} = snapshot;
-      info.addressHash = url === null ? info.addressHash ?? null : await addressFingerprint(url);
-      identities.push({tabId, ...info});
-    }
-    await chrome.storage.session.set({cassiniCallGenerations: identities});
     const values = [...sessions.values()].filter(s => s.path).map(s =>
       ({ recording: true, mode: s.mode, path: s.path, tabId: s.tabId, startedAt: s.origin, captureId: s.token, pageState: pageState(s.tabId) }));
     if (values.length) await chrome.storage.session.set({ cassiniActive: values[0], cassiniSessions: values });
@@ -409,25 +319,7 @@ function persistSessions() {
   return storageTail;
 }
 const recovery = (async () => {
-  const stored = await chrome.storage.session.get(["cassiniActive", "cassiniSessions", "cassiniCallGenerations"]);
-  const identities = stored.cassiniCallGenerations;
-  if (Array.isArray(identities) && identities.length <= 200) for (const value of identities) {
-    if (!value || !validTabId(value.tabId) || !validToken(value.generation) ||
-        !(value.addressHash === null || typeof value.addressHash === "string" && /^[0-9a-f]{64}$/.test(value.addressHash))) continue;
-    const info = {generation:value.generation, url:null, addressHash:value.addressHash};
-    if (validToken(value.documentGeneration) && validToken(value.hookGeneration))
-      Object.assign(info, {documentGeneration:value.documentGeneration, hookGeneration:value.hookGeneration});
-    if (value.boundaryPending === true) info.boundaryPending = true;
-    callGenerations.set(value.tabId, info);
-    try {
-      const tab = await chrome.tabs.get(value.tabId);
-      if (typeof tab.url === "string" && /^https?:/.test(tab.url)) {
-        if (info.addressHash !== null && await addressFingerprint(tab.url) !== info.addressHash)
-          callChanged(value.tabId, callAddress(tab.url));
-        else info.url = callAddress(tab.url);
-      }
-    } catch { /* A missing lookup cannot erase a retained call identity. */ }
-  }
+  const stored = await chrome.storage.session.get(["cassiniActive", "cassiniSessions"]);
   const previous = Array.isArray(stored.cassiniSessions) ? stored.cassiniSessions.slice(0, 100) : stored.cassiniActive ? [stored.cassiniActive] : [];
   for (const value of previous) {
     pageStates.set(value.tabId, value.pageState === "closed" ? "closed" : "navigating");
@@ -578,21 +470,6 @@ function settleRecordRequest(command) {
 // when its verified inventory omits this tab (repaired or unverified frames).
 // The ask stays bound to the call and document the tab metadata was read for:
 // if either changed while publication drained, it is refused, never re-paired.
-function recordStartBody(tabId, tab, identity = null) {
-  if (sessions.has(tabId) || pendingStartFor(tabId)) throw refused("A recording is already running. Stop it before starting another.", "busy");
-  const current = documentFor(tabId), callGeneration = callInfo(tabId).generation;
-  const documentGeneration = typeof current === "string" && current ? current : undefined;
-  if (identity && (identity.callGeneration !== callGeneration || identity.documentGeneration !== documentGeneration))
-    throw refused("The meeting changed before Cassini could start. Try again.", "gone");
-  requireTrackReadiness(tabId);
-  if (![...frames].some(frame => frame.tabId === tabId && relayReady(frame) && frame.sourceCount > 0))
-    throw refused("No audio is available from that meeting yet.", "noSources");
-  const state = pageState(tabId);
-  return { action: "start", tabId, callGeneration,
-    title: [...(tab.title || "Meeting")].slice(0, 200).join(""), url: new URL(tab.url).href.slice(0, 2048),
-    ...(documentGeneration ? { documentGeneration } : {}),
-    ...(["present", "closed", "navigating"].includes(state) ? { pageState: state } : {}) };
-}
 async function requestRecording(action, tabId) {
   if (!["start", "stop"].includes(action)) throw refused("Unknown recording action.", "invalid");
   if (!validTabId(tabId)) throw refused("Choose a valid browser tab.", "invalid");
@@ -605,8 +482,16 @@ async function requestRecording(action, tabId) {
     try { tab = await chrome.tabs.get(tabId); }
     catch { throw refused("That meeting is no longer available.", "gone"); }
     if (!/^https?:/.test(tab?.url || "")) throw refused("Open the meeting tab first. Recording works on web pages only.", "notWebPage");
-    const { callGeneration, documentGeneration } = recordStartBody(tabId, tab);
-    build = () => recordStartBody(tabId, tab, { callGeneration, documentGeneration });
+    if (!appControl.callsV2 && ![...frames].some(frame => frame.tabId === tabId && relayReady(frame) && frame.sourceCount > 0))
+      throw refused("No audio is available from that meeting yet.", "noSources");
+    if (!listed.has(tabId) && ![...frames].some(frame => frame.tabId === tabId)) throw refused("Choose a meeting to record.", "gone");
+    const callId = activeCalls.get(tabId);
+    build = () => {
+      if (sessions.has(tabId) || pendingStartFor(tabId) || activeCalls.get(tabId) !== callId)
+        throw refused("The meeting changed before Cassini could start. Try again.", "gone");
+      if (appControl.callsV2) return {action, tabId, ...(callId ? {callId} : {})};
+      return {action, tabId, callGeneration:callId || documentFor(tabId), documentGeneration:documentFor(tabId), pageState:pageState(tabId), title:tab.title || "Meeting", url:tab.url};
+    };
   } else {
     // Stop is bound to the capture (or pending start) the user clicked Stop
     // for. If it ended or was replaced while publication drained, the ask is
@@ -687,6 +572,10 @@ async function stop(session = firstSession(), reason = "user") {
     } finally {
       session.host?.close();
       if (sessions.get(session.tabId) === session) sessions.delete(session.tabId);
+      transition(session.tabId, "recordingStopped", reason);
+      for (const frame of frames) if (frame.tabId === session.tabId && frame.disabled) {
+        try { frame.port.postMessage({type:"detach"}); } catch {}
+      }
       saved.set(session.tabId, lastStatus);
       if (saved.size > 100) saved.delete(saved.keys().next().value);
       await persistSessions().catch(() => { lastStatus.message += " Cassini could not update recording status."; });
@@ -718,13 +607,11 @@ async function start(mode, tabId = null, options = {}) {
     if (!validTabId(tab?.id) || !/^https?:/.test(tab.url || "")) throw refused("Open the meeting tab first. Recording works on web pages only.", "notWebPage");
     if (sessions.has(tab.id)) throw refused("A recording is already running. Stop it before starting another.", "busy");
     request.tabId = tab.id; // A popup's Symbol reservation now has a browser-owned identity.
-    if (mode === "tracks") requireTrackReadiness(tab.id);
-    const identity = callInfo(tab.id);
-    if (options.expectedCallGeneration !== undefined && options.expectedCallGeneration !== identity.generation)
+    const generation = activeCalls.get(tab.id) || documentFor(tab.id);
+    if (options.expectedCallGeneration !== undefined && options.expectedCallGeneration !== generation)
       throw refused("That call is no longer active.", "gone");
-    identity.url = callAddress(tab.url);
     const target = options.resumeCapture;
-    const session = { callGeneration: identity.generation, mode, tabId: tab.id, independent: options.independent === true, captureLocal: options.captureLocal !== false, keepOnNavigation: options.keepOnNavigation === true, token: target?.captureId ?? crypto.randomUUID(), origin: target?.timelineOriginMs ?? Date.now(), resumeTarget: target,
+    const session = { callGeneration: generation, mode, tabId: tab.id, independent: options.independent === true, captureLocal: options.captureLocal !== false, keepOnNavigation: options.keepOnNavigation === true, token: target?.captureId ?? crypto.randomUUID(), origin: target?.timelineOriginMs ?? Date.now(), resumeTarget: target,
       frames: new Set(), sourceFrames: new Set(), tracks: 0, trackIds: new Set(), trackReservations: new Set(), endedTrackIds: new Set(), trackSources: new Map(), discoveredSources: new Map(), sourceUpdates: new Set(), lastTab: tab, lastSourceCount: 0, stopping: false, problem: null };
     sessions.set(tab.id, session);
     request.session = session; // A popup Stop bound to this start follows it to its capture.
@@ -733,7 +620,7 @@ async function start(mode, tabId = null, options = {}) {
       // A call change or a closed tab stops the starting session; classify those
       // aborts (D58 `gone`). Only an explicit Stop or cancel stays unclassified.
       // callChanged() is the only place a live tab's generation changes.
-      if (session.callChanged) throw refused("That call is no longer active.", "gone");
+      if (session.callChanged && pageState(session.tabId) !== "closed") throw refused("That call is no longer active.", "gone");
       if (session.stopping || sessions.get(session.tabId) !== session) {
         if (pageState(session.tabId) === "closed") throw refused("That meeting is no longer available.", "gone");
         throw new Error("Recording could not start.");
@@ -743,12 +630,13 @@ async function start(mode, tabId = null, options = {}) {
       let streamId;
       if (mode === "tracks") {
         await chrome.tabs.sendMessage(tab.id, { type: "cassini-connect" }).catch(() => {});
+        checkStarting();
         const deadline = Date.now() + 500;
         while (!session.stopping && ![...frames].some(frame => frame.tabId === tab.id && relayReady(frame)) && Date.now() < deadline) {
           await new Promise(resolve => setTimeout(resolve, 50));
         }
-        if (![...frames].some(frame => frame.tabId === tab.id && relayReady(frame))) throw refused("Cassini cannot reach this page yet. Reload the meeting tab, then try again.", "pageUnreachable");
-        requireTrackReadiness(tab.id);
+        if (![...frames].some(frame => frame.tabId === tab.id && relayReady(frame))) throw refused("Cassini cannot reach this page yet. Try again from the meeting tab.", "pageUnreachable");
+
       } else {
         try { streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id }); }
         catch { throw refused("Open the extension on the meeting tab and click Record the whole tab instead again.", "pageUnreachable"); }
@@ -784,6 +672,7 @@ async function start(mode, tabId = null, options = {}) {
       await persistSessions();
       checkStarting();
       session.ready = true;
+      transition(tab.id, "recordingStarted");
       if (mode === "tracks") {
         for (const frame of frames) if (frame.tabId === tab.id) attachFrame(frame);
       } else {
@@ -826,7 +715,7 @@ async function start(mode, tabId = null, options = {}) {
 // gets its own generation; a subframe's gets the generation of the main frame it
 // was first discovered under, never a later one's, so a departing subframe's late
 // span cannot name the next document.
-const spanDocument = frame => frame.frameId === 0 ? frame.documentGeneration : frame.mainFrame?.documentGeneration;
+const spanDocument = frame => frame.topDocumentId;
 function stampDocument(packet, documentGeneration) {
   if (packet?.type !== "track") return packet;
   const { documentGeneration: _ignored, ...track } = packet;
@@ -844,7 +733,7 @@ async function forwardPacket(session, packet, documentGeneration) {
   if (["track", "audio", "trackEnd"].includes(packet.type) &&
       (session.endedTrackIds.has(packet.id) || packet.type !== "track" && !session.trackIds.has(packet.id)))
     throw Object.assign(new Error("This audio span is no longer active."), {code:"state",scope:"source",retired:true});
-  if (JSON.stringify(packet).length > 400000) throw new Error("The meeting page sent an oversized audio chunk.");
+  if (packet.type === "audio" && (typeof packet.pcm !== "string" || packet.pcm.length > 393216)) throw new Error("The meeting page sent an oversized audio chunk.");
   const reserve = packet.type === "track" && !session.trackIds.has(packet.id) && !session.trackReservations.has(packet.id);
   if (reserve && session.trackIds.size + session.trackReservations.size >= 64)
     throw Object.assign(new Error("This recording has reached its track limit."), { code: "limit", scope: "source" });
@@ -875,73 +764,34 @@ async function forwardPacket(session, packet, documentGeneration) {
 
 // --- Native discovery & frame port wiring ---
 
-const discoveryTimers={now:()=>globalThis.performance?.now?.()??Date.now(),later:(fn,ms)=>setTimeout(fn,ms),cancel:id=>clearTimeout(id)};
-function requestNativeDiscovery(frame, hint=null) {
-  if (!frames.has(frame)) return;
-  const state=frame.discoveryReadState ||= {lastAt:-Infinity,pending:false,timer:null,dirty:false,closed:false};
-  if(state.closed)return;
-  if(hint)state.hint=hint;
-  state.dirty=true;
-  if(state.pending || state.timer!==null)return;
-  const remaining=1000-(discoveryTimers.now()-state.lastAt);
-  if(remaining>0){state.timer=discoveryTimers.later(()=>{state.timer=null;if(!state.closed)requestNativeDiscovery(frame)},remaining);return}
-  state.dirty=false;state.pending=true;state.lastAt=discoveryTimers.now();
-  void genericProducer.read(frame).then(value=>{
-    // An owned unavailable sentinel cannot authenticate facts. Preserve the
-    // legacy/manual inventory only; verified inventory excludes this frame.
-    if(value===null&&frame.nativeCollectorUnavailable===true&&state.hint&&!state.closed)adoptDiscovery(frame,state.hint);
-  }).catch(()=>{}).finally(()=>{
-    state.pending=false;
-    if(state.dirty&&!state.closed)requestNativeDiscovery(frame);
-  });
-}
-function retireNativeDiscovery(frame) {
-  const state=frame.discoveryReadState;
-  if(state){state.closed=true;discoveryTimers.cancel(state.timer);state.timer=null;state.dirty=false}
-}
-
-function adoptDiscovery(frame, message) {
-  if (!frames.has(frame) || frame.obsolete || pageState(frame.tabId)==='closed') return;
-  frame.hookSeen = true;
-  lostMeetings.delete(`${frame.tabId}:${frame.frameId}`);
-  // A subframe's spans belong to the main document it appeared under (D61).
-  if (frame.frameId !== 0) frame.mainFrame ??= mainFrame(frame.tabId);
-  const document = message.documentGeneration, generation = message.callGeneration;
-  if (validToken(document) &&
-      typeof generation === "string" && generation.length > 0 && generation.length <= 200) {
-    const info = callInfo(frame.tabId);
-    if (frame.frameId === 0 && !frame.identitySeeded) {
-      frame.identitySeeded = true;
-      if (info.boundaryPending) fenceBaseline(frame, info);
-      else if (info.documentGeneration === document) {
-        frame.documentGeneration = document; frame.callGeneration = info.hookGeneration;
-      }
-    }
-    if (frame.fencedGenerations.has(JSON.stringify([document,generation]))) return;
-    const changed = frame.frameId === 0 && frame.documentGeneration === document && frame.callGeneration !== undefined && frame.callGeneration !== generation;
-    if (changed) callChanged(frame.tabId);
-    frame.documentGeneration = document; frame.callGeneration = generation;
-    if (frame.frameId === 0 && (info.documentGeneration !== document || info.hookGeneration !== generation)) {
-      Object.assign(info, {documentGeneration:document, hookGeneration:generation, boundaryPending:false});
-      void persistSessions().catch(() => {});
-    }
-  }
-  if (frame.obsolete || pageState(frame.tabId) === "closed") return;
-  if (Number.isInteger(message.sourceCount) && message.sourceCount >= 0 && message.sourceCount <= 64 &&
-      (frame.sourceCount !== message.sourceCount || frame.heard !== (message.heard === true))) {
-    frame.sourceCount = message.sourceCount;
-    frame.heard = message.heard === true;
-    notifyControl();
-  }
-
-}
-
 chrome.runtime.onConnect.addListener(port => {
   if (port.name !== "cassini-frame" || port.sender?.id !== chrome.runtime.id || !port.sender.tab) return;
-  const frame = { port, tabId: port.sender.tab.id, frameId: port.sender.frameId ?? 0, browserDocumentId:typeof port.sender.documentId === "string" ? port.sender.documentId : null, browserUrl:port.sender.url, obsoleteEpoch:0, sourceCount: 0, heard: false, checking:true, relayAlive:false, hookReady:false, fencedGenerations: new Set() };
+  const frame = { port, tabId: port.sender.tab.id, frameId: port.sender.frameId ?? 0, browserDocumentId:typeof port.sender.documentId === "string" ? port.sender.documentId : null, browserUrl:port.sender.url, sourceCount: 0, heard: false, checking:true, relayAlive:false, hookReady:false };
   if (pageState(frame.tabId) === "closed") return;
-  if (frame.frameId === 0) setPageState(frame.tabId, "present");
+  if (port.sender.documentLifecycle && port.sender.documentLifecycle !== "active") return;
+  const known = documents.get(frame.tabId);
+  let frameCheck;
+  function admitFrame() {
+    for (const prior of frames) if (prior !== frame && prior.tabId === frame.tabId && prior.frameId === frame.frameId) {
+      prior.obsolete = true;
+      if (frame.frameId !== 0 && prior.callId && prior.browserDocumentId !== frame.browserDocumentId)
+        refreshCall(frame.tabId);
+    }
+    frame.obsolete = false;
+    if (frame.frameId === 0) {
+      replaceDocument(frame.tabId,frame.browserDocumentId,frame.browserUrl);
+      setPageState(frame.tabId, "present");
+    }
+  }
   frames.add(frame);
+  if (frame.frameId === 0 && known && known.id !== frame.browserDocumentId && chrome.webNavigation.getFrame) {
+    // A delayed port can arrive on either side of onCommitted. Ask Chrome
+    // about this one document before replacing the current call owner.
+    frame.obsolete = true;
+    frameCheck = chrome.webNavigation.getFrame({tabId:frame.tabId,frameId:0}).then(current => {
+      if (frames.has(frame) && current?.documentId === frame.browserDocumentId && pageState(frame.tabId) !== "closed") admitFrame();
+    }).catch(() => {});
+  } else admitFrame();
   if (!identitiesHydrated && frame.frameId === 0) void recovery.then(() => {
     if (frames.has(frame) && !frame.obsolete) setPageState(frame.tabId, "present");
   });
@@ -955,49 +805,42 @@ chrome.runtime.onConnect.addListener(port => {
   };
   port.onMessage.addListener(async message => {
     if (!identitiesHydrated) await recovery;
+    if (frameCheck) await frameCheck;
     if (!frames.has(frame)) return;
     if (message.type === "relayHello" || message.type === "relayDraining" || message.type === "relayReady" || message.type === "relayUnavailable") {
       if (message.protocol !== relayProtocol || message.instanceId !== extensionInstance) return;
       if (message.type === "relayDraining") {
         if (!frame.checking || frame.drainingDeadline) return;
-        frame.drainingDeadline = true; frame.relayAlive = true; frame.observerDocumentStart = message.observerDocumentStart === true;
+        frame.drainingDeadline = true; frame.relayAlive = true;
         armHandshakeDeadline(DRAIN_READY_DEADLINE_MS);
         return;
       }
-      const trustedReady=frame.relayAlive&&frame.hookReady&&frame.observerDocumentStart===true;
-      if(message.type==='relayReady'&&frame.relayAlive&&frame.hookReady&&frame.observerDocumentStart===(message.observerDocumentStart===true))return;
       frame.relayAlive = true;
-      frame.observerDocumentStart = message.observerDocumentStart === true;
       if (message.type !== "relayHello") {
         frame.checking = false; relayTimers.cancel(frame.handshakeDeadline); frame.hookReady = message.type === "relayReady";
         frame.hookSeen ||= frame.hookReady;
       }
-      // Cache matching readiness during verification, but do not publish or
-      // admit an obsolete frame until Chrome proves its document identity.
       if (!frame.obsolete) {
-        if(message.type==='relayReady'&&frame.observerDocumentStart===true&&!trustedReady){
-          await genericProducer.read(frame);
-          if(!frames.has(frame)||frame.obsolete)return;
-        }
-        if (message.type === "relayReady" && frame.frameId === 0)
-          for (const sub of frames) if (sub.tabId === frame.tabId && sub.frameId !== 0 && relayReady(sub) && sub.observerDocumentStart === true && (!sub.nativeSourceVerified || sub.sourceCount === 0)) requestNativeDiscovery(sub);
-        attachFrame(frame);notifyControl();
+        if (message.type === "relayReady") { unavailable.delete(frame.tabId); transition(frame.tabId, "hooked"); }
+        if (message.type === "relayUnavailable") { unavailable.add(frame.tabId); transition(frame.tabId, "hookUnavailable"); }
+        attachFrame(frame); notifyControl();
       }
       return;
     }
     if (message.type === "pageState") {
       if (!frame.obsolete && frame.frameId === 0 && ["present", "navigating"].includes(message.state)) {
         setPageState(frame.tabId, message.state);
-        if (message.state === "navigating") { frame.sourceCount = 0; frame.heard = false; }
+
       }
       return;
     }
     if (message.type === "discovery") {
       if (!frame.relayAlive || frame.obsolete || pageState(frame.tabId) === "closed") return;
-      if (frame.observerDocumentStart===true) {
-        // Wakeup only. read() adopts the browser-bound native facts itself.
-        requestNativeDiscovery(frame,message);
-      } else if(frame.observerDocumentStart===false)adoptDiscovery(frame,message); // Explicitly legacy/manual-only repaired realm.
+      if (!Number.isInteger(message.sourceCount) || message.sourceCount < 0 || message.sourceCount > 64 ||
+          (message.callId != null && !validToken(message.callId))) return;
+      frame.sourceCount = message.sourceCount;
+      frame.callId = message.callId || undefined;
+      refreshCall(frame.tabId); notifyControl();
       return;
     }
 
@@ -1053,17 +896,17 @@ chrome.runtime.onConnect.addListener(port => {
     try { port.postMessage({ type: "ack", token: session.token, request: message.request }); } catch {}
   });
   port.onDisconnect.addListener(() => {
-    retireNativeDiscovery(frame);
+
     // Chrome closes this channel when a page enters BFCache. Consume the
     // callback error before the existing cleanup/loss handling below.
     void chrome.runtime.lastError;
-    if (frame.sourceCount > 0 && !frame.obsolete && pageState(frame.tabId) === "present") {
-      lostMeetings.set(`${frame.tabId}:${frame.frameId}`, {tabId:frame.tabId,frameId:frame.frameId});
-      if (lostMeetings.size > 100) lostMeetings.delete(lostMeetings.keys().next().value);
-      void repairTab(frame.tabId, frame.frameId);
-    }
     relayTimers.cancel(frame.handshakeDeadline);
     frames.delete(frame);
+    if (frame.disabled) {
+      // The unlisted tab leaves the inventory. No fabricated peer-close edge.
+      if (![...frames].some(other => other.tabId === frame.tabId && !other.disabled && !other.obsolete))
+        activeCalls.delete(frame.tabId);
+    } else if (frame.frameId !== 0 && frame.callId && !frame.obsolete) refreshCall(frame.tabId);
     notifyControl();
     frame.finished?.();
     const session = sessions.get(frame.tabId);
@@ -1098,47 +941,20 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const scoped = Object.prototype.hasOwnProperty.call(message, "tabId");
       if (scoped && !validTabId(message.tabId))
         return {error:"Choose a valid browser tab.", code:"invalid"};
-      // Opening the popup asks for a fresh look at this tab. A tab with no live relay
-      // (it opened before the extension, or its port was lost) is reconnected now,
-      // not left to the next install/startup repair. A relay whose hook is missing
-      // needs a reload, which repair cannot provide, so it is not retried here.
-      // Only the check made when the popup opens (`fresh`) touches the page; the popup's
-      // refreshes read worker state alone and never run scripts in the meeting tab.
+      // Probe once on open. Change notifications read cached frame state.
       const fresh = scoped && message.fresh === true;
-      const repair = fresh ? await connectTabOnDemand(message.tabId) : null;
-      if (fresh) await retryLostFrames(message.tabId);
-      const result={...(scoped ? popupTabStatus(message.tabId) : status()),browserHealth:browserHealth()};
+      if (fresh) await connectTabOnDemand(message.tabId);
+      const result={...(scoped ? popupTabStatus(message.tabId) : status()),browserHealth:browserHealth(), transitions:history};
       if (scoped) {
-        const frame=mainFrame(message.tabId),readiness=tabReadiness(message.tabId);
-        // Call evidence reads the meeting page, so only the check made on open (or Check again) takes it. Change
-        // pushes reuse that reading for the same document and show it as unknown for a replaced one.
-        let row;
-        if (fresh) {
-          const snapshot=await genericProducer.snapshot({verified:true,preview:true,tabId:message.tabId});
-          row=snapshot?.tabs.find(row=>row.tabId===message.tabId);
-          const current=mainFrame(message.tabId);
-          if (row && current) { evidenceChecks.delete(message.tabId); evidenceChecks.set(message.tabId,{document:current.browserDocumentId,row:{callEvidence:row.callEvidence,remoteAudio:row.remoteAudio,unverifiedMicSenderObserved:row.unverifiedMicSenderObserved}}); }
-          else evidenceChecks.delete(message.tabId);
-          if (evidenceChecks.size>100) evidenceChecks.delete(evidenceChecks.keys().next().value);
-        } else {
-          const checked=evidenceChecks.get(message.tabId);
-          row=checked&&frame&&checked.document===frame.browserDocumentId?checked.row:undefined;
-          // A remembered "active" is not repeated once the page reports no meeting sources: the call may have ended.
-          // A remembered verdict names the call it saw; once the tab is in a different call (a rejoin or reconnect in
-          // the same document), neither "active" nor "No call in progress" describes it.
-          if (row?.callEvidence?.state==='active' && !(frame.sourceCount>0) ||
-              ['active','inactive'].includes(row?.callEvidence?.state) && row.callEvidence.callGeneration!==callInfo(message.tabId).generation)
-            row={...row,callEvidence:{state:'unknown',reason:'unverified'}};
-        }
-        const page=readiness?.state||(frame?(relayReady(frame)?'ready':frame.checking?'checking':'reloadRequired'):'unavailable');
-        const kind=['separated','mixed'].includes(row?.remoteAudio)?row.remoteAudio:frame&&relayReady(frame)&&!readiness?'unavailable':'unknown';
-        result.tabEvidence={tabId:message.tabId,...(row?.unverifiedMicSenderObserved ? {unverifiedMicSenderObserved:true} : {}),transport:{page,documentStart:frame&&relayReady(frame)?frame.observerDocumentStart===true:null,
-          // Content-free counts and flags for "Connection details"; no URLs, titles or page text.
-          detail:{frames:[...frames].filter(f=>f.tabId===message.tabId).length,main:!!frame,obsolete:[...frames].some(f=>f.tabId===message.tabId&&f.obsolete===true),
-            relayAlive:frame?frame.relayAlive===true:null,hookReady:frame?frame.hookReady===true:null,checking:frame?frame.checking===true:null,
-            sources:frame&&Number.isSafeInteger(frame.sourceCount)?Math.min(frame.sourceCount,64):null,nativeVerified:frame?frame.nativeSourceVerified===true:null,
-            pageState:pageState(message.tabId),repair}},callEvidence:row?.callEvidence||{state:'unknown',reason:'unverified'},
-          captureCapability:{kind,assurance:kind==='unknown'?'unknown':'observed'}};
+        const tab = listed.get(message.tabId) || mainFrame(message.tabId)?.port.sender.tab ||
+          (fresh ? await chrome.tabs.get(message.tabId).catch(() => null) : null);
+        const site = lookup(tab?.url), frame = mainFrame(message.tabId), callId = activeCalls.get(message.tabId);
+        result.site = siteKey(tab?.url);
+        result.siteEnabled = !!site;
+        result.builtin = !!site?.id;
+        result.tabEvidence = {tabId:message.tabId, transport:{page:frame && relayReady(frame) ? "ready" : "unavailable"},
+          callEvidence:{state:callId ? "active" : "inactive", reason:callId ? "activeCall" : "nonCall"},
+          captureCapability:{kind:callId ? "separated" : "unknown", assurance:callId ? "observed" : "unknown"}};
         // Whole-tab Start is refused while any other recording runs; say so instead of offering it.
         result.otherCapture=!(sessions.has(message.tabId)||pendingStartFor(message.tabId))&&(sessions.size>0||pendingStarts.size>0);
         if (fresh) result.participants=await readParticipants(message.tabId);
@@ -1165,19 +981,21 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       throw new Error("No active tab recording.");
     }
     if (!popup) throw new Error("Only the extension popup can control recording.");
+    if (message.type === "detectSite") { await changeSite(message.tabId, message.site, message.enabled); return {}; }
     if (message.type === "recordRequest") return {...await requestRecording(message.action, message.tabId), browserHealth:browserHealth()};
     if (message.type === "start") await start(message.mode, validTabId(message.tabId) ? message.tabId : null);
     else if (message.type === "stop") await stopFromPopup(message);
-    else if (message.type === "reloadMeetingTab") await reloadMeetingTab(message.tabId, {repaired:true});
     else throw new Error("Unknown control message.");
     return {...status(), browserHealth:browserHealth()};
   })().then(respond, error => respond({ error: error.message, code: error.code ?? error.resultCode, scope: error.scope, ...(error.retired === true ? {retired:true} : {}) }));
   return true;
 });
 chrome.tabs.onRemoved.addListener(id => {
-  evidenceChecks.delete(id);
+  updateCall(id, undefined, "tabClosed");
+  aliases.delete(id); documents.delete(id); unavailable.delete(id);
+  const forget = () => { if (listed.delete(id)) persistInventory(); };
+  if (inventoryLoaded) forget(); else void sitesReady.then(forget);
   clearRecordRequest(id);
-  for (const [key, value] of lostMeetings) if (value.tabId === id) lostMeetings.delete(key);
   if (!sessions.has(id) && ![...frames].some(f => f.tabId === id)) { notifyControl(); return; }
   setPageState(id, "closed");
   for (const frame of frames) if (frame.tabId === id) { frame.sourceCount = 0; frame.heard = false; }
@@ -1189,22 +1007,47 @@ chrome.tabs.onRemoved.addListener(id => {
   if (session?.keepOnNavigation) armClosedWatchdog(session);
   notifyControl();
 });
-function tabUpdated(id, change) {
-  if (!identitiesHydrated) { void recovery.then(() => tabUpdated(id, change)); return; }
-  if (typeof change.url === "string" && callGenerations.has(id)) {
-    const info = callInfo(id);
-    if (info.url !== null && info.url !== callAddress(change.url)) callChanged(id, callAddress(change.url));
-    info.url = callAddress(change.url);
-  }
-  if (change.status === "loading") {
-    for (const [key, value] of lostMeetings) if (value.tabId === id) lostMeetings.delete(key);
-    if (sessions.has(id) || [...frames].some(f => f.tabId === id)) setPageState(id, "navigating");
-    for (const frame of frames) if (frame.tabId === id) { frame.sourceCount = 0; frame.heard = false; frame.obsolete = true; frame.obsoleteEpoch++; }
-    void verifyCurrentFrames(id);
-  } else if (change.status === "complete") void verifyCurrentFrames(id);
-  if (change.status || change.title !== undefined || change.url !== undefined) notifyControl();
+function replaceDocument(tabId, id, url) {
+  const prior = documents.get(tabId);
+  if (prior?.id === id) return;
+  if (activeCalls.has(tabId)) updateCall(tabId, undefined,
+    callAddress(prior?.url ?? listed.get(tabId)?.url) === callAddress(url) ? "reloaded" : "navigated");
+  documents.set(tabId,{id,url});
+  if (sessions.has(tabId)) setPageState(tabId,"navigating");
+  for (const frame of frames) if (frame.tabId === tabId && frame.browserDocumentId !== id) frame.obsolete = true;
 }
-chrome.tabs.onUpdated.addListener(tabUpdated);
+chrome.webNavigation.onCommitted.addListener(details => {
+  if (details.frameId !== 0) {
+    for (const frame of frames) if (frame.tabId === details.tabId && frame.frameId === details.frameId &&
+        frame.browserDocumentId !== details.documentId && !frame.obsolete) {
+      frame.obsolete = true;
+      if (frame.callId) refreshCall(details.tabId);
+      notifyControl();
+    }
+    if (["about:blank","about:srcdoc"].includes(details.url)) void connectTabOnDemand(details.tabId);
+    return;
+  }
+  replaceDocument(details.tabId, details.documentId, details.url);
+  notifyControl();
+});
+chrome.webNavigation.onHistoryStateUpdated?.addListener(async details => {
+  if (details.frameId !== 0) return;
+  await sitesReady;
+  const prior = documents.get(details.tabId);
+  if (prior?.id === details.documentId) prior.url = details.url;
+  if (lookup(details.url) && ![...frames].some(frame => frame.tabId === details.tabId &&
+      frame.browserDocumentId === details.documentId && relayReady(frame))) await connectTabOnDemand(details.tabId);
+});
+chrome.tabs.onUpdated.addListener((id, change, tab) => {
+  if (change.url || change.title !== undefined || change.status === "complete") {
+    const changed = () => {
+      if (tab && rememberTab(tab)) { persistInventory(); notifyControl(); }
+      else if (sessions.has(id) || activeCalls.has(id)) notifyControl();
+    };
+    if (inventoryLoaded) changed(); else void sitesReady.then(changed);
+  }
+  if (change.audible === true) void connectTabOnDemand(id);
+});
 
 // --- Control plane & producers ---
 
@@ -1223,56 +1066,32 @@ function controlStatus(tabId = null) {
   packet.browserHealth = browserHealth();
   return packet;
 }
-async function meetings({verified=false}={}) {
-  const counts = new Map();
-  for (const frame of frames) if (relayReady(frame) && frame.sourceCount > 0) counts.set(frame.tabId, Math.min(4096, (counts.get(frame.tabId) || 0) + frame.sourceCount));
-  for (const session of sessions.values()) if (!counts.has(session.tabId)) counts.set(session.tabId, 0);
-  const tabs = await Promise.all([...counts].sort(([a], [b]) => Number(sessions.has(b)) - Number(sessions.has(a)) || a - b).slice(0, 100).map(async ([tabId]) => {
-    try { return [tabId, await chrome.tabs.get(tabId)]; }
-    catch { return [tabId, null]; }
-  }));
-  const found = tabs.map(([tabId, tab]) => {
-    try {
-      const session = sessions.get(tabId);
-      if (!session && tabReadiness(tabId)?.state !== "ready") return null;
-      const known = !!tab && /^https?:/.test(tab.url || "");
-      if (!known) tab = session?.lastTab;
-      if (!tab || !/^https?:/.test(tab.url || "")) return null;
-      if (session && known) session.lastTab = { ...tab };
-      if (known && callInfo(tabId).url === null) callInfo(tabId).url = callAddress(tab.url);
-      // A can reload after its lookup finishes while B's is still pending.
-      // Collect every row's current evidence synchronously after ALL lookups.
-      const current = [...frames].filter(frame => frame.tabId === tabId && relayReady(frame) && frame.sourceCount > 0 &&
-        (!verified || frame.observerDocumentStart===true && frame.nativeSourceVerified===true &&
-          (frame.frameId===0 || frame.mainFrame===mainFrame(tabId))));
-      const sourceCount = known ? Math.min(4096, current.reduce((total, frame) => total + frame.sourceCount, 0)) : session.lastSourceCount;
-      if (session && known) session.lastSourceCount = sourceCount;
-      if (!sourceCount && !sessions.has(tabId)) return null;
-      const heard = current.some(frame => frame.heard);
-      return { tabId, title: [...(tab.title || "Meeting")].slice(0, 200).join(""), url: new URL(tab.url).href.slice(0, 2048), sourceCount, heard, sourceCountKnown: known, ...(verified ? {browserDocumentId:mainFrame(tabId)?.browserDocumentId} : {}), documentGeneration: documentFor(tabId), callGeneration: callInfo(tabId).generation, pageState: pageState(tabId) };
-    } catch { return null; }
-  });
-  return { type: "meetings", meetings: found.filter(Boolean) };
+async function meetings({callsV2 = false} = {}) {
+  const rows = [];
+  const ids = new Set([...sessions.keys(), ...listed.keys(), ...[...frames].filter(frame => !frame.obsolete).map(frame => frame.tabId)]);
+  for (const tabId of ids) {
+    const current = [...frames].filter(frame => !frame.obsolete && frame.tabId === tabId);
+    const tab = listed.get(tabId) || current[0]?.port.sender.tab || sessions.get(tabId)?.lastTab;
+    if (!tab?.url || pageState(tabId) === "closed" && !sessions.has(tabId)) continue;
+    const site = lookup(tab.url) || lookup(current[0]?.browserUrl);
+    const sourceCount = Math.min(4096, current.reduce((sum, frame) => sum + frame.sourceCount, 0));
+    if (!callsV2 && !sourceCount && !sessions.has(tabId)) continue;
+    const callId = activeCalls.get(tabId);
+    const hook = mainFrame(tabId)?.hookReady ? "ready" : unavailable.has(tabId) ? "unavailable" : "pending";
+    rows.push({tabId,title:[...(tab.title || "Meeting")].slice(0,200).join(""),url:tab.url.slice(0,2048),sourceCount,
+      heard:!!callId, sourceCountKnown:true, pageState:pageState(tabId),
+      ...(callsV2 ? {hook, ...(site?.service ? {service:site.service} : {}), ...(callId ? {callId} : {})} :
+        {documentGeneration:documentFor(tabId), callGeneration:callId || documentFor(tabId)})});
+    if (rows.length === 100) break;
+  }
+  return {type:"meetings", meetings:rows};
 }
-// What the popup offers as "reload" must be exactly what the worker accepts: a broken meeting row, a relay
-// whose hook never answered (incompatible or missing), or a healthy relay injected after the page loaded
-// (observerDocumentStart false) on a tab that really carries meeting sources.
-const repairedRelay = tabId => { const frame = mainFrame(tabId); return !!frame && relayReady(frame) && frame.observerDocumentStart === false && frame.sourceCount > 0; };
-const hooklessRelay = tabId => { const frame = mainFrame(tabId); return !!frame && frame.relayAlive === true && !frame.checking && !relayReady(frame); };
 // A popup Stop names the tab and capture it displayed; it never stops a different or newer recording.
 async function stopFromPopup(message) {
   if (!Number.isSafeInteger(message.tabId)) return stop(); // Legacy untargeted Stop (fixtures).
   const session = sessions.get(message.tabId);
   if (!session || (typeof message.captureId === "string" && session.token !== message.captureId)) throw refused("That recording already ended.", "gone");
   return stop(session);
-}
-async function reloadMeetingTab(tabId, {repaired = false} = {}) {
-  if (sessions.has(tabId) || pendingStarts.has(tabId)) throw refused("Stop and save the recording before reloading its tab.", "busy");
-  if (popupRecordRequest(tabId)) throw refused("Wait for the recording request to finish before reloading its tab.", "busy");
-  const health = browserHealth().tabs.find(tab => tab.tabId === tabId);
-  if (health?.state !== "reloadRequired" && !(repaired && (repairedRelay(tabId) || hooklessRelay(tabId)))) throw refused("That meeting tab does not need a reload.", "gone");
-  await chrome.tabs.reload(tabId);
-  tabUpdated(tabId, {status:"loading"});
 }
 async function controlCommand(command, intent = {}) {
   if (command.action !== "start" && command.action !== "stop") return controlCommandBody(command, intent);
@@ -1283,13 +1102,12 @@ async function controlCommandBody(command, intent = {}) {
   await recovery;
   if (intent.cancelled) throw new Error("Recording could not start.");
   if (command.action === "reloadTab") {
-    await reloadMeetingTab(command.tabId);
-    return controlStatus();
+    throw refused("That meeting tab does not need a reload.", "gone");
   }
   if (command.action === "start") {
     if (startBusy(command)) throw refused("A recording is already running. Stop it before starting another.", "busy");
-    requireTrackReadiness(command.tabId);
-    if (![...frames].some(frame => frame.tabId === command.tabId && relayReady(frame) && frame.sourceCount > 0))
+
+    if (![...frames].some(frame => frame.tabId === command.tabId && relayReady(frame) && (appControl.callsV2 || frame.sourceCount > 0)))
       throw refused("No audio is available from that meeting yet.", "noSources");
     await start("tracks", command.tabId, { independent: command.independent === true,
       captureLocal: command.captureLocal, microphone: command.microphone, keepOnNavigation: command.keepOnNavigation, expectedCallGeneration: command.callGeneration, resumeCapture: command.resumeCapture, requestId: command.requestId, resumeIntent: intent });
@@ -1320,32 +1138,16 @@ chrome.runtime.onConnect.addListener(port => {
 });
 function notifyPopups() { for (const port of [...popupPorts]) { try { port.postMessage({type: "changed"}); } catch { popupPorts.delete(port); } } }
 function notifyControl() { appControl.publish(); notifyPopups(); }
-const signalProducer = new CallSignalProducer({identity:()=>browserInstance,tabs:chrome.tabs,frames:()=>frames,
-  current:frame=>frames.has(frame) && mainFrame(frame.tabId) === frame && relayReady(frame) && pageState(frame.tabId) === 'present',adapters:signalAdapters});
-const genericProducer = new GenericCallEvidenceProducer({identity:()=>browserInstance,tabs:chrome.tabs,frames:()=>frames,
-  current:frame=>frames.has(frame)&&mainFrame(frame.tabId)===frame&&relayReady(frame)&&pageState(frame.tabId)==='present',
-  currentSource:frame=>frames.has(frame)&&relayReady(frame)&&pageState(frame.tabId)==='present'&&
-    (frame.frameId===0?mainFrame(frame.tabId)===frame:!!mainFrame(frame.tabId)&&(!frame.mainFrame||frame.mainFrame===mainFrame(frame.tabId))),
-  executeScript:request=>chrome.scripting.executeScript(request),callIdentity:frame=>callInfo(frame.tabId).generation,
-  onNativeRead:(frame,native)=>{frame.nativeSourceVerified=true;adoptDiscovery(frame,{documentGeneration:native.documentGeneration,callGeneration:native.hookGeneration,
-    sourceCount:native.sourceCount,heard:native.heard})}});
-const controlCapabilities = ["independent-sessions-v1", "call-evidence-v1", "page-state-v1", "multi-stream-v1", "resume-capture-v1", "heartbeat-v1", "tab-readiness-v1", "sender-me-v1", "popup-record-v1"];
+const controlCapabilities = ["independent-sessions-v1", "calls-v2", "page-state-v1", "multi-stream-v1", "resume-capture-v1", "heartbeat-v1", "tab-readiness-v1", "sender-me-v1", "popup-record-v1"];
 const appControl = new AppControl({
   changed: () => { pruneRecordRequests(); notifyPopups(); },
-  runtime: chrome.runtime, alarms: chrome.alarms, busy: startBusy, capabilities: controlCapabilities, signalSnapshot:options=>options.verified?genericProducer.snapshot(options):signalProducer.snapshot(), identity: () => ({extensionVersion,extensionInstance,...companionDiagnostics}), cancelPending: cancelPendingStart,
-  signalFinalize:(value,options)=>{
-    if (!options.verified) return value;
-    const finalized = genericProducer.finalize(value);
-    recordEvidenceSnapshot(finalized);
-    return finalized;
-  },
+  runtime: chrome.runtime, alarms: chrome.alarms, busy: startBusy, capabilities: controlCapabilities, identity: () => ({extensionVersion,extensionInstance,...companionDiagnostics}), cancelPending: cancelPendingStart,
   snapshot: async options => { await recovery; return [await meetings(options), controlStatus()]; },
   command: controlCommand,
   // D-1401: the reconnect churn budget outlives an evicted worker (Chrome clears it with the browser session).
   budgetStore: { load: async () => (await chrome.storage.session.get("cassiniControlBudget")).cassiniControlBudget,
                  save: value => chrome.storage.session.set({cassiniControlBudget: value}) }
 });
-void Promise.all([identityReady,diagnosticsReady,browserIdentityReady]).then(() => {
-  if (browserInstance) controlCapabilities.push('call-signals-v1','verified-auto-admission-v1');
+void Promise.all([identityReady,diagnosticsReady,sitesReady]).then(() => {
   appControl.start();
 });

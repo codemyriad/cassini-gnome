@@ -202,12 +202,9 @@ jobs:
           node --test tests/rtc-topology-probe.test.mjs
           timeout 240 node tests/nextcloud-talk.mjs
           timeout 240 node tests/nextcloud-popup-open.mjs
-      - name: Recover verified detection during >120 s 5-source Talk call (D-1363)
+      - name: Recover the calls-v2 inventory during a five-source Talk call
         working-directory: protocol
         run: NEXTCLOUD_TEST_CALL_URL="$NEXTCLOUD_TEST_RECOVERY_CALL_URL" timeout 360 node tests/nextcloud-talk-recovery.mjs
-      - name: Measure generic RTC positives, negatives and semantic ambiguity
-        working-directory: protocol
-        run: timeout 240 node tests/rtc-evidence-observations.mjs
       - name: Preserve Talk service logs
         if: always()
         run: |

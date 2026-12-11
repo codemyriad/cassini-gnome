@@ -1,3 +1,4 @@
+import {enableFixtureSite} from './support/enable-fixture-site.mjs';
 // Real BFCache navigation with the shipped hook/relay/worker. No fake lifecycle
 // events, RTC objects or discovery messages. The retained case uses private
 // native hosts and generated peers; no installed host or real device is used.
@@ -72,6 +73,7 @@ try {
    '--enable-features=DisconnectExtensionMessagePortWhenPageEntersBFCache','--disable-audio-output','--autoplay-policy=no-user-gesture-required','--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns']
  });
  worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
+ await enableFixtureSite(context,id,`http://127.0.0.1:${server.address().port}`);
  assert.equal(new URL(worker.url()).host,id);
  browserSession=await context.browser().newBrowserCDPSession();
  const targets=(await browserSession.send('Target.getTargets')).targetInfos;
@@ -135,17 +137,14 @@ try {
  const status=()=>popup.evaluate(tabId=>chrome.runtime.sendMessage({target:'background',type:'status',tabId}),initial.tabId);
  let started;
  if(retained) {
-  // Explicit native Start with a real connected receive slot. It has no RTP yet,
-  // so the page allocates no capture context that could block BFCache eligibility.
+  // A calls-v2 host can start on a ready meeting page before its first peer.
+  // Leave the page quiescent for BFCache and deliver remote PCM after restore.
+  await observed('native',()=>events.some(e=>e.type==='hello'),'control hello');
+  control.write(JSON.stringify({type:'configure',capabilities:['calls-v2']})+'\n');
+  await observed('native',()=>events.some(e=>e.type==='configured'&&e.capabilities.includes('calls-v2')),'calls-v2 configured');
   remote=await context.newPage();await remote.goto(`http://127.0.0.1:${server.address().port}/peer`);
-  await connectReceiveSlots(page,remote,[null]);
-  await observed('native',()=>events.filter(e=>e.type==='meetings').at(-1)?.meetings.some(m=>m.tabId===initial.tabId&&m.sourceCount===1),'real receiving-slot inventory');
   started=await command('bfcache-start','start',initial.tabId);report.started=started.status;
   assert.equal((await status()).recording,true);
-  // Cache eligibility requires quiescent page APIs. Native session retention is
-  // still real; this is not a claim of uninterrupted PCM from a frozen page.
-  await page.evaluate(()=>topologyPeer.close());
-  await remote.evaluate(async()=>{topologyRemote.peer.close();await topologyRemote.audio.close()});
  }
  // POST creates a distinct document while preserving the normalized call URL.
  // A different call address would intentionally end the capture under policy.
@@ -209,7 +208,7 @@ try {
   assert.ok(pcm.subarray(44).some(byte=>byte!==0),'real generated remote PCM must reach the retained native folder');
   const results=events.filter(e=>e.type==='result'&&e.status?.path===started.status.path);
   assert.equal(results.filter(e=>e.requestId==='bfcache-start').length,1);assert.equal(results.filter(e=>e.requestId==='bfcache-stop').length,1);
- } else {assert.equal(report.status.recording,false);assert.equal(report.status.browserHealth.state,'idle');}
+ } else {assert.equal(report.status.recording,false);assert.equal(report.status.browserHealth.state,'ready');}
  assert.deepEqual(pageErrors,[]);
  assert.deepEqual(logs.filter(s=>/Unchecked runtime\.lastError/i.test(s)),[],'receiving endpoint must consume the BFCache callback error');
  console.log('PASS real BFCache '+mode+': persisted pageshow, same document/hook, fresh relay, preserved session policy and no unchecked port error');

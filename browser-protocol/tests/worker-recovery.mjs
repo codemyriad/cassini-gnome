@@ -1,3 +1,4 @@
+import {enableFixtureSite} from './support/enable-fixture-site.mjs';
 // Loaded MV3 worker lifecycle. Default fixture host is portable; either app may
 // set CASSINI_NATIVE_HOST to run this same adapter against its installed host.
 import assert from 'node:assert/strict';
@@ -43,6 +44,7 @@ try {
   const hosts = path.join(profile, 'NativeMessagingHosts');
   await mkdir(hosts, { recursive: true });
   await writeFile(path.join(hosts, 'io.codemyriad.cassini.json'), JSON.stringify({ name: 'io.codemyriad.cassini', description: 'Cassini worker test', path: path.resolve(host), type: 'stdio', allowed_origins: [`chrome-extension://${id}/`] }));
+  await enableFixtureSite(context,id,`http://127.0.0.1:${server.address().port}`);
   const meetingPage = await context.newPage();
   const errors = [];
   meetingPage.on('pageerror', error => errors.push(error.message));
