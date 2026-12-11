@@ -1,17 +1,29 @@
-(() => {
-  if (!window.RTCPeerConnection || globalThis.__cassiniPageHook) return;
+((install) => {
+  // MAIN-world capability lookups and installation can throw on page-owned proxies.
+  try { install(); } catch { /* Leave the hook unavailable in this frame. */ }
+})(() => {
+  "use strict";
+  if (globalThis.__cassiniPageHook) return;
+  const peerProperty = Object.getOwnPropertyDescriptor(window, "RTCPeerConnection");
+  const original = peerProperty?.value;
+  if (typeof original !== "function" || !peerProperty.writable) return;
+  const prototype = original.prototype;
+  const constructor = Object.getOwnPropertyDescriptor(prototype, "constructor");
+  if (!constructor?.configurable || typeof constructor.value !== "function") return;
   // Revision 2 excludes display-share audio from Me and gates sender mute on the render clock.
   // Revision 3 (0.2.28) follows microphone and display lineage through WebAudio, here and in the
   // document-start collector, so automatic recording works on pages that process the microphone.
   // The relay refuses an older hook still alive in a page opened before an update (reload required).
   // Revision 4 (0.2.43) requires microphone provenance for a Me source.
   const hookRevision = 4;
-  globalThis.__cassiniPageHook = {protocol:1, revision:hookRevision};
   const peers = new Set(), closedPeers = new WeakSet();
-  const original = window.RTCPeerConnection;
   // Capture before wrapping: hook reads must never register peers recursively.
-  const methods = Object.fromEntries(["close", "getStats", "getReceivers", "getSenders", "getTransceivers", "createOffer", "createAnswer", "setLocalDescription", "setRemoteDescription", "addTrack", "addTransceiver"]
-    .map(name => [name, original.prototype[name]]));
+  const methods = Object.create(null);
+  for (const name of ["close", "getStats", "getReceivers", "getSenders", "getTransceivers", "createOffer", "createAnswer", "setLocalDescription", "setRemoteDescription", "addTrack", "addTransceiver"]) {
+    const property = Object.getOwnPropertyDescriptor(prototype, name);
+    if (!property?.writable || typeof property.value !== "function") return;
+    methods[name] = property.value;
+  }
   const getTransceivers = pc => Reflect.apply(methods.getTransceivers, pc, []);
   const getSenders = pc => Reflect.apply(methods.getSenders, pc, []);
   const closed = pc => closedPeers.has(pc) || pc.signalingState === "closed" || pc.connectionState === "closed";
@@ -478,9 +490,9 @@
   window.RTCPeerConnection = new Proxy(original, {
     construct(target, args, newTarget) { const pc = Reflect.construct(target, args, newTarget); remember(pc, true); return pc; }
   });
-  Object.defineProperty(original.prototype, "constructor", {value:window.RTCPeerConnection, writable:true, configurable:true});
+  Object.defineProperty(prototype, "constructor", {value:window.RTCPeerConnection, writable:true, configurable:true});
   if (window.webkitRTCPeerConnection === original) window.webkitRTCPeerConnection = window.RTCPeerConnection;
-  original.prototype.close = function (...args) {
+  prototype.close = function (...args) {
     retirePeer(this);
     const value = Reflect.apply(methods.close, this, args);
     discover();
@@ -489,7 +501,7 @@
   // Recovery for connections created by a cached constructor or before the extension loaded.
   for (const name of ["getStats", "getReceivers", "getSenders", "getTransceivers", "createOffer", "createAnswer", "setLocalDescription", "setRemoteDescription", "addTrack", "addTransceiver"]) {
     const method = methods[name];
-    original.prototype[name] = function (...args) {
+    prototype[name] = function (...args) {
       remember(this);
       const generation = callGeneration;
       const value = Reflect.apply(method, this, args);
@@ -876,4 +888,5 @@
       }
     }
   });
-})();
+  globalThis.__cassiniPageHook = {protocol:1, revision:hookRevision};
+});

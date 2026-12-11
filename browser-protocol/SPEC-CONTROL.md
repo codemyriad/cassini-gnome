@@ -6,6 +6,9 @@ persistent Native Messaging connection to **io.codemyriad.cassini.control**; PCM
 uses **io.codemyriad.cassini**, one connection per recording. Either host may be missing
 without breaking the other. Losing control never stops or deletes a recording.
 
+**D-1441:** a connection that configures `calls-v2` follows "Simple call signals" at the
+end of this document, which replaces the call evidence, D74 and D80.3 rules on it.
+
 ## Transport and trust
 
 Use native-endian uint32 byte length + UTF-8 JSON, 1–524288 bytes, exactly framed, stdout
@@ -17,7 +20,7 @@ not globally unique. The broker must namespace peers and route commands to the r
 
 A local broker uses a user-only Unix socket (0600 in a 0700 directory; GNOME's default is
 $XDG_RUNTIME_DIR/cassini/browser.sock), or equivalently protected IPC. Validate ownership
-and peer identity; do not expose a TCP listener. Production broker IPC is platform-owned.
+and peer identity; do not expose a TCP listener. The IPC mechanism is platform-owned. All hosts follow the lifecycle rules below.
 Conformance uses an isolated socket with NDJSON envelopes and CASSINI_CONTROL_SOCKET;
 a host launcher may adapt its private IPC to this test interface. It must not use or touch
 the user's running app/socket, desktop, tabs, devices or recordings.
@@ -26,6 +29,115 @@ the user's running app/socket, desktop, tabs, devices or recordings.
 gets tab metadata from Chrome. A page's reports are advisory discovery hints, not verified
 participant identities or permission to record. Audio commands retain the existing token
 and request checks. An untrusted page cannot send management commands through its relay.
+
+## Host and broker lifecycle
+
+There is one browser service (broker) per OS user across installations, browser
+profiles and client types. The listening service wins. A client connects to it;
+if no service is available, a candidate may start one. Election and publication
+of the endpoint must exclude competing candidates, including during startup.
+A losing candidate connects to the incumbent or exits without disturbing it.
+
+The app watcher, control and audio native hosts, Settings, setup, audio proxy
+and app updater all follow the same rule. They check a single integer
+app↔service protocol version, independent of the extension wire version.
+A compatible service accepts clients from other builds and installations.
+On incompatibility the client reports that status and leaves the service and its
+endpoint running. Neither a version mismatch nor a build identity grants a
+client permission to terminate a service, even an idle one.
+
+The service alone initiates orderly shutdown: on explicit user quit, on idle
+timeout, or when idle after detecting a change to **its own** installation.
+Active recording or capture work prevents an idle shutdown. An update to a
+different installation has no bearing on the running service.
+
+After winning election and before expensive initialization, every candidate
+checks and charges the same persistent service-start budget. Admit at most
+three starts in the rolling interval (now − 60 s, now], including orderly
+relaunches and crashes before endpoint publication. An incumbent accepts
+connections independently of the budget. On refusal, exit cheaply and report
+temporary service unavailability to the caller. A refused attempt consumes no
+admission and never extends a hold.
+
+The endpoint owns the budget location across installations. For a Unix socket,
+append the literal suffix `.start-budget.json` to the full socket path. Keep
+the file user-only (0600) in the endpoint's user-only directory, including
+across socket removal. Other IPC transports must map their common per-user
+endpoint to an equivalently protected persistent record. In conformance all
+launchers derive the file from `CASSINI_CONTROL_SOCKET` by the same suffix
+rule. Only the endpoint is supplied to clients. Serialize budget updates with
+endpoint election/ownership and atomically replace the complete UTF-8 JSON
+record defined by `schemas/service-start-budget.schema.json`.
+
+A missing or malformed v1 record starts fresh (empty admissions, zero hold
+duration and deadline, no pending start). A positive integer version other
+than 1 takes precedence over v1 validation: refuse new starts and preserve the
+record for a compatible reader. Timestamps are Unix epoch milliseconds.
+Apply these rules at the common start point even if callers ignore retry delays:
+
+1. Under election, recover the previous owner's pending start, if any. An
+   abrupt exit without a recorded end counts as a short end **at admission**,
+   regardless of when the next candidate discovers it. Consume the pending
+   entry exactly once. Disregard future admissions and future end times.
+2. Clamp a remaining hold longer than 5 min to now + 5 min and persist the
+   corrected deadline even on refusal. At or after 60 s of quiet following the
+   hold deadline, clear the backoff. Admit only if the deadline has passed
+   (equality permits admission) and fewer than three recent admissions remain.
+3. Before launch, persist the pruned admissions plus this start and a pending
+   entry with its admission time and the hold duration to apply on a short
+   end. During backoff this duration is twice the previous hold, capped at
+   5 min. Outside backoff it is 30 s for the third admission in the window
+   and zero otherwise. A zero duration starts no episode.
+4. On a recorded short exit, consume the pending entry and set the duration
+   and deadline from its saved duration and the actual end time (both fields
+   zero for no hold). Recovery in step 1 applies this same transition. A
+   future end is discarded without imposing its hold. A service still running
+   at 60 s of elapsed life atomically writes its healthy mark by clearing
+   `pending` and both hold fields, retaining the admissions. Absence of that
+   mark leaves the short-end rule in force, including after a crash.
+
+Examples of platform mechanisms (non-normative):
+
+| Platform | Example |
+| --- | --- |
+| Linux | User-only Unix socket with election under `flock`. |
+| macOS | Per-user launchd LaunchAgent with single-instance launch and `ThrottleInterval`. |
+| Windows | User-protected named pipe with `FILE_FLAG_FIRST_PIPE_INSTANCE` to exclude a second creator. |
+
+`conformance/control/host-lifecycle-vectors.json` supplies scenarios for GNOME
+and future macOS and Windows hosts. Each case starts with a fresh private
+endpoint (`CASSINI_CONTROL_SOCKET` or platform adapter) and isolated persistent
+state shared by both synthetic installations. Drive the real entry points using
+the indicated logical times in milliseconds. Count admissions before initialization,
+observe endpoint ownership by service **instance** across steps, and instrument
+client termination attempts (including unsuccessful ones). Keep the incumbent
+available across the convergence, election and mismatch probes with idle timeout
+disabled for the fixture. In each convergence round, exercise each listed client first from one installation
+and then from the other. The two installations share a protocol unless overridden.
+In the budget cases, seed the endpoint-derived file with `stored` when
+present. Alternate installations in fresh processes. By default an admitted
+service crashes before listening without writing an end. With `livedMs` it
+runs for that elapsed time, writing the healthy mark when due. It records
+its end at admission + lifetime unless `abruptExit` skips exit cleanup. Check
+any `expectHoldUntilMs` on disk immediately after the probe. Each
+`serviceBudgetLoops` case stands for an attempt at every multiple of `everyMs`
+from 0 through `untilMs`, admitted exactly at `expectAdmittedAtMs`. With
+`retiredByNextAttempt`, each admitted service is retired by the other
+installation's client at the next attempt (`livedMs` = `everyMs`, end recorded);
+otherwise it crashes before listening. These loops are D-1401's two regressions:
+identities that keep retiring each other, and a service that dies at startup.
+
+`python3 conformance/control/run-service-budget.py LAUNCHER [ARG...]` drives
+these budget cases through a host launcher, one fresh `LAUNCHER service` process
+per attempt. It supplies `CASSINI_CONTROL_SOCKET`, `CASSINI_INSTALLATION`, the
+logical clock `CASSINI_BUDGET_CLOCK_MS` and, for an admitted start,
+`CASSINI_BUDGET_LIVED_MS` and `CASSINI_BUDGET_ABRUPT_EXIT=1` from the probe. The
+launcher prints one JSON line `{"admitted": bool}` after the budget check and
+exits; an optional `retryAfterMs` must not promise a wait that a later admission
+in the case undercuts. The runner checks the endpoint-derived record (0600,
+schema-valid, newer versions byte-for-byte untouched) after every attempt.
+`conformance/control/service_budget.py` is a stdlib reference of the record and
+its transitions, and `service-budget-fixture.py` is a reference launcher.
 
 ## Messages
 
@@ -91,11 +203,14 @@ extension message types. The extension sends no unsolicited message types beyond
 listed; new types are replies to app-initiated, capability-gated requests (for example
 `pong`, see heartbeat-v1), or user asks sent only after the app opted in on that
 connection (`recordRequest`, see popup-record-v1). A missing host uses
-bounded 1–30 second retry plus a one-minute alarm that survives MV3 worker idling; do not use
+bounded 1–30 second retry plus a one-minute alarm that survives MV3 worker idling, both
+subject to the churn budget (see "Reconnect and replacement budget"); do not use
 Chrome-150-only alarm persistence options. Permissions added: tabs (background metadata),
 alarms (reconnect). The minimum remains Chrome 116.
 
 ## Page discovery interface (GNOME owns page-hook.js)
+
+> Superseded on a `calls-v2` connection by "Simple call signals (`calls-v2`, D-1441)".
 
 Background/relay sends `{channel:"cassini-control",type:"discover"}` independent of any
 recording token. Page hook answers and publishes count or evidence changes with
@@ -286,6 +401,10 @@ rather than ready. Revision 4 (extension 0.2.43) requires observed microphone pr
 a local span. An existing processed microphone span can stay open through input mute,
 with muted PCM gated until microphone audio returns. Without the capability an app keeps sending
 `captureLocal: false` and records Me from its own microphone, as before.
+
+Starting with extension 0.2.44, the revision 4 hook checks the peer methods before
+wrapping them. If a required method is missing or exposed through an accessor,
+the frame does not advertise a ready hook.
 
 When an independent recording stops because its page/PCM path was lost, its stop
 message adds `failureReason: "lost"`; an explicit Stop omits it. The platform can
@@ -735,6 +854,36 @@ companion example: control lost at 25 s and computer-sound fallback at 27 s;
 the audio transport closed at 45 s (`PCM_STALE_AFTER`); `pageGone` at 145 s if the browser never
 returns, or restoration once it returns with a new audio transport.
 
+## Extension reconnect budget (D-1401; extension 0.2.45)
+
+A host, broker service or connection that keeps going away must never turn into a
+relaunch loop. On 2026-12-10 two installations each replaced the other's browser
+service about 2.5 times a second; every control connection lived long enough for a ping,
+the ping reset the extension's retry to 1 s, and Chrome relaunched the control host each
+time. The ordinary 1–30 s retry and its reset on a ping or command stay as they are; on
+top of them a churn budget bounds extension reconnects:
+
+- Every connection that ends, and every launch or spawn that fails or exits, before
+  `HEALTHY_AFTER` (60 s) of life is a short end. `CHURN_LIMIT` (3) short ends within
+  `CHURN_WINDOW` (60 s) trip the budget. From then on every short end holds the next
+  attempt for `HOLD_BASE` (30 s), doubling up to `HOLD_MAX` (5 min). One connection that
+  lives `HEALTHY_AFTER`, or `HEALTHY_AFTER` of quiet after the last hold ended, clears it.
+  A ping or command does not: a flapping peer answers pings too.
+- The state is wall-clock milliseconds, persisted so it survives a process or MV3
+  worker restart (the extension uses `storage.session`, key `cassiniControlBudget`). A missing or malformed
+  record is a fresh budget; ends in the future do not count; a hold that a backwards clock
+  left longer than `HOLD_MAX` is clamped when checked, and the clamped record is
+  persisted. Nothing connects (start, retry or alarm) until the persisted record is loaded.
+- The extension waits `max(retry delay, hold)` before `connectNative`, and its one-minute
+  alarm does not connect while a hold lasts. It logs one console warning per episode
+  (no path, URL or identifier), not one per reconnect.
+
+Service admission follows “Host and broker lifecycle” above.
+
+Literal cases: `conformance/control/reconnect-budget-vectors.json`, independent oracle
+`reconnect_budget.py`. `ended` steps record an end and its lifetime; `check` steps reload
+the persisted record (or a literal `stored` one) and give the remaining hold.
+
 ## Result codes (D58 / R79; extension 0.2.10)
 
 An `ok:false` result MAY carry `code`, a string matching `^[A-Za-z]{1,32}$` as a whole
@@ -779,6 +928,8 @@ reach the app as a later source failure (`captureOutcome failed`, P10), not on a
 Shared wire cases: the `wire` list in `conformance/refusals/writer.json`.
 
 ## Tab readiness (`tab-readiness-v1`, extension 0.2.17)
+
+> Superseded on a `calls-v2` connection by "Simple call signals (`calls-v2`, D-1441)".
 
 Native control connectivity does not prove that an open meeting tab can reach the
 worker. Chromium can leave an old isolated content-script realm behind when the
@@ -1242,6 +1393,8 @@ and a new Start still waits for the old hook's stopped/flush acknowledgement.
 
 ## D74 call signals and remote-audio classification
 
+> Superseded on a `calls-v2` connection by "Simple call signals (`calls-v2`, D-1441)".
+
 Extension0.2.25 first increment implements connection-scoped negotiation, stable
 profile identity, snapshots and the generic trusted-adapter/classification boundary.
 The ONLY production descriptor is web.whatsapp.com: mixed design, ALWAYS unknown/
@@ -1442,6 +1595,8 @@ GNOME/Mac adoption requires deliberate broker/policy/renderer tests, not just a 
 No extension/native runtime or capability advertisement changes in this draft.
 
 ## D80.3: verified generic automatic admission and explicit document binding
+
+> Superseded on a `calls-v2` connection by "Simple call signals (`calls-v2`, D-1441)".
 
 This proposed additive amendment separates source observation from automatic
 admission. It is not implemented by companion0.2.25. Do not ship a blanket
@@ -1933,3 +2088,238 @@ addition alone is not a backwards-compatible security fix. Confirm version pairi
 first publication/pre-ack, reconnect/downgrade and explicit manual behavior in the
 consumer review before rollout. Canonical schemas/vectors in this PR do not enable
 any producer capability or change current app policy.
+
+## Simple call signals (`calls-v2`, D-1441)
+
+This section is controlling for every control connection that configured `calls-v2`,
+and for the extension release that implements it. It replaces, on such a connection,
+the call evidence, proof and admission machinery of "Page discovery interface"
+(`heard`), "D74 call signals", "D80.3" (including the received-media hold and
+open-popup verdict mirroring), "Tab readiness" reload requests and the popup ask
+details of `popup-record-v1`. Everything else in this document and the audio SPEC
+stays in force. Decisions (Silvio, 11 Dec 2026): **simpler call signals win**, so an
+occasional false start is accepted in exchange for far less code, CPU and breakage,
+and the "page might be forging a call" threat model is dropped; **one extension and
+one protocol** serve GNOME and macOS, with no per-platform detection variants; a
+**Linux-only PipeWire fallback** may record the browser's output and the microphone.
+
+### Where the hook runs
+
+The call hook runs only on meeting sites. A frame is hooked when **its own URL**
+matches the built-in list or a site the user enabled; nothing else gets a content
+script, timer or port. The built-in list is
+[`conformance/calls/meeting-origins.json`](conformance/calls/meeting-origins.json)
+(schema `schemas/meeting-origins.schema.json`): sites with an `id`, a display
+`service` name and Chrome match patterns in a small subset (https only; an exact
+host, `*.domain` for a domain and its subdomains, or `*` for any host only with a
+specific path such as Nextcloud Talk's `/call/*`). The list changes only with an
+extension release and is never fetched. The extension that implements `calls-v2`
+ships a byte-identical copy as `extension/meeting-origins.json` and registers its scripts from it with
+`chrome.scripting.registerContentScripts` (document start, all frames, about:blank
+and srcdoc children of a matching frame): there is no static `http(s)://*/*`
+content script. Zoom Web is deliberately absent: its media is WASM/WebTransport,
+which a hook cannot split.
+
+A user enables a **site**, the scheme and host of the current tab (every port and
+path of that host, no subdomains), with the popup action **Detect calls on this
+site** (its copy lands in the cassini-ux string catalog before the extension ships
+it). Enabled sites live in `chrome.storage.local` (at most 100) and are registered
+and unregistered at once; turning a site off detaches nothing already recording.
+A built-in match wins over a user site. `origin-vectors.json` fixes the decision for
+literal URLs; `origins.py` is its oracle.
+
+There is one hook script (the former `rtc-evidence.js` and `page-hook.js`), which
+wraps each prototype once per realm and is idempotent. Already-open tabs never
+need a reload: when a listed tab was open before install, update or enabling, the
+worker injects the hook on demand when the tab becomes audible
+(`tabs.onUpdated` `audible`) or when the user opens the popup on it. A late hook
+finds existing peer connections through the prototype methods the page keeps
+calling on them (`getStats`, `getReceivers`, `getTransceivers`, `getSenders`,
+`addIceCandidate`, `setRemoteDescription`). A hook revision change never blocks a
+recording or asks for a reload: a relay that cannot use a page's hook reports
+`hook: "unavailable"` and the app falls back (below). Under `calls-v2`
+`browserHealth.state` is never `reloadRequired`.
+
+**Push, no sweeps.** The relay pushes hook changes over its port as they happen.
+The worker makes no periodic `tabs.query`, `executeScript` or discovery alarm, and
+has nothing to do while no listed tab changes; the existing one-minute control
+reconnect alarm (subject to the reconnect budget) does no tab work. A hooked frame
+runs no periodic timer except the call-end grace below and the timers of a running
+capture.
+
+### Signals
+
+The extension reports the call of each listed tab's top frame (a subframe call,
+such as embedded Jitsi, is reported for its tab while the top frame has none):
+
+- **Start**: a peer connection in `connectionState` `"connected"` with at least one
+  live remote audio track (receiver track `readyState` `"live"` on a transceiver
+  that can receive). Packet counts, energy and a sending microphone are not
+  required: joining muted starts.
+- **End**, once started: `peersClosed` when every peer connection the hook has seen
+  has been `"closed"` for `CALL_END_GRACE_MS = 2000` (any non-closed connection,
+  including a new one, cancels it; `"disconnected"` and `"failed"` are not closed);
+  `reloaded` (the top document was replaced by the same URL without fragment) or
+  `navigated` (any other top-document replacement), at once; `tabClosed`
+  (`tabs.onRemoved`), at once. Same-document URL changes end nothing.
+- **Mute and silence never end a call**, nor does everyone else leaving while the
+  connection stays open. They are not signals at all.
+
+Each call has a `callId`: an opaque random token (1–200 UTF-8 bytes) the hook
+creates at start, so it survives a worker restart. A new call, in the same
+document or not, gets a new id. On Linux the app's PipeWire view of the browser
+holding a microphone stream is a supporting signal for the fallback only; it never
+changes these rules. `producer-vectors.json` holds the literal event timelines and
+`producer.py` their oracle; the extension must publish each event at most 500 ms
+after it is due.
+
+### Wire
+
+Hello adds the capability `calls-v2` (the envelope version stays 1). An app opts in
+on each connection with `{"type":"configure","capabilities":["calls-v2"]}`; the
+extension answers `{"type":"configured","capabilities":["calls-v2"]}` (empty when
+unsupported). `calls-v2` is exclusive: it is never configured with
+`call-signals-v1`/`verified-auto-admission-v1`, and no `callSignals` snapshot is
+sent on its connection. Reconnect starts unconfigured.
+
+`meetings` stays the one inventory. Its rows are the listed tabs (plus any
+recording tab), and on a `calls-v2` connection they add:
+
+| Field | Meaning |
+| --- | --- |
+| `service` | built-in site's service name (1–80 characters); absent for a user site |
+| `hook` | `ready` (running in the top frame), `pending` (not injected yet) or `unavailable` (blocked or incompatible) |
+| `callId` | current call (see Signals); absent when the tab has no call |
+
+`sourceCount` is the number of live remote audio tracks of the tab's connected peer
+connections, and `heard` is true exactly while `callId` is present (so a legacy
+reader of the same snapshot gets the simple signal). The extension pushes each
+transition at once, before the `meetings` snapshot that reflects it:
+
+```json
+{"type":"callStarted","tabId":2,"callId":"6f1c…"}
+{"type":"callEnded","tabId":2,"callId":"6f1c…","reason":"peersClosed"}
+```
+
+`reason` is `peersClosed`, `navigated`, `reloaded` or `tabClosed`. Events are not
+replayed on reconnect: the fresh snapshot reconciles. Popup Record and Stop on a
+`calls-v2` connection need no `recordRequests` opt-in and are answered by the
+existing `recordRequestResult`. The app already has the tab's row for title and
+URL, so a `calls-v2` Start carries `callId` when the tab has a call and none of
+`callGeneration`, `title`, `url`, `documentGeneration` or `pageState`; Stop is
+unchanged (`captureId`, or none while the Start is pending) and never carries
+`callId`. The schema accepts either Start form, never a mix:
+
+```json
+{"type":"recordRequest","requestId":"popup-1731500000000-1","action":"start","tabId":2,"callId":"6f1c…"}
+{"type":"recordRequest","requestId":"popup-1731500000000-2","action":"start","tabId":5}
+{"type":"recordRequest","requestId":"popup-1731500000000-3","action":"stop","tabId":2,"captureId":"capture-1"}
+```
+
+Page discovery messages stay counts only; a page still cannot start, stop or name
+a recording.
+
+### App policy (both apps)
+
+[`policy-vectors.json`](conformance/calls/policy-vectors.json) holds literal
+timelines and `policy.py` their independent oracle; both apps run the inputs
+against their production policy. With automatic recording on:
+
+- `callStarted` (or a snapshot row with a `callId` the app does not record) starts a
+  browser recording of that tab, one per tab, unless the user stopped that call.
+- The recording ends on its call's end signal: `peersClosed` stops as `callEnded`,
+  `navigated` as `pageGone`, `tabClosed` as `tabClosed`. `reloaded` holds it
+  `RELOAD_GRACE_MS = 30000` for the same tab's next call, which continues it in the
+  same folder; expiry stops it as `pageGone`. An end for another `callId` is ignored.
+- Losing the control link stops nothing. Every `meetings` snapshot reconciles,
+  which matters after a reconnect because events are not replayed: a recording
+  bound to a call stops as `pageGone` when its tab row is missing, and as
+  `callEnded` when the row names another call or **no call** (the call ended while
+  the link was down). A recording in a reload hold keeps its hold, and a manual
+  recording that has not adopted a call is left alone. These stops follow the
+  false-start rule below like any other signal.
+- User Stop is `reason: "user"` and suppresses that call only; a new `callId` in the
+  same tab may start. Stop and Discard also hold across routes (see the Linux
+  fallback). Manual Record works on any listed tab with automatic recording on or
+  off; a manual recording adopts the tab's next call and ends on its signals.
+- No mute, silence, packet or energy timer exists. The D33/D52 navigation timers,
+  the 120 s evidence-loss grace and the call-evidence policy do not apply.
+
+**False starts.** Every automatic start shows a notification with **Stop** and
+**Discard** (copy from the cassini-ux catalog). An automatic recording that a signal
+(not the user) ends within `FALSE_START_MS = 60000` of its start, and whose others
+audio never carried remote speech, is discarded: it goes to the Library trash, not
+the list. Remote speech is at least one second in total of 20 ms others-audio frames
+at or above −50 dBFS RMS. Manual recordings and user Stops are never discarded
+automatically.
+
+**Linux fallback (GNOME only).** When per-participant capture is unavailable
+(unlisted site, hook unavailable, WASM/WebTransport media, page not hooked yet, or
+the app-initiated whole-tab case that MV3 `tabCapture` forbids without a click),
+GNOME records the browser's PipeWire output stream and the microphone as its
+existing two-track system recording (Me / The others). With automatic recording on
+and nothing recording, it starts once the browser has held both a microphone and an
+output stream for `FALLBACK_START_MS = 2000`, and ends (`callEnded`) once it has held
+neither for `FALLBACK_END_MS = 10000`; muting keeps the output stream, so it never
+ends a call.
+
+A user Stop or Discard on **either** route blocks the fallback until the browser
+has released both its microphone and its output stream, so stopping a browser
+recording never lets the fallback record the same call. A Stop or Discard of the
+fallback, which cannot tell which call it heard, also suppresses every call the
+hook announces before that release (a late hook of the call the user just stopped);
+a call it suppresses stays suppressed.
+
+A hooked call supersedes the fallback only when the fallback is still a possible
+false start: started less than `FALSE_START_MS` ago with no speech on either track
+(local speech is the same measure on the microphone track). It is then stopped as
+`superseded`, discarded, and the browser recording starts. Any other fallback, one
+that has run for `FALSE_START_MS` or carried remote or local speech, keeps the call
+to its normal end and the hooked call is not recorded twice. macOS has no fallback
+and ignores these inputs.
+
+### Diagnostics
+
+The extension and each app keep a bounded history of the last **32** call
+transitions for diagnostics (D-1360): monotonic milliseconds since the producer
+started, a tab alias (1, 2, … in order of first appearance, never a tabId), the
+event (`hooked`, `hookUnavailable`, `callStarted`, `callEnded`, `recordingStarted`,
+`recordingStopped`, `discarded`, `fallbackStarted`) and its reason. It is part of
+Copy details. It never includes URLs, titles, call or document ids, paths or audio.
+
+### Removed under `calls-v2`
+
+The extension that implements `calls-v2` removes: the `<all_urls>` content scripts;
+the call-evidence proof, binding leases and qualification (`call-evidence-v1`
+packet votes, `webrtc-interactive` admission, native start binding, received-media
+hold); `callSignals` snapshots and `call-signals-v1`/`verified-auto-admission-v1`;
+document, hook and call generation/epoch tokens other than `callId` (Chrome's
+`documentId` may still fence a stale relay port); the in-page drift/regression
+detector unless a conformance vector shows it is needed; periodic sweeps and tab
+repair; the `popup-record-v1` opt-in round trip; and the reload requirement. Page to
+relay audio moves to a private `MessagePort` with transferable `ArrayBuffer`s (no
+`window.postMessage("*")`, no Base64 in the page, no size checks by
+`JSON.stringify`). The native audio wire (SPEC.md) is unchanged: binary frames and
+windowed acknowledgements between a native host and its service are app-internal.
+
+### Migration
+
+The envelope version stays 1, because every deployed app refuses another version;
+the `calls-v2` capability is the protocol bump. During rollout:
+
+- **New extension, old app.** The old app never configures `calls-v2`. It keeps
+  receiving `meetings` with `sourceCount` and `heard` (now the simple signal) and its
+  commands work unchanged. The extension no longer advertises `call-signals-v1` or
+  `verified-auto-admission-v1`, so an app that requires them for automatic starts
+  records manually only until it updates; its own mute timers (D-1360) also remain
+  until then.
+- **Old extension, new app.** Without `calls-v2` in hello the app does not start
+  browser recordings automatically: it offers manual Record, shows the
+  companion-update state and, on GNOME, may use the PipeWire fallback. New apps need
+  not keep the D74/D80.3 policy code.
+- GNOME vendors this repository at a pinned commit and replaces the installed
+  companion with a strictly newer version; macOS adopts it through its companion
+  update path (D-1388). Order: this contract, then the extension, then GNOME
+  (thin hosts, push to the app, PipeWire fallback), then macOS.
+
+`conformance/calls/README.md` lists the vectors and who runs them.

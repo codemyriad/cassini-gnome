@@ -1340,7 +1340,10 @@ const appControl = new AppControl({
     return finalized;
   },
   snapshot: async options => { await recovery; return [await meetings(options), controlStatus()]; },
-  command: controlCommand
+  command: controlCommand,
+  // D-1401: the reconnect churn budget outlives an evicted worker (Chrome clears it with the browser session).
+  budgetStore: { load: async () => (await chrome.storage.session.get("cassiniControlBudget")).cassiniControlBudget,
+                 save: value => chrome.storage.session.set({cassiniControlBudget: value}) }
 });
 void Promise.all([identityReady,diagnosticsReady,browserIdentityReady]).then(() => {
   if (browserInstance) controlCapabilities.push('call-signals-v1','verified-auto-admission-v1');

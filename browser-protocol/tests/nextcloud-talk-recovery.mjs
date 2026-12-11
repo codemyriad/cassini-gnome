@@ -3,7 +3,7 @@
 // (never a production room or real audio) with 1 local + 4 remote sources across:
 //   - passive/muted join (no false admission; manual Start available)
 //   - unmute -> verified active admission + recording start (no duplicate start)
-//   - sustained remote silence past the 30 s receive-hold window
+//   - sustained remote silence: the 30 s received-media hold renews active, then withdraws
 //   - remote speech return -> same-call recovery
 //   - local mute/unmute -> withdrawal and same-call recovery
 //   - control socket reconnect on the same document
@@ -20,7 +20,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {joinNextcloudTalk,talkMediaState} from '../scenarios/nextcloud-talk.mjs';
 import {openPopupForTab,recheckPopup} from './support/popup-check.mjs';
-import {RecoveryError,classifyFailure,observeActiveContinuity} from './support/nextcloud-talk-recovery-helpers.mjs';
+import {RecoveryError,classifyFailure,observeActiveContinuity,observeSilenceWithdrawal} from './support/nextcloud-talk-recovery-helpers.mjs';
 import {installRtcTopologyProbe,waitRtcTopology} from './rtc-topology-probe.mjs';
 
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -38,7 +38,9 @@ assert.notEqual(otherRoom.pathname, room.pathname, 'navigation check requires a 
 
 const artifactName = process.env.CASSINI_RECOVERY_ARTIFACT || 'nextcloud-talk-recovery.json';
 const incidentWindowMs = Number(process.env.CASSINI_INCIDENT_WINDOW_MS || 125000);
-const silenceWindowMs = Number(process.env.CASSINI_SILENCE_WINDOW_MS || 40000);
+// Failure-only bound from remote mute to unknown: 30 s received-media hold + 5 s producer
+// withdrawal bound + 5 s sampling/click slack (SPEC-CONTROL "Received-media hold").
+const silenceWithdrawalDeadlineMs = Number(process.env.CASSINI_SILENCE_WITHDRAWAL_DEADLINE_MS || 40000);
 const renewalDeadlineMs = Number(process.env.CASSINI_RENEWAL_DEADLINE_MS || 15000);
 const diagnosticOnly = process.env.CASSINI_RECOVERY_DIAGNOSTIC === '1';
 
@@ -269,6 +271,12 @@ async function setTalkMuted(page, muted) {
   }
 }
 
+// Waits (failure-only bound) until Talk's own control shows the requested mute state.
+async function confirmTalkMuted(page, muted) {
+  const pattern = muted ? /^Unmute(?: audio)?(?: \(.*\))?$/i : /^Mute(?: audio)?(?: \(.*\))?$/i;
+  await page.getByRole('button', {name: pattern}).first().waitFor({state: 'visible', timeout: 15000});
+}
+
 async function inspectPopup(popup) {
   await recheckPopup(popup);
   return popup.evaluate(() => ({
@@ -288,7 +296,7 @@ const report = {
   extensionVersion: manifest.version,
   diagnosticOnly,
   incidentWindowMs,
-  silenceWindowMs,
+  silenceWithdrawalDeadlineMs,
   phases: {},
   cases: [],
   divergence: null,
@@ -409,26 +417,53 @@ try {
   report.cases.push('5-source Talk call verified and recording started; duplicate start refused as busy');
 
   // Phase 2: Sustained silence (mute all 4 remote peers; local stays unmuted with silent wave(0) mic).
+  // Event-driven: every callSignals published after the mute must show the received-media hold
+  // renewing same-call active, then a fresh unknown/unverified withdrawal once the hold lapses.
+  // The silence boundary is taken only after every remote peer's Talk control confirms the
+  // mute: signals from while some peers were still sending must stay same-call active but
+  // never count as held renewals. The deadlines fail the phase, they never pace it.
   phase = 'sustainedSilence';
-  const silenceStartIdx = events.length;
+  const muteStartIdx = events.length;
   for (const page of remotePages) await setTalkMuted(page, true);
+  for (const page of remotePages) await confirmTalkMuted(page, true);
+  const silenceStartIdx = events.length;
   const silenceStart = Date.now();
-  await new Promise(resolve => setTimeout(resolve, silenceWindowMs));
-  const silenceSignals = events.slice(silenceStartIdx).filter(e => e.type === 'callSignals');
-  const endSilenceCollector = await readCollector(meeting);
-  const endSilenceSig = silenceSignals.at(-1) || events.filter(e => e.type === 'callSignals').at(-1);
+  const silence = await observeSilenceWithdrawal({
+    events,
+    muteStartIndex: muteStartIdx,
+    startIndex: silenceStartIdx,
+    subscribe: listener => {
+      controlListeners.add(listener);
+      return () => controlListeners.delete(listener);
+    },
+    targetTabId,
+    expectedCallGen: initialCallGen,
+    expectedDocGen: initialDocGen,
+    silenceStartMs: silenceStart,
+    withdrawalDeadlineMs: silenceWithdrawalDeadlineMs,
+    renewalDeadlineMs,
+    summarizeSignal,
+    alias,
+  });
+  const silenceWithdrawalIdx = events.indexOf(silence.withdrawal);
   report.phases.sustainedSilence = {
-    durationMs: Date.now() - silenceStart,
-    observedSignals: silenceSignals.length,
-    withdrewDuringSilence: silenceSignals.some(s => summarizeSignal(s).state !== 'active'),
-    endCollector: endSilenceCollector,
-    endSignal: endSilenceSig ? summarizeSignal(endSilenceSig) : null,
+    withdrawalMs: silence.withdrawalMs,
+    muteSignals: silence.muteSignals,
+    observedSignals: silence.observedSignals,
+    heldRenewals: silence.renewalCount,
+    maxRenewalGapMs: silence.maxRenewalGapMs,
+    withdrawalSignal: silence.withdrawalSignal,
+    endCollector: await readCollector(meeting),
   };
+  report.cases.push(`remote silence: received-media hold renewed active ${silence.renewalCount} times, then withdrew to unknown`);
 
-  // Phase 3: Unmute all 4 remote peers -> verify same-call active detection returns/continues.
+  // Phase 3: Unmute all 4 remote peers -> verify same-call active detection returns after the withdrawal.
   phase = 'remoteUnmuted';
   const remoteUnmuteIdx = events.length;
   for (const page of remotePages) await setTalkMuted(page, false);
+  assert.equal(events.slice(silenceWithdrawalIdx + 1, remoteUnmuteIdx).some(e =>
+    e.type === 'callSignals' && e.tabs.some(t => t.tabId === targetTabId && t.callEvidence.state === 'active')), false,
+    'active must not return while every remote peer is still muted');
   const afterSilenceActive = await controlEvent(() => events.slice(remoteUnmuteIdx).find(e =>
     e.type === 'callSignals' && e.tabs.some(t => t.tabId === targetTabId && t.callEvidence.state === 'active')),
     'active_after_silence', 30000);
@@ -542,7 +577,7 @@ try {
   const finalManifest = JSON.parse(await readFile(path.join(directory, 'session.json'), 'utf8'));
   const remoteTracks = finalManifest.tracks.filter(t => t.kind === 'remote');
   const localTracks = finalManifest.tracks.filter(t => t.kind === 'local');
-  // Phase 2 intentionally mutes all 4 remote peers for 40 s, which can legitimately record
+  // Phase 2 intentionally mutes all 4 remote peers until the received-media hold lapses, which can legitimately record
   // a silence/stall warning (state='interrupted', non-I/O) while keeping all 5 tracks and user stop reason.
   assert.ok(['completed', 'interrupted'].includes(finalManifest.state), `unexpected manifest state=${finalManifest.state}`);
   assert.notEqual(finalManifest.problemKind, 'io', 'saved session must not suffer an I/O failure');

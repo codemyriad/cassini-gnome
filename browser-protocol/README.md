@@ -52,6 +52,7 @@ a recording that gets interrupted must still leave playable files behind.
 | `schemas/` | JSON Schema for requests, responses, sessions, control and platform topologies. |
 | `extension/` | The Chromium MV3 extension; `extension/tests/` holds its Node unit tests. |
 | `conformance/` | Host vectors and runners (`run.py`, `control/run.py`), shared oracles and fixtures. |
+| `conformance/calls/` | `calls-v2` (D-1441): built-in meeting-site list, call signal and app policy vectors with their oracles. |
 | `scenarios/` | Shared browser-test drivers and audio helpers the apps import. |
 | `tests/` | Python unit tests (`python3 -m unittest discover -s tests`) and Chromium/Playwright checks (`npm test`). |
 | `products/` | Manual live-product checklists (Teams, Zoom, Meet) and result template. |
@@ -137,6 +138,8 @@ App/browser management is a separate persistent host, `io.codemyriad.cassini.con
 see [SPEC-CONTROL.md](SPEC-CONTROL.md). Its desktop-free VM corpus is
 `node conformance/control/run-extension.cjs`; a real control-host test launcher can run
 `python3 conformance/control/run.py /absolute/host-launcher` against isolated test IPC.
+The service-start budget runs through
+`python3 conformance/control/run-service-budget.py /absolute/host-launcher`.
 The audio protocol/corpus remain unchanged. App-side discovery uses counts without recording;
 GNOME owns page discovery, while background/relay and management transport are shared.
 

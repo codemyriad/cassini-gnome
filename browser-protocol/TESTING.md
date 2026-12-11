@@ -562,6 +562,25 @@ failure-only bound. This is collector proof from a controlled model, not a live 
 session, worker publication or app admission; Meet's own scripts were read to derive
 the shapes, and no Meet page or account is used.
 
+## Service start budget (D-1401)
+
+`tests/test_service_budget.py` runs `conformance/control/run-service-budget.py`
+against the reference launcher `service-budget-fixture.py`: every
+`startupCrash`, `serviceBudgetCases` and `serviceBudgetLoops` vector in
+`host-lifecycle-vectors.json`, each attempt a fresh process on a private
+endpoint with a logical clock. The two loops are the D-1401 regressions: two
+installations that retire each other every 400 ms for 5 min (6 starts in 751
+attempts), and a service that crashes at startup every second for 5 min (6
+starts in 301 attempts). Neither relies on the reconnect budget or on any
+caller backing off. Four broken launchers must each fail on an admission:
+ignoring the answer, a budget per installation, a crash that does not count,
+and refusals that charge the budget. A fifth refuses correctly but replaces a
+newer-version record with a valid v1 one, and must fail the record check, which
+decides "newer" from the seeded record rather than the file left behind. The pass criterion is the admission count,
+not CPU or elapsed time: a refused attempt exits before initialization, so CPU
+follows admitted starts. `test_host_lifecycle.py` keeps an independent oracle
+for the same vectors. A real host passes when its launcher passes the runner.
+
 ## D73 Web Audio baseline: automatic admission stays negative
 
 `npm run test:webaudio` runs the same five passive-media cases included in
@@ -587,3 +606,17 @@ unit cases run in npm test, including virtual hang-guard cleanup. The real idle
 and Linux retained-native cases keep their document/hook/handshake, session
 identity, no-Stop/no-loss and non-silent PCM assertions. No polling sleep or
 wall-clock elapsed pass criterion remains in this fixture.
+
+## Simple call signals contract (`calls-v2`, D-1441)
+
+`tests/test_calls_v2.py` runs the oracles in `conformance/calls/` against their literal
+vectors: which frame URLs get the call hook (`origin-vectors.json`), the extension's
+callStarted/callEnded timelines including mute and silence that must change nothing
+(`producer-vectors.json`), and the desktop policy with the reload hold, snapshot
+reconciliation of a call that ended while disconnected, false-start discard, user
+Stop/Discard held across the browser and PipeWire routes, and GNOME's PipeWire
+fallback and its hand-off to a late hook (`policy-vectors.json`). It also checks the
+built-in site list against its schema and grammar and the new wire shapes against
+`schemas/`, including both popup Start forms. This proves the contract is self-consistent. It does not prove that the
+extension or either app implements it: they adopt it by running the same inputs
+against their own code, and the real Nextcloud Talk gate keeps checking recordings.

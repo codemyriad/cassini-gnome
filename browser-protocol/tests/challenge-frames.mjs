@@ -21,6 +21,7 @@ const challenges=['https://challenges.cloudflare.com/cdn-cgi/challenge-platform/
  'https://recaptcha.google.com/recaptcha/api2/bframe?fixture=1',
  'https://www.recaptcha.net/recaptcha/api2/anchor?fixture=1'];
 const ordinary=['https://meet.cassini.test/','https://embed.cassini.test/call'];
+const tampered=['https://accessor.cassini.test/','https://proxy.cassini.test/'];
 const temporary=await mkdtemp(path.join(os.tmpdir(),'cassini-challenge-frames-'));
 let context;
 try {
@@ -28,6 +29,23 @@ try {
  await cp(path.join(root,'extension'),extension,{recursive:true});
  // A disposable signing key: installed native-host allowlists cannot reach this fixture.
  const key=generateKeyPairSync('rsa',{modulusLength:2048}).publicKey.export({type:'spki',format:'der'});
+ // The fixture runs first in the same world and document_start injection as the shipped hooks.
+ await writeFile(path.join(extension,'fixture.js'), `
+   if (location.hostname === 'accessor.cassini.test') {
+     globalThis.fixtureReads = 0;
+     Object.defineProperty(RTCPeerConnection.prototype, 'setRemoteDescription', {
+       get() { ++fixtureReads; throw new TypeError('Illegal invocation'); }
+     });
+   } else if (location.hostname === 'proxy.cassini.test') {
+     globalThis.RTCPeerConnection = new Proxy(RTCPeerConnection, {
+       get(target, key, receiver) {
+         if (key === 'prototype') throw new TypeError('Unavailable prototype');
+         return Reflect.get(target, key, receiver);
+       }
+     });
+   }
+ `);
+ manifest.content_scripts[0].js.unshift('fixture.js');
  await writeFile(path.join(extension,'manifest.json'),JSON.stringify({...manifest,key:key.toString('base64')}));
  context=await chromium.launchPersistentContext(path.join(temporary,'profile'),{channel:'chromium',headless:true,
   args:['--no-proxy-server',`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
@@ -37,7 +55,7 @@ try {
  await context.route('**/*',route=>{
   const url=route.request().url();
   if(url===ordinary[0])return route.fulfill({contentType:'text/html',body:`<!doctype html><title>Meeting fixture</title>${frames}`});
-  if([...challenges,ordinary[1]].includes(url))return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Frame fixture</title>'});
+  if([...challenges,...tampered,ordinary[1]].includes(url))return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Frame fixture</title>'});
   return route.abort();
  });
  const page=await context.newPage();
@@ -69,6 +87,18 @@ try {
   }
  }
  assert.deepEqual([...seen].sort(),[...challenges,...ordinary].sort());
+ const errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ page.on('console',message=>{if(message.type()==='error')errors.push(message.text())});
+ for(const url of tampered){
+  await page.goto(url);
+  assert.deepEqual(await page.evaluate(()=>({
+   marked:Object.hasOwn(globalThis,'__cassiniPageHook'),
+   evidence:globalThis.__cassiniCallEvidenceV1.read(),
+   accessorReads:globalThis.fixtureReads??0
+  })),{marked:false,evidence:null,accessorReads:0});
+ }
+ assert.deepEqual(errors,[]);
  console.log('Security-challenge frames keep native WebRTC/WebAudio; meeting and embedded frames keep the hooks.');
 } finally {
  await context?.close().catch(()=>{});

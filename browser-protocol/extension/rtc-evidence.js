@@ -1,6 +1,8 @@
 // Document-start native observation. No page messages, DOM, or page-replaced
 // globals/prototypes may supply admission facts. No device is opened here.
-(() => {
+((install) => {
+  try { install(); } catch { /* Keep the unavailable reader on unusual page APIs. */ }
+})(() => {
   'use strict';
   // Claim the name before secure-context/capability checks or any setup that
   // can fail. The public function remains an immutable unavailable sentinel
@@ -14,15 +16,20 @@
     descriptor=Object.getOwnPropertyDescriptor, assign=Object.assign, setPrototype=Object.setPrototypeOf, own=Object.prototype.hasOwnProperty,
     push=Array.prototype.push, indexOf=String.prototype.indexOf, slice=String.prototype.slice, deleteProperty=Reflect.deleteProperty, species=Symbol.species, numberFinite=Number.isFinite,
     safeInteger=Number.isSafeInteger, NativePromise=Promise, promiseThen=Promise.prototype.then;
-  const PC=globalThis.RTCPeerConnection, Sender=globalThis.RTCRtpSender,
+  const peerProperty=descriptor(globalThis,'RTCPeerConnection'), PC=peerProperty?.value, Sender=globalThis.RTCRtpSender,
     Receiver=globalThis.RTCRtpReceiver, Transceiver=globalThis.RTCRtpTransceiver,
     Track=globalThis.MediaStreamTrack, Stream=globalThis.MediaStream,
     Stats=globalThis.RTCStatsReport, AudioNodeClass=globalThis.AudioNode, AudioParamClass=globalThis.AudioParam,
     Context=globalThis.AudioContext||globalThis.webkitAudioContext, SourceNode=globalThis.MediaStreamAudioSourceNode,
     TrackSourceNode=globalThis.MediaStreamTrackAudioSourceNode,
     DestinationNode=globalThis.MediaStreamAudioDestinationNode, NativeWeakMap=globalThis.WeakMap;
-  if (!PC || typeof globalThis.crypto?.randomUUID!=='function') return;
-  const method=(prototype,key)=>descriptor(prototype||{},key)?.value;
+  if (typeof PC!=='function' || !peerProperty.writable || typeof globalThis.crypto?.randomUUID!=='function') return;
+  const peerPrototype=PC.prototype, constructor=descriptor(peerPrototype,'constructor');
+  if(!constructor?.configurable || typeof constructor.value!=='function')return;
+  const method=(prototype,key)=>{
+    const value=descriptor(prototype||{},key)?.value;
+    return typeof value==='function'?value:undefined;
+  };
   const getter=(prototype,key)=>descriptor(prototype||{},key)?.get;
   const call=(fn,target,args=[])=>apply(fn,target,args);
   // Native promise values must not inherit a page-installed thenable hook:
@@ -62,12 +69,14 @@
     senderTrack=getter(Sender?.prototype,'track'), receiverTrack=getter(Receiver?.prototype,'track'),
     transceiverSender=getter(Transceiver?.prototype,'sender'), transceiverReceiver=getter(Transceiver?.prototype,'receiver'),
     direction=getter(Transceiver?.prototype,'currentDirection'),
-    connection=getter(PC.prototype,'connectionState'), ice=getter(PC.prototype,'iceConnectionState'),
-    signaling=getter(PC.prototype,'signalingState');
-  const transceivers=method(PC.prototype,'getTransceivers'), senderStats=method(Sender?.prototype,'getStats'),
+    connection=getter(peerPrototype,'connectionState'), ice=getter(peerPrototype,'iceConnectionState'),
+    signaling=getter(peerPrototype,'signalingState');
+  const transceivers=method(peerPrototype,'getTransceivers'), senderStats=method(Sender?.prototype,'getStats'),
     receiverStats=method(Receiver?.prototype,'getStats'), statsEach=method(Stats?.prototype,'forEach'),
     streamTracks=method(Stream?.prototype,'getAudioTracks'), clone=method(Track?.prototype,'clone'),
     streamClone=method(Stream?.prototype,'clone'), trackLabel=getter(Track?.prototype,'label');
+  const remoteProperty=descriptor(peerPrototype,'setRemoteDescription'), remote=remoteProperty?.value;
+  if(!connection || !ice || !signaling || !transceivers || !remoteProperty?.writable || typeof remote!=='function')return;
   const clock=performance, nativeNow=clock.now, origin=clock.timeOrigin,
     nativeTimeout=setTimeout, nativeClear=clearTimeout, nativeInterval=setInterval, nativeClearInterval=globalThis.clearInterval,
     locationObject=location, href=getter(locationObject,'href'), uuid=crypto.randomUUID, cryptoObject=crypto;
@@ -499,11 +508,10 @@
     };
   }
   const Wrapped=new Proxy(PC,{construct(target,args,newTarget){const pc=construct(target,args,newTarget);register(pc);return pc}});
-  define(PC.prototype,'constructor',{value:Wrapped,writable:true,configurable:true});
+  define(peerPrototype,'constructor',{value:Wrapped,writable:true,configurable:true});
   globalThis.RTCPeerConnection=Wrapped;
   if(globalThis.webkitRTCPeerConnection===PC)globalThis.webkitRTCPeerConnection=Wrapped;
-  const remote=method(PC.prototype,'setRemoteDescription');
-  if(remote)PC.prototype.setRemoteDescription=function(){
+  peerPrototype.setRemoteDescription=function(){
     const value=call(remote,this,arguments),entry=record(this),stamp=generation;
     if(entry)then(value,()=>{refresh();if(stamp===generation&&!closed(entry.pc)&&entry.generation!==generation){entry.generation=generation;entry.receivers=list();entry.senders=list();entry.heard=false}},()=>{});
     return value;
@@ -710,4 +718,4 @@
       receivedVersion:received,sentVersion:sent,ended:terminal()});
   }
   collector=read;
-})();
+});

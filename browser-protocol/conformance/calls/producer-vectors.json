@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "constants": {"CALL_END_GRACE_MS": 2000},
+  "note": "calls-v2 (D-1441) extension call events for one tab, from what the hook and the browser observe (see producer.py for the inputs). `expect` is the exact list of callStarted / callEnded events the extension pushes, with the monotonic time each is due. The extension implementation must produce the same events (an event may be published up to 500 ms after it is due).",
+  "cases": [
+    {"name": "joining-muted-starts", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connecting", "remoteAudio": 0},
+      {"atMs": 0, "micMuted": true},
+      {"atMs": 800, "pc": "A", "connection": "connected", "remoteAudio": 1}
+    ], "expect": [{"atMs": 800, "event": "callStarted", "callId": "call-1"}]},
+    {"name": "a-pre-join-preview-without-remote-audio-does-not-start", "steps": [
+      {"atMs": 0, "sending": true},
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 0},
+      {"atMs": 60000, "tick": true}
+    ], "expect": []},
+    {"name": "remote-audio-before-connected-waits-for-connected", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connecting", "remoteAudio": 2},
+      {"atMs": 1500, "pc": "A", "connection": "connected", "remoteAudio": 2}
+    ], "expect": [{"atMs": 1500, "event": "callStarted", "callId": "call-1"}]},
+    {"name": "five-minutes-muted-and-two-minutes-of-remote-silence-keep-the-call", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 1},
+      {"atMs": 1000, "micMuted": true},
+      {"atMs": 301000, "tick": true},
+      {"atMs": 301000, "remoteSilent": true},
+      {"atMs": 421000, "tick": true},
+      {"atMs": 421000, "micUnmuted": true},
+      {"atMs": 422000, "tick": true}
+    ], "expect": [{"atMs": 0, "event": "callStarted", "callId": "call-1"}]},
+    {"name": "everyone-else-leaving-keeps-the-call-while-the-connection-is-open", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 3},
+      {"atMs": 5000, "pc": "A", "connection": "connected", "remoteAudio": 0},
+      {"atMs": 600000, "tick": true}
+    ], "expect": [{"atMs": 0, "event": "callStarted", "callId": "call-1"}]},
+    {"name": "a-disconnected-or-failed-connection-is-not-an-end", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 1},
+      {"atMs": 1000, "pc": "A", "connection": "disconnected", "remoteAudio": 1},
+      {"atMs": 2000, "pc": "A", "connection": "failed", "remoteAudio": 0},
+      {"atMs": 60000, "pc": "A", "connection": "connected", "remoteAudio": 1}
+    ], "expect": [{"atMs": 0, "event": "callStarted", "callId": "call-1"}]},
+    {"name": "hanging-up-ends-two-seconds-after-the-last-connection-closes", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 1},
+      {"atMs": 0, "pc": "B", "connection": "connected", "remoteAudio": 0},
+      {"atMs": 10000, "pc": "A", "connection": "closed", "remoteAudio": 0},
+      {"atMs": 10500, "pc": "B", "connection": "closed", "remoteAudio": 0},
+      {"atMs": 20000, "tick": true}
+    ], "expect": [
+      {"atMs": 0, "event": "callStarted", "callId": "call-1"},
+      {"atMs": 12500, "event": "callEnded", "callId": "call-1", "reason": "peersClosed"}
+    ]},
+    {"name": "a-replacement-connection-within-the-grace-keeps-the-call", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 1},
+      {"atMs": 10000, "pc": "A", "connection": "closed", "remoteAudio": 0},
+      {"atMs": 11999, "pc": "B", "connection": "new", "remoteAudio": 0},
+      {"atMs": 12500, "pc": "B", "connection": "connected", "remoteAudio": 2},
+      {"atMs": 30000, "tick": true}
+    ], "expect": [{"atMs": 0, "event": "callStarted", "callId": "call-1"}]},
+    {"name": "a-replacement-at-the-grace-boundary-is-a-new-call", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 1},
+      {"atMs": 10000, "pc": "A", "connection": "closed", "remoteAudio": 0},
+      {"atMs": 12000, "pc": "B", "connection": "connected", "remoteAudio": 1}
+    ], "expect": [
+      {"atMs": 0, "event": "callStarted", "callId": "call-1"},
+      {"atMs": 12000, "event": "callEnded", "callId": "call-1", "reason": "peersClosed"},
+      {"atMs": 12000, "event": "callStarted", "callId": "call-2"}
+    ]},
+    {"name": "a-reload-ends-at-once-as-reloaded-and-the-returning-call-is-new", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 1},
+      {"atMs": 30000, "navigate": "same"},
+      {"atMs": 34000, "pc": "A2", "connection": "connected", "remoteAudio": 1}
+    ], "expect": [
+      {"atMs": 0, "event": "callStarted", "callId": "call-1"},
+      {"atMs": 30000, "event": "callEnded", "callId": "call-1", "reason": "reloaded"},
+      {"atMs": 34000, "event": "callStarted", "callId": "call-2"}
+    ]},
+    {"name": "navigating-elsewhere-ends-at-once", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 1},
+      {"atMs": 5000, "navigate": "other"},
+      {"atMs": 60000, "tick": true}
+    ], "expect": [
+      {"atMs": 0, "event": "callStarted", "callId": "call-1"},
+      {"atMs": 5000, "event": "callEnded", "callId": "call-1", "reason": "navigated"}
+    ]},
+    {"name": "a-same-document-url-change-ends-nothing", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 1},
+      {"atMs": 5000, "urlChanged": true},
+      {"atMs": 60000, "tick": true}
+    ], "expect": [{"atMs": 0, "event": "callStarted", "callId": "call-1"}]},
+    {"name": "closing-the-tab-ends-at-once-even-during-the-grace", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 1},
+      {"atMs": 1000, "pc": "A", "connection": "closed", "remoteAudio": 0},
+      {"atMs": 2000, "tabClosed": true},
+      {"atMs": 9000, "tick": true}
+    ], "expect": [
+      {"atMs": 0, "event": "callStarted", "callId": "call-1"},
+      {"atMs": 2000, "event": "callEnded", "callId": "call-1", "reason": "tabClosed"}
+    ]},
+    {"name": "navigation-and-close-without-a-call-publish-nothing", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 0},
+      {"atMs": 1000, "navigate": "other"},
+      {"atMs": 2000, "tabClosed": true}
+    ], "expect": []},
+    {"name": "a-second-call-in-the-same-document-gets-a-new-id", "steps": [
+      {"atMs": 0, "pc": "A", "connection": "connected", "remoteAudio": 1},
+      {"atMs": 1000, "pc": "A", "connection": "closed", "remoteAudio": 0},
+      {"atMs": 5000, "pc": "B", "connection": "connected", "remoteAudio": 1}
+    ], "expect": [
+      {"atMs": 0, "event": "callStarted", "callId": "call-1"},
+      {"atMs": 3000, "event": "callEnded", "callId": "call-1", "reason": "peersClosed"},
+      {"atMs": 5000, "event": "callStarted", "callId": "call-2"}
+    ]}
+  ]
+}

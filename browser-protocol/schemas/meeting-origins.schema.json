@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "calls-v2 (D-1441): the built-in meeting-site list, conformance/calls/meeting-origins.json. Pattern grammar beyond this regex (no bare * host with a /* path) is checked by conformance/calls/origins.py.",
+  "type": "object",
+  "properties": {
+    "version": {"const": 1, "type": "integer"},
+    "note": {"type": "string"},
+    "sites": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 40},
+          "service": {"type": "string", "minLength": 1, "maxLength": 80},
+          "matches": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true,
+            "items": {"type": "string", "maxLength": 200, "pattern": "^https://(\\*|\\*\\.[a-z0-9.-]+|[a-z0-9.-]+)/[^\\s#?]*\\*$"}
+          }
+        },
+        "required": ["id", "service", "matches"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["version", "sites"],
+  "additionalProperties": false
+}

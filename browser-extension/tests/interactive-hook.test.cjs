@@ -205,7 +205,7 @@ for(const failure of ['insecure','missing-peer','missing-uuid','throwing-capabil
  const context=vm.createContext(values);
  if(failure==='throwing-capability')context.crypto=Object.defineProperty({},'randomUUID',{get(){throw Error('missing capability')}});
  const run=()=>vm.runInContext(fs.readFileSync(path.join(__dirname,'../rtc-evidence.js'),'utf8'),context);
- if(failure==='throwing-capability')assert.throws(run,/missing capability/);else run();
+ run();
  const descriptor=Object.getOwnPropertyDescriptor(context,'__cassiniCallEvidenceV1');
  assert.equal(descriptor.configurable,false);assert.equal(descriptor.writable,false);assert.equal(Object.isFrozen(descriptor.value),true);
  assert.equal(descriptor.value.read(),null);

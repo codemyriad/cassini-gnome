@@ -1,26 +1,26 @@
-tree 6d2c4e2e93d8eb5a2c9bafed42872337aa5289c4
-parent 9b1c8a6e2c5ee3d1db3b2d69719d51f4c12b4841
-parent be1534d0faaa6df1998f3157d6420123986a88be
-author Silvio Tomatis <silviot@gmail.com> 1796838360 +0100
-committer GitHub <noreply@github.com> 1796838360 +0100
+tree 213b9265cdb6be0cc4bc4d4b13f4893e6faef202
+parent 037a4ebc486df369e5ac23e6889ddffbcf5c2301
+parent 4eabd58b8eb41c050cf186ae2c940ead28aa80e1
+author Silvio Tomatis <silviot@gmail.com> 1797003563 +0100
+committer GitHub <noreply@github.com> 1797003563 +0100
 gpgsig -----BEGIN PGP SIGNATURE-----
  
- wsFcBAABCAAQBQJrGZPYCRC1aQ7uu5UhlAAANicQABWyeI7TM/5k64JqkzYENFvZ
- qnggaoIuak5WEwGWMcHql+G+A2o9fvNbBkohKT5kZ7PepDCYG4pYcWgs4P/awwow
- fu/oxfIWbia0tAFLe6V67cIUJwdtuWcgOTuQ9RDlXoy16/IaMlgdzucJyEffRlUS
- b11t2aBJpT6Df7rLOpKwgNALfllKReZPjktFI8n1DybS70EwmqJxZV8jJXCneB0E
- FqlIL8WF7xZaGvfLJ6AY6CXtqOG+jJodojg9uAZlZtmTrwahvyVQKh3CSjBvESWh
- Li88bN3OJfCCPQIozaA9UhoydOYZcnRMOBnG+v1f05pdtygLaxyLbXYUlt8tRsqI
- r+HpgTEg6pkHmJC9zQQB1LuAVGgl6VzHOAaaruFBAMjfc9Ums554lE7F2+Hf0HX4
- UHEV7EesdQu1lWVKb3IeugsMWU4zz5k+U2OufcSHQCAmklVROhcaE50vISVfhg2W
- zPSdKxwO9tThgbFFkPM/hXEsTeDejMF2eBhbovNADXIYdIc2DPMR+QMCHMWz5wTf
- k9sZuSzy+9foPdPy5wWXR39m6SsKjpHnVwe5NocG3u732Kd/BQM5ldDN+WmeOTtk
- l5M32Ya1UA3fsFsOqRNd54+4oGE3KNEUvEXVhvIAnHkbv/b04ZwsZTacctLjjnv8
- NLxf7P3+jRbiif73puqL
- =1J6n
+ wsFcBAABCAAQBQJrHBkrCRC1aQ7uu5UhlAAAXk0QAF54ZYO3c5n9RAPNw9aGOxRI
+ 2MjatK1vUB+0/2GR+tvHl02PEhHSOv/xyslXXdbs4CzcVuZIV18s1X3z9cwhlS+L
+ 5a35viXtsJhsTfG4jcEX7si+eHmJRxJm1CTJKobdkFL64B8u83oWr7uRK31hzNPu
+ +SbYiesY+oAd8unX/2xjKJag/kbk9RkyyDHmhDtIGGPHVtgfRD2LSHZJb2JTjC2z
+ 02PRL6u1PP0MMK4nY/AIndl54kkmNA6xvCP9ve+EAtNp4jWat4Nt86zmH5JTWL2i
+ QyZmMMg/uQak/xhDOqVd9qIhsAJazg/tgKDTz0BbHos4gWNPw40TlwA7FJ/pz1i0
+ jIVmHdU51nj8m+7SorYPT3N6gNoNmeZPV0nbuYShPor+kU3KVBTIeLhjhMOMyW+3
+ ck1JnqAGPK4zRjHkM76xpJGyj4LvbsKRc46lbSIEPF8/Tu1DIdGIEzH0d309oI2c
+ Ll2/Qd8QA0uJnGGceDsI/XyDWkwSSXZsBEanzSHyUVQHENAk0xc2sMQDmrqMaa1e
+ tDrhuytdV3n+At28d6HYU8HgqialKzAlFO0eKDQFmyjtggrdLp4WOWQVDRoFSycA
+ uuByY/GFBpBvcg8mdJRuY160Ppq5EF7tsgl53PRk3QkDOzi3GduWz6C7XTGCq6aY
+ RXUTrxWox5DWPcD2gkQA
+ =JadJ
  -----END PGP SIGNATURE-----
  
 
-Merge pull request #124 from codemyriad/participate/d-1363
+Merge pull request #131 from codemyriad/participate/d-1387-silence-gate
 
-Recover verified detection during ongoing Nextcloud Talk call (0.2.43, D-1363)
+Gate Talk recovery silence on fresh hold renewals and withdrawal, not a 40 s sleep

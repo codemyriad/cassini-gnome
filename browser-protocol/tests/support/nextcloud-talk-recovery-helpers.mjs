@@ -21,6 +21,9 @@ export const ALLOWLISTED_FAILURE_CODES = new Set([
   'unexpected_withdrawal',
   'renewal_stall',
   'generation_changed',
+  'unexpected_state',
+  'silence_not_held',
+  'silence_withdrawal_missing',
   'signal_missing_tab',
   'assertion_failed',
   'io_error',
@@ -64,6 +67,7 @@ const SAFE_ERRNO_RE = /^E[A-Z0-9_]{1,24}$/;
 
 const NUMERIC_DETAIL_KEYS = new Set([
   'callElapsedMs',
+  'silenceElapsedMs',
   'gapMs',
   'deadlineMs',
   'renewalCount',
@@ -333,6 +337,183 @@ export function observeActiveContinuity({
 
     unsubscribe = subscribe(processPending);
     armDeadline();
+    processPending();
+  });
+}
+
+// Event-driven gate for sustained remote silence (SPEC-CONTROL "Received-media hold",
+// extension 0.2.42+). After every remote peer mutes, the received-media hold keeps
+// renewing same-call active evidence for at most 30 s, then the producer withdraws to
+// unknown within its 5 s bound. startIndex/silenceStartMs mark the silence boundary,
+// taken only once every remote peer is confirmed muted. Signals published while the
+// peers were still being muted (muteStartIndex..startIndex) must stay same-call active
+// but never count as held renewals: some peers were still sending then. The gate
+// inspects every callSignals event after the boundary and resolves only on a fresh withdrawal:
+//   - at least one same-call active renewal after the boundary must precede it (the hold held);
+//   - active renewals may never stall longer than renewalDeadlineMs;
+//   - the withdrawal is state=unknown, reason=unverified, on the same document;
+//   - it must arrive within withdrawalDeadlineMs of the mute.
+// Both bounds are failure-only timers; the gate never waits a fixed duration.
+export function observeSilenceWithdrawal({
+  events,
+  muteStartIndex,
+  startIndex,
+  subscribe,
+  targetTabId,
+  expectedCallGen,
+  expectedDocGen,
+  silenceStartMs,
+  withdrawalDeadlineMs,
+  renewalDeadlineMs = 15000,
+  summarizeSignal,
+  alias,
+  now = () => Date.now(),
+  setTimer = (fn, ms) => setTimeout(fn, ms),
+  clearTimer = id => clearTimeout(id),
+}) {
+  return new Promise((resolve, reject) => {
+    let cursor = startIndex;
+    let settled = false;
+    let renewalTimer = null;
+    let withdrawalTimer = null;
+    let unsubscribe = () => {};
+
+    let muteSignals = 0;
+    let observedSignals = 0;
+    let renewalCount = 0;
+    let lastRenewalAt = silenceStartMs;
+    let maxRenewalGapMs = 0;
+
+    const silenceElapsed = current => Math.max(0, Math.round(current - silenceStartMs));
+
+    function finish(result, error) {
+      if (settled) return;
+      settled = true;
+      for (const timer of [renewalTimer, withdrawalTimer]) if (timer !== null) clearTimer(timer);
+      renewalTimer = withdrawalTimer = null;
+      unsubscribe();
+      if (error) reject(error);
+      else resolve(result);
+    }
+
+    function armRenewalDeadline() {
+      if (renewalTimer !== null) clearTimer(renewalTimer);
+      renewalTimer = setTimer(() => {
+        renewalTimer = null;
+        const current = now();
+        finish(null, new RecoveryError('renewal_stall', {
+          gapMs: Math.max(0, Math.round(current - lastRenewalAt)),
+          deadlineMs: renewalDeadlineMs,
+          renewalCount,
+          observedEvents: observedSignals,
+          silenceElapsedMs: silenceElapsed(current),
+        }));
+      }, renewalDeadlineMs);
+    }
+
+    // Signals from while the peers were being muted: the call must still be the same
+    // active call, but they prove nothing about the hold.
+    function checkMuteWindow() {
+      for (let index = muteStartIndex ?? startIndex; index < startIndex; index++) {
+        const event = events[index];
+        if (!event || event.type !== 'callSignals') continue;
+        muteSignals++;
+        const tab = event.tabs?.find(t => t.tabId === targetTabId);
+        const base = {silenceElapsedMs: 0, observedEvents: muteSignals, renewalCount: 0, sequence: event.sequence};
+        if (!tab) {
+          finish(null, new RecoveryError('signal_missing_tab', {...base, tabCount: event.tabs?.length ?? 0}));
+          return false;
+        }
+        const state = tab.callEvidence?.state ?? null;
+        if (state !== 'active') {
+          finish(null, new RecoveryError('unexpected_withdrawal', {...base, state, reason: tab.callEvidence?.reason ?? null}));
+          return false;
+        }
+        if (tab.documentGeneration !== expectedDocGen || tab.callEvidence?.callGeneration !== expectedCallGen) {
+          finish(null, new RecoveryError('generation_changed', {
+            ...base,
+            docAlias: alias('doc', tab.documentGeneration),
+            expectedDocAlias: alias('doc', expectedDocGen),
+            callAlias: alias('call', tab.callEvidence?.callGeneration),
+            expectedCallAlias: alias('call', expectedCallGen),
+          }));
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function processPending() {
+      if (settled) return;
+      while (cursor < events.length) {
+        const event = events[cursor++];
+        if (!event || event.type !== 'callSignals') continue;
+        observedSignals++;
+        const current = now();
+        const tab = event.tabs?.find(t => t.tabId === targetTabId);
+        const base = {
+          silenceElapsedMs: silenceElapsed(current),
+          observedEvents: observedSignals,
+          renewalCount,
+          sequence: event.sequence,
+        };
+        if (!tab) {
+          finish(null, new RecoveryError('signal_missing_tab', {...base, tabCount: event.tabs?.length ?? 0}));
+          return;
+        }
+        const state = tab.callEvidence?.state ?? null;
+        const callGeneration = tab.callEvidence?.callGeneration;
+        if (tab.documentGeneration !== expectedDocGen || (state === 'active' && callGeneration !== expectedCallGen)) {
+          finish(null, new RecoveryError('generation_changed', {
+            ...base,
+            docAlias: alias('doc', tab.documentGeneration),
+            expectedDocAlias: alias('doc', expectedDocGen),
+            callAlias: alias('call', callGeneration),
+            expectedCallAlias: alias('call', expectedCallGen),
+          }));
+          return;
+        }
+        if (state === 'active') {
+          maxRenewalGapMs = Math.max(maxRenewalGapMs, Math.max(0, Math.round(current - lastRenewalAt)));
+          lastRenewalAt = current;
+          renewalCount++;
+          armRenewalDeadline();
+          continue;
+        }
+        const reason = tab.callEvidence?.reason ?? null;
+        if (state !== 'unknown' || reason !== 'unverified') {
+          finish(null, new RecoveryError('unexpected_state', {...base, state, reason}));
+          return;
+        }
+        if (renewalCount === 0) {
+          finish(null, new RecoveryError('silence_not_held', {...base, state, reason}));
+          return;
+        }
+        finish({
+          withdrawalMs: silenceElapsed(current),
+          muteSignals,
+          observedSignals,
+          renewalCount,
+          maxRenewalGapMs,
+          withdrawal: event,
+          withdrawalSignal: summarizeSignal(event),
+        }, null);
+        return;
+      }
+    }
+
+    if (!checkMuteWindow()) return;
+    unsubscribe = subscribe(processPending);
+    armRenewalDeadline();
+    withdrawalTimer = setTimer(() => {
+      withdrawalTimer = null;
+      finish(null, new RecoveryError('silence_withdrawal_missing', {
+        deadlineMs: withdrawalDeadlineMs,
+        renewalCount,
+        observedEvents: observedSignals,
+        silenceElapsedMs: silenceElapsed(now()),
+      }));
+    }, Math.max(0, silenceStartMs + withdrawalDeadlineMs - now()));
     processPending();
   });
 }

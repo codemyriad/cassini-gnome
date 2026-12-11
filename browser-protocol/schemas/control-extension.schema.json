@@ -109,6 +109,26 @@
                 "minLength": 1,
                 "maxLength": 200,
                 "$comment": "Chrome-owned top document UUID; never the MAIN hook documentGeneration. Required for verified automatic admission."
+              },
+              "service": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "$comment": "calls-v2: the built-in site's service name (conformance/calls/meeting-origins.json); absent for a user-enabled site."
+              },
+              "hook": {
+                "enum": [
+                  "ready",
+                  "pending",
+                  "unavailable"
+                ],
+                "$comment": "calls-v2: the top frame's call hook on a listed site: running, not injected yet (open since before install/update), or blocked (CSP, injection failure)."
+              },
+              "callId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "$comment": "calls-v2: the current call's hook-generated opaque id; absent when the tab has no call."
               }
             },
             "required": [
@@ -405,7 +425,8 @@
           "items": {
             "enum": [
               "call-signals-v1",
-              "verified-auto-admission-v1"
+              "verified-auto-admission-v1",
+              "calls-v2"
             ]
           },
           "allOf": [
@@ -420,8 +441,19 @@
                   "const": "call-signals-v1"
                 }
               }
+            },
+            {
+              "if": {
+                "contains": {
+                  "const": "calls-v2"
+                }
+              },
+              "then": {
+                "maxItems": 1
+              }
             }
-          ]
+          ],
+          "$comment": "calls-v2 (D-1441) is exclusive: it is configured alone, never with the D74/D80.3 pair it replaces."
         }
       },
       "required": [
@@ -828,6 +860,12 @@
             "closed",
             "navigating"
           ]
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "$comment": "calls-v2 Start only: the tab's current call (the meetings row's callId), absent when the tab has no call."
         }
       },
       "required": [
@@ -847,16 +885,58 @@
             }
           },
           "then": {
-            "required": [
-              "callGeneration",
-              "title",
-              "url"
-            ],
             "not": {
               "required": [
                 "captureId"
               ]
-            }
+            },
+            "oneOf": [
+              {
+                "$comment": "popup-record-v1 Start: bound to callGeneration and carrying the browser-owned title and url.",
+                "required": [
+                  "callGeneration",
+                  "title",
+                  "url"
+                ],
+                "not": {
+                  "required": [
+                    "callId"
+                  ]
+                }
+              },
+              {
+                "$comment": "calls-v2 Start: the app already has the tab's meetings row, so it carries only callId when the tab has a call.",
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "callGeneration"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "title"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "url"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "documentGeneration"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "pageState"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
           }
         },
         {
@@ -869,14 +949,82 @@
           },
           "then": {
             "not": {
-              "required": [
-                "callGeneration"
+              "anyOf": [
+                {
+                  "required": [
+                    "callGeneration"
+                  ]
+                },
+                {
+                  "required": [
+                    "callId"
+                  ]
+                }
               ]
             }
           }
         }
       ],
-      "$comment": "popup-record-v1: sent only after the app opted in on this connection, after the initial snapshot, when the user clicks Start/Stop in the browser popup for the browser-owned current tab."
+      "$comment": "popup-record-v1: sent only after the app opted in on this connection, after the initial snapshot, when the user clicks Start/Stop in the browser popup for the browser-owned current tab. calls-v2 (D-1441): sent on a connection that configured calls-v2 without that opt-in; Start then carries callId instead of callGeneration, title and url."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "callStarted"
+        },
+        "tabId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "type",
+        "tabId",
+        "callId"
+      ],
+      "additionalProperties": true,
+      "$comment": "calls-v2 (D-1441): pushed only on a connection whose configured acknowledged calls-v2, as soon as a listed tab's hook sees a connected peer connection with live remote audio."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "callEnded"
+        },
+        "tabId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "reason": {
+          "enum": [
+            "peersClosed",
+            "navigated",
+            "reloaded",
+            "tabClosed"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "tabId",
+        "callId",
+        "reason"
+      ],
+      "additionalProperties": true,
+      "$comment": "calls-v2 (D-1441): the end signal of the call callStarted announced. Mute and silence are never reasons."
     }
   ],
   "$defs": {
