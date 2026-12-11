@@ -292,9 +292,11 @@ def test_status_answers_while_a_checkpoint_holds_the_capture_lock(tmp_path):
         answered = []
         reader = threading.Thread(target=lambda: answered.append(capture.snapshot()), daemon=True)
         reader.start()
-        reader.join(0.25)  # BrowserWatch and BrowserActivity give status 250 ms.
+        # Event-gated, not timed (D88): the checkpoint holds the lock until
+        # the reply arrives, so a reply that waits for it never arrives.
+        reader.join(30)
         try:
-            assert answered == [before], "A status reply waited behind the checkpoint"
+            assert not reader.is_alive() and answered == [before], "A status reply waited behind the checkpoint"
             answered[0]["levels"].append(1.0)
             assert capture.snapshot()["levels"] == before["levels"], "Each reply is its own copy"
         finally:
