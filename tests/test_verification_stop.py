@@ -117,6 +117,11 @@ def test_five_saved_tracks_and_stop_notice(server, monkeypatch, renew):  # noqa:
             assert not service.captures[capture_id].stop_requested.is_set()
             evidence(3, "inactive", "callEnded")
         wait_for(lambda: service.snapshot()["recordings"])
+        # A queued extension update can briefly report the finished session as
+        # active again before its final stopped status arrives.
+        write_message(control, dict(type="status", **status))
+        write_message(control, dict(type="status", **dict(status, recording=False, message="extension stopped")))
+        wait_for(lambda: any(b.status.get("message") == "extension stopped" for b in service.browsers.values()))
         service.policy()
         snapshot = service.snapshot()
         assert len(snapshot["recordings"]) == 1
@@ -126,6 +131,9 @@ def test_five_saved_tracks_and_stop_notice(server, monkeypatch, renew):  # noqa:
         history = snapshot["verificationHistory"]
         assert [e["event"] for e in history] == (["loss", "return", "stop"] if renew else ["loss", "expiry"])
         assert len({e["call"] for e in history}) == len({e["document"] for e in history}) == 1
+        observed = [e["observedAt"] for e in history]
+        assert observed == sorted(observed)
+        assert all(e["observedAt"] >= e["at"] for e in history)
         assert history[0]["reason"] == "unverified"
         assert list(library.rglob("session.json")) == [directory / "session.json"]
         manifest = json.loads((directory / "session.json").read_text())

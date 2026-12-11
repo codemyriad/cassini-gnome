@@ -189,6 +189,7 @@ class CassiniApplication(Adw.Application):
         self._add_action("stop-recording", self.on_stop_recording)
         self._add_action("resume-browser-recording", self.on_resume_browser_recording)
         self._add_action("open-recording", self.on_open_recording)
+        self._add_action("show-recording", self.on_show_recording, parameter_type=GLib.VariantType.new("s"))
         self.set_accels_for_action("window.close", ["<primary>w"])
         self.set_accels_for_action("win.play-pause", ["space", "AudioPlay", "AudioPause"])
         self.set_accels_for_action("win.skip-back", ["Left"])
@@ -320,8 +321,8 @@ class CassiniApplication(Adw.Application):
 
         self.global_shortcut = GlobalShortcut(self.on_global_record, settings=self.recording_settings)
 
-    def _add_action(self, name, callback, accels=None):
-        action = Gio.SimpleAction.new(name, None)
+    def _add_action(self, name, callback, accels=None, *, parameter_type=None):
+        action = Gio.SimpleAction.new(name, parameter_type)
         action.connect("activate", callback)
         self.add_action(action)
         if accels:
@@ -948,8 +949,17 @@ class CassiniApplication(Adw.Application):
 
     def on_resume_browser_recording(self, *_args):
         # An old notification can be clicked after a new capture has started.
-        if self._activate_current() is not None and not self.recording_to_stop():
-            self._show_record_first()
+        if self.recording_to_stop():
+            return
+
+        def resume():
+            if self._activate_current() is not None and not self.recording_to_stop():
+                self._show_record_first()
+
+        if self.build_refresh:
+            self.build_refresh.check(resume, show=True, record=True)
+        else:
+            resume()
 
     def _record_current(self):
         if self.recording_settings.get_boolean("skip-record-first"):
@@ -2094,7 +2104,9 @@ class CassiniApplication(Adw.Application):
                         lines.append(text("recording.stopped.resume"))
                         notice.add_button(text("common.record"), "app.resume-browser-recording")
                     notice.set_body("\n".join(lines))
-                    notice.set_default_action("app.open-recording")
+                    target = GLib.Variant("s", path)
+                    notice.set_default_action_and_target("app.show-recording", target)
+                    notice.add_button_with_target(text("common.show"), "app.show-recording", target)
                     self.send_notification("stopped-" + Path(path).name, notice)
                 if _auto_write_enabled(self):
                     self.write_down(path, resume=True)
@@ -2113,6 +2125,9 @@ class CassiniApplication(Adw.Application):
             or self._record_start_future
         ):
             self.stop_browser_recordings()
+
+    def on_show_recording(self, _action, path):
+        self.open_in_new_window(Gio.File.new_for_path(path.get_string()))
 
     def on_open_recording(self, *_):
         def present():

@@ -413,6 +413,31 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "Recording since" in services.notifications["recording"]["body"]
     app.activate_action("open-recording", None)
     until(lambda: window.get_visible() and "recording" not in services.notifications)
+
+    # Activate a saved notice while the other meeting is still recording.
+    saved_path = str(saved_row.meeting.directory)
+    stopped_id = "stopped-" + saved_row.meeting.directory.name
+    for cause in ("verificationLost", "pageGone", "callEnded", "tabClosed"):
+        snapshot = dict(recordings=[dict(path=saved_path, stopCause=cause)])
+        app.observe_browser_recordings(snapshot, {saved_path})
+        app.observe_browser_recordings(snapshot, set())
+        cause_line = text("recording.stopped." + cause)
+        until(lambda line=cause_line: services.notifications.get(stopped_id, {}).get("body", "").startswith(line))
+        notice = services.notifications[stopped_id]
+        assert notice["title"] == text("recording.stopped.title")
+        lines = [cause_line, text("recording.stopped.saved")]
+        buttons = []
+        if cause in ("verificationLost", "pageGone"):
+            lines.append(text("recording.stopped.resume"))
+            buttons.append(dict(label=text("common.record"), action="app.resume-browser-recording"))
+        buttons.append(dict(label=text("common.show"), action="app.show-recording", target=saved_path))
+        assert notice["body"].splitlines() == lines
+        assert notice["buttons"] == buttons
+        assert notice["default-action"] == "app.show-recording"
+        assert notice["default-action-target"] == saved_path
+    assert sum(item["id"] == stopped_id for item in services.history) == 4
+    app.activate_action("show-recording", GLib.Variant("s", notice["default-action-target"]))
+    until(lambda: window.meeting_page and window.meeting_page.meeting.directory == saved_row.meeting.directory)
     window.back_to_library()
     window._fixture_activity = {}
     window._activity = {}
@@ -531,24 +556,6 @@ with tempfile.TemporaryDirectory() as tmp:
     window._library_loaded(saved_capture)
     app.comfort._fallback_notification(saved_capture)
     assert sum(item["id"] == alert for item in services.history) == 1, "Normal Stop sent another loss alert"
-    # The app sends its saved stop notice over the private desktop bus.
-    saved_path = str(capture.directory)
-    stopped_id = "stopped-" + capture.directory.name
-    snapshot = dict(recordings=[dict(path=saved_path, stopCause="verificationLost")])
-    app.observe_browser_recordings(snapshot, {saved_path})
-    app.observe_browser_recordings(snapshot, set())
-    until(lambda: stopped_id in services.notifications)
-    notice = services.notifications[stopped_id]
-    assert notice["title"] == text("recording.stopped.title")
-    assert notice["body"].splitlines() == [
-        text("recording.stopped.verificationLost"),
-        text("recording.stopped.saved"),
-        text("recording.stopped.resume"),
-    ]
-    (button,) = notice["buttons"]
-    assert button["label"] == text("common.record")
-    assert button["action"] == "app.resume-browser-recording"
-    assert sum(item["id"] == stopped_id for item in services.history) == 1
     # The real global Stop action sees a broker reservation before a session
     # folder exists. The headless broker regression orders Stop against input
     # startup; here the actual GAction must dispatch it from the desktop.

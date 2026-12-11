@@ -3087,6 +3087,7 @@ class BrowserService:
         self._verification_history.append(
             dict(
                 at=at,
+                observedAt=self.clock(),
                 event=event,
                 reason=reason,
                 call=hex(hash((binding.profile, binding.tab, binding.generation)) % (1 << 64)),
