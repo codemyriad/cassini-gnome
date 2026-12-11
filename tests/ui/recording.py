@@ -438,6 +438,19 @@ with tempfile.TemporaryDirectory() as tmp:
     assert sum(item["id"] == stopped_id for item in services.history) == 4
     app.activate_action("show-recording", GLib.Variant("s", notice["default-action-target"]))
     until(lambda: window.meeting_page and window.meeting_page.meeting.directory == saved_row.meeting.directory)
+    app._browser_seen_saved = {saved_path}
+    app.meeting_trash.hidden[saved_row.meeting.directory] = None
+    app.discard_meeting_paths(saved_path)
+    until(lambda: stopped_id not in services.notifications)
+    app.observe_browser_recordings(snapshot, set())  # First poll sees the save while hidden.
+    del app.meeting_trash.hidden[saved_row.meeting.directory]
+    app.observe_browser_recordings(snapshot, app._browser_seen_saved)  # Undo before the next poll.
+    # Receiving a later notification drains any preceding send on the private bus.
+    app.send_notification("after-undo", Gio.Notification.new("After Undo"))
+    until(lambda: "after-undo" in services.notifications)
+    assert stopped_id not in services.notifications
+    assert sum(item["id"] == stopped_id for item in services.history) == 4
+    app.withdraw_notification("after-undo")
     window.back_to_library()
     window._fixture_activity = {}
     window._activity = {}

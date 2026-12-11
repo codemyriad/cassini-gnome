@@ -2057,8 +2057,8 @@ class CassiniApplication(Adw.Application):
         CassiniApplication._drop_observed_saving(self, directory)
         if self._pending_recording == path:
             self._pending_recording = None
-        if self._browser_seen_saved is not None:
-            self._browser_seen_saved.discard(path)
+        # The broker still lists this save. Keep its seen marker across Trash and Undo.
+        self.withdraw_notification("stopped-" + directory.name)
         if hasattr(self, "_capture_paths"):
             self._capture_paths.discard(path)
         for field in ("recordings", "statuses"):
@@ -2095,7 +2095,9 @@ class CassiniApplication(Adw.Application):
             path = recording.get("path")
             if isinstance(path, str) and path not in previous:
                 cause = recording.get("stopCause")
-                if cause in ("verificationLost", "pageGone", "callEnded", "tabClosed"):
+                if cause in ("verificationLost", "pageGone", "callEnded", "tabClosed") and not self.meeting_trash.hides(
+                    path
+                ):
                     from .strings import text
 
                     notice = Gio.Notification.new(text("recording.stopped.title"))
