@@ -71,12 +71,14 @@ class Player(GObject.Object):
         self.span_follow = None
         # Why play() cannot start, or None once a file is loaded.
         self._load_error: str | None = "No recording is loaded."
+        self._preroll_deferred = False
 
     @property
     def loaded(self) -> bool:
         return self._load_error is None
 
-    def load(self, uri: str, duration_ms: int | None = None):
+    def load(self, uri: str, duration_ms: int | None = None, *, preroll=True):
+        """Load *uri*; preroll=False leaves the pipeline stopped until prepare(), play() or pause()."""
         self.stop()
         self._prerolled = False
         self._pending_seek = None
@@ -98,7 +100,21 @@ class Player(GObject.Object):
         self._load_error = None
         self.duration = duration_ms or 0
         self._pipeline.set_property("uri", uri)
+        self._preroll_deferred = not preroll
+        if preroll:
+            self._pipeline.set_state(Gst.State.PAUSED)
+
+    def prepare(self):
+        """Start a preroll that load(preroll=False) deferred; True when one started (D-1437).
+
+        Opening the audio sink can block the calling thread for a while, so a
+        page that only shows the meeting defers it out of its first frame.
+        """
+        if not getattr(self, "_preroll_deferred", False) or not self.loaded:
+            return False
+        self._preroll_deferred = False
         self._pipeline.set_state(Gst.State.PAUSED)
+        return True
 
     def play(self):
         if not self.loaded:
@@ -114,6 +130,7 @@ class Player(GObject.Object):
             self._pending_seek is not None or self._stop_ms() is not None or self.rate != 1.0
         )
         state = Gst.State.PAUSED if waiting else Gst.State.PLAYING
+        self._preroll_deferred = False
         if self._pipeline.set_state(state) == Gst.StateChangeReturn.FAILURE:
             # The bus usually holds the reason; take it so it is reported once.
             message = self._pipeline.get_bus().pop_filtered(Gst.MessageType.ERROR)
@@ -131,6 +148,7 @@ class Player(GObject.Object):
         if self.duration:
             end_ms = min(end_ms, self.duration)
         if not self.loaded or not self._prerolled or end_ms <= start_ms:
+            self.prepare()
             return False
         self.pause()
         self._range_end = end_ms
@@ -191,6 +209,7 @@ class Player(GObject.Object):
     def pause(self):
         if not self.loaded:
             return
+        self._preroll_deferred = False
         self._pipeline.set_state(Gst.State.PAUSED)
         self.playing = False
         self._stop_tick()
@@ -208,6 +227,7 @@ class Player(GObject.Object):
         self._stale_segment = False
         self.span_follow = None
         self._stop_tick()
+        self._preroll_deferred = False
         self._pipeline.set_state(Gst.State.NULL)
         self.playing = False
 

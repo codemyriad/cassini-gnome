@@ -580,9 +580,9 @@ class TranscriptionQueue:
         self.diarization_models = diarization_models
         self.voice_models, self.voice_store = voice_models, voice_store
         self.client_model = None
-        self.preparer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-queue-metadata")
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-transcription")
-        self._stopper = ThreadPoolExecutor(max_workers=2, thread_name_prefix="cassini-transcribe-stop")
+        self.preparer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-queue-meta")
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-transcr")
+        self._stopper = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ct-tr-stop")
         self.pending = set()
         self._resume_pending = set()
         self._voice_reruns = {}
@@ -697,7 +697,7 @@ class TranscriptionQueue:
             thread = threading.Thread(
                 target=self._follow_worker,
                 args=(target, stop_event, generation, previous_thread, stale_warm),
-                name="cassini-session-follow",
+                name="ct-follow",
                 daemon=True,
             )
             self._follow_thread = thread
@@ -773,7 +773,7 @@ class TranscriptionQueue:
             with contextlib.suppress(Exception):
                 client.close()
 
-        threading.Thread(target=reap, daemon=True, name="cassini-reap-worker").start()
+        threading.Thread(target=reap, daemon=True, name="ct-reap").start()
 
     def release_failed_publication(self, directory) -> None:
         """Release any tail follower or warm worker held for a session whose publication failed or was discarded."""
@@ -2705,7 +2705,7 @@ class TranscriptionQueue:
                 self.client = None
 
         self._close_thread = threading.Thread(
-            target=self._reap_after_jobs, args=(reap,), name="cassini-transcription-close", daemon=True
+            target=self._reap_after_jobs, args=(reap,), name="ct-transcr-cls", daemon=True
         )
         self._close_thread.start()
 

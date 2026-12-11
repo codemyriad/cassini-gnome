@@ -130,7 +130,7 @@ def open_privacy_settings(done):
             ok = False
         GLib.idle_add(done, ok)
 
-    threading.Thread(target=work, name="cassini-open-privacy", daemon=True).start()
+    threading.Thread(target=work, name="ct-open-privacy", daemon=True).start()
 
 
 class SoundCheckDialog(Adw.Dialog):

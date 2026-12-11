@@ -283,7 +283,7 @@ class FolderPlayer(Player):
         tracks = [t for t in meeting.tracks if t.frames != 0]
         return bool(tracks) and meeting.lifecycle == "saved" and all(t.start_offset_ms is not None for t in tracks)
 
-    def load_tracks(self, tracks, duration_ms=None):
+    def load_tracks(self, tracks, duration_ms=None, *, preroll=True):
         self.shutdown()
         # A source that never delivered PCM has nothing to play, and maybe no offset (recording_session).
         tracks = [track for track in tracks if track.frames != 0]
@@ -331,7 +331,9 @@ class FolderPlayer(Player):
         bus.add_signal_watch()
         self._bus_handler = bus.connect("message", self._on_message)
         self._load_error = None
-        pipeline.set_state(Gst.State.PAUSED)
+        self._preroll_deferred = not preroll
+        if preroll:
+            pipeline.set_state(Gst.State.PAUSED)
 
     def stop(self):
         if self._pipeline is not None:

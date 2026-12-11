@@ -200,7 +200,7 @@ class CompanionSetup(Adw.Dialog):
                 future.set_result(result)
 
         future.add_done_callback(lambda future: GLib.idle_add(self._received, future, action))
-        Thread(target=work, name="cassini-companion", daemon=True).start()
+        Thread(target=work, name="ct-companion", daemon=True).start()
         return True
 
     def _snapshot(self):

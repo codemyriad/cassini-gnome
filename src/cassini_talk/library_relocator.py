@@ -27,7 +27,7 @@ class LibraryRelocator:
         self._error = None
         self._failed_destination = None
         self._next = None
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-library-move")
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-lib-move")
         self.timer = GLib.timeout_add_seconds(1, self.poll)
         self.poll()
 

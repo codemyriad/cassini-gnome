@@ -19,7 +19,7 @@ from .library_v2 import journal
 from .library_v2.fsutil import fsync_dir
 
 LOG = logging.getLogger(__name__)
-_ENCODER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-library-publish")
+_ENCODER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-lib-pub")
 _PUBLISH_OBSERVERS_LOCK = threading.Lock()
 _PUBLISH_OBSERVERS: list = []
 _PUBLISH_FAILURE_OBSERVERS: list = []

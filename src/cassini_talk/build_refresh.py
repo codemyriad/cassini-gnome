@@ -97,7 +97,7 @@ class BuildRefresh:
             except Exception as error:
                 future.set_exception(error)
 
-        threading.Thread(target=run, name="cassini-installed-build", daemon=True).start()
+        threading.Thread(target=run, name="ct-build-check", daemon=True).start()
 
     def _finished(self, future):
         self.future = None

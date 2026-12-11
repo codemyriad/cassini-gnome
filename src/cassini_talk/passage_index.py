@@ -68,7 +68,7 @@ class PassageIndex:
         self.owner = owner
         self.model = self.model_signature = None
         self.stopped = Event()
-        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-embeddings")
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-embeddings")
         self.future = None
         self._queue_lock = Lock()
         self._query_key = self._query_future = None

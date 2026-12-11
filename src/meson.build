@@ -60,6 +60,7 @@ launcher = configure_file(
 talk_sources = files(
   'cassini_talk/__init__.py',
   'cassini_talk/main.py',
+  'cassini_talk/retiring_executor.py',
   'cassini_talk/adw_compat.py',
   'cassini_talk/css_compat.py',
   'cassini_talk/identity.py',
@@ -346,6 +347,17 @@ custom_target('installed-build-identity',
     '--build', meson.project_build_root(), '--version', meson.project_version(),
     '--profile', get_option('profile'), '--application', application_id,
     '--native-dir', fs.relative_to(spectro_dir, get_option('prefix')), '--output', '@OUTPUT@', '@INPUT@'],
+  build_by_default: true,
+  install: true,
+  install_dir: pkgdatadir,
+)
+
+# D-1437: the checkout's `git describe`, so a local build of a post-release main
+# says which revision it is. Empty outside a checkout; not part of the identity.
+custom_target('source-revision',
+  output: 'source-revision',
+  command: [py, files('../build-aux/source-revision.py'), meson.project_source_root(), '@OUTPUT@'],
+  build_always_stale: true,
   build_by_default: true,
   install: true,
   install_dir: pkgdatadir,

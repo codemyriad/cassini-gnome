@@ -207,7 +207,7 @@ class BrowserConnection:
             except Exception as error:
                 future.set_exception(error)
 
-        threading.Thread(target=work, name="cassini-registration-health", daemon=True).start()
+        threading.Thread(target=work, name="ct-reg-health", daemon=True).start()
 
     def _health_finished(self, future):
         self.health_future = None
@@ -268,7 +268,7 @@ class BrowserConnection:
                 future.set_result(result)
 
         # Quit must not wait for an external host command's timeout.
-        threading.Thread(target=work, name="cassini-browser-setup", daemon=True).start()
+        threading.Thread(target=work, name="ct-brw-setup", daemon=True).start()
         self.changed()
         return False
 

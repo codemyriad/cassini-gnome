@@ -139,7 +139,7 @@ class StatusNotifier:
         else:
             # A new connection has only its unique name. Never use bus_get's
             # shared connection, which also owns the application's alias.
-            threading.Thread(target=self._connect, name="cassini-indicator-bus", daemon=True).start()
+            threading.Thread(target=self._connect, name="ct-indicator", daemon=True).start()
 
     def _connect(self):
         try:

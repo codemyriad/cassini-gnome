@@ -101,7 +101,7 @@ class StarStore:
         self._issued = 0
         self.loaded = False
         self.closed = False
-        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-stars")
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-stars")
         # A moved Library keeps its meetings' keys, so its stars come along.
         self._starred = frozenset(inherit)
         inherited = frozenset(inherit)

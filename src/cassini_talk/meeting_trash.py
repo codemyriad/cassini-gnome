@@ -148,7 +148,7 @@ class MeetingTrash:
         self.waiters = []
         self.failed_flush = False
         self.listeners = []  # callables run on the GTK thread after any trash change
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-trash")
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-trash")
         self.cleanup = TrashCleanup(app.voice_store)
         self.executor.submit(self.cleanup.retry)  # Phase 1 (D29) bookkeeping still queued
         self.executor.submit(self._maintain).add_done_callback(self._maintained)
@@ -157,7 +157,8 @@ class MeetingTrash:
     # ---- Library projection ------------------------------------------------------------
 
     def hides(self, directory):
-        return Path(directory).absolute() in self.hidden
+        # Path.absolute() is a getcwd() for relative paths; most calls find nothing hidden.
+        return bool(self.hidden) and Path(directory).absolute() in self.hidden
 
     def allowed(self, meeting, window=None):
         return bool(

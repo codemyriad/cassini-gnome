@@ -138,7 +138,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self._future = None
         self._queued = None
         self._snapshot = {}
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-settings")
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-settings")
         self.settings = app.recording_settings
         self.pages = {}
         for name, icon in [
@@ -959,7 +959,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.library_stats = None
         self._stats_key = None
         self._stats_future = None
-        self._stats_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-library-stats")
+        self._stats_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-lib-stats")
         # "Keeping a copy": Export all as ZIP, with the backup caption under the card.
         copy = Adw.PreferencesGroup(title=text("settings.library.group.keepingCopy"))
         page.add(copy)
@@ -1217,7 +1217,7 @@ class SettingsDialog(Adw.PreferencesDialog):
                 LOG.warning("Could not open the browser: %s", problem)
             GLib.idle_add(self._remove_opened)
 
-        threading.Thread(target=work, name="cassini-open-extensions", daemon=True).start()
+        threading.Thread(target=work, name="ct-open-ext", daemon=True).start()
 
     def _remove_opened(self):
         self._removing = False

@@ -53,7 +53,7 @@ class BackgroundRecording:
             bus, error = self._open(cancellable)
             GLib.idle_add(self._connected, bus, error, generation)
 
-        threading.Thread(target=connect, name="cassini-background-portal", daemon=True).start()
+        threading.Thread(target=connect, name="ct-bg-portal", daemon=True).start()
 
     def _open(self, cancellable):
         """(bus, error) for a private session connection, registered when native.

@@ -103,7 +103,7 @@ def target(*, wait=True):
             except Exception as error:
                 future.set_exception(error)
 
-        threading.Thread(target=probe, name="cassini-host-identity", daemon=True).start()
+        threading.Thread(target=probe, name="ct-host-id", daemon=True).start()
     # Diagnostic lookup must never wait on GTK, including the first call.
     glib = sys.modules.get("gi.repository.GLib")
     if not future.done() and (not wait or glib is not None and glib.MainContext.default().is_owner()):

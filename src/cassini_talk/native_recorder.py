@@ -94,9 +94,9 @@ class NativeRecorder(GObject.Object):
         self._drain_armed = False
         self.line = None
         self.minutes_left = 0
-        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-native-io")
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-nat-io")
         # Bus errors and EOS, in order, off the main loop (_bus_message).
-        self._bus_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-native-bus")
+        self._bus_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-nat-bus")
         self._lock = threading.Lock()
         self._finishing = False
         self._problem = None
@@ -296,7 +296,7 @@ class NativeRecorder(GObject.Object):
                     self._pending_sources[kind] = attempt
                 pipeline.add(branch)
                 threading.Thread(
-                    target=self._change_side_state, args=(kind, attempt), name=f"cassini-open-{kind}", daemon=True
+                    target=self._change_side_state, args=(kind, attempt), name=f"ct-open-{kind[:3]}", daemon=True
                 ).start()
             undecided = set(attempts)
             while undecided and not self._start_cancelled(pipeline):

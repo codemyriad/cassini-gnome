@@ -24,9 +24,29 @@ def lifecycle_log(message, *args):
     root = logging.getLogger()
     if not root.handlers:
         handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+        handler.setFormatter(log_formatter())
         root.addHandler(handler)
     logger.info(message, *args)
+
+
+def log_formatter():
+    """Local time to the millisecond, so stalls and lifecycle lines form a timeline (D-1437)."""
+    return logging.Formatter("%(asctime)s.%(msecs)03d %(levelname)s %(message)s", datefmt="%Y-%m-%dT%H:%M:%S")
+
+
+def source_revision(root):
+    """The `git describe` of a build made from a checkout, or None (D-1437).
+
+    meson.build keeps the last stable version until the next stable bump, so a
+    local build of a later main announces itself by its revision too. It is not
+    part of the build identity: a rebuild of the same files stays the same build.
+    """
+    try:
+        with _open_regular(Path(root) / "source-revision") as stream:
+            value = stream.read(257).decode("ascii").strip()
+    except (OSError, UnicodeError):
+        return None
+    return value if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+~-]{0,127}", value) else None
 
 
 def decode(raw):
@@ -140,9 +160,11 @@ class InstalledBuild:
         self.restart = None
 
     def announce(self):
+        revision = source_revision(self.root)
         lifecycle_log(
-            "Cassini %s build=%s start=%s pid=%s",
+            "Cassini %s%s build=%s start=%s pid=%s",
             self.running_version,
+            f" ({revision})" if revision else "",
             self.running["buildId"],
             uuid4().hex,
             os.getpid(),

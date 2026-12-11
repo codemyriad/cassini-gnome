@@ -409,7 +409,7 @@ class BrowserConnection(Transport):
             )
             self.outbound.append((data, validate))
             if self.writer is None:
-                self.writer = threading.Thread(target=self._write, daemon=True, name="cassini-browser-writer")
+                self.writer = threading.Thread(target=self._write, daemon=True, name="ct-brw-writer")
                 self.writer.start()
             self.outbound_ready.notify()
 
@@ -532,7 +532,7 @@ class BrowserService:
 
             notifier = notify_recording
         self.notifier = notifier
-        self.workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="cassini-browser")
+        self.workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ct-brw-work")
         self.closed = threading.Event()
         # D58 point 5: when a hello last asked for a newer control version than ours.
         self.app_too_old = None
@@ -2476,7 +2476,7 @@ class BrowserService:
         no answer is a startFailed refusal, not a cancelled Record)."""
         if not jobs:
             return [], []
-        executor = ThreadPoolExecutor(max_workers=min(32, len(jobs)), thread_name_prefix="cassini-browser-batch")
+        executor = ThreadPoolExecutor(max_workers=min(32, len(jobs)), thread_name_prefix="ct-brw-batch")
         futures = [(identifier, executor.submit(job)) for identifier, job in jobs]
         remaining = {future for _identifier, future in futures}
         try:
@@ -3463,7 +3463,7 @@ class BrowserService:
         """
         if capture.cancel_fallback(wait=False) is not None:
             return None
-        waiter = threading.Thread(target=capture.cancel_fallback, name="cassini-fallback-cancel", daemon=True)
+        waiter = threading.Thread(target=capture.cancel_fallback, name="ct-fb-cancel", daemon=True)
         waiter.start()
         return waiter
 

@@ -163,7 +163,7 @@ finally:
         voices.close()
     until(lambda: queue.client is None, timeout=5)
     until(
-        lambda: not any(t.name.startswith("cassini-transcription") and t.is_alive() for t in threading.enumerate()),
+        lambda: not any(t.name.startswith("ct-transcr") and t.is_alive() for t in threading.enumerate()),
         timeout=5,
     )
 print("PASS installed production queue: two voices, atomic sidecar, stable typed name on retry and unchanged capture")

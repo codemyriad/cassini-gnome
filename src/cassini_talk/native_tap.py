@@ -86,7 +86,7 @@ class NativeTap:
         self.anchor_session = self.session_clock.at((before + time.monotonic_ns()) // 2)
         self.pipeline.get_by_name("pcm").connect("new-sample", self._sample)
         self.pipeline.get_by_name("tap-queue").get_static_pad("sink").add_probe(Gst.PadProbeType.BUFFER, self._entered)
-        self.thread = threading.Thread(target=self._messages, name="cassini-" + self.kind, daemon=True)
+        self.thread = threading.Thread(target=self._messages, name="ct-tap-" + self.kind[:3], daemon=True)
         self.thread.start()
         try:
             if self.pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
@@ -195,7 +195,7 @@ class NativeTap:
                     self.error = self.error or "Could not finish native audio capture"
                     self.ended.set()
 
-            sender = threading.Thread(target=eos, name="cassini-source-eos", daemon=True)
+            sender = threading.Thread(target=eos, name="ct-source-eos", daemon=True)
             sender.start()
         complete = self.ended.wait(DRAIN_TIMEOUT_S)
         self.timed_out = not complete

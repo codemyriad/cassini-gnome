@@ -169,9 +169,7 @@ class SpeechModels:
 
     def _launch(self, operation, *, target="parakeet"):
         # A stalled HTTPS read must never join a non-daemon executor at exit.
-        self._thread = threading.Thread(
-            target=self._operate, args=(operation, target), daemon=True, name="cassini-model"
-        )
+        self._thread = threading.Thread(target=self._operate, args=(operation, target), daemon=True, name="ct-model-op")
         self._thread.start()
 
     def _operate(self, operation, target="parakeet"):
@@ -445,7 +443,7 @@ class SpeechModels:
             finally:
                 self._eligibility_lock.release()
 
-        self._eligibility_thread = threading.Thread(target=check, daemon=True, name="cassini-model-capability")
+        self._eligibility_thread = threading.Thread(target=check, daemon=True, name="ct-model-cap")
         self._eligibility_thread.start()
 
     def cancel_download(self, model_id=None):

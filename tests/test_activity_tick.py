@@ -115,3 +115,56 @@ def test_show_right_meeting_skips_duplicate_select_during_row_sync():
     window.player = player
     LibraryWindow._show_right_meeting(window, meeting)
     assert selected == [(meeting, False), (meeting, False)]
+
+
+def test_live_recording_tick_updates_live_state_without_reprojecting_the_library():
+    """D-1437: a 1 Hz _updated() during a recording rebuilt the Recording screen four times a second."""
+    window, updated, _refreshed, _connected = _window(recording_page=object())
+    live = []
+    window._update_live = lambda: live.append(True)
+    for _ in range(3):
+        LibraryWindow._activity_tick(window)
+    assert updated == []
+    assert live == [True, True, True]
+
+
+def test_reprojecting_tick_leaves_the_live_update_to_updated():
+    window, updated, _refreshed, _connected = _window(recording_page=object(), pending_recording="/x/Recording-1")
+    live = []
+    window._update_live = lambda: live.append(True)
+    LibraryWindow._activity_tick(window)
+    assert len(updated) == 1
+    assert live == []  # _updated() runs _update_live() itself: once per tick, not twice.
+
+
+def test_show_right_recording_skips_duplicate_update_during_row_sync():
+    updates = []
+    visible = []
+    slot = object()
+    meeting = SimpleNamespace(key="m-1")
+    page = SimpleNamespace(
+        get_parent=lambda: slot,
+        meeting=meeting,
+        update=lambda m: updates.append(m),
+    )
+    window = SimpleNamespace(
+        meeting_page=None,
+        meeting_slot=SimpleNamespace(set_child=lambda child: None),
+        search_page=None,
+        recording_page=page,
+        recording_slot=slot,
+        _external_meeting=False,
+        _updating_rows_selection=True,
+        _updated_recording=meeting,
+        detail_stack=SimpleNamespace(set_visible_child_name=lambda name: visible.append(name)),
+    )
+    LibraryWindow._show_right_recording(window, meeting)
+    assert updates == []
+    assert visible == ["recording"]
+
+    # A different snapshot's meeting, or a selection outside _updated(), still updates.
+    newer = SimpleNamespace(key="m-1")
+    LibraryWindow._show_right_recording(window, newer)
+    window._updating_rows_selection = False
+    LibraryWindow._show_right_recording(window, meeting)
+    assert updates == [newer, meeting]

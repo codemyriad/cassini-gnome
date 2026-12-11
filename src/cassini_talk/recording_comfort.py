@@ -64,8 +64,8 @@ class RecordingComfort:
         self._observe_again = set()
         self.loading = {}
         self.drafts = {}
-        self.editor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-meeting-edits")
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-live-details")
+        self.editor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-live-edits")
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-live-det")
         self.timer = GLib.timeout_add_seconds(1, self.tick) if automatic else 0
         self.closed = False
         self.warning_shown = set()

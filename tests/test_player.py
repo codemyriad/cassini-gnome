@@ -85,3 +85,48 @@ def test_play_state_change_failure_is_an_error_not_a_phantom_playing_state():
     assert player._tick_id == 0
     assert player._pipeline.get_state(0)[1] == Gst.State.NULL
     player.shutdown()
+
+
+def _wav(path, ms=300):
+    import wave
+
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(16000)
+        out.writeframes(b"\0\0" * (16 * ms))
+    return path.as_uri()
+
+
+def test_deferred_preroll_leaves_the_pipeline_stopped_until_prepare(tmp_path):
+    """D-1437: opening a page must not open the audio sink in the same main-loop turn."""
+    needs_playbin()
+    player = Player()
+    player._pipeline.set_property("audio-sink", Gst.ElementFactory.make("fakesink", None))
+    player.load(_wav(tmp_path / "a.wav"), 300, preroll=False)
+    assert player.loaded
+    assert player._pipeline.get_state(0)[1] == Gst.State.NULL
+    assert player._pipeline.get_state(0)[2] == Gst.State.VOID_PENDING
+    assert player.seek(100)  # A seek before the preroll waits for it.
+    assert player.prepare() is True
+    assert player.prepare() is False  # Once.
+    assert player._pipeline.get_state(5 * Gst.SECOND)[1] == Gst.State.PAUSED
+    player.shutdown()
+
+
+def test_play_pause_and_stop_supersede_a_deferred_preroll(tmp_path):
+    needs_playbin()
+    player = Player()
+    player._pipeline.set_property("audio-sink", Gst.ElementFactory.make("fakesink", None))
+    uri = _wav(tmp_path / "a.wav")
+    player.load(uri, 300, preroll=False)
+    player.pause()
+    assert player.prepare() is False
+    assert player._pipeline.get_state(5 * Gst.SECOND)[1] == Gst.State.PAUSED
+    player.load(uri, 300, preroll=False)  # load() stops first.
+    player.stop()
+    assert player.prepare() is False
+    assert player._pipeline.get_state(0)[1] == Gst.State.NULL
+    player.load(uri, 300)
+    assert player.prepare() is False  # Nothing was deferred.
+    player.shutdown()

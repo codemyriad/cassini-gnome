@@ -90,7 +90,7 @@ class SearchPage(Adw.Bin):
         self._future = None
         self._timer = 0
         self._index = None
-        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-search")
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-search")
         self._snapshot = window.snapshot
         self._snapshot_signature = None
         self._meetings = {}

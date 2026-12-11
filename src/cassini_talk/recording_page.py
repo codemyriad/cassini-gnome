@@ -211,7 +211,8 @@ class RecordingPage(Adw.NavigationPage):
         self.stop = Gtk.Button(
             child=self.stop_content, css_classes=["cassini-record", "recording-stop"], valign=Gtk.Align.CENTER
         )
-        self.stop.update_property([Gtk.AccessibleProperty.LABEL], [text("common.stop")])
+        self._stop_a11y_label = text("common.stop")
+        self.stop.update_property([Gtk.AccessibleProperty.LABEL], [self._stop_a11y_label])
         self.stop.connect("clicked", lambda *_: window.stop_meeting(self.meeting))
         live.append(self.stop)
 
@@ -438,7 +439,7 @@ class RecordingPage(Adw.NavigationPage):
             except Exception as error:
                 LOG.warning("Could not open desktop sound settings: %s", error)
 
-        threading.Thread(target=work, name="cassini-open-sound", daemon=True).start()
+        threading.Thread(target=work, name="ct-open-sound", daemon=True).start()
 
     def _title_changed(self, *_):
         if self._updating_title:
@@ -537,7 +538,10 @@ class RecordingPage(Adw.NavigationPage):
         target_child = self.saving_content if is_stopping else self.stop_content
         if self.stop.get_child() is not target_child:
             self.stop.set_child(target_child)
-        self.stop.update_property([Gtk.AccessibleProperty.LABEL], [stop_label])
+        if getattr(self, "_stop_a11y_label", None) != stop_label:
+            # Each update_property is an AT-SPI change, even with the same label (D-1437).
+            self._stop_a11y_label = stop_label
+            self.stop.update_property([Gtk.AccessibleProperty.LABEL], [stop_label])
         (self.dot.add_css_class if is_stopping else self.dot.remove_css_class)("saving")
         can_act = self.meeting.lifecycle == "recording" and not is_stopping
         self.stop.set_sensitive(can_act)

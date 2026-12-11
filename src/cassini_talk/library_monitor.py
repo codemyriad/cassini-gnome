@@ -33,7 +33,7 @@ class LibraryMonitor:
         self._closed = False
         self._future = None
         self.scan_started = 0.0
-        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-library")
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-lib-mon")
         self._roots = {self.scanner.root.absolute()}
 
     @staticmethod
