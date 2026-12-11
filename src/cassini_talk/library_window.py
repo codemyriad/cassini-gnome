@@ -14,7 +14,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 from . import import_feedback, moments
 from . import ux_formats as fmt
 from .capture_activity import BrowserActivity, application_activity
-from .capture_guard import recorder_stopping
+from .capture_guard import browser_stopping, recorder_stopping
 from .folder_player import FolderPlayer
 from .i18n import gettext as _
 from .i18n import number
@@ -1769,7 +1769,7 @@ class LibraryWindow(Adw.ApplicationWindow):
             elapsed = max(0, (GLib.get_monotonic_time() - native._start_us) // 1000)
         else:
             elapsed = max(0, self.now_ms - live.started_at_ms) if live and live.started_at_ms else 0
-        browser_stops = getattr(app, "_browser_stops", ())
+        browser_stops = browser_stopping(app)
         stop_all_browser = None in browser_stops
         stopping_ids = {
             identifier for entry in browser_stops if isinstance(entry, str) and (identifier := meeting_id(Path(entry)))

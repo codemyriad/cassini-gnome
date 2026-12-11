@@ -96,6 +96,9 @@ def test_explicit_browser_stop_checks_build_even_when_no_update_known(applicatio
 
     app, held, finished, _windows = application()
     app._browser_stops = set()
+    app._browser_stopped = set()
+    app._browser_snapshot = {}
+    app._prune_browser_stopped = lambda snapshot: application_class._prune_browser_stopped(app, snapshot)
     app._source_changes = {}
     app._record_start_group = None
     app._notify_shortcut_saved = lambda _: None

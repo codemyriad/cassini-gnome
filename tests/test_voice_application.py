@@ -315,6 +315,8 @@ def test_browser_stop_and_saved_recording_callbacks_resume_queued_intent(applica
     timeout_id = GLib.timeout_add_seconds(5, lambda: timed_out.append(True) or loop.quit() or GLib.SOURCE_REMOVE)
     app2 = SimpleNamespace(
         _browser_stops=set(),
+        _browser_stopped=set(),
+        _browser_snapshot={},
         _browser_stop_repeats={},
         _record_start_group=None,
         hold=lambda: None,
@@ -326,6 +328,7 @@ def test_browser_stop_and_saved_recording_callbacks_resume_queued_intent(applica
         build_refresh=None,
     )
     app2.stop_browser_recordings = application_class.stop_browser_recordings.__get__(app2)
+    app2._prune_browser_stopped = application_class._prune_browser_stopped.__get__(app2)
     try:
         app2.stop_browser_recordings(second.directory)
         loop.run()
@@ -458,6 +461,8 @@ def test_record_only_keeps_every_capture_stop_path_audio_only(application_class,
     timeout_id = GLib.timeout_add_seconds(5, lambda: timed_out.append(True) or loop.quit() or GLib.SOURCE_REMOVE)
     stopping = SimpleNamespace(
         _browser_stops=set(),
+        _browser_stopped=set(),
+        _browser_snapshot={},
         _browser_stop_repeats={},
         _record_start_group=None,
         hold=lambda: None,
@@ -470,6 +475,7 @@ def test_record_only_keeps_every_capture_stop_path_audio_only(application_class,
         build_refresh=None,
     )
     stopping.stop_browser_recordings = application_class.stop_browser_recordings.__get__(stopping)
+    stopping._prune_browser_stopped = application_class._prune_browser_stopped.__get__(stopping)
     try:
         stopping.stop_browser_recordings(session.directory)
         loop.run()

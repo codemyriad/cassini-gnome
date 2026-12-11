@@ -37,8 +37,8 @@ def capture_saving_only(app):
     recorders = [r for r in native_recorders(app) if recorder_busy(r)]
     if any(not recorder_stopping(r) for r in recorders):
         return False
-    browser_stops = getattr(app, "_browser_stops", ())
-    saving = bool(recorders) or bool(browser_stops)
+    browser_stops = browser_stopping(app)
+    saving = bool(recorders) or bool(getattr(app, "_browser_stops", ()))
     stop_all_browser = None in browser_stops
     stopping_ids = {
         identifier for entry in browser_stops if isinstance(entry, str) and (identifier := meeting_id(Path(entry)))
@@ -53,6 +53,12 @@ def capture_saving_only(app):
         else:
             return False
     return saving
+
+
+def browser_stopping(app):
+    """Folders (None: all) whose Stop is in flight, or whose Stop returned
+    before the service pushed them stopping or gone. Both show as saving."""
+    return set(getattr(app, "_browser_stops", ())) | set(getattr(app, "_browser_stopped", ()))
 
 
 def browser_capture_busy(status):

@@ -339,11 +339,21 @@ with tempfile.TemporaryDirectory() as tmp:
                 browser_session.add_track("remote", "Remote", "remote", 48000, 1)
                 browser_session.append("remote", bytes(19200), 0)
                 app.test_browser_session = browser_session
-                from types import SimpleNamespace
+                from cassini_talk.capture_activity import BrowserActivity
 
-                window._activity_source = SimpleNamespace(close=lambda: None, connected=True, snapshot={})
-                window._activity_source.snapshot = {browser_session.manifest["id"]: "recording"}
-                window._browser_snapshot = dict(statuses=[dict(recording=True, path=str(browser_session.directory))])
+                window._activity_source = BrowserActivity(lambda: None)
+                # The service pushes its state; the app snapshot is the only truth.
+                app._browser_changed(
+                    dict(
+                        statuses=[
+                            dict(
+                                id=browser_session.manifest["id"],
+                                recording=True,
+                                path=str(browser_session.directory),
+                            )
+                        ]
+                    )
+                )
                 if mode in ("keep-browser-player", "keep-browser-companion"):
                     if mode == "keep-browser-companion":
                         companion = app.on_companion_setup(parent=window)
@@ -352,8 +362,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     app.test_player_window.present()
                     window.close()
                 elif mode == "keep-browser-unscanned":
-                    window._activity_source.paths = {browser_session.manifest["id"]: str(browser_session.directory)}
-                    window._browser_snapshot = {}
+                    # The pushed status names the folder before any Library scan.
                     assert browser_session.directory not in [
                         m.directory for m in getattr(window.snapshot, "meetings", ())
                     ]
@@ -371,9 +380,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
                 browser_session.finish()
                 assert str(browser_session.directory) in app._capture_paths
-                window._activity_source.snapshot = {}
-                window._activity_source.paths = {}
-                window._browser_snapshot = {}
+                app._browser_changed({})
                 if mode in ("keep-browser-player", "keep-browser-companion"):
                     phase = 1
                     return True

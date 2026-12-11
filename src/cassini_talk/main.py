@@ -107,6 +107,7 @@ class CassiniApplication(Adw.Application):
         self._capture_background = False
         self._capture_confirmation = None
         self._browser_stops = set()
+        self._browser_stopped = set()  # Stopped folders the service has not yet pushed as stopping or gone.
         self._browser_stop_repeats = {}
         self._capture_exiting = False
         self._closing_background_windows = False
@@ -767,6 +768,7 @@ class CassiniApplication(Adw.Application):
         else:
             self._auto_recording_revision = revision
         self._browser_snapshot = snapshot
+        self._prune_browser_stopped(snapshot)
         if getattr(self, "recording_failures", None):
             self._prune_recording_failures(snapshot)
         for status in snapshot.get("statuses", []):
@@ -792,6 +794,20 @@ class CassiniApplication(Adw.Application):
                 self.build_refresh.check()
             else:
                 self.build_refresh.capture_changed()
+
+    def _prune_browser_stopped(self, snapshot):
+        """Keep a returned Stop showing as saving only while the service still
+        reports that folder recording without having pushed it stopping."""
+        from .library import meeting_id
+
+        if not self._browser_stopped:
+            return
+        recording = {
+            meeting_id(Path(status["path"]))
+            for status in snapshot.get("statuses", ())
+            if status.get("recording") and not status.get("stopping") and isinstance(status.get("path"), str)
+        }
+        self._browser_stopped = {path for path in self._browser_stopped if meeting_id(Path(path)) in recording}
 
     def add_browser_listener(self, listener):
         """listener(snapshot) for each pushed state (Settings, Companion setup); returns a remover."""
@@ -1314,6 +1330,8 @@ class CassiniApplication(Adw.Application):
             def delivered():
                 try:
                     paths = result.result()
+                    self._browser_stopped.update(path for path in paths if isinstance(path, str))
+                    self._prune_browser_stopped(self._browser_snapshot)
                     for path in paths:
                         self._notify_shortcut_saved(path)
                     if _auto_write_enabled(self):

@@ -8,6 +8,7 @@ import pytest
 pytest.importorskip("gi")
 from browser_fixture import asked_audio, wait_for  # noqa: E402
 from test_library import capture  # noqa: E402
+from test_voice_application import application_class  # noqa: E402, F401
 
 from cassini_talk.capture_activity import (  # noqa: E402
     BrowserActivity,
@@ -76,6 +77,26 @@ def test_a_stop_in_flight_reads_saving_at_once(tmp_path):
     assert application_activity(app) == {identifier: "saving"}
     app._browser_stops = {None}  # Stop all
     assert application_activity(app) == {identifier: "saving"}
+
+
+def test_a_returned_stop_reads_saving_until_the_service_pushes_it_stopping_or_gone(tmp_path, application_class):  # noqa: F811
+    session = capture(tmp_path)
+    identifier, path = session.manifest["id"], str(session.directory)
+    app = SimpleNamespace(
+        _browser_snapshot=dict(statuses=[dict(recording=True, path=path)]),
+        _browser_stops=set(),
+        _browser_stopped={path},
+        get_windows=lambda: [],
+    )
+    prune = application_class._prune_browser_stopped.__get__(app)
+    prune(app._browser_snapshot)  # The push that raced the reply still says recording.
+    assert application_activity(app) == {identifier: "saving"}
+    app._browser_snapshot = dict(statuses=[dict(recording=True, stopping=True, path=path)])
+    prune(app._browser_snapshot)
+    assert not app._browser_stopped and application_activity(app) == {identifier: "saving"}
+    app._browser_snapshot = dict(statuses=[])
+    prune(app._browser_snapshot)
+    assert application_activity(app) == {}
 
 
 def test_native_identity_only_comes_from_controller_owned_session(tmp_path):

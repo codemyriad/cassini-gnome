@@ -8,7 +8,7 @@ every change in order. There is one copy of the service's state, the app's
 
 from pathlib import Path
 
-from .capture_guard import browser_capture_busy
+from .capture_guard import browser_capture_busy, browser_stopping
 from .library import meeting_id
 
 
@@ -65,7 +65,7 @@ def recorder_activity(windows):
 
 def application_activity(app, browser=None, fallback=()):
     """One controller projection for both immediate and periodic Library refresh."""
-    browser_stops = getattr(app, "_browser_stops", ())
+    browser_stops = browser_stopping(app)
     stop_all_browser = None in browser_stops
     stopping_ids = {
         identifier for entry in browser_stops if isinstance(entry, str) and (identifier := meeting_id(Path(entry)))
