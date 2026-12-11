@@ -346,6 +346,7 @@ def prepare_tracks(meeting, *, diagnostics=None, silent=None):
                     colourIndex=max(s["colourIndex"] for s in speakers.values()) + 1,
                 ),
             )
+            track["baseSpeaker"] = track["speaker"]
             track["speaker"] = lane
     for diagnostic in separation_diagnostics:
         LOG.warning("Transcription diagnostic: %s", diagnostic)

@@ -1291,7 +1291,6 @@ class SessionFollower:
         counts = {}
         participant_groups = set()
         layout = []
-        remote_ids = set()
         repeated_remote = False
         for row in manifest_tracks:
             if not isinstance(row, dict):
@@ -1304,22 +1303,22 @@ class SessionFollower:
             speaker = track_speaker_id(row)
             if speaker is None:
                 continue
-            if kind == "remote":
-                repeated_remote |= speaker in remote_ids
-                remote_ids.add(speaker)
+            if kind == "remote" and "remote" in kinds.get(speaker, ()):
+                repeated_remote = True
+            kinds.setdefault(speaker, set()).add(kind)
+            if has_participant_label(row):
+                participant_groups.add(speaker)
+            valid_rows.append((tid, speaker))
             layout.append(row)
 
         # Only repeated remote sources can split into overlap lanes. Avoid walking
         # rotated spans at every checkpoint for ordinary single-source captures.
         lanes = speaker_lanes(layout)[0] if repeated_remote else [None] * len(layout)
-        for row, lane in zip(layout, lanes, strict=True):
-            tid, kind = row["id"], row["kind"]
-            speaker = lane or track_speaker_id(row)
-            kinds.setdefault(speaker, set()).add(kind)
-            counts[speaker] = counts.get(speaker, 0) + 1
-            if has_participant_label(row):
-                participant_groups.add(speaker)
-            valid_rows.append((tid, speaker))
+        track_lanes = {}
+        for (tid, speaker), lane in zip(valid_rows, lanes, strict=True):
+            lane = lane or speaker
+            track_lanes[tid] = lane
+            counts[lane] = counts.get(lane, 0) + 1
 
         eligible = eligible_group_ids(kinds, participant_groups)
 
@@ -1327,7 +1326,7 @@ class SessionFollower:
             tr = self.tracks.get(tid)
             return (
                 speaker in eligible
-                and counts[speaker] == 1
+                and counts[track_lanes[tid]] == 1
                 and tr is not None
                 and not tr.prefix_invalidated
                 and not tr.unsupported

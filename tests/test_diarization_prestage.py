@@ -1433,13 +1433,37 @@ assert res["groupIds"] == [] and res["diagnostics"][0]["reason"] == "lowDisk"
     assert proc.returncode == 0, proc.stderr
 
 
-@pytest.mark.parametrize("named", [True, False], ids=["dom-participant", "second-silent-remote"])
-def test_participant_capture_skips_staging_warm_and_live_window(tmp_path, monkeypatch, named):
+@pytest.mark.parametrize(
+    "layout,eligible",
+    [("dom-participant", False), ("second-silent-remote", False), ("unnamed-overlap", True), ("named-overlap", False)],
+)
+def test_remote_layout_controls_staging_warm_and_live_window(tmp_path, monkeypatch, layout, eligible):
     meter = _TempFileMeter(monkeypatch)
     session = RecordingSession(tmp_path, source="chromium")
-    session.add_track("a", "Alice" if named else None, "remote", 48000, 1, label_source="dom" if named else "browser")
-    if not named:
+    named = layout == "dom-participant"
+    session.add_track(
+        "a",
+        "Alice" if named else None,
+        "remote",
+        48000,
+        1,
+        label_source="dom" if named else "browser",
+        source_track_id="w1",
+    )
+    if layout == "second-silent-remote":
         session.add_track("b", None, "remote", 48000, 1)
+    elif layout.endswith("-overlap"):
+        session.add_track("mic", None, "microphone", 48000, 1)
+        session.add_track(
+            "b",
+            None,
+            "remote",
+            48000,
+            1,
+            label_source="dom" if layout == "named-overlap" else "browser",
+            source_track_id="w1",
+        )
+        append_pcm_chunks(session, "b", bytes(48000 * 2), rate=48000, channels=1, start_ms=1000)
     append_pcm_chunks(session, "a", bytes(48000 * 4), rate=48000, channels=1)
     session.checkpoint()
     follower = SessionFollower(
@@ -1456,9 +1480,9 @@ def test_participant_capture_skips_staging_warm_and_live_window(tmp_path, monkey
         while follower.step():
             pass
         assert follower.tracks["a"]._emitted_16k >= 3200
-        assert not follower.ready_for_diarizer_warm()
-        assert follower.live_window() is None
-        assert meter.created == 0
+        assert follower.ready_for_diarizer_warm() == eligible
+        assert (follower.live_window() is not None) == eligible
+        assert meter.created == int(eligible)
     finally:
         follower.close_diarization_staging()
         session.finish()

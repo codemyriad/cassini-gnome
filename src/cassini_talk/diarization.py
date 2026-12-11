@@ -256,11 +256,12 @@ def group_tracks(tracks, *, origin="own"):
         kind = track.get("kind", "original" if origin == "received" else "remote")
         track = dict(track, kind=kind)
         speaker = track.setdefault("speaker", "track-original" if origin == "received" else track_speaker_id(track))
+        base = track.setdefault("baseSpeaker", speaker)
+        kinds.setdefault(base, set()).add(kind)
+        if has_participant_label(track):
+            participant_groups.add(base)
         planned.append(track)
-        if track.get("silent") is True:
-            kinds.setdefault(speaker, set()).add(kind)
-            if has_participant_label(track):
-                participant_groups.add(speaker)
+    eligible = eligible_group_ids(kinds, participant_groups, origin=origin)
     separated, diagnostics = separate(
         [track for track in planned if track.get("silent") is not True],
         reserved=[track["speaker"] for track in planned],
@@ -268,16 +269,12 @@ def group_tracks(tracks, *, origin="own"):
     for diagnostic in diagnostics:
         LOG.warning("Diarization diagnostic: %s", diagnostic)
     for track in separated:
-        speaker, kind = track["speaker"], track["kind"]
-        group = groups.setdefault(speaker, dict(id=speaker, tracks=[], eligible=False, durationMs=0))
+        speaker = track["speaker"]
+        group = groups.setdefault(
+            speaker, dict(id=speaker, tracks=[], eligible=track["baseSpeaker"] in eligible, durationMs=0)
+        )
         group["tracks"].append(track["id"])
-        if has_participant_label(track):
-            participant_groups.add(speaker)
-        kinds.setdefault(speaker, set()).add(kind)
         if "frames" in track:
             _start, end = bounds(track, display=True)
             group["durationMs"] = max(group["durationMs"], math.floor(end))
-    eligible = eligible_group_ids(kinds, participant_groups, origin=origin)
-    for speaker, group in groups.items():
-        group["eligible"] = speaker in eligible
     return list(groups.values())
