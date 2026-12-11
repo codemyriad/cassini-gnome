@@ -79,20 +79,19 @@ class BuildRefresh:
                 changed = self.installed.changed()
                 # Consult the live broker as well as the GTK snapshot. The
                 # broker/recording hosts live independently of GTK; a restart
-                # never sends Stop to them.
+                # never sends Stop to them, nor closes the broker: it updates
+                # itself once idle (D-1406).
                 browser = False
                 if changed and self.app.browser_watch is not None:
                     from . import browser_service
-                    from .broker_lifecycle import busy, retire_idle
+                    from .broker_lifecycle import busy
 
                     try:
                         value = browser_service.request()
                     except browser_service.BROKER_ABSENT:
-                        browser = False  # Retirement/idle exit needs no replacement for refresh.
+                        browser = False  # No broker: nothing records.
                     else:
                         browser = busy(value)
-                        if not browser:
-                            browser = retire_idle()
                 future.set_result((changed, browser))
             except Exception as error:
                 future.set_exception(error)

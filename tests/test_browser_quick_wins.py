@@ -205,7 +205,7 @@ def test_the_control_host_never_starts_a_browser_service(tmp_path, monkeypatch):
     monkeypatch.delenv("CASSINI_CONTROL_SOCKET", raising=False)
     monkeypatch.setattr(browser_control_host, "service_path", lambda: tmp_path / "absent/browser.sock")
     monkeypatch.setattr(browser_service, "ensure_service", lambda *_a, **_k: pytest.fail("started a broker"))
-    monkeypatch.setattr(broker_lifecycle, "reusable", lambda *_a, **_k: pytest.fail("retired a broker"))
+    monkeypatch.setattr(broker_lifecycle, "incumbent", lambda *_a, **_k: pytest.fail("retired a broker"))
     output = io.BytesIO()
     assert browser_control_host.main(input_stream=io.BytesIO(), output_stream=output) == 0
     assert output.getvalue() == b""
@@ -222,7 +222,7 @@ def test_the_control_host_relays_to_a_running_service_of_any_build(tmp_path, mon
     path = tmp_path / "b.sock"
     monkeypatch.setattr(browser_control_host, "service_path", lambda: path)
     monkeypatch.setattr(browser_service, "ensure_service", lambda *_a, **_k: pytest.fail("started a broker"))
-    monkeypatch.setattr(broker_lifecycle, "reusable", lambda *_a, **_k: pytest.fail("retired a broker"))
+    monkeypatch.setattr(broker_lifecycle, "incumbent", lambda *_a, **_k: pytest.fail("retired a broker"))
     with socket.socket(socket.AF_UNIX) as listener:
         listener.bind(str(path))
         listener.listen(1)

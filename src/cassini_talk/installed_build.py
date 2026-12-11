@@ -182,13 +182,11 @@ class InstalledBuild:
         return read(self.root / "build-info.json") == value
 
     def _host_changed(self):
-        from .broker_identity import remember_host_identity
         from .flatpak_bridge import host_command
 
         value, location = host_identity()
         root = location / "files/share/cassini-talk"
         if (value["version"], value["buildId"]) == (self.running_version, self.running["buildId"]):
-            remember_host_identity(value)
             return False
         pairs = [(str(root / name), digest) for name, digest in value["files"].items()]
         pairs.extend(
@@ -204,7 +202,6 @@ class InstalledBuild:
             check=True,
             timeout=5,
         )
-        remember_host_identity(value)
         return True
 
     def reexec(self, *, show, automatic, files=(), writing=False, record=False):

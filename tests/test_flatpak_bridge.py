@@ -274,7 +274,7 @@ def test_idle_broker_keeps_a_live_application_lease_then_exits(tmp_path):
     try:
         with connection.makefile("rwb") as stream:
             send_packet(stream, dict(role="application", active=True, generation=1))
-            assert read_packet(stream) == dict(ready=True, protocol=2)
+            assert read_packet(stream) == dict(ready=True, protocol=3)
         thread.join(0.8)
         assert thread.is_alive(), "A live application must keep its broker"
     finally:

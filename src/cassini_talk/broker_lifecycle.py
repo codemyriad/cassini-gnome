@@ -1,28 +1,56 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Retire only an identified idle broker, off GTK and without touching captures."""
+"""Client side of the browser service lifecycle (SPEC-CONTROL "Host and broker lifecycle").
+
+The service that listens wins. A client keeps any live service and checks one
+integer protocol; it never terminates a service that updates itself. Only a
+service from before self-update (protocol < 3) may be asked, once and only
+while idle, to close: that only goes up, so two installations settle (D-1406).
+"""
 
 import contextlib
 import fcntl
 import logging
 import os
-import re
-import signal
 import socket
 import stat
 import struct
 import threading
 import time
 from concurrent.futures import CancelledError
-from pathlib import Path
-
-from . import broker_identity
 
 LOG = logging.getLogger(__name__)
+
+# The app↔service protocol, independent of the extension wire version. 3: the
+# service updates itself and refuses client shutdown requests.
+PROTOCOL = 3
+# The first protocol whose service updates itself. Fixed: a later client never
+# asks a service at or above it to close, whatever either protocol becomes.
+SELF_UPDATING = 3
+
+
+class BrokerIncompatible(OSError):
+    """A live browser service speaks another app↔service protocol (brokerStale).
+
+    The client reports this and leaves the service and its endpoint running.
+    """
+
+    def __init__(self, protocol):
+        super().__init__(f"The running browser service speaks protocol {protocol!r}, not {PROTOCOL}")
+        self.protocol = protocol
+
+
+def compatible(protocol):
+    return type(protocol) is int and protocol == PROTOCOL
+
+
+def check(protocol):
+    if not compatible(protocol):
+        raise BrokerIncompatible(protocol)
 
 
 @contextlib.contextmanager
 def handover(path, cancelled=None, *, clock=None):
-    """Serialize clients across retirement, lock release and replacement readiness."""
+    """Serialize clients across election, a one-time legacy retirement and readiness."""
     now = clock or time.monotonic
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if path.parent.stat().st_uid != os.getuid() or path.parent.stat().st_mode & 0o077:
@@ -79,28 +107,6 @@ def inspect(connection):
     return value, credentials
 
 
-def _legacy_process(pid, uid, path):
-    if uid != os.getuid() or pid == os.getpid():
-        return False
-    proc = Path("/proc") / str(pid)
-    try:
-        if proc.stat().st_uid != uid:
-            return False
-        args = (proc / "cmdline").read_bytes().rstrip(b"\0").split(b"\0")
-        executable = (proc / "exe").resolve(strict=True)
-        return (
-            len(args) == 5
-            and re.fullmatch(r"python(?:[23](?:\.\d+)*)?", executable.name) is not None
-            and Path(os.fsdecode(args[0])).resolve() == executable
-            and args[1] == b"-m"
-            and args[2] in (b"cassini_viewer.browser_service", b"cassini_talk.browser_service")
-            and args[3] == b"--serve"
-            and Path(os.fsdecode(args[4])).resolve() == path.resolve()
-        )
-    except (OSError, ValueError):
-        return False
-
-
 def _released(path, cancelled, *, clock=None):
     now = clock or time.monotonic
     deadline = now() + 5
@@ -135,133 +141,43 @@ def _wait_released(path, cancelled, clock):
     return _released(path, cancelled, clock=clock)
 
 
-def _await_peer_close(connection, cancelled, *, clock=None):
-    """Wait boundedly for a one-shot status peer to finish flushing and close its stream.
+def incumbent(connection, path, *, cancelled=None, clock=None):
+    """The listening service's status to keep it (compatible or not), or None: it closed and released its lock.
 
-    Returns True when peer EOF (or socket reset) is observed, False when the 0.5 s bound
-    expires with the peer stream still open. Keeping `connection` open across retirement
-    signalling and `_released` ensures that even on the timeout path, a legacy broker
-    unwinding `with connection.makefile("rwb")` after SIGINT flushes into an open peer
-    instead of failing with BrokenPipeError (exit status 1).
+    A client never terminates a service that updates itself (protocol >= 3),
+    whatever its build or installation. A pre-3 service cannot update itself:
+    while idle it is asked to close once, by its own shutdown request, which
+    it rechecks under its lock. A pre-3 service without that request (before
+    2026-11-06) is kept and reported incompatible until it exits on its own.
+    A status that did not arrive in time is {}: alive, protocol unknown.
     """
-    now = clock or time.monotonic
-    deadline = now() + 0.5
-    while True:
-        if cancelled is not None and cancelled.is_set():
-            raise CancelledError()
-        remaining = deadline - now()
-        if remaining <= 0:
-            return False
-        connection.settimeout(min(0.05, remaining))
-        try:
-            if not connection.recv(4096):
-                return True
-        except TimeoutError:
-            continue
-        except OSError:
-            return True
-
-
-def reusable(connection, path, *, cancelled=None, clock=None):
-    """True: retain this listener; False: it retired and released its lock."""
-    from .browser_service import BROKER_ABSENT, connect, request
+    from .browser_service import request
 
     try:
-        status, (pid, uid, _gid) = inspect(connection)
+        status, _credentials = inspect(connection)
     except TimeoutError:
         # A listener that accepted but did not answer in time is alive, only
         # slow (a recording under load): no evidence that it is closing or
         # idle, so it keeps its lock and must never be waited out (D-1281).
         LOG.warning("Browser service did not answer its status in time; keeping it")
-        return True
+        return {}
     except OSError:
         _wait_released(path, cancelled, clock)  # EOF or reset: it is closing.
-        return False
-    if busy(status):
-        return True  # Active audio never waits for optional installed-build discovery.
-    local = broker_identity.target()
-    if broker_identity.matches(status.get("identity"), local):
-        return True
+        return None
+    protocol = status.get("protocol")
+    if type(protocol) is int and protocol >= SELF_UPDATING:
+        return status
+    if busy(status) or status.get("idleShutdown") is not True:
+        return status  # Active audio is never interrupted; the next client asks again once idle.
     if cancelled is not None and cancelled.is_set():
         raise CancelledError()
-    with contextlib.ExitStack() as resources:
-        signalled = False
-        if status.get("idleShutdown") is True:
-            try:
-                result = request("shutdown", path=path, identity=status.get("identity"))
-            except OSError:
-                _wait_released(path, cancelled, clock)
-                return False
-            if result.get("shutdown") is not True:
-                return True  # A capture started, or a different broker took over.
-        else:
-            # A pidfd pins the socket peer's process across /proc checks and the
-            # final status read, so a recycled PID can never be signalled.
-            try:
-                descriptor = os.pidfd_open(pid)
-            except (AttributeError, OSError):
-                return True
-            resources.callback(os.close, descriptor)
-            if not _legacy_process(pid, uid, path):
-                return True
-            try:
-                again = connect(path, timeout=0.5)
-            except BROKER_ABSENT:
-                _wait_released(path, cancelled, clock)
-                return False
-            except OSError:
-                return True  # Still listening (a full backlog): never retire it unseen.
-            resources.enter_context(again)
-            try:
-                latest, peer = inspect(again)
-            except TimeoutError:
-                return True  # Alive but slow to answer: keep it, as above.
-            except OSError:
-                _wait_released(path, cancelled, clock)
-                return False
-            if peer[:2] != (pid, uid) or busy(latest) or broker_identity.matches(latest.get("identity"), local):
-                return True
-            peer_closed = _await_peer_close(again, cancelled, clock=clock)
-            if cancelled is not None and cancelled.is_set():
-                raise CancelledError()
-            if not peer_closed:
-                LOG.warning(
-                    "Legacy browser service (pid %s) did not close its status stream within 0.5 s; "
-                    "holding status socket open until lock release",
-                    pid,
-                )
-            with contextlib.suppress(ProcessLookupError):
-                signal.pidfd_send_signal(descriptor, signal.SIGINT)
-                signalled = True
-        LOG.info("Retiring idle browser service from a different build (pid %s)", pid)
-        # Once SIGINT is sent, defer cancellation until the bounded lock-release wait
-        # finishes so `again` stays open across the legacy broker's unwinding flush.
-        _wait_released(path, None if signalled else cancelled, clock)
-        if signalled and cancelled is not None and cancelled.is_set():
-            raise CancelledError()
-        return False
-
-
-def retire_idle(path=None, *, clock=None):
-    """BuildRefresh retires an old idle service without spawning a replacement."""
-    from .browser_service import service_path
-
-    target = Path(path or service_path())
-    guard = handover(target) if clock is None else handover(target, clock=clock)
-    with guard:
-        return _retire_idle(target) if clock is None else _retire_idle(target, clock=clock)
-
-
-def _retire_idle(target, *, clock=None):
-    from .browser_service import BROKER_ABSENT, connect
-
     try:
-        with connect(target, timeout=0.5) as connection:
-            retained = reusable(connection, target) if clock is None else reusable(connection, target, clock=clock)
-            if not retained:
-                return False
-        with connect(target, timeout=0.5) as connection:
-            status, _peer = inspect(connection)
-        return busy(status)
-    except BROKER_ABSENT:
-        return False
+        result = request("shutdown", path=path, identity=status.get("identity"))
+    except OSError:
+        _wait_released(path, cancelled, clock)
+        return None
+    if result.get("shutdown") is not True:
+        return status  # A capture started, or a different service took over.
+    LOG.info("Browser service protocol %s cannot update itself; it closed while idle", protocol)
+    _wait_released(path, cancelled, clock)
+    return None

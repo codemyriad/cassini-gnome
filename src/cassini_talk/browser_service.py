@@ -24,6 +24,7 @@ from pathlib import Path
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from . import browser_health
+from .broker_lifecycle import PROTOCOL
 from .call_admission import CAPABILITIES as VERIFIED_CAPABILITIES
 from .call_admission import Binding
 from .call_lifecycle import (
@@ -76,6 +77,9 @@ STOP_CAUSES = {
 # since an accept that fails at once would otherwise spin the loop.
 LISTENER_BROKEN = frozenset((errno.EBADF, errno.EINVAL, errno.ENOTSOCK))
 ACCEPT_RETRY = 0.1
+# How often a serving broker compares its own installation with the build it
+# loaded (D-1406). Native reads are stat-cached; a Flatpak asks the host.
+SELF_CHECK_INTERVAL = 10
 
 
 @dataclass(frozen=True)
@@ -204,19 +208,21 @@ def _ensure_service(path=None, *, cancelled=None, absent=None, clock=None):
     if given, hears at once that the first connect found no broker
     (BROKER_ABSENT), before the spawn and its wait of up to 5 s: an exiting
     broker still holds its lock while it stops its captures, so the new one
-    may not take over within it."""
+    may not take over within it.
+
+    The listening broker wins, whatever its build or installation (D-1406):
+    one that speaks another protocol raises BrokerIncompatible and keeps
+    running. A status that did not arrive in time keeps it without a verdict."""
+    from .broker_lifecycle import check, incumbent
+
     target = Path(path or service_path())
     try:
-        from .broker_lifecycle import reusable
-
         with connect(target, timeout=0.5) as connection:
-            retained = (
-                reusable(connection, target, cancelled=cancelled)
+            status = (
+                incumbent(connection, target, cancelled=cancelled)
                 if clock is None
-                else reusable(connection, target, cancelled=cancelled, clock=clock)
+                else incumbent(connection, target, cancelled=cancelled, clock=clock)
             )
-            if retained:
-                return target
     except BROKER_ABSENT as error:
         if absent is not None:
             absent(error)
@@ -224,6 +230,11 @@ def _ensure_service(path=None, *, cancelled=None, absent=None, clock=None):
         raise  # Never report a dead socket as ready after a handover timeout.
     except (OSError, ValueError):
         return target
+    else:
+        if status is not None:
+            if status:
+                check(status.get("protocol"))
+            return target
     from .broker_lifecycle import _released
 
     if clock is None:
@@ -1045,6 +1056,8 @@ class BrowserService:
                     statuses.append(dict(value, id="capture:" + identifier))
             return dict(
                 identity=dict(self.identity),
+                # Kept for clients before protocol 3: without it they would
+                # signal this process instead of asking (and being refused).
                 idleShutdown=True,
                 brokerBusy=self._busy_locked(),
                 browsers=len(self.browsers),
@@ -1053,7 +1066,7 @@ class BrowserService:
                     for b in self.browsers.values()
                     if b.hello_seen and b.status_seen and not b.closed
                 ],
-                protocol=2,
+                protocol=PROTOCOL,
                 connectedBrowsers=sum(b.hello_seen and b.status_seen for b in self.browsers.values()),
                 appTooOld=self.app_too_old is not None and self.clock() - self.app_too_old <= APP_TOO_OLD_S,
                 callSignals=[
@@ -1152,15 +1165,6 @@ class BrowserService:
                 for browser in self.browsers.values()
             )
         )
-
-    def shutdown_idle(self, identity):
-        with self.lock:
-            if identity != self.identity:
-                return dict(shutdown=False, reason="changed")
-            if self._busy_locked():
-                return dict(shutdown=False, reason="busy")
-            self.close()
-            return dict(shutdown=True)
 
     def _serve_failure(self, step, error):
         """Log a survived accept-loop failure: in full once, then only on change."""
@@ -1417,7 +1421,7 @@ class BrowserService:
         with self.lock:
             self._audio_transports.add(transport)
         try:
-            reply(dict(ready=True, protocol=2, identity=dict(self.identity)))
+            reply(dict(ready=True, protocol=PROTOCOL, identity=dict(self.identity)))
             while (packet := read_packet(stream)) is not None:
                 # D52.5: a frame arriving at or after PCM_STALE_AFTER is too
                 # late, even when no tick has noticed the deadline yet.
@@ -3985,7 +3989,7 @@ class BrowserService:
                 self.application_pids[identifier] = pid
                 self.application_generations[identifier] = generation
                 self.applications[identifier] = active is True and generation > self.paused_pids.get(pid, -1)
-            send_packet(stream, dict(ready=True, protocol=2))
+            send_packet(stream, dict(ready=True, protocol=PROTOCOL))
             self.policy()
             while (packet := read_packet(stream)) is not None:
                 revision = packet.get("generation", 0)
@@ -4042,12 +4046,9 @@ class BrowserService:
                         if action == "status":
                             result = self.snapshot()
                         elif action == "shutdown":
-                            _, uid, _ = struct.unpack(
-                                "3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-                            )
-                            if uid != os.getuid():
-                                raise PermissionError("Browser service belongs to another user")
-                            result = self.shutdown_idle(packet.get("identity"))
+                            # Only the service ends itself (D-1406). Clients
+                            # from before protocol 3 still ask; they keep it.
+                            result = dict(shutdown=False, reason="selfManaged")
                         elif action == "reload-tab":
                             result = self.reload_tab(packet.get("browserId"), packet.get("tabId"))
                         elif action == "start-all":
@@ -4281,7 +4282,24 @@ class BrowserService:
             self.stopped_calls[(instance, tab)] = (meeting["url"], now)
             browser.attempted.add(tab)
 
-    def serve(self, path, ready=None, *, idle_timeout=None):
+    def _watch_installation(self, interval, changed):
+        """D-1406: the service alone notices that its own installation changed.
+
+        Off the accept loop: a Flatpak asks its host, which may take seconds.
+        An update still being installed is not a change yet.
+        """
+        from .broker_identity import installation_changed
+
+        while not self.closed.wait(interval):
+            try:
+                if installation_changed(self.identity):
+                    LOG.info("Browser service installation changed; closing once idle")
+                    changed.set()
+                    return
+            except (OSError, ValueError) as error:
+                LOG.debug("Browser service installation check deferred: %s", error)
+
+    def serve(self, path, ready=None, *, idle_timeout=None, self_check=None):
         import fcntl
 
         path = Path(path)
@@ -4304,6 +4322,14 @@ class BrowserService:
                     ready.set()
                 idle_since = time.monotonic()
                 cause = "it was asked to close"
+                installation_changed = threading.Event()
+                if self_check is not None:
+                    threading.Thread(
+                        target=self._watch_installation,
+                        args=(self_check, installation_changed),
+                        name="ct-brk-self",
+                        daemon=True,
+                    ).start()
                 try:
                     while not self.closed.is_set():
                         if not path.parent.is_dir():
@@ -4350,6 +4376,16 @@ class BrowserService:
                             self._serve_failure("tick", error)
                         else:
                             self._serve_failures.pop("tick", None)
+                        if installation_changed.is_set():
+                            # Under the lock, so no capture starts in between:
+                            # a start sees the service closed (cancelled).
+                            with self.lock:
+                                updating = not self._busy_locked()
+                                if updating:
+                                    self.close()
+                            if updating:
+                                cause = "its installation changed"
+                                break
                         if idle_timeout is not None:
                             with self.lock:
                                 active = (
@@ -4399,7 +4435,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: service.close())
     # serve's finally performs the same cleanup for SIGINT as SIGTERM.
     with contextlib.suppress(KeyboardInterrupt):
-        service.serve(args.serve, idle_timeout=args.idle_timeout)
+        service.serve(args.serve, idle_timeout=args.idle_timeout, self_check=SELF_CHECK_INTERVAL)
 
 
 if __name__ == "__main__":

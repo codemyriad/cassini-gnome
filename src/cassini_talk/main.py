@@ -603,6 +603,7 @@ class CassiniApplication(Adw.Application):
                 profiles_changed=self.retry_browser_connection,
                 unanswered=self._browser_unanswered,
                 absent=self._browser_absent,
+                incompatible=self._browser_incompatible,
                 clock=self._broker_clock,
             )
 
@@ -845,6 +846,13 @@ class CassiniApplication(Adw.Application):
         answered_at = getattr(self, "_browser_answered_at", None)
         if self._browser_snapshot.get("statuses") and broker_silent(answered_at, failed_at):
             self._browser_changed(dict(self._browser_snapshot, statuses=[]))
+
+    def _browser_incompatible(self, _failed_at):
+        """The running browser service speaks another protocol (brokerStale).
+        It is kept, never replaced (D-1406): the status says so until a
+        compatible service answers (it ends itself once idle)."""
+        if self.browser_connection:
+            self.browser_connection.mark_broker_stale()
 
     def _browser_absent(self, found_at):
         """BrowserWatch's poll found no broker (BROKER_ABSENT): its socket is gone

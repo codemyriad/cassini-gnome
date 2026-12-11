@@ -92,6 +92,7 @@ def broker(application_class, monkeypatch):  # noqa: F811
         "_browser_changed",
         "_browser_unanswered",
         "_browser_absent",
+        "_browser_incompatible",
         "_start_browser_watch",
         "_stop_browser_watch",
         "_expire_unwatched",

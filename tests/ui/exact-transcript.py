@@ -243,7 +243,9 @@ with tempfile.TemporaryDirectory() as temporary:
     window.monitor.callback = lambda *_: None
     sink = Gst.ElementFactory.make("fakesink", None)
     sink.set_property("sync", True)
-    window.player._pipeline.set_property("audio-sink", sink)
+    # On the player's worker, after any stop()'s set_state(NULL) (D-1437): set
+    # from this thread while that runs, the sink swap and the state change can deadlock.
+    window.player._queue(window.player._pipeline.set_property, "audio-sink", sink).result(timeout=60)
     paint(window)
     window.unmaximize()
     check_measurements(window)
