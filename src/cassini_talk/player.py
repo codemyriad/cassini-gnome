@@ -54,9 +54,13 @@ class Player(GObject.Object):
         # of ours (_watch_stream).
         audio_filter = Gst.ElementFactory.make("scaletempo", None) or Gst.ElementFactory.make("identity", None)
         self._pipeline.set_property("audio-filter", audio_filter)
-        bus = self._pipeline.get_bus()
-        bus.add_signal_watch()
-        self._bus_handler = bus.connect("message", self._on_message)
+        # Every stop (and so every load) starts a new generation (D-1437 review). The
+        # worker skips a play or preroll asked for in an older one, and _on_message
+        # ignores what the pipeline posted for one: neither reaches the next meeting.
+        # _bus_generation is the one the worker last set the pipeline going in.
+        self._generation = 0
+        self._bus_generation = 0
+        self._bus_handler = self._watch_bus(self._pipeline)
         self._tick_id = 0
         self._prerolled = False
         self.seek_origin = None
@@ -119,6 +123,17 @@ class Player(GObject.Object):
         else:
             self._preroll_deferred = True
 
+    def _watch_bus(self, pipeline):
+        """Deliver *pipeline*'s current-generation messages to _on_message on the main loop."""
+        bus = pipeline.get_bus()
+        bus.add_signal_watch()
+        return bus.connect("message", self._on_message)
+
+    def _unwatch_bus(self, pipeline, handler):
+        bus = pipeline.get_bus()
+        bus.disconnect(handler)
+        bus.remove_signal_watch()
+
     def _queue(self, fn, *args, **kwargs):
         """Run fn on the player's worker, after every state change already asked for."""
         return self._state_queue.submit(fn, *args, **kwargs)
@@ -131,14 +146,27 @@ class Player(GObject.Object):
         """
         self._preroll_deferred = False
         self._state_token += 1
-        return self._queue(self._change_state, self._pipeline, state, self._state_token)
+        return self._queue(self._change_state, self._pipeline, state, self._state_token, self._generation)
 
-    def _change_state(self, pipeline, state, token, *, superseded=False):
-        """Worker thread: set *pipeline* to *state*. False when skipped as *superseded*."""
-        if superseded and token != self._state_token:
-            return False
+    def _change_state(self, pipeline, state, token, generation, *, superseded=False):
+        """Worker thread: set *pipeline* to *state*. False when skipped as superseded.
+
+        A change other than NULL is skipped once a later stop or load began a new
+        generation, or, with *superseded*, once any later change was asked for.
+        Teardown to NULL always runs, in order.
+        """
+        if state != Gst.State.NULL:
+            if generation != self._generation or (superseded and token != self._state_token):
+                return False
+            # From here the pipeline runs this generation; the old one reached NULL before.
+            self._bus_generation = generation
         if pipeline.set_state(state) == Gst.StateChangeReturn.FAILURE and state != Gst.State.NULL:
             GLib.idle_add(self._state_failed, pipeline, token)
+        if generation != self._generation:
+            # A stop came in meanwhile, and its flush may have run before this change's
+            # NULL -> READY reopened the bus. Drop what this generation has posted since;
+            # the bus stays closed until the new generation's NULL -> READY.
+            pipeline.get_bus().set_flushing(True)
         return True
 
     def _state_failed(self, pipeline, token):
@@ -160,7 +188,9 @@ class Player(GObject.Object):
         if not self._preroll_deferred or not self.loaded:
             return None
         self._preroll_deferred = False
-        return self._queue(self._change_state, self._pipeline, Gst.State.PAUSED, self._state_token, superseded=True)
+        return self._queue(
+            self._change_state, self._pipeline, Gst.State.PAUSED, self._state_token, self._generation, superseded=True
+        )
 
     def settle(self, timeout=None):
         """Wait until every state change asked for so far has run; False on timeout.
@@ -278,6 +308,8 @@ class Player(GObject.Object):
         self._stop_tick()
         # Messages already on the bus belong to the pipeline being stopped. Drop them
         # now, not when the worker reaches NULL; the next NULL -> READY reopens the bus.
+        # Until the worker starts the new generation, _on_message ignores what is left.
+        self._generation += 1
         self._pipeline.get_bus().set_flushing(True)
         self._set_state(Gst.State.NULL)
         # Up from NULL is a new preroll: seeks wait for its ASYNC_DONE, never for the sink.
@@ -367,9 +399,7 @@ class Player(GObject.Object):
 
     def shutdown(self):
         self.stop()
-        bus = self._pipeline.get_bus()
-        bus.disconnect(self._bus_handler)
-        bus.remove_signal_watch()
+        self._unwatch_bus(self._pipeline, self._bus_handler)
 
     def _start_tick(self):
         if not self._tick_id:
@@ -396,6 +426,8 @@ class Player(GObject.Object):
             self.position = pos
 
     def _on_message(self, _bus, message):
+        if self._bus_generation != self._generation:
+            return  # Posted for a meeting, or a playback, that a later stop or load replaced.
         if message.type == Gst.MessageType.ASYNC_DONE:
             if not self._prerolled:
                 self._prerolled = True

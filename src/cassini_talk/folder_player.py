@@ -341,9 +341,7 @@ class FolderPlayer(Player):
         self._at_end = False
         self._seek_seqnum = self._flush_seqnum = self._eos_seqnum = None
         self._watch_stream(tempo)
-        bus = pipeline.get_bus()
-        bus.add_signal_watch()
-        self._bus_handler = bus.connect("message", self._on_message)
+        self._bus_handler = self._watch_bus(pipeline)
         self._load_error = None
         if preroll:
             self._set_state(Gst.State.PAUSED)
@@ -357,10 +355,8 @@ class FolderPlayer(Player):
     def shutdown(self):
         if self._pipeline is not None:
             self.stop()
-            bus = self._pipeline.get_bus()
             if self._bus_handler:
-                bus.disconnect(self._bus_handler)
-                bus.remove_signal_watch()
+                self._unwatch_bus(self._pipeline, self._bus_handler)
                 self._bus_handler = None
             if self.audio_sink is not None:
                 # Once in NULL, let go of the supplied sink so the next load can add it.

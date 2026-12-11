@@ -268,3 +268,97 @@ def test_switching_meetings_and_closing_during_a_blocked_preroll_return_at_once(
     assert player._pipeline.get_property("uri") == other
     assert player._pipeline.get_state(0)[1] == Gst.State.NULL  # shutdown superseded the queued preroll.
     assert not player.playing and not errors
+
+
+def _held_worker(player):
+    """Queue a job that blocks the player's worker; returns (started, release)."""
+    started, release = threading.Event(), threading.Event()
+    player._queue(lambda: started.set() or release.wait(5))
+    return started, release
+
+
+def _switch_while_the_old_preroll_is_queued(player, old_uri, new_uri):
+    """Load *old_uri*, then *new_uri* and seek it to 600 ms, while the old preroll is still queued.
+
+    The worker runs the old preroll, and the main loop dispatches whatever it
+    posted, before the worker reaches the new meeting's stop (D-1437 review).
+    """
+    first, release_first = _held_worker(player)
+    player.load(old_uri, 1000)  # Its preroll queues behind the held job.
+    between, release_between = _held_worker(player)
+    player.load(new_uri, 1000)
+    assert player.seek(600)
+    release_first.set()
+    assert between.wait(5)  # The old preroll has been handled by now.
+    # Skipped: the superseded meeting never opened the sink.
+    assert player._pipeline.get_state(5 * Gst.SECOND)[1] == Gst.State.NULL
+    drain()
+    release_between.set()
+
+
+def test_a_superseded_preroll_does_not_take_the_next_meetings_seek(tmp_path):
+    """D-1437 review: switching A -> B and seeking B, A's ASYNC_DONE must not consume B's seek."""
+    needs_playbin()
+    player = Player()
+    sink = Gst.ElementFactory.make("fakesink", None)
+    sink.set_property("sync", False)
+    player._pipeline.set_property("audio-sink", sink)
+    old, new = _wav(tmp_path / "a.wav", 1000), _wav(tmp_path / "b.wav", 1000)
+    _switch_while_the_old_preroll_is_queued(player, old, new)
+    until(lambda: player._prerolled, "the new meeting's ASYNC_DONE")
+    assert player.settle(5)
+    player._pipeline.get_state(5 * Gst.SECOND)
+    drain()
+    assert player._pipeline.get_property("current-uri") == new
+    assert player._pending_seek is None
+    assert player.position == 600
+    assert abs(player._query_position() - 600) <= 40
+    player.shutdown()
+
+
+def test_a_superseded_meetings_error_does_not_stop_the_next_meeting(tmp_path):
+    """D-1437 review: an unavailable A's late error must not stop B or report a failure."""
+    needs_playbin()
+    player = Player()
+    player._pipeline.set_property("audio-sink", Gst.ElementFactory.make("fakesink", None))
+    errors = []
+    player.connect("error", lambda _player, text: errors.append(text))
+    missing = (tmp_path / "missing.wav").as_uri()
+    new = _wav(tmp_path / "b.wav", 1000)
+    _switch_while_the_old_preroll_is_queued(player, missing, new)
+    until(lambda: player._prerolled, "the new meeting's ASYNC_DONE")
+    assert player.settle(5)
+    drain()
+    assert not errors
+    assert player.loaded and player._pipeline.get_property("current-uri") == new
+    assert player.position == 600
+    player.shutdown()
+
+
+def test_what_the_old_generation_posts_after_the_flush_is_dropped(tmp_path):
+    """D-1437 review: a superseded preroll that reopened the bus cannot post into the next meeting."""
+    needs_playbin()
+    player = Player()
+    player._pipeline.set_property("audio-sink", Gst.ElementFactory.make("fakesink", None))
+    errors = []
+    player.connect("error", lambda _player, text: errors.append(text))
+    player.load(_wav(tmp_path / "a.wav", 1000), 1000)
+    until(lambda: player._prerolled, "the first meeting's ASYNC_DONE")
+    started, release = _held_worker(player)
+    assert started.wait(5)
+    player.load(_wav(tmp_path / "b.wav", 1000), 1000)
+    assert player.seek(600)
+    # As if the old generation's NULL -> READY had reopened the bus after stop() flushed it.
+    bus = player._pipeline.get_bus()
+    bus.set_flushing(False)
+    error = GLib.Error.new_literal(Gst.ResourceError.quark(), "stale", int(Gst.ResourceError.NOT_FOUND))
+    bus.post(Gst.Message.new_error(player._pipeline, error, "stale"))
+    bus.post(Gst.Message.new_async_done(player._pipeline, Gst.CLOCK_TIME_NONE))
+    drain()
+    assert not errors and not player._prerolled and player._pending_seek == 600
+    release.set()
+    until(lambda: player._prerolled, "the new meeting's ASYNC_DONE")
+    assert player.settle(5)
+    drain()
+    assert not errors and player.position == 600
+    player.shutdown()
