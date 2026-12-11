@@ -42,7 +42,8 @@ def test_external_opus_and_folder_share_reading_model_without_writes(tmp_path):
     assert not (tmp_path / "meeting.json").exists()
 
 
-def test_two_fragment_acknowledgement_keeps_both_seek_targets_at_first_seam():
+@pytest.mark.parametrize("reply_end", [1979, 2119])
+def test_two_fragment_acknowledgement_keeps_both_seek_targets_at_first_seam(reply_end):
     from cassini_talk.meeting_text import reading_target, reading_turns
 
     words = [
@@ -51,7 +52,7 @@ def test_two_fragment_acknowledgement_keeps_both_seek_targets_at_first_seam():
         Word("b", 1019, 1289, "Ja,"),
         Word("a", 1087, 1337, "uh,"),
         Word("a", 1417, 1637, "because"),
-        Word("b", 1519, 1979, "oké."),
+        Word("b", 1519, reply_end, "oké."),
         Word("a", 1637, 1747, "of"),
         Word("a", 1997, 2457, "conflicts."),
     ]

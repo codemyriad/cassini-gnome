@@ -267,12 +267,12 @@ def _attach_asides(turns: list[Turn]) -> None:
     # Index each host seam once, rather than rescanning all its fragments for
     # every short reply. Suffix minima preserve the viewer's last-block rule
     # even when a producer's block timings are not monotone.
-    seams, starts = [], {}
+    seams, host_bounds = [], {}
     for host in turns:
         if not _bounds(_turn_spans(host)):
             continue
         fragments = [(a, b, _bounds(_spans(host.words[a:b]))) for a, b in host.fragments]
-        starts[host.index] = sorted(bounds[0] for _a, _b, bounds in fragments if bounds)
+        host_bounds[host.index] = sorted(bounds for _a, _b, bounds in fragments if bounds)
         following = float("inf")
         for i in range(len(fragments) - 1, -1, -1):
             _a, end, left = fragments[i]
@@ -304,16 +304,13 @@ def _attach_asides(turns: list[Turn]) -> None:
                 continue
             if right_start - turn.end_ms > SIDE_GAP_MS:
                 continue
-            points = starts[index]
-            first = bisect.bisect_right(points, turn.start_ms)
-            last = bisect.bisect_right(points, turn.end_ms)
-            if last - first > 1:
-                # A two-part reply may cross one host resumption in each
-                # audible part. Starts during silence do not attest a reply.
-                if last - first != 2 or len(pool) != 2 or turn.end_ms - turn.start_ms > 1000:
-                    continue
-                if not all(start < point < end for (start, end), point in zip(pool, points[first:last], strict=True)):
-                    continue
+            bounds = host_bounds[index]
+            first = bisect.bisect_right(bounds, (turn.start_ms, float("inf")))
+            last = bisect.bisect_right(bounds, (turn.end_ms, float("inf")))
+            if last - first > 2:
+                continue
+            if last - first == 2 and all(end <= turn.end_ms for _, end in bounds[first:last]):
+                continue
             score = (left_end, host.end_ms - host.start_ms, -host.index)
             if best is None or score > best[0]:
                 best = score, host, after
