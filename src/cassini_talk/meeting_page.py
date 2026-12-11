@@ -34,7 +34,7 @@ from .meeting_text import (
 from .moments_card import MomentsCard
 from .strings import plural, text
 from .tokens import speaker_colour, speaker_slot, token
-from .transcribing_status import TranscribingStatusRow
+from .transcribing_status import TranscribingStatusRow, stopped_with_progress
 from .transcript_label import TranscriptLabel
 from .transcript_row import ExactTurnRow
 
@@ -499,6 +499,17 @@ class MeetingPage(Adw.NavigationPage):
             on_stop=lambda: self.window.get_application().stop_transcription(self.meeting)
         )
         self.full_header.append(self.transcribing_row)
+        # D121 (D-1411): a stopped transcription that kept its progress says so, quietly,
+        # beside Resume in the top bar; never "Not transcribed" above kept words.
+        self.stopped_line = label(
+            text("transcribing.stopped.line"),
+            "transcribing-stopped-line",
+            xalign=0,
+            wrap=True,
+            wrap_mode=Pango.WrapMode.WORD_CHAR,
+            visible=False,
+        )
+        self.full_header.append(self.stopped_line)
         outer.append(self.full_header)
 
         self.stop_transcription_button = None
@@ -1901,6 +1912,7 @@ class MeetingPage(Adw.NavigationPage):
         if stopping is None:
             stopping = app.transcription_stopping(meeting) if hasattr(app, "transcription_stopping") else False
         can_stop = bool(meeting.lifecycle == "saved" and meeting.metadata_editable)
+        had_focus = self._focus_in(self.transcribing_row)
         if is_transcribing:
             live_progress = app.transcription_progress(meeting) if hasattr(app, "transcription_progress") else None
             self.transcribing_row.update_state(
@@ -1916,6 +1928,34 @@ class MeetingPage(Adw.NavigationPage):
             self.transcribing_row.popdown()
             self.transcribing_row.set_visible(False)
             self.stop_transcription_button = None
+        if had_focus and (not is_transcribing or not self._focus_in(self.transcribing_row)):
+            # D121 (D-1411, L-45): Stop going insensitive drops focus, and the hidden row
+            # cannot keep it; GTK would then hand it to the first header button, Transcribe
+            # or Resume, where Space restarts the job. Play (or the reading surface) takes it.
+            self._focus_reading_surface()
+
+    def _focus_in(self, widget):
+        root = self.get_root()
+        focus = root.get_focus() if root is not None and hasattr(root, "get_focus") else None
+        return focus is not None and (focus is widget or focus.is_ancestor(widget))
+
+    def _focus_reading_surface(self):
+        """D121: focus Play, or the transcript; never a header button, and never nothing."""
+        if self.play.get_mapped() and self.play.get_sensitive() and self.play.grab_focus():
+            return
+        shown = [self.bound[i][2] for i in getattr(self.list, "visible_rows", ()) if i in self.bound]
+        for row in (*shown, *(bound[2] for bound in self.bound.values())):
+            if row.get_mapped() and row.grab_focus():
+                return
+        if self.list.get_mapped() and (self.list.child_focus(Gtk.DirectionType.TAB_FORWARD) or self.list.grab_focus()):
+            return
+        if self.scroller.get_mapped() and self.scroller.grab_focus():
+            return
+        # Nothing on the reading surface can hold focus: the window's own Space
+        # shortcut (Play/Pause) then handles Space, not a header button.
+        root = self.get_root()
+        if root is not None and hasattr(root, "set_focus"):
+            root.set_focus(None)
 
     def sync_star(self):
         """Star / Unstar wording and glyph for this meeting (L-34)."""
@@ -1998,9 +2038,13 @@ class MeetingPage(Adw.NavigationPage):
         app = self.window.get_application()
         writing = getattr(app, "writing_available", True)
         stopping = app.transcription_stopping(meeting) if hasattr(app, "transcription_stopping") else False
-        self.write_button.set_visible(
-            writing and meeting.can_write_down and meeting.transcript == "none" and not stopping
-        )
+        can_write = writing and meeting.can_write_down and meeting.transcript == "none" and not stopping
+        stopped = can_write and stopped_with_progress(meeting)
+        # D121 (D-1411): kept progress makes this Resume, with the quiet stopped line.
+        self.write_button.set_label(text("common.resume" if stopped else "common.writeDown"))
+        self.write_button.set_visible(can_write)
+        self.stopped_line.set_label(text("transcribing.stopped.line"))
+        self.stopped_line.set_visible(stopped)
         self.seek.set_range(0, max(1, meeting.duration_ms or 1))
         if self.window._loaded_key == meeting.key:
             can_play = bool(meeting.has_audio and self.player.loaded and not self.window._playback_failed)

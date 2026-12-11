@@ -22,7 +22,7 @@ import gi  # noqa: E402
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
-from gi.repository import Adw, Gio, GLib, GObject, Gst, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gst, Gtk  # noqa: E402
 
 build = Path(os.environ["CASSINI_TEST_BUILD"])
 Gio.resources_register(Gio.Resource.load(str(build / "src/cassini-talk.gresource")))
@@ -412,6 +412,80 @@ with tempfile.TemporaryDirectory() as temporary:
             ):
                 assert expected in pop_labels, f"Missing {expected!r} in popover labels {pop_labels!r}"
 
+            # D121 (D-1411, L-45): opening the details never focuses Stop and keep progress:
+            # Space plays or pauses and Enter does nothing until Tab reaches Stop.
+            row = page.transcribing_row
+            pop_stop = row.popover_stop_button
+            assert not pop_stop.has_focus() and window.get_focus() is not pop_stop
+            assert not pop_stop.get_focusable()
+            original_play_pause = window.lookup_action("play-pause")
+            play_pauses = []
+            probe = Gio.SimpleAction.new("play-pause", None)
+            probe.connect("activate", lambda *_: play_pauses.append(True))
+            window.remove_action("play-pause")
+            window.add_action(probe)
+            try:
+                with patch.object(app, "stop_transcription") as space_stop:
+                    assert row._popover_key(Gdk.KEY_space, Gdk.ModifierType(0))
+                    assert not row._popover_key(Gdk.KEY_Return, Gdk.ModifierType(0))
+                    space_stop.assert_not_called()
+                assert play_pauses == [True], "Space in the details popover must play or pause"
+                assert row.popover.get_mapped(), "Space or Enter must not close the details popover"
+                assert row._popover_key(Gdk.KEY_Tab, Gdk.ModifierType(0))
+                until(lambda: pop_stop.has_focus())
+                # Explicitly tabbed to: Space is the button's own again.
+                assert not row._popover_key(Gdk.KEY_space, Gdk.ModifierType(0))
+                assert play_pauses == [True]
+            finally:
+                window.remove_action("play-pause")
+                window.add_action(original_play_pause)
+            row.popdown()
+            until(lambda: not row.popover.get_mapped())
+            assert not pop_stop.get_focusable(), "Reopening must not find Stop focusable again"
+            row.details_button.popup()
+            until(lambda: row.popover.get_mapped())
+            assert not pop_stop.has_focus()
+
+            # D121: a job that resumes kept words says Resuming; with no speaker stage the
+            # checklist drops Speakers & matching; Step 4 shows Speakers checked.
+            speakers_row = next(lbl.get_parent() for key, _ind, lbl in row.step_rows if key == "speakers")
+            transcriber._set_progress(
+                running.directory,
+                TranscriptionProgress(
+                    step="words",
+                    fraction=0.7,
+                    audio_done_ms=60000,
+                    words_so_far=4900,
+                    eta_minutes=2,
+                    resuming=True,
+                    has_speaker_stage=False,
+                ),
+            )
+            until(lambda: "Resuming" in labels(row) and row.popover_title.get_label() == "Resuming")
+            assert "· about 2 min left" in labels(row)
+            assert not speakers_row.get_visible(), "No speaker stage: Speakers & matching is not listed"
+            transcriber._set_progress(
+                running.directory,
+                TranscriptionProgress(
+                    step="speakers",
+                    fraction=0.93,
+                    audio_done_ms=running.duration_ms or 180000,
+                    words_so_far=4900,
+                    eta_minutes=2,
+                    resuming=True,
+                    has_speaker_stage=True,
+                    speakers_done_ms=720000,
+                    speakers_total_ms=7680000,
+                ),
+            )
+            until(lambda: row.stat_audio_done_caption.get_label() == "Speakers checked")
+            assert speakers_row.get_visible()
+            assert row.stat_audio_done.get_label() == "12:00 of 2:08:00", row.stat_audio_done.get_label()
+            assert "93%" in labels(row.popover)
+            transcriber._set_progress(running.directory, live_prog, reset=True)
+            until(lambda: row.popover_title.get_label() == "Transcribing")
+            assert row.stat_audio_done_caption.get_label() == "Audio done"
+
             # Exercise the live progress notification path without a snapshot update.
             transcriber._set_progress(
                 running.directory,
@@ -443,20 +517,35 @@ with tempfile.TemporaryDirectory() as temporary:
         with patch.object(app, "stop_transcription") as stop_call:
             page.stop_transcription_button.emit("clicked")
             stop_call.assert_called_once_with(running)
+        # D121 (D-1411): Stop focused when it goes insensitive, then the row hiding, never
+        # leaves focus nowhere, where GTK hands it to Transcribe or Resume.
+        assert page.stop_transcription_button.grab_focus()
         app._transcription_stops.add(app._stop_key(running))
         try:
             page.update(running)
             assert page.stop_transcription_button is not None and not page.stop_transcription_button.get_sensitive()
+            assert window.get_focus() is not None and window.get_focus() is not page.write_button
         finally:
             app._transcription_stops.clear()
+        page.transcribing_row.details_button.grab_focus()
         stopped_partial = replace(meeting, transcript="none", eta_minutes=None)
         sync_snapshot(stopped_partial)
         assert not page.transcribing_row.get_visible()
         assert page.stop_transcription_button is None
-        assert page.write_button.get_visible() and page.write_button.get_label() == "Transcribe"
+        # D121 (D-1411): kept words make this Resume, with the quiet stopped line.
+        assert page.write_button.get_visible() and page.write_button.get_label() == "Resume"
+        assert page.stopped_line.get_visible()
+        assert page.stopped_line.get_label() == "Transcription stopped. Progress so far was kept."
+        focus = window.get_focus()
+        assert focus is not page.write_button, "Hiding the transcribing row must not focus Resume"
+        assert focus is page.play or (focus is not None and focus.is_ancestor(page.list)), focus
         assert not page.transcribing_blank.get_visible() and page.scroller.get_opacity() == 1.0
         assert page._turns == stopped_partial.turns, "Stopping transcription must keep partial words visible"
         shot(window, "-stopped")
+        never_started = replace(meeting, words=(), turns=(), preview_turns=(), transcript="none", eta_minutes=None)
+        sync_snapshot(never_started)
+        assert page.write_button.get_visible() and page.write_button.get_label() == "Transcribe"
+        assert not page.stopped_line.get_visible()
         sync_snapshot(replace(running, eta_minutes=0))
         assert "Transcribing, less than a minute left" in labels(page.transcribing_row), "ETA-only refresh must update"
         stopped_early = replace(
@@ -471,7 +560,7 @@ with tempfile.TemporaryDirectory() as temporary:
         assert not any(value.startswith("Transcribing") for value in labels(page.lines))
         assert "Interrupted at 00:41:12" not in labels(page.lines)
 
-        # Library preview also offers Stop while queued/running and restores Transcribe once stopped.
+        # Library preview also offers Stop while queued/running and restores Resume once stopped.
         settings = Gtk.Settings.get_default()
         previous_anim = settings.props.gtk_enable_animations
         settings.props.gtk_enable_animations = False
@@ -496,9 +585,11 @@ with tempfile.TemporaryDirectory() as temporary:
                 stop_call.assert_called_once_with(running)
             window._selected(None, SimpleNamespace(meeting=stopped_partial))
             assert window.stop_transcription_button is None
+            # D121 (D-1411): the stopped meeting kept its words, so it offers Resume.
             assert (
                 window.meeting_page.write_button.get_visible()
-                and window.meeting_page.write_button.get_label() == "Transcribe"
+                and window.meeting_page.write_button.get_label() == "Resume"
+                and window.meeting_page.stopped_line.get_visible()
             )
             window._source_snapshot = base_snapshot
             window._updated(base_snapshot)

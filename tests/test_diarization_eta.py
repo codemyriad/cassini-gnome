@@ -110,3 +110,49 @@ def test_diarized_eta_counts_only_the_groups_still_to_run(tmp_path, monkeypatch)
     diarized = [(e["groupId"], e["etaMinutes"]) for e in events if e["type"] == "diarized" and e["first"]]
     # After the first group, the second's 2 min remain; after the last, nothing.
     assert [eta for _group, eta in diarized] == [2, 0]
+
+
+def test_group_checked_ms_follows_the_diarizer_and_ignores_malformed_progress():
+    """D121 (D-1411): the running group's checked audio, from the diarizer's done/total."""
+    assert worker.group_checked_ms(60_000, 0, 4) == 0
+    assert worker.group_checked_ms(60_000, 1, 4) == 15_000
+    assert worker.group_checked_ms(60_000, 4, 4) == 60_000
+    assert worker.group_checked_ms(60_000, 9, 4) == 60_000
+    assert worker.group_checked_ms(60_000, 3, 0) == 0
+    assert worker.group_checked_ms(60_000, 1.5, 4) == 0
+
+
+def test_speaker_stage_progress_counts_checked_audio_over_every_eligible_group(tmp_path, monkeypatch):
+    """D121 (D-1411): Speakers & matching reports checked / total group audio, never frozen."""
+    pytest.importorskip("numpy")
+    now = [0.0]
+    monkeypatch.setattr(worker, "time", types.SimpleNamespace(monotonic=lambda: now[0]))
+
+    class Native:
+        def __init__(self, *_args):
+            pass
+
+        def infer(self, _samples, notify):
+            for done in (1, 2, 3, 4):
+                now[0] += 2  # past the 1 s heartbeat pace on the injected clock
+                notify(done, 4)
+            return dict(turns=[], inferenceSeconds=0.0)
+
+        def close(self):
+            pass
+
+    monkeypatch.setitem(sys.modules, "cassini_talk.nemotron", types.SimpleNamespace(Nemotron=Native))
+    first = dict(_audio(tmp_path / "a.wav", 16000), speaker="track-host", kind="remote")
+    second = dict(_audio(tmp_path / "b.wav", 32000), id="guest", speaker="track-guest", kind="remote")
+    options = dict(scratch=tmp_path, modelPath="model", runtimePath="runtime", realtimeFactor=1)
+    events = []
+    worker.run([first, second], options, lambda kind, **v: events.append(dict(type=kind, **v)))
+    progress = [e for e in events if e["type"] in ("diarizing", "diarized")]
+    assert progress and all(e["speakersTotalMs"] == 3_000 for e in progress)
+    done = [e["speakersDoneMs"] for e in progress]
+    assert done == sorted(done), "Speakers checked never goes back"
+    heartbeats = [e["speakersDoneMs"] for e in events if e["type"] == "diarizing"]
+    # Quarter steps through the 1 s group, then through the 2 s group after it.
+    assert {250, 500, 750, 1_000, 1_500, 2_000, 2_500, 3_000} <= set(heartbeats)
+    diarized = [e["speakersDoneMs"] for e in events if e["type"] == "diarized"]
+    assert diarized == [1_000, 3_000]

@@ -19,6 +19,7 @@ except (ImportError, ValueError):
 _GtkWidgetBase = Gtk.Widget if Gtk is not None else object
 _GtkBoxBase = Gtk.Box if Gtk is not None else object
 
+from . import recognition_cache  # noqa: E402
 from . import ux_formats as fmt  # noqa: E402
 from .strings import plural, text  # noqa: E402
 from .tokens import token  # noqa: E402
@@ -42,12 +43,44 @@ class ResolvedTranscribingState:
     audio_done_ms: int
     total_ms: int
     words_so_far: int
+    # D121 (D-1411): kept words or a warm cache started this job.
+    resuming: bool = False
+    # D121: None while unknown (the full list shows); False drops Speakers & matching.
+    has_speaker_stage: bool | None = None
+    speakers_done_ms: int = 0
+    speakers_total_ms: int = 0
+
+
+def stopped_with_progress(meeting) -> bool:
+    """D121 (D-1411): a stopped transcription that kept progress offers Resume, not Transcribe.
+
+    `transcript == "none"` with kept partial words, or with a recognition cache
+    left on disk (two `lstat` calls, no read).
+    """
+    if getattr(meeting, "transcript", None) != "none":
+        return False
+    if getattr(meeting, "words", ()):
+        return True
+    directory = getattr(meeting, "directory", None)
+    return directory is not None and recognition_cache.present(directory)
+
+
+def visible_steps(has_speaker_stage: bool | None) -> tuple[str, ...]:
+    """D121 (D-1411): the checklist omits Speakers & matching on a job that has no speaker stage."""
+    return tuple(key for key, _sid in STEPS if key != "speakers" or has_speaker_stage is not False)
 
 
 def resolve_transcribing_state(meeting, live_progress=None) -> ResolvedTranscribingState:
     total_ms = max(0, int(meeting.duration_ms or 0))
     word_count = len(meeting.words)
+    resuming = False
+    has_speaker_stage = None
+    speakers_done_ms = speakers_total_ms = 0
     if live_progress is not None:
+        resuming = bool(getattr(live_progress, "resuming", False))
+        has_speaker_stage = getattr(live_progress, "has_speaker_stage", None)
+        speakers_total_ms = max(0, int(getattr(live_progress, "speakers_total_ms", 0) or 0))
+        speakers_done_ms = min(speakers_total_ms, max(0, int(getattr(live_progress, "speakers_done_ms", 0) or 0)))
         step = live_progress.step if live_progress.step in STEP_INDEX else "reading"
         eta_minutes = live_progress.eta_minutes if live_progress.eta_minutes is not None else meeting.eta_minutes
         words_so_far = max(word_count, max(0, int(live_progress.words_so_far)))
@@ -75,15 +108,31 @@ def resolve_transcribing_state(meeting, live_progress=None) -> ResolvedTranscrib
         audio_done_ms=audio_done_ms,
         total_ms=total_ms,
         words_so_far=words_so_far,
+        resuming=resuming,
+        has_speaker_stage=has_speaker_stage,
+        speakers_done_ms=speakers_done_ms,
+        speakers_total_ms=speakers_total_ms,
     )
 
 
-def status_line_parts(eta_minutes: int | None) -> tuple[str, str | None]:
+def status_line_parts(eta_minutes: int | None, resuming: bool = False) -> tuple[str, str | None]:
+    """L-45 status line; D121 (D-1411) says Resuming instead of Transcribing on a resumed job."""
+    prefix = "resuming" if resuming else "transcribing"
     if eta_minutes is None:
-        return text("states.badge.transcribing.noEta"), None
+        return text(f"states.badge.{prefix}.noEta"), None
     if eta_minutes == 0:
-        return text("states.badge.transcribing.underMinute"), None
-    return text("transcribing.heading"), "· " + plural("transcribing.eta.minutes", eta_minutes)
+        return text(f"states.badge.{prefix}.underMinute"), None
+    heading = "transcribing.resuming" if resuming else "transcribing.heading"
+    return text(heading), "· " + plural("transcribing.eta.minutes", eta_minutes)
+
+
+def popover_title(state: ResolvedTranscribingState) -> str:
+    return text("transcribing.resuming" if state.resuming else "transcribing.heading")
+
+
+def speakers_checked(state: ResolvedTranscribingState) -> bool:
+    """D121: while Speakers & matching runs with diarizer progress, the stat follows it."""
+    return state.step == "speakers" and state.speakers_total_ms > 0
 
 
 def popover_stat_values(state: ResolvedTranscribingState) -> dict[str, str]:
@@ -93,14 +142,29 @@ def popover_stat_values(state: ResolvedTranscribingState) -> dict[str, str]:
         time_left = text("format.meetingDuration.underMinute")
     else:
         time_left = plural("transcribing.stat.timeLeftValue", state.eta_minutes)
+    if speakers_checked(state):
+        # D121 (D-1411): Step 4 shows Speakers checked, never a frozen Audio done: 100%.
+        progress_label = text("transcribing.stat.speakersChecked")
+        progress_value = text(
+            "transcribing.stat.audioDoneValue",
+            done=fmt.live_badge(state.speakers_done_ms),
+            total=fmt.live_badge(state.speakers_total_ms),
+        )
+    else:
+        progress_label = text("transcribing.stat.audioDone")
+        # D121: a resumed job whose kept coverage is not measured yet shows "—", never
+        # 0:00 above the words it kept.
+        unknown = state.audio_done_ms == 0 and state.words_so_far > 0
+        progress_value = text(
+            "transcribing.stat.audioDoneValue",
+            done="—" if unknown else fmt.live_badge(state.audio_done_ms),
+            total=fmt.live_badge(state.total_ms),
+        )
     return {
         "percent": f"{fmt.number(state.percent)}%",
         "time_left": time_left,
-        "audio_done": text(
-            "transcribing.stat.audioDoneValue",
-            done=fmt.live_badge(state.audio_done_ms),
-            total=fmt.live_badge(state.total_ms),
-        ),
+        "audio_done_label": progress_label,
+        "audio_done": progress_value,
         "words_so_far": fmt.number(state.words_so_far),
     }
 
@@ -415,6 +479,12 @@ class TranscribingStatusRow(_GtkBoxBase):
         )
         self.popover.update_property([Gtk.AccessibleProperty.LABEL], [text("transcribing.details.a11y")])
         self._build_popover_body()
+        # D121 (D-1411, L-45): opening the details never focuses Stop and keep progress,
+        # so Space stays Play/Pause and Enter does nothing until Stop is tabbed to.
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", lambda _c, keyval, _code, state: self._popover_key(keyval, state))
+        self.popover.add_controller(keys)
+        self.popover.connect("closed", lambda *_: self._disarm_popover_stop())
 
         trigger_content = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         self.spinner = AccentSpinner(14)
@@ -461,7 +531,8 @@ class TranscribingStatusRow(_GtkBoxBase):
         self.controls.append(self.progress_bar)
 
         # D-1162 (L-85): Stop in the normal text colour, a plain flat button: it keeps what is
-        # transcribed so far and the meeting offers Resume, so it is neither red nor the accent.
+        # transcribed so far and the meeting offers Resume (D121: common.resume, meeting_page),
+        # so it is neither red nor the accent.
         self.stop_button = Gtk.Button(
             label=text("common.stop"),
             css_classes=["flat", "transcribing-stop-link"],
@@ -525,14 +596,18 @@ class TranscribingStatusRow(_GtkBoxBase):
             column_homogeneous=True,
             css_classes=["transcribing-stats-grid"],
         )
-        self.stat_time_left = self._stat_cell(grid, 0, 0, "transcribing.stat.timeLeft")
-        self.stat_audio_done = self._stat_cell(grid, 1, 0, "transcribing.stat.audioDone")
-        self.stat_words_so_far = self._stat_cell(grid, 0, 1, "transcribing.stat.wordsSoFar")
+        self.stat_time_left, _caption = self._stat_cell(grid, 0, 0, "transcribing.stat.timeLeft")
+        self.stat_audio_done, self.stat_audio_done_caption = self._stat_cell(grid, 1, 0, "transcribing.stat.audioDone")
+        self.stat_words_so_far, _caption = self._stat_cell(grid, 0, 1, "transcribing.stat.wordsSoFar")
         body.append(grid)
 
+        # D121 (D-1411): not focusable until Tab (or an arrow) reaches it inside the open
+        # popover, so GTK's popover auto-focus cannot land on it. Screen readers still
+        # list and activate it as a button.
         self.popover_stop_button = Gtk.Button(
             label=text("transcribing.stopAndKeepProgress"),
             hexpand=True,
+            focusable=False,
             css_classes=["flat", "transcribing-popover-stop"],
         )
         self.popover_stop_button.connect("clicked", lambda *_: self._trigger_stop())
@@ -549,14 +624,43 @@ class TranscribingStatusRow(_GtkBoxBase):
         body.append(self.popover_note)
         self.popover.set_child(body)
 
-    def _stat_cell(self, grid: Gtk.Grid, col: int, row: int, label_id: str) -> Gtk.Label:
+    def _stat_cell(self, grid: Gtk.Grid, col: int, row: int, label_id: str) -> tuple[Gtk.Label, Gtk.Label]:
         cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         caption = Gtk.Label(label=text(label_id), xalign=0, css_classes=["transcribing-stat-label"])
         value = Gtk.Label(label="", xalign=0, css_classes=["transcribing-stat-value"])
         cell.append(caption)
         cell.append(value)
         grid.attach(cell, col, row, 1, 1)
-        return value
+        return value, caption
+
+    _FOCUS_KEYS = ("Tab", "ISO_Left_Tab", "KP_Tab", "Up", "Down", "KP_Up", "KP_Down")
+
+    def _popover_key(self, keyval: int, state=None) -> bool:
+        """D121 (D-1411): keys inside the open details popover.
+
+        Tab or an arrow makes Stop and keep progress focusable and focuses it: an
+        explicit choice. Space with Stop not focused plays or pauses, as everywhere
+        else on the meeting page; Enter then does nothing.
+        """
+        name = Gdk.keyval_name(keyval) if Gdk is not None else None
+        stop = self.popover_stop_button
+        modifiers = (
+            int(state) & int(Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)
+            if state is not None and Gdk is not None
+            else 0
+        )
+        if name in self._FOCUS_KEYS and not stop.get_focusable():
+            if not (stop.get_visible() and stop.get_sensitive()):
+                return False
+            stop.set_focusable(True)
+            return bool(stop.grab_focus())
+        if name in ("space", "KP_Space") and not modifiers and not stop.has_focus():
+            self.popover.activate_action("win.play-pause", None)
+            return True
+        return False
+
+    def _disarm_popover_stop(self) -> None:
+        self.popover_stop_button.set_focusable(False)
 
     def _trigger_stop(self) -> None:
         self.popdown()
@@ -589,7 +693,7 @@ class TranscribingStatusRow(_GtkBoxBase):
             return
         self._last_render_key = render_key
 
-        heading_text, eta_suffix = status_line_parts(state.eta_minutes)
+        heading_text, eta_suffix = status_line_parts(state.eta_minutes, state.resuming)
         self.heading_label.set_label(heading_text)
         self.eta_label.set_visible(eta_suffix is not None)
         if eta_suffix is not None:
@@ -610,15 +714,19 @@ class TranscribingStatusRow(_GtkBoxBase):
         self.stop_button.set_visible(can_stop)
         self.stop_button.set_sensitive(not stopping)
 
-        self.popover_title.set_label(text("transcribing.heading"))
+        self.popover_title.set_label(popover_title(state))
         stats = popover_stat_values(state)
         self.popover_pct.set_label(stats["percent"])
         self.stat_time_left.set_label(stats["time_left"])
+        self.stat_audio_done_caption.set_label(stats["audio_done_label"])
         self.stat_audio_done.set_label(stats["audio_done"])
         self.stat_words_so_far.set_label(stats["words_so_far"])
 
         active_idx = STEP_INDEX.get(state.step, 0)
-        for idx, (_step_key, indicator, lbl) in enumerate(self.step_rows):
+        shown = visible_steps(state.has_speaker_stage)
+        for idx, (step_key, indicator, lbl) in enumerate(self.step_rows):
+            # D121 (D-1411): a job with no speaker stage does not list Speakers & matching.
+            lbl.get_parent().set_visible(step_key in shown)
             lbl.set_label(text(STEPS[idx][1]))
             for cls in ("transcribing-step-done", "transcribing-step-active", "transcribing-step-upcoming"):
                 lbl.remove_css_class(cls)
@@ -635,4 +743,6 @@ class TranscribingStatusRow(_GtkBoxBase):
         self.popover_stop_button.set_label(text("transcribing.stopAndKeepProgress"))
         self.popover_stop_button.set_visible(can_stop)
         self.popover_stop_button.set_sensitive(not stopping)
+        if not (can_stop and not stopping):
+            self._disarm_popover_stop()
         self.popover_note.set_label(text("transcribing.backgroundNote"))

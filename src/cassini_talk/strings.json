@@ -39541,6 +39541,262 @@
      "text": "Não foi possível remover o modelo de pesquisa. Tente novamente."
     }
    }
+  },
+  {
+   "id": "common.resume",
+   "en": "Resume",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): shared cross-app Resume action (promoted from phone.row.resume). Shown instead of Transcribe (common.writeDown) when transcript.status is none and partial words or a valid recognition cache exist.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Riprendi"
+    },
+    "fr": {
+     "text": "Reprendre"
+    },
+    "es": {
+     "text": "Reanudar"
+    },
+    "pt-BR": {
+     "text": "Retomar"
+    },
+    "pt-PT": {
+     "text": "Retomar"
+    }
+   }
+  },
+  {
+   "id": "transcribing.stat.speakersChecked",
+   "en": "Speakers checked",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): step-aware metric label in the transcribing details popover/sheet during Step 4 (Speakers & matching), replacing frozen Audio done. Pairs with transcribing.stat.audioDoneValue ('{done} of {total}').",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Voci analizzate"
+    },
+    "fr": {
+     "text": "Intervenants analysés"
+    },
+    "es": {
+     "text": "Hablantes analizados"
+    },
+    "pt-BR": {
+     "text": "Locutores analisados"
+    },
+    "pt-PT": {
+     "text": "Oradores analisados"
+    }
+   }
+  },
+  {
+   "id": "transcribing.stopped.line",
+   "en": "Transcription stopped. Progress so far was kept.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "body",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): quiet inline status line shown alongside Resume (common.resume) when transcript.status is none and partial words or a valid recognition cache exist. Never show 'Not transcribed' above kept words.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Trascrizione fermata. I progressi fin qui sono stati conservati."
+    },
+    "fr": {
+     "text": "Transcription arrêtée. La progression jusqu’ici a été gardée."
+    },
+    "es": {
+     "text": "Transcripción detenida. Se ha conservado el progreso hasta ahora."
+    },
+    "pt-BR": {
+     "text": "Transcrição parada. O progresso até agora foi mantido."
+    },
+    "pt-PT": {
+     "text": "Transcrição parada. O progresso até agora foi mantido."
+    }
+   }
+  },
+  {
+   "id": "transcribing.resuming",
+   "en": "Resuming",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "heading",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): status-line prefix and details popover/sheet title while a transcription job starts with retained words or a warm recognition cache, instead of resetting to Transcribing.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Ripresa in corso"
+    },
+    "fr": {
+     "text": "Reprise"
+    },
+    "es": {
+     "text": "Reanudando"
+    },
+    "pt-BR": {
+     "text": "Retomando"
+    },
+    "pt-PT": {
+     "text": "A retomar"
+    }
+   }
+  },
+  {
+   "id": "states.badge.resuming",
+   "en": "Resuming · {n} min",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "badge",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "placeholders": {
+    "n": "etaMinutes (integer >= 1 while resuming a warm-cache or partial-words transcription job)"
+   },
+   "plural": {
+    "one": "Resuming · 1 min",
+    "other": "Resuming · {n} min"
+   },
+   "note": "D121 (D-1408): compact positive-ETA badge text when a transcription job starts with retained words or a warm recognition cache, mirroring states.badge.transcribing.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Ripresa in corso · {n} min",
+     "plural": {
+      "one": "Ripresa in corso · 1 min",
+      "many": "Ripresa in corso · {n} min",
+      "other": "Ripresa in corso · {n} min"
+     }
+    },
+    "fr": {
+     "text": "Reprise · {n} min",
+     "plural": {
+      "one": "Reprise · {n} min",
+      "many": "Reprise · {n} min",
+      "other": "Reprise · {n} min"
+     }
+    },
+    "es": {
+     "text": "Reanudando · {n} min",
+     "plural": {
+      "one": "Reanudando · 1 min",
+      "many": "Reanudando · {n} min",
+      "other": "Reanudando · {n} min"
+     }
+    },
+    "pt-BR": {
+     "text": "Retomando · {n} min",
+     "plural": {
+      "one": "Retomando · {n} min",
+      "many": "Retomando · {n} min",
+      "other": "Retomando · {n} min"
+     }
+    },
+    "pt-PT": {
+     "text": "A retomar · {n} min",
+     "plural": {
+      "one": "A retomar · {n} min",
+      "many": "A retomar · {n} min",
+      "other": "A retomar · {n} min"
+     }
+    }
+   }
+  },
+  {
+   "id": "states.badge.resuming.underMinute",
+   "en": "Resuming, less than a minute left",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "badge",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): under-minute status-line and badge text when a transcription job starts with retained words or a warm recognition cache, mirroring states.badge.transcribing.underMinute so sub-minute tail finalization never flips back to Transcribing.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Ripresa in corso, meno di un minuto"
+    },
+    "fr": {
+     "text": "Reprise, moins d’une minute"
+    },
+    "es": {
+     "text": "Reanudando, queda menos de un minuto"
+    },
+    "pt-BR": {
+     "text": "Retomando, falta menos de um minuto"
+    },
+    "pt-PT": {
+     "text": "A retomar, falta menos de um minuto"
+    }
+   }
+  },
+  {
+   "id": "states.badge.resuming.noEta",
+   "en": "Resuming…",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "badge",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): neutral spinner badge text when a transcription job starts with retained words or a warm recognition cache and has no ETA yet.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Ripresa in corso…"
+    },
+    "fr": {
+     "text": "Reprise en cours…"
+    },
+    "es": {
+     "text": "Reanudando…"
+    },
+    "pt-BR": {
+     "text": "Retomando…"
+    },
+    "pt-PT": {
+     "text": "A retomar…"
+    }
+   }
   }
  ]
 }

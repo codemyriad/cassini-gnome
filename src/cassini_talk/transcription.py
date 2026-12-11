@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 from concurrent.futures import CancelledError, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 
@@ -523,6 +523,37 @@ class TranscriptionProgress:
     audio_done_ms: int = 0
     words_so_far: int = 0
     eta_minutes: int | None = None
+    # D121 (D-1411): the job started from kept words or a warm recognition cache.
+    resuming: bool = False
+    # D121: None until the job knows whether a Speakers & matching stage runs.
+    has_speaker_stage: bool | None = None
+    # D121: speaker-stage audio checked of its total, while Speakers & matching runs.
+    speakers_done_ms: int = 0
+    speakers_total_ms: int = 0
+
+
+def retained_coverage(words, tracks):
+    """D121 (D-1411): 16 kHz samples per track that kept words already cover.
+
+    `tracks` are prepare_tracks jobs. A track counts up to the end of the last
+    kept word its speaker said, measured from the track's offset and capped at
+    its own audible samples, so a resumed job starts its Audio done from what was
+    kept instead of 0:00. One pass over the words (BUG-CLASSES #1).
+    """
+    last_end: dict[str, int] = {}
+    for word in words:
+        speaker, end_ms = getattr(word, "speaker", None), getattr(word, "end_ms", 0)
+        if isinstance(speaker, str) and type(end_ms) is int and end_ms > last_end.get(speaker, 0):
+            last_end[speaker] = end_ms
+    covered = {}
+    for track in tracks:
+        if track.get("silent") is True:
+            continue
+        samples = max(0, int((track.get("frames") or 0) * 16000 // max(1, int(track.get("sampleRate") or 16000))))
+        end_ms = last_end.get(track.get("speaker"), 0)
+        relative_ms = max(0, end_ms - int(track.get("offsetMs") or 0))
+        covered[track["id"]] = min(samples, relative_ms * 16) if samples > 0 else 0
+    return covered
 
 
 _STEP_RANK: dict[str, int] = {
@@ -1333,6 +1364,12 @@ class TranscriptionQueue:
                 audio_done_ms=max(existing.audio_done_ms, value.audio_done_ms),
                 words_so_far=max(existing.words_so_far, value.words_so_far),
                 eta_minutes=value.eta_minutes,
+                resuming=existing.resuming or value.resuming,
+                has_speaker_stage=(
+                    value.has_speaker_stage if value.has_speaker_stage is not None else existing.has_speaker_stage
+                ),
+                speakers_done_ms=max(existing.speakers_done_ms, value.speakers_done_ms),
+                speakers_total_ms=max(existing.speakers_total_ms, value.speakers_total_ms),
             )
         if self._progress.get(resolved) == value and self._progress.get(abs_path) == value:
             return
@@ -1490,6 +1527,12 @@ class TranscriptionQueue:
         # starts (_retained_count), not from these words: a published meeting shows
         # its file's words. An explicit retry follows the same rule as auto-resume.
         meeting = next(m for m in scanner.scan(changed_directories={canonical}).meetings if m.directory == canonical)
+        if meeting.words or recognition_cache.present(canonical):
+            # D121 (D-1411): Resume says Resuming from the first frame, before the job starts.
+            with self.lock:
+                for key in (raw_directory, canonical):
+                    if (queued := self._progress.get(key)) is not None and not queued.resuming:
+                        self._progress[key] = replace(queued, resuming=True)
         return meeting, metadata
 
     def _prepared(self, directory, future):
@@ -1636,12 +1679,16 @@ class TranscriptionQueue:
         duration_ms = max(0, int(meeting.duration_ms or 0))
         single_track_done_ms = max((w.end_ms for w in meeting.words), default=0)
         initial_done_ms = single_track_done_ms if len(getattr(meeting, "tracks", ()) or ()) <= 1 else 0
+        # D121 (D-1411): kept words or a warm recognition cache make this a resume:
+        # "Resuming", and Audio done never drops back to 0:00 above Words so far.
+        resuming = bool(meeting.words) or recognition_cache.present(directory)
         run_progress = TranscriptionProgress(
             step="reading",
             fraction=0.02,
             audio_done_ms=min(duration_ms, initial_done_ms) if duration_ms > 0 else initial_done_ms,
             words_so_far=len(meeting.words),
             eta_minutes=None,
+            resuming=resuming,
         )
         self._set_progress(directory, run_progress, key=progress_key, notify=False, reset=True)
         # Drain/handoff a matching session follower cleanly, or preempt any other follower.
@@ -1755,6 +1802,14 @@ class TranscriptionQueue:
                 ),
                 default=0,
             )
+        if meeting.words and len(audible_samples) > 1 and total_16k > 0:
+            # D121 (D-1411): each track starts where its kept words end, so a resumed
+            # multi-track job's Audio done starts from that combined work, not 0:00.
+            for track_id, covered in retained_coverage(meeting.words, tracks).items():
+                if track_id in done_by_track:
+                    done_by_track[track_id] = covered
+            if duration_ms > 0:
+                retained_done_ms = round(duration_ms * min(1.0, sum(done_by_track.values()) / total_16k))
         cache_model = _worker_reported_identity(self.client) or recognition_cache_model(self.client_model, self.bundle)
         cache_entries = recognition_cache.read(directory / RECOGNITION_CACHE_FILE, cache_model) if cache_model else {}
         cache_budget = recognition_cache.CacheBudget(cache_model, cache_entries) if cache_model else None
@@ -1809,6 +1864,12 @@ class TranscriptionQueue:
             except (OSError, ValueError):
                 LOG.exception("Saved voices unavailable; keeping ordinary speaker names")
         self.client.keep_for_voices = voices_options is not None
+        # D121 (D-1411): the checklist lists Speakers & matching only when it will run:
+        # an eligible diarization group, or a saved-voices pass.
+        has_speaker_stage = voices_options is not None or (
+            diarization is not None and separation["reason"] != "notApplicable"
+        )
+        speakers_end = 0.95 if voices_options is not None else 0.97
         self.client.diarization = diarization
         self.client.recognition_cache = (
             dict(path=str(directory / RECOGNITION_CACHE_FILE), model=cache_model) if cache_model else None
@@ -1824,6 +1885,8 @@ class TranscriptionQueue:
             audio_done_ms: int | None = None,
             words_so_far: int | None = None,
             eta_minutes: object = _KEEP_ETA,
+            speakers_done_ms: int | None = None,
+            speakers_total_ms: int | None = None,
         ) -> None:
             nonlocal run_progress
             next_step = run_progress.step
@@ -1842,17 +1905,41 @@ class TranscriptionQueue:
                 else max(run_progress.words_so_far, retained_words, int(words_so_far))
             )
             next_eta = run_progress.eta_minutes if eta_minutes is _KEEP_ETA else eta_minutes
+            next_speakers_total = max(run_progress.speakers_total_ms, int(speakers_total_ms or 0))
+            next_speakers_done = max(run_progress.speakers_done_ms, int(speakers_done_ms or 0))
+            if next_speakers_total > 0:
+                next_speakers_done = min(next_speakers_total, next_speakers_done)
             updated = TranscriptionProgress(
                 step=next_step,
                 fraction=next_fraction,
                 audio_done_ms=next_done,
                 words_so_far=next_words,
                 eta_minutes=next_eta,
+                resuming=run_progress.resuming,
+                has_speaker_stage=has_speaker_stage,
+                speakers_done_ms=next_speakers_done,
+                speakers_total_ms=next_speakers_total,
             )
             if updated == run_progress:
                 return
             run_progress = updated
             self._set_progress(directory, updated, key=progress_key)
+
+        # D121: the step list and a resumed job's kept coverage show before the first worker message.
+        advance_progress(audio_done_ms=retained_done_ms if retained_done_ms > 0 else None)
+
+        def speaker_stage(value):
+            """D121: the diarizer's checked / total group audio, when its message carries them."""
+            done_ms, total_ms = value.get("speakersDoneMs"), value.get("speakersTotalMs")
+            if type(done_ms) is not int or type(total_ms) is not int or total_ms <= 0 or done_ms < 0:
+                return None, None
+            return min(done_ms, total_ms), total_ms
+
+        def speakers_fraction(done_ms, total_ms):
+            """D121: Speakers & matching moves the bar from 90% towards its end, never frozen."""
+            if total_ms is None:
+                return 0.92
+            return 0.90 + (speakers_end - 0.90) * (done_ms / total_ms)
 
         def progress(value):
             nonlocal recognised_summary
@@ -1877,7 +1964,6 @@ class TranscriptionQueue:
                 )
             elif msg_type == "recognised":
                 recognised_summary = value["summary"]
-                has_speaker_stage = diarization is not None or voices_options is not None
                 advance_progress(
                     step="speakers" if has_speaker_stage else "saving",
                     fraction=0.90 if has_speaker_stage else 0.96,
@@ -1886,12 +1972,15 @@ class TranscriptionQueue:
                     eta_minutes=value.get("etaMinutes", _KEEP_ETA),
                 )
             elif msg_type == "diarizing":
+                done_ms, total_ms = speaker_stage(value)
                 advance_progress(
                     step="speakers",
-                    fraction=0.92,
+                    fraction=speakers_fraction(done_ms, total_ms),
                     audio_done_ms=duration_ms if duration_ms > 0 else None,
                     words_so_far=len(publisher.words),
                     eta_minutes=value.get("etaMinutes", _KEEP_ETA),
+                    speakers_done_ms=done_ms,
+                    speakers_total_ms=total_ms,
                 )
             if msg_type == "diarized":
                 from .worker_diarization import valid_group
@@ -1916,12 +2005,15 @@ class TranscriptionQueue:
                     raise ValueError("Invalid diarization result")
                 # D-1270: a finished group takes its heartbeat's ETA off the
                 # header and popover, not just off meeting.json.
+                done_ms, total_ms = speaker_stage(value)
                 advance_progress(
                     step="speakers",
-                    fraction=0.94,
+                    fraction=speakers_fraction(done_ms, total_ms),
                     audio_done_ms=duration_ms if duration_ms > 0 else None,
                     words_so_far=len(publisher.words),
                     eta_minutes=value.get("etaMinutes", _KEEP_ETA),
+                    speakers_done_ms=done_ms,
+                    speakers_total_ms=total_ms,
                 )
                 return
             if msg_type == "progress":
