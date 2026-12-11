@@ -746,3 +746,56 @@ def test_verified_browser_owner_uses_proof_grace_not_source_count_as_call_end(si
         assert capture.host.session.manifest["events"][-1]["reason"] == "pageGone"
     finally:
         client.close()
+
+
+@pytest.mark.signal_gating
+@pytest.mark.parametrize("withdrawn", ["automatic recording off", "application lease lost"])
+def test_a_mixed_audio_recording_keeps_strict_proof_until_its_call_ends(signals, monkeypatch, withdrawn):
+    """D-1440 review: the shared mixed-audio recording is owned through
+    signal_calls.capture_id, not _verified_owners. Withdrawing what admitted it
+    must not renegotiate basic signals mid-call: its proof renewals decide
+    when the call ends, and without them the recording would stop as pageGone."""
+    d = signals
+    strict, basic = frozenset({"call-signals-v1", "verified-auto-admission-v1"}), frozenset({"call-signals-v1"})
+    lease = None
+    if withdrawn == "application lease lost":
+
+        class Leases(dict):
+            def pop(self, *args):
+                try:
+                    return super().pop(*args)
+                finally:
+                    d.changed()
+
+        monkeypatch.setattr(d.service, "applications", Leases())
+        d.service.require_application = True
+        lease = connect(d.path)
+        lease_wire = lease.makefile("rwb")
+        send_packet(lease_wire, dict(role="application", active=True, generation=1))
+        assert read_packet(lease_wire) == dict(ready=True, protocol=2)
+    request("configure", path=d.path, autoRecord=True)
+    p = d.open()  # Strict proof negotiated: automatic recording can admit.
+    d.report(p, [call()])
+    capture = d.started()
+    assert d.service.signal_calls.capture_id is not None and not d.service._verified_owners
+
+    if lease is None:
+        request("configure", path=d.path, autoRecord=False)
+    else:
+        lease_wire.close()
+        lease.close()
+        d.changed.wait(lambda: not d.service.applications, "the application lease was not released")
+    d.service.policy()
+    assert p.owner.signals_requested == strict and p.owner.verified_configured and not p.owner.signals_waiting
+
+    for now in (60, 120, 180):  # Past the 120 s loss grace: renewals keep the call.
+        d.clock[0] = now
+        d.report(p, [call()])
+        d.service.policy()
+        assert not capture.stop_requested.is_set() and not capture.finished
+        assert p.owner.signals_requested == strict and p.owner.verified_configured
+
+    d.report(p, [call(state="inactive")])
+    saved(capture)
+    assert capture.host.session.manifest["events"][-1]["reason"] == "callEnded"
+    d.changed.wait(lambda: p.owner.signals_requested == basic, "strict proof was not released once the recording ended")

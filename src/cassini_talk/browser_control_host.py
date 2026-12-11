@@ -9,7 +9,7 @@ import sys
 import threading
 from pathlib import Path
 
-from .browser_service import connect, ensure_service, read_packet, send_packet
+from .browser_service import BROKER_ABSENT, connect, read_packet, send_packet, service_path
 from .recording_session import read_message, write_message
 
 LOG = logging.getLogger(__name__)
@@ -64,8 +64,17 @@ def main(*, input_stream=None, output_stream=None, path=None):
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
     try:
         override = os.environ.get("CASSINI_CONTROL_SOCKET")
-        target = path or override or ensure_service()
-        with connect(target) as connection, connection.makefile("rwb") as stream:
+        # Connect only (D-1440): the app starts the browser service. A host
+        # that started or retired one fought every other installation's
+        # broker, at each browser start and reconnect. With no service there
+        # is nothing to control; the companion retries with its backoff.
+        target = path or override or service_path()
+        try:
+            connection = connect(target)
+        except BROKER_ABSENT:
+            LOG.info("Cassini is not running; no browser service to connect to")
+            return 0
+        with connection, connection.makefile("rwb") as stream:
             # The link stays open for the browser's lifetime and the broker
             # writes only when it has a command, so an idle read must not time
             # out: that dropped the link every 30 s and reset the broker's

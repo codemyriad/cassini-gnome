@@ -100,9 +100,6 @@ class BrowserWatch:
             value = browser_service.read_packet(stream)
             if value is None or value.get("error"):
                 raise OSError("Browser inventory unavailable")
-            from .broker_identity import matches
-
-            value["brokerStale"] = not matches(value.get("identity"))
             return value
 
     def _found_absent(self, _error):
@@ -146,14 +143,17 @@ class BrowserWatch:
             if error is not None:
                 if isinstance(error, TimeoutError):
                     # A slow or still-closing broker (D-1281): an unanswered
-                    # poll that the next one retries, not a crash.
+                    # poll that the next one retries, not a crash. The lease
+                    # stays: dropping it would end this app's attachment (and
+                    # automatic recording) over one slow status reply (D-1440).
+                    # The next poll still closes it if the broker hung up.
                     LOG.warning("Browser inventory update timed out: %s", error)
                 else:
                     LOG.error("Browser inventory update failed", exc_info=error)
-                with self.lock:
-                    if self.lease is not None:
-                        self.lease.close()
-                        self.lease = None
+                    with self.lock:
+                        if self.lease is not None:
+                            self.lease.close()
+                            self.lease = None
                 if self.absent is not None and isinstance(error, browser_service.BROKER_ABSENT):
                     self.absent(at)
                 elif self.unanswered is not None:
