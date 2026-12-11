@@ -77,6 +77,12 @@ def star_glyph():
     return glyph
 
 
+def _prepare_once(player):
+    """Idle: hand a deferred preroll to the player's worker (D-1437); never blocks GTK."""
+    player.prepare()
+    return GLib.SOURCE_REMOVE
+
+
 class LibraryWindow(Adw.ApplicationWindow):
     def __init__(self, application):
         super().__init__(application=application, title=text("app.name"), default_width=1120, default_height=720)
@@ -86,6 +92,7 @@ class LibraryWindow(Adw.ApplicationWindow):
         self._preview_key = None
         self._updating_rows_selection = False
         self._updated_meeting = None
+        self._updated_recording = None
         self._activity_day = None
         self._loaded_key = None
         self._loaded_directory = None
@@ -1727,20 +1734,26 @@ class LibraryWindow(Adw.ApplicationWindow):
         if activity_changed:
             self._activity = activity
             self.monitor.refresh_now()
-        self._update_live()
         if self.meeting_page and self._activity_source:
             self.meeting_page.set_connected(self._activity_source.connected)
         # Re-group at local midnight without touching the filesystem, and
-        # re-project when activity or a live/pending recording is active.
+        # re-project when activity changes or a pending recording waits for its
+        # row. A live Recording screen needs no re-projection: _update_live keeps
+        # its timer, Stop, levels and transcript current, and a changed snapshot
+        # arrives through the monitor (D-1437: the 1 Hz _updated() during a
+        # recording rebuilt the page four times a second and stalled GTK).
+        reproject = False
         if self.snapshot is not None:
             today = (fmt._local(self.now_ms, self.tz).date(), self.tz)
-            if (
+            reproject = (
                 activity_changed
                 or getattr(self, "_activity_day", None) != today
-                or getattr(self, "recording_page", None) is not None
                 or getattr(app, "_pending_recording", None) is not None
-            ):
-                self._updated(self._source_snapshot or self.snapshot)
+            )
+        if reproject:
+            self._updated(self._source_snapshot or self.snapshot)  # Runs _update_live() itself.
+        else:
+            self._update_live()
         return GLib.SOURCE_CONTINUE
 
     def _update_live(self):
@@ -2219,7 +2232,11 @@ class LibraryWindow(Adw.ApplicationWindow):
                 self.recording_page.close()
             self.recording_page = RecordingPage(self, meeting)
             self.recording_slot.set_child(self.recording_page)
-        else:
+        elif (
+            not getattr(self, "_updating_rows_selection", False)
+            or getattr(self, "_updated_recording", None) is not meeting
+        ):
+            # _updated() has already updated the page with this meeting (D-1437).
             self.recording_page.update(meeting)
         self.detail_stack.set_visible_child_name("recording")
 
@@ -2307,16 +2324,20 @@ class LibraryWindow(Adw.ApplicationWindow):
                     self.player.play()
         if self.search_page:
             self.search_page.update(snapshot)
+        updated_recording = None
         if self.recording_page:
             current = next((m for m in snapshot.meetings if m.key == self.recording_page.meeting.key), None)
             if current and (current.lifecycle in ("recording", "saving") or self.get_application()._quitting):
                 self.recording_page.update(current)
+                updated_recording = current
             elif current:
                 if self._external_meeting:
                     self.back_to_library()
                 else:
                     LibraryWindow._close_right_recording(self, keep_content=True)
-                self.open_meeting(current)
+                # The recording just ended: build the meeting page now, preroll its audio
+                # after the first frame (D-1437), while transcription starts.
+                self.open_meeting(current, preroll=False)
             else:
                 if self._external_meeting:
                     self.back_to_library()
@@ -2422,11 +2443,13 @@ class LibraryWindow(Adw.ApplicationWindow):
                         self.rows.handler_unblock(self._selection_handler)
                 self._updating_rows_selection = True
                 self._updated_meeting = updated_meeting
+                self._updated_recording = updated_recording
                 try:
                     self._selected(self.rows, self.rows.get_selected_row())
                 finally:
                     self._updating_rows_selection = False
                     self._updated_meeting = None
+                    self._updated_recording = None
                 if not awaiting_scan:
                     self._pending = False
                 LibraryWindow._apply_library_filter(self)
@@ -2832,7 +2855,7 @@ class LibraryWindow(Adw.ApplicationWindow):
         index = max(0, min(len(self.RATES) - 1, index + direction))
         action.change_state(GLib.Variant("s", self.RATES[index]))
 
-    def _ensure_player(self, meeting):
+    def _ensure_player(self, meeting, *, preroll=True):
         if self.player.loaded and self._loaded_key == meeting.key and self._loaded_directory == meeting.directory:
             return not self._playback_failed
         use_file = meeting.audio_file is not None
@@ -2848,10 +2871,16 @@ class LibraryWindow(Adw.ApplicationWindow):
         # A (re)load replaces what the player plays, so listening ends here too.
         self.listen.stop()
         try:
+            # D-1437: preroll=False keeps opening the audio sink off the GTK thread: a
+            # low-priority idle after the page's first frame hands it to the player's
+            # preroll worker, unless play, pause or a sample asks for audio first.
+            lazy = {} if preroll else {"preroll": False}
             if isinstance(self.player, FolderPlayer):
-                self.player.load_tracks(meeting.tracks, meeting.duration_ms)
+                self.player.load_tracks(meeting.tracks, meeting.duration_ms, **lazy)
             else:
-                self.player.load(meeting.audio_file.as_uri(), meeting.duration_ms)
+                self.player.load(meeting.audio_file.as_uri(), meeting.duration_ms, **lazy)
+            if not preroll:
+                GLib.idle_add(_prepare_once, self.player, priority=GLib.PRIORITY_LOW)
         except (OSError, ValueError, RuntimeError, GLib.Error) as error:
             self._playback_error(self.player, str(error))
         if not self._playback_failed:
@@ -2944,7 +2973,7 @@ class LibraryWindow(Adw.ApplicationWindow):
         if was_external:
             self.monitor.refresh()
 
-    def open_meeting(self, meeting, *, external=False):
+    def open_meeting(self, meeting, *, external=False, preroll=True):
         if (
             self.recording_page
             and self.recording_page.meeting.key == meeting.key
@@ -3015,7 +3044,7 @@ class LibraryWindow(Adw.ApplicationWindow):
             self.rows.handler_unblock(self._selection_handler)
         if self.root_box.get_visible_child_name() != "library":
             self.root_box.set_visible_child_name("library")
-        if not self._ensure_player(meeting):
+        if not (self._ensure_player(meeting) if preroll else self._ensure_player(meeting, preroll=False)):
             desired = Player if meeting.audio_file is not None else FolderPlayer
             self.listen.stop()
             self.player.shutdown()
@@ -3121,7 +3150,7 @@ class LibraryWindow(Adw.ApplicationWindow):
         if getattr(self, "_import_executor", None) is None:
             from concurrent.futures import ThreadPoolExecutor
 
-            self._import_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-import")
+            self._import_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-import")
         return self._import_executor
 
     def open_files(self, files):

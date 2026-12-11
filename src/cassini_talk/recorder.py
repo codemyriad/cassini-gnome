@@ -46,4 +46,4 @@ def request_eos(pipeline, rejected):
             GLib.idle_add(rejected, pipeline)
 
     for source in sources or [pipeline]:
-        threading.Thread(target=send, args=(source,), name="cassini-capture-eos", daemon=True).start()
+        threading.Thread(target=send, args=(source,), name="ct-capture-eos", daemon=True).start()

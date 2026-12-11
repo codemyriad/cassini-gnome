@@ -277,7 +277,7 @@ class BrowserActivity:
         self.clock = clock
         # Monotonic receive time of the answer the snapshot holds (broker_silent).
         self.answered_at = None
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-activity")
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-activity")
         # GLib only here, in the poller: capture_guard and installed_build load
         # this module for broker state alone, where PyGObject may be absent.
         from gi.repository import GLib

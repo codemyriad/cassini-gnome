@@ -3,12 +3,13 @@
 
 import logging
 import threading
-from concurrent.futures import CancelledError, ThreadPoolExecutor
+from concurrent.futures import CancelledError
 
 from gi.repository import GLib
 
 from . import library_location
 from .library_publication import recover_completed
+from .retiring_executor import RetiringExecutor
 
 LOG = logging.getLogger(__name__)
 
@@ -38,7 +39,8 @@ class LibraryRecovery:
         self.future = None
         self.retry_revision = self.started_revision = 0
         self._requested = {}
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-library-recover")
+        # Retires between sweeps: no thread stays parked after the startup sweep (D-1437).
+        self.executor = RetiringExecutor("ct-lib-recov")
         self.start()
 
     @property

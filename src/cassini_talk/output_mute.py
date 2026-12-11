@@ -131,7 +131,7 @@ class OutputMuteObserver:
         self._retire_lock = threading.Lock()
         self._retired, self._retirements = set(), []
         self.end_ms = 0
-        self.thread = threading.Thread(target=self._run, name="cassini-output-mute", daemon=True)
+        self.thread = threading.Thread(target=self._run, name="ct-output-mute", daemon=True)
 
     def start(self):
         self.thread.start()

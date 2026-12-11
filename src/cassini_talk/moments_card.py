@@ -23,7 +23,7 @@ from .strings import plural, text
 MAX_LIST_HEIGHT = 196
 
 # One worker, shared by every card: index builds for a superseded transcript are dropped on arrival.
-_INDEX_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-moments")
+_INDEX_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-moments")
 
 
 def moment_key(moment):

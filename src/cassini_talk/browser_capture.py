@@ -638,9 +638,7 @@ class BrowserCapture:
                 tap = state.get("tap")
                 if tap is not None:
                     # Not on the tap's own message thread, which stop() joins.
-                    threading.Thread(
-                        target=self._stop_tap, args=(tap,), name="cassini-refused-tap", daemon=True
-                    ).start()
+                    threading.Thread(target=self._stop_tap, args=(tap,), name="ct-refused-tap", daemon=True).start()
                 self.changed(self, "sources")
             if active:
                 self.changed(self, "error")
@@ -676,7 +674,7 @@ class BrowserCapture:
         """
         if not kinds:
             return {}
-        with ThreadPoolExecutor(len(kinds), thread_name_prefix="cassini-native-open") as pool:
+        with ThreadPoolExecutor(len(kinds), thread_name_prefix="ct-nat-open") as pool:
             futures = {kind: pool.submit(self._open_native, kind, admit=admit) for kind in kinds}
         refused = {kind: error for kind, future in futures.items() if (error := future.result()) is not None}
         with self.lock:

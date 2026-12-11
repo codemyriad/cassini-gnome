@@ -74,7 +74,7 @@ class PhraseRecorder(GObject.Object):
             self._phase = STARTING
             self.samples = array("f")
         GLib.timeout_add(max(1, round(self.open_timeout_s * 1000)), self._open_timed_out)
-        threading.Thread(target=self._open, name="cassini-voice-sample-open", daemon=True).start()
+        threading.Thread(target=self._open, name="ct-sample-open", daemon=True).start()
 
     def _open_timed_out(self):
         """GTK thread: no audio within the open bound means the microphone is unavailable."""
@@ -174,9 +174,7 @@ class PhraseRecorder(GObject.Object):
         # so GTK hears the result at once, however long GStreamer takes to close.
         GLib.idle_add(self._report)
         if phase == LIVE:
-            threading.Thread(
-                target=self._close, args=(pipeline,), name="cassini-voice-sample-close", daemon=True
-            ).start()
+            threading.Thread(target=self._close, args=(pipeline,), name="ct-sample-close", daemon=True).start()
         # STARTING: the opening worker sees `_done` once PLAYING returns and closes it.
 
     def _close(self, pipeline):

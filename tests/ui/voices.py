@@ -283,7 +283,9 @@ with tempfile.TemporaryDirectory() as temporary:
         sources = list(player.sources)
         assert sources and all(source.fd is not None for source in sources)
         until(lambda: voices.player is None)
-        assert player._pipeline is None and all(source.fd is None for source in sources)
+        assert player._pipeline is None
+        # The player's worker closes them once the pipeline is in NULL (D-1437).
+        until(lambda: all(source.fd is None for source in sources))
     # A synchronous missing-plugin load error must also release its pipeline.
     from cassini_talk.player import Player
 
@@ -307,7 +309,7 @@ with tempfile.TemporaryDirectory() as temporary:
     ):
         voices._play("broken")
     assert len(created) == 1 and created[0]._pipeline.get_state(0).state == Gst.State.NULL
-    assert not created[0]._pipeline.get_bus().handler_is_connected(created[0]._bus_handler)
+    assert created[0]._bus is None  # shutdown() stopped watching the bus.
     assert voices.player is None and voices._sample_pending is None
     del voices.samples["broken"]
     assert "auto" in speaker_labels(page, "marta")

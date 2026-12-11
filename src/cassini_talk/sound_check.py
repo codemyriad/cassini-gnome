@@ -15,7 +15,6 @@ import shutil
 import sys
 import wave
 from array import array
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -23,6 +22,7 @@ from uuid import UUID, uuid4
 from gi.repository import GLib, GObject
 
 from .capture_guard import recorder_busy
+from .retiring_executor import RetiringExecutor
 
 DURATION_MS = 8000
 KINDS = ("microphone", "system")
@@ -272,7 +272,8 @@ class SoundCheck(GObject.Object):
         self._bound = 0
         self._closed = False
         # One worker: a sweep, a folder's creation, judging and deletion run in order.
-        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-sound-check")
+        # It retires when idle, so the startup sweep leaves no parked thread (D-1437).
+        self._executor = RetiringExecutor("ct-sound-chk")
 
     @property
     def root(self):

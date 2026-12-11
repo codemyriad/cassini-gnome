@@ -139,7 +139,7 @@ class CassiniApplication(Adw.Application):
         self._source_changes = {}
         self._record_start_group = None
         self._record_start_generation = 0
-        self._record_start_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-record-start")
+        self._record_start_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-rec-start")
         self._native_held = False
         self._recording_cookie = 0
         self.recording_error = None
@@ -284,7 +284,7 @@ class CassiniApplication(Adw.Application):
         self._schedule_startup_fallback(500)
         import threading
 
-        threading.Thread(target=self._load_voices, name="cassini-voices-startup", daemon=True).start()
+        threading.Thread(target=self._load_voices, name="ct-voices-load", daemon=True).start()
         from .sound_check import SoundCheck
 
         self.sound_check = SoundCheck(application=self)  # Held while a discarded test is deleted.
@@ -482,7 +482,7 @@ class CassiniApplication(Adw.Application):
             import threading
 
             threading.Thread(
-                target=self._inspect_startup_models, args=(models,), name="cassini-model-startup", daemon=True
+                target=self._inspect_startup_models, args=(models,), name="ct-model-load", daemon=True
             ).start()
         return GLib.SOURCE_REMOVE
 

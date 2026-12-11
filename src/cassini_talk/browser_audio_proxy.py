@@ -61,7 +61,7 @@ class BrowserAudioProxy:
             if not self.closed:
                 closed()
 
-        threading.Thread(target=wait, daemon=True, name="cassini-audio-proxy-watch").start()
+        threading.Thread(target=wait, daemon=True, name="ct-proxy-watch").start()
 
     def close(self, *_args, **_kwargs):
         if not self.closed:

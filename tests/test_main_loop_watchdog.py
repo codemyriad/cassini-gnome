@@ -77,10 +77,15 @@ finally:
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=15, cwd=SOURCE)
     assert result.returncode == 0, result.stderr
     assert result.stderr.count("main loop stalled") == 1, result.stderr
-    assert result.stderr.count("Current thread") == 1, result.stderr
-    assert result.stderr.count("main loop recovered") == 1, result.stderr
+    # D-1437: the watchdog's own dump lists the main thread first, by its Python name.
+    assert result.stderr.count("[MainThread] (main) (most recent call first)") == 1, result.stderr
+    assert "[ct-watchdog]" not in result.stderr, result.stderr
+    assert result.stderr.count("main loop recovered after") == 1, result.stderr
     assert "major-fault delta:" in result.stderr
     assert "in block" in result.stderr
+    assert "main thread: in callback block (" in result.stderr, result.stderr
+    dump = result.stderr.split("main loop stalled", 1)[1]
+    assert dump.index("[MainThread] (main)") < dump.index("in block")
 
 
 def test_sigusr1_dumps_without_waiting_for_a_stall():
@@ -170,8 +175,9 @@ finally:
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=15, cwd=SOURCE)
     assert result.returncode == 0, result.stderr
     assert result.stderr.count("main loop stalled") == 1, result.stderr
-    # One traceback from explicit SIGUSR1 while unarmed + one from the post-arm stall.
-    assert result.stderr.count("Current thread") == 2, result.stderr
+    # One faulthandler traceback from explicit SIGUSR1 while unarmed + one watchdog dump from the post-arm stall.
+    assert result.stderr.count("Current thread") == 1, result.stderr
+    assert result.stderr.count("[MainThread] (main) (most recent call first)") == 1, result.stderr
     assert result.stderr.count("main loop recovered") == 1, result.stderr
 
 
@@ -241,5 +247,5 @@ finally:
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=15, cwd=SOURCE)
     assert result.returncode == 0, result.stderr
     assert "main loop stalled" not in result.stderr, result.stderr
-    assert "Current thread" not in result.stderr, result.stderr
+    assert "most recent call first" not in result.stderr, result.stderr
     assert "main loop recovered" not in result.stderr, result.stderr

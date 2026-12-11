@@ -16,7 +16,7 @@ def notify_recording(title, stop):
     with _lock:
         if _loop is None:
             _loop = GLib.MainLoop()
-            threading.Thread(target=_loop.run, daemon=True, name="cassini-notifications").start()
+            threading.Thread(target=_loop.run, daemon=True, name="ct-notify").start()
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     result = bus.call_sync(
         "org.freedesktop.Notifications",

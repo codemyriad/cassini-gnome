@@ -23,7 +23,7 @@ class VoiceBackfill:
 
             cancel = GLib.source_remove
         self.app, self.later, self.post, self.cancel = app, later, post, cancel
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-voice-backfill")
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-voice-bf")
         self.closed = self.inspecting = self.running = self.ready = False
         self.timer = 0
         self.meetings = {}

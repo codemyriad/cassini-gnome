@@ -147,7 +147,7 @@ def refresh_capture_background(app):
     # queue finish under its own holds. No inference is cancelled by this close.
     app._capture_background_saving = True
     paths = tuple(getattr(app, "_capture_paths", ()))
-    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-hidden-save")
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-hide-save")
 
     def save():
         if _auto_write(app):
@@ -323,7 +323,7 @@ def confirm_capture_close(app, window, *, quitting=False, force_stop=False):
         completing = False
         completed = False
         handlers = {}
-        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-close-save")
+        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-close-save")
 
         def disconnect():
             for recorder, signals in handlers.values():

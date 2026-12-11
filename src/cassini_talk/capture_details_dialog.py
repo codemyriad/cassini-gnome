@@ -131,7 +131,7 @@ class RecordingDetailsDialog(Adw.Dialog):
 
         # No application hold, GTK IO, subprocess or non-daemon worker that can
         # keep Quit alive. At most one bounded read is outstanding per dialog.
-        threading.Thread(target=load, name="cassini-recording-details", daemon=True).start()
+        threading.Thread(target=load, name="ct-rec-details", daemon=True).start()
         return True
 
     @staticmethod

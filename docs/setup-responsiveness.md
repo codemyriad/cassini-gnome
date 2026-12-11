@@ -9,11 +9,23 @@ accessibility crash.
 
 The application installs a 50 ms main-context heartbeat and a daemon watchdog.
 Once the context has begun dispatching, a heartbeat older than 250 ms logs
-`main loop stalled N ms`, the process's major-fault delta and one all-thread
-Python traceback to stderr/journal. A recovered heartbeat logs recovery and the
-major faults since the stall. Each distinct stall is dumped once. SIGUSR1 also
-dumps all threads without waiting for the threshold. Shutdown removes the timer
-and signal handler without joining a worker on GTK.
+`main loop stalled N ms (watchdog gap G ms)`, the process's major-fault delta and
+which Python callback the main thread is in (or that it is in C code under
+`Gio.Application.run`), then one compact all-thread dump to stderr/journal: the
+main thread first, busy threads in full, and idle executor workers on a single
+`Idle executor workers (N): …` line. A recovered heartbeat logs
+`main loop recovered after N ms` and the major faults since the stall. Each
+distinct stall is dumped once. When the watchdog thread itself wakes more than
+125 ms late (2.5 polls: CPU or GIL contention, a process pause), it gives the
+main context one more beat before judging it (D-1437). SIGUSR1 still dumps all
+threads with faulthandler without waiting for the threshold. Shutdown removes
+the timer and signal handler without joining a worker on GTK.
+
+STDERR lines carry a local timestamp to the millisecond. Thread names start with
+`ct-` and fit Linux's 15-byte thread name, pool suffix included
+(tests/test_thread_names.py), so dumps and `top -H` show them whole. A build
+made from a git checkout installs `source-revision` beside `build-info.json` and
+the startup line names it: `Cassini 0.4.3 (v0.4.4-beta.35-…) build=…`.
 
 Setup logs click-to-mapped milliseconds, including a repeated presentation. An
 unavailable companion is logged rather than silently ignored. No user toast is

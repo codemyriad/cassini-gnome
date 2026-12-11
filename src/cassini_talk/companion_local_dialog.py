@@ -94,7 +94,7 @@ class LocalCompanionDialog(Adw.Dialog):
                 error = problem
             GLib.idle_add(self._opened, error)
 
-        threading.Thread(target=work, name="cassini-open-extensions", daemon=True).start()
+        threading.Thread(target=work, name="ct-open-ext", daemon=True).start()
 
     def _opened(self, error):
         if not self.closed:

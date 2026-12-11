@@ -68,7 +68,7 @@ class ExportDialog(Adw.Dialog):
         self.folder_cancel = None
         self.success_toast = None
         self.cancelled = threading.Event()
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-export")
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-export")
         self.closed = False
         self.busy = False
         self.output = None

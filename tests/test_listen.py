@@ -164,6 +164,7 @@ def test_play_span_stops_exactly_at_its_end_after_the_sink_rendered_it(player):
     assert not player.playing
     assert player.position == 4621
     assert not player._at_end
+    assert player.settle(5)  # The EOS handler's pause runs on the player's worker.
     assert player._pipeline.get_state(0)[1] == Gst.State.PAUSED
 
 

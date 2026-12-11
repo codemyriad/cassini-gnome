@@ -46,7 +46,7 @@ class BrowserWatch:
         self.active = True
         self.generation = time.monotonic_ns()
         self.future = None
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cassini-browser-watch")
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-brw-watch")
         self.timer = GLib.timeout_add(interval_ms, self.poll)
         self.poll()
 
