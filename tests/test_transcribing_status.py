@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from durable import Changes, Finished
 from test_capture_facts import spoken_capture
-from test_library import write_metadata
+from test_library import capture, write_metadata
 
 from cassini_talk import ux_formats as fmt
 from cassini_talk.i18n import using_language

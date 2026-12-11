@@ -141,7 +141,7 @@ def test_speaker_stage_progress_counts_checked_audio_over_every_eligible_group(t
             pass
 
     monkeypatch.setitem(sys.modules, "cassini_talk.nemotron", types.SimpleNamespace(Nemotron=Native))
-    first = dict(_audio(tmp_path / "a.wav", 16000), speaker="track-host", kind="remote")
+    first = _audio(tmp_path / "a.wav", 16000)
     second = dict(_audio(tmp_path / "b.wav", 32000), id="guest", speaker="track-guest", kind="remote")
     options = dict(scratch=tmp_path, modelPath="model", runtimePath="runtime", realtimeFactor=1)
     events = []
