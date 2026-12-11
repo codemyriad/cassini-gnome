@@ -1886,11 +1886,14 @@ class BrowserService:
     def _verified_wanted(self):
         """Strict call proof costs every browser tab a page probe twice a
         second (D-1440), so it is asked for only while it can admit a
-        recording, or while an admitted recording still renews it."""
+        recording, or while an admitted recording still renews it: a browser
+        owner (`_verified_owners`) or the shared mixed-audio recording
+        (`signal_calls.capture_id`), whose call ends on proof loss too."""
         if self.auto_record and (not self.require_application or any(self.applications.values())):
             return True
         return any(
-            (capture := self.captures.get(key)) is not None and not capture.finished for key in self._verified_owners
+            (capture := self.captures.get(key)) is not None and not capture.finished
+            for key in (*self._verified_owners, self.signal_calls.capture_id)
         )
 
     def _wanted_signals(self, browser):
