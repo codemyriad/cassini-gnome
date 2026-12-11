@@ -3,7 +3,11 @@
 The canonical contract, schemas, shared extension and conformance vectors are
 vendored under [browser-protocol](../browser-protocol/README.md). Its exact Git
 revision is recorded in [PINNED_COMMIT](../browser-protocol/PINNED_COMMIT).
-The current pin, `a29b6d5f`, ships companion 0.2.43: an open popup mirrors finalized verified call signals
+The current pin, `0ee15022`, ships companion 0.2.45: control reconnects are bounded by a persisted churn budget
+(0.2.45, #126, D-1401) and the MAIN-world WebRTC hook setup tolerates modified prototypes (0.2.44, #125, D-1402).
+It also brings the service lifecycle, start-budget and simple call-signal specifications (#127, #129, #132) and the
+event-gated Nextcloud Talk silence regression test (#131, D-1387).
+Before it, `a29b6d5f` shipped companion 0.2.43: an open popup mirrors finalized verified call signals
 (#124, D-1363), worker-generated microphone lineage survives the capture filter and PCM gate (#123, D-1362),
 interrupted receivers drop the receive hold and counter continuity (0.2.42, #121, D-1279), and Google Meet calls
 whose microphone goes through a worker plus Teams calls through remote silence are detected (0.2.41, #120, D-1278).
