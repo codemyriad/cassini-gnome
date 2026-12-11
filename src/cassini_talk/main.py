@@ -187,6 +187,7 @@ class CassiniApplication(Adw.Application):
         self._add_action("restart", self.on_restart)
         self._add_action("record", self.on_record, ["<primary>r"])
         self._add_action("stop-recording", self.on_stop_recording)
+        self._add_action("resume-browser-recording", self.on_resume_browser_recording)
         self._add_action("open-recording", self.on_open_recording)
         self.set_accels_for_action("window.close", ["<primary>w"])
         self.set_accels_for_action("win.play-pause", ["space", "AudioPlay", "AudioPause"])
@@ -945,10 +946,19 @@ class CassiniApplication(Adw.Application):
         else:
             record()
 
+    def on_resume_browser_recording(self, *_args):
+        # An old notification can be clicked after a new capture has started.
+        if self._activate_current() is not None and not self.recording_to_stop():
+            self._show_record_first()
+
     def _record_current(self):
         if self.recording_settings.get_boolean("skip-record-first"):
             self.start_recordings()
-        elif not self.record_first:
+        else:
+            self._show_record_first()
+
+    def _show_record_first(self):
+        if not self.record_first:
             from .record_first import RecordFirst
 
             self.record_first = RecordFirst(self, self.get_active_window())
@@ -2069,12 +2079,25 @@ class CassiniApplication(Adw.Application):
                     ]
 
     def observe_browser_recordings(self, snapshot, previous):
-        if not _auto_write_enabled(self) or previous is None:
+        if previous is None:
             return
         for recording in snapshot.get("recordings", []):
             path = recording.get("path")
             if isinstance(path, str) and path not in previous:
-                self.write_down(path, resume=True)
+                cause = recording.get("stopCause")
+                if cause in ("verificationLost", "pageGone", "callEnded", "tabClosed"):
+                    from .strings import text
+
+                    notice = Gio.Notification.new(text("recording.stopped.title"))
+                    lines = [text("recording.stopped." + cause), text("recording.stopped.saved")]
+                    if cause in ("verificationLost", "pageGone"):
+                        lines.append(text("recording.stopped.resume"))
+                        notice.add_button(text("common.record"), "app.resume-browser-recording")
+                    notice.set_body("\n".join(lines))
+                    notice.set_default_action("app.open-recording")
+                    self.send_notification("stopped-" + Path(path).name, notice)
+                if _auto_write_enabled(self):
+                    self.write_down(path, resume=True)
 
     def on_stop_recording(self, *_):
         for window in self.get_windows():

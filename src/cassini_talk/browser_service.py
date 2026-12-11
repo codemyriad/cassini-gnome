@@ -486,6 +486,7 @@ class BrowserService:
         self._native_requests = {}  # exact host request token -> immutable Start origin/binding
         self._verified_ended = {}  # capture -> irreversible evidence-loss/end action
         self._verified_owners = {}  # capture -> admitted background/profile/document binding
+        self._verification_history = deque(maxlen=64)
         self._verified_losses = {}  # capture -> monotonic proof-loss deadline origin
         self._scheduled_admission = {}
         self.call_captures = {}
@@ -1076,6 +1077,7 @@ class BrowserService:
                 autoRecordRevision=self.auto_record_revision,
                 meetings=meetings,
                 recordings=list(self.recordings),
+                verificationHistory=list(self._verification_history),
                 statuses=statuses,
             )
 
@@ -1203,6 +1205,21 @@ class BrowserService:
                     for state in browser.states.values():
                         if state.get("captureId") == capture.capture_id:
                             state["recording"] = False
+                if capture.directory is not None:
+                    manifest = capture.host.session.manifest
+                    cause = None
+                    if (
+                        self._capture_automatic.get(capture.capture_id)
+                        and manifest.get("state") in ("completed", "interrupted")
+                        and any(t.get("frames", 0) > 0 for t in manifest.get("tracks", ()))
+                    ):
+                        end = next((e for e in reversed(manifest.get("events", ())) if e["type"] == "end"), {})
+                        cause = end.get("reason")
+                        if cause == "pageGone" and (
+                            capture.capture_id in self._verified_owners or getattr(capture, "signal_owned", False)
+                        ):
+                            cause = "verificationLost"
+                    self._remember_saved(str(capture.directory), manifest["title"], cause=cause)
                 finished = [key for key, owner in self.captures.items() if owner.finished]
                 for key in finished[:-19]:
                     self.captures.pop(key, None)
@@ -1211,12 +1228,12 @@ class BrowserService:
                     self._verified_losses.pop(key, None)
                     self._verified_ended.pop(key, None)
                     self._superseded_user_stops.discard(key)
-            if capture.directory is not None:
-                self._remember_saved(str(capture.directory), capture.host.session.manifest["title"])
 
-    def _remember_saved(self, path, title, message=None):
+    def _remember_saved(self, path, title, message=None, *, cause=None):
         with self.lock:
             recording = dict(path=path, title=title, message=message or "Recording saved")
+            if cause in ("verificationLost", "pageGone", "callEnded", "tabClosed"):
+                recording["stopCause"] = cause
             self.recordings = [recording] + [r for r in self.recordings if r["path"] != path][:19]
 
     def _resume_attach(self, packet, transport):
@@ -1740,7 +1757,7 @@ class BrowserService:
                     self.workers.submit(self._close_notification, close)
                 path = old.get("path") or value.get("path")
                 owner = self.captures.get(old.get("captureId"))
-                if isinstance(path, str) and (owner is None or owner.finished):
+                if isinstance(path, str) and owner is None:
                     self._remember_saved(
                         path, browser.meetings.get(tab, {}).get("title", "Recorded meeting"), value.get("message")
                     )
@@ -3064,32 +3081,57 @@ class BrowserService:
             return None
         return readiness.since()
 
+    def _verification_transition(self, binding, event, at, reason):
+        # Python salts string hashes per process. Never retain raw document,
+        # profile, call or capture IDs in the diagnostic history.
+        self._verification_history.append(
+            dict(
+                at=at,
+                event=event,
+                reason=reason,
+                call=hex(hash((binding.profile, binding.tab, binding.generation)) % (1 << 64)),
+                document=hex(hash((binding.browser_document, binding.source_document)) % (1 << 64)),
+            )
+        )
+
     def _verified_owner_action(self, key):
         if key in self._verified_ended:
             return self._verified_ended[key]
         binding = self._verified_owners.get(key)
         if binding is None:
             return None
+        owner = self.captures.get(key)
+        if owner is not None and owner.finished:
+            return None
         now = self.clock()
+        withdrawal = "controlUnavailable"
         for browser in self.browsers.values():
             if not self.signal_calls.current(browser) or not browser.verified_configured:
                 continue
             row = browser.signal_rows.get(binding.tab, {})
             evidence = row.get("callEvidence", {})
+            if browser.signals_instance == binding.profile:
+                withdrawal = evidence.get("reason") or "pageUnavailable"
+                if withdrawal == "activeCall":
+                    withdrawal = "proofExpired" if Binding.read(browser, row) == binding else "identityChanged"
             if (
                 Binding.read(browser, row) == binding
                 and evidence.get("state") == "inactive"
                 and evidence.get("reason") == "callEnded"
             ):
+                self._verification_transition(binding, "stop", now, "callEnded")
                 self._verified_ended[key] = "stop:callEnded"
                 return self._verified_ended[key]
             proof = self.signal_calls.proof(browser, binding.tab, now)
-            if proof is not None and proof.binding.same_call(binding):
-                owner = self.captures.get(key)
-                if proof.binding == binding or owner is not None and owner.ready.is_set() and not owner.starting:
-                    self._verified_owners[key] = proof.binding
-                    self._verified_losses.pop(key, None)
-                    return None
+            if (
+                proof is not None
+                and proof.binding.same_call(binding)
+                and (proof.binding == binding or owner is not None and owner.ready.is_set() and not owner.starting)
+            ):
+                self._verified_owners[key] = proof.binding
+                if self._verified_losses.pop(key, None) is not None:
+                    self._verification_transition(proof.binding, "return", now, "activeCall")
+                return None
         held = self._held_without_proof(key, binding)
         if held is None:
             return None  # Its capture lock is busy (#230): decide on a later tick.
@@ -3100,8 +3142,12 @@ class BrowserService:
             self._verified_losses[key] = now
             return None
         lost = self.signal_calls.withdrawals.get(binding, now)
-        since = self._verified_losses.setdefault(key, lost)
-        if now - since >= 120:
+        if key not in self._verified_losses:
+            self._verification_transition(binding, "loss", lost, withdrawal)
+            self._verified_losses[key] = lost
+        since = self._verified_losses[key]
+        if now - since >= BROWSER_RETURN_GRACE:
+            self._verification_transition(binding, "expiry", now, "pageGone")
             self._verified_ended[key] = "stop:pageGone"
             return self._verified_ended[key]
         return None
@@ -3576,7 +3622,10 @@ class BrowserService:
             else:
                 # Save before waiting for a potentially unreachable extension.
                 reason = action.partition(":")[2] or "user"
-                LOG.warning("Stopping browser recording %s: %s (call lifecycle)", key, STOP_CAUSES.get(reason, reason))
+                cause = STOP_CAUSES.get(reason, reason)
+                if reason == "pageGone" and key in self._verified_owners:
+                    cause = f"same-call verification did not return within {BROWSER_RETURN_GRACE} s"
+                LOG.warning("Stopping browser recording %s: %s (call lifecycle)", key, cause)
                 capture.stop(reason=reason, user_stopped=False)
                 if identifier is not None:
                     self.command(identifier, "stop", reason=reason, expected_capture=key)

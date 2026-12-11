@@ -531,6 +531,24 @@ with tempfile.TemporaryDirectory() as tmp:
     window._library_loaded(saved_capture)
     app.comfort._fallback_notification(saved_capture)
     assert sum(item["id"] == alert for item in services.history) == 1, "Normal Stop sent another loss alert"
+    # The app sends its saved stop notice over the private desktop bus.
+    saved_path = str(capture.directory)
+    stopped_id = "stopped-" + capture.directory.name
+    snapshot = dict(recordings=[dict(path=saved_path, stopCause="verificationLost")])
+    app.observe_browser_recordings(snapshot, {saved_path})
+    app.observe_browser_recordings(snapshot, set())
+    until(lambda: stopped_id in services.notifications)
+    notice = services.notifications[stopped_id]
+    assert notice["title"] == text("recording.stopped.title")
+    assert notice["body"].splitlines() == [
+        text("recording.stopped.verificationLost"),
+        text("recording.stopped.saved"),
+        text("recording.stopped.resume"),
+    ]
+    (button,) = notice["buttons"]
+    assert button["label"] == text("common.record")
+    assert button["action"] == "app.resume-browser-recording"
+    assert sum(item["id"] == stopped_id for item in services.history) == 1
     # The real global Stop action sees a broker reservation before a session
     # folder exists. The headless broker regression orders Stop against input
     # startup; here the actual GAction must dispatch it from the desktop.
@@ -549,11 +567,19 @@ with tempfile.TemporaryDirectory() as tmp:
     original_stop = app.stop_browser_recordings
     app.stop_browser_recordings = lambda: stop_calls.append(True)
     try:
+        app.activate_action("resume-browser-recording", None)
+        assert not stop_calls and not app.record_first, "A stale recovery action must leave a new recording running"
         app.activate_action("stop-recording", None)
         assert stop_calls == [True], "Global Stop missed the pending signal recording"
     finally:
         app.stop_browser_recordings = original_stop
         app._browser_snapshot = dict(statuses=[])
+
+    app.activate_action("resume-browser-recording", None)
+    until(lambda: app.record_first is not None)
+    assert app.record_first.start_button.get_sensitive()
+    app.record_first.close()
+    until(lambda: app.record_first is None)
 
     # D74 is a system route from the start, with quiet persisted provenance;
     # it must never display the browser-loss info or send its warning alert.
