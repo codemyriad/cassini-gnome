@@ -103,7 +103,6 @@ def test_diarized_eta_counts_only_the_groups_still_to_run(tmp_path, monkeypatch)
     monkeypatch.setitem(sys.modules, "cassini_talk.nemotron", types.SimpleNamespace(Nemotron=Native))
     first = _audio(tmp_path / "a.wav", 16000)
     second = dict(_audio(tmp_path / "b.wav", 16000), id="guest", speaker="track-guest", kind="remote")
-    first.update(speaker="track-host", kind="remote")
     options = dict(scratch=tmp_path, modelPath="model", runtimePath="runtime", realtimeFactor=120)
     events = []
     worker.run([first, second], options, lambda kind, **v: events.append(dict(type=kind, **v)))
