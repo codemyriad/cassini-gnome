@@ -19,7 +19,6 @@ except (ImportError, ValueError):
 _GtkWidgetBase = Gtk.Widget if Gtk is not None else object
 _GtkBoxBase = Gtk.Box if Gtk is not None else object
 
-from . import recognition_cache  # noqa: E402
 from . import ux_formats as fmt  # noqa: E402
 from .strings import plural, text  # noqa: E402
 from .tokens import token  # noqa: E402
@@ -54,15 +53,14 @@ class ResolvedTranscribingState:
 def stopped_with_progress(meeting) -> bool:
     """D121 (D-1411): a stopped transcription that kept progress offers Resume, not Transcribe.
 
-    `transcript == "none"` with kept partial words, or with a recognition cache
-    left on disk (two `lstat` calls, no read).
+    `transcript == "none"` with kept partial words, or with a recognition cache left
+    in the folder. The cache flag comes from the background Library scan
+    (`Meeting.recognition_cache_kept`): this runs on the GTK main thread, which never
+    touches the meeting's storage, however slow or removable it is.
     """
     if getattr(meeting, "transcript", None) != "none":
         return False
-    if getattr(meeting, "words", ()):
-        return True
-    directory = getattr(meeting, "directory", None)
-    return directory is not None and recognition_cache.present(directory)
+    return bool(getattr(meeting, "words", ())) or bool(getattr(meeting, "recognition_cache_kept", False))
 
 
 def visible_steps(has_speaker_stage: bool | None) -> tuple[str, ...]:

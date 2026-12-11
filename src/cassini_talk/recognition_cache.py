@@ -41,7 +41,8 @@ def present(directory) -> bool:
     """D121 (D-1411): a non-empty cache file or journal is kept recognition work.
 
     One `lstat` per name, no read or validation (the reader decides validity when a
-    job starts), so the GTK side may ask while deciding between Transcribe and Resume.
+    job starts). Worker threads only: the GTK side reads `Meeting.recognition_cache_kept`,
+    which the background Library scan fills in (library._cache_kept).
     """
     for name in (FILE, JOURNAL_FILE):
         try:

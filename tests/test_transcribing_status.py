@@ -2,6 +2,7 @@
 """Unit tests for WP5 Transcribing status line, popover model, and queue step progress (L-45, L-48)."""
 
 import locale
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -544,32 +545,108 @@ def test_d121_step_four_shows_speakers_checked_and_a_resume_never_shows_zero_abo
         assert popover_stat_values(speakers)["audio_done_label"] == text("transcribing.stat.speakersChecked")
 
 
-def test_d121_stopped_with_progress_offers_resume_for_kept_words_or_a_cache(tmp_path):
+def test_d121_stopped_with_progress_offers_resume_for_kept_words_or_a_cache(tmp_path, monkeypatch):
     from cassini_talk import recognition_cache
     from cassini_talk.transcribing_status import stopped_with_progress
 
-    def meeting(transcript, words=()):
-        return SimpleNamespace(transcript=transcript, words=words, directory=tmp_path)
+    def meeting(transcript, words=(), kept=False):
+        return SimpleNamespace(transcript=transcript, words=words, directory=tmp_path, recognition_cache_kept=kept)
 
     word = SimpleNamespace(end_ms=1_000)
     assert stopped_with_progress(meeting("none", (word,)))
     assert not stopped_with_progress(meeting("none"))
     assert not stopped_with_progress(meeting("done", (word,)))
     assert not stopped_with_progress(meeting("failed", (word,)))
+    assert stopped_with_progress(meeting("none", kept=True))
+    assert not stopped_with_progress(meeting("done", kept=True))
+    # The GTK side reads the scan's flag and never touches storage itself (BUG-CLASSES #2).
+    (tmp_path / recognition_cache.FILE).write_bytes(b"{}")
+
+    def no_storage(*_args, **_kwargs):
+        raise AssertionError("stopped_with_progress must not stat the meeting folder")
+
+    monkeypatch.setattr("os.lstat", no_storage)
+    monkeypatch.setattr("os.stat", no_storage)
+    assert not stopped_with_progress(meeting("none"))
+    assert stopped_with_progress(meeting("none", kept=True))
+    monkeypatch.undo()
+
     cache = tmp_path / recognition_cache.FILE
     cache.write_bytes(b"")
     assert not recognition_cache.present(tmp_path), "An empty cache keeps no work"
     cache.write_bytes(b"{}")
     assert recognition_cache.present(tmp_path)
-    assert stopped_with_progress(meeting("none"))
     cache.unlink()
     (tmp_path / recognition_cache.JOURNAL_FILE).write_bytes(b"{}\n")
-    assert stopped_with_progress(meeting("none"))
+    assert recognition_cache.present(tmp_path)
     (tmp_path / recognition_cache.JOURNAL_FILE).unlink()
     (tmp_path / "elsewhere").write_bytes(b"{}")
     cache.symlink_to(tmp_path / "elsewhere")
     assert not recognition_cache.present(tmp_path), "A link is never followed"
     assert not recognition_cache.present(tmp_path / "missing")
+
+
+def test_d121_library_scan_reports_a_kept_recognition_cache_off_the_gtk_thread(tmp_path, monkeypatch):
+    """D121 (D-1411): the background scan, not the meeting page, decides Transcribe vs Resume."""
+    import threading
+
+    from cassini_talk import library as library_module
+    from cassini_talk import recognition_cache
+    from cassini_talk.library import LibraryScanner
+
+    session = capture(tmp_path)
+    write_metadata(session.directory)
+    scanner = LibraryScanner(tmp_path, include_published=False)
+
+    def scanned():
+        return next(m for m in scanner.scan().meetings if m.directory.name == session.directory.name)
+
+    assert not scanned().recognition_cache_kept
+    journal = session.directory / recognition_cache.JOURNAL_FILE
+    journal.write_bytes(b"")
+    assert not scanned().recognition_cache_kept, "An empty journal keeps no work"
+    journal.write_bytes(b"{}\n")
+    kept = scanned()
+    assert kept.recognition_cache_kept
+    # A journal growing during a job keeps the cached row: only kept-or-not joins the fingerprint.
+    reads = []
+    original_read = LibraryScanner._read
+    monkeypatch.setattr(LibraryScanner, "_read", lambda self, *a, **k: reads.append(a) or original_read(self, *a, **k))
+    with journal.open("ab") as stream:
+        stream.write(b"{}\n" * 64)
+    assert scanned() is kept and not reads
+    journal.unlink()
+    assert not scanned().recognition_cache_kept and len(reads) == 1
+    (session.directory / "elsewhere").write_bytes(b"{}")
+    (session.directory / recognition_cache.FILE).symlink_to(session.directory / "elsewhere")
+    assert not scanned().recognition_cache_kept, "A link is never followed"
+    (session.directory / recognition_cache.FILE).unlink()
+    (session.directory / recognition_cache.FILE).write_bytes(b"{}")
+    assert scanned().recognition_cache_kept
+
+    # Event gate: a stalled lookup holds the scan thread, never the caller deciding Resume.
+    entered, gate = threading.Event(), threading.Event()
+    original_kept = library_module._cache_kept
+
+    def stalled(fd, name):
+        entered.set()
+        assert gate.wait(60), "gate never released"
+        return original_kept(fd, name)
+
+    monkeypatch.setattr(library_module, "_cache_kept", stalled)
+    results = []
+    worker = threading.Thread(target=lambda: results.append(LibraryScanner(tmp_path, include_published=False).scan()))
+    worker.start()
+    assert entered.wait(60), "the background scan never reached the cache lookup"
+    from cassini_talk.transcribing_status import stopped_with_progress
+
+    stopped = replace(kept, transcript="none", words=())
+    assert stopped_with_progress(stopped), "Resume is decided from the snapshot while the scan is stalled"
+    assert worker.is_alive() and not results
+    gate.set()
+    worker.join(60)
+    assert not worker.is_alive()
+    assert results[0].meetings[0].recognition_cache_kept
 
 
 def _speaker_stage_queue(tmp_path, monkeypatch, *, audible, diarized_messages):

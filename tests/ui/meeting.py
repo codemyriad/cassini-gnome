@@ -546,6 +546,58 @@ with tempfile.TemporaryDirectory() as temporary:
         sync_snapshot(never_started)
         assert page.write_button.get_visible() and page.write_button.get_label() == "Transcribe"
         assert not page.stopped_line.get_visible()
+        # D121 (D-1411, BUG-CLASSES #2): a kept recognition cache is read by the background
+        # scan. With that lookup stalled (slow, removable or network storage), opening or
+        # refreshing the stopped meeting still offers Resume and the GTK main loop keeps running.
+        import threading
+
+        from cassini_talk import recognition_cache
+        from cassini_talk.library import LibraryScanner
+
+        stall_root = root / "stalled-library"
+        stall_root.mkdir()
+        shutil.copytree(meeting.directory, stall_root / meeting.directory.name)
+        (stall_root / meeting.directory.name / recognition_cache.FILE).write_bytes(b"{}")
+        cache_names = {recognition_cache.FILE, recognition_cache.JOURNAL_FILE}
+        entered, gate = threading.Event(), threading.Event()
+        main_thread_lookups = []
+        real_stat, real_lstat = os.stat, os.lstat
+
+        def stalling(real):
+            def lookup(path, *args, **kwargs):
+                if isinstance(path, (str, os.PathLike)) and os.path.basename(os.fspath(path)) in cache_names:
+                    if threading.current_thread() is threading.main_thread():
+                        main_thread_lookups.append(os.fspath(path))
+                        raise AssertionError("the GTK main thread looked up a recognition cache")
+                    entered.set()
+                    gate.wait(60)  # hang guard only; the test releases the gate below
+                return real(path, *args, **kwargs)
+
+            return lookup
+
+        scanned = []
+        with patch("os.stat", stalling(real_stat)), patch("os.lstat", stalling(real_lstat)):
+            scan = threading.Thread(
+                target=lambda: scanned.append(LibraryScanner(stall_root, include_published=False).scan()),
+                daemon=True,
+            )
+            scan.start()
+            try:
+                assert entered.wait(60), "the background scan never reached the cache lookup"
+                sync_snapshot(replace(never_started, recognition_cache_kept=True))
+                assert page.write_button.get_visible() and page.write_button.get_label() == "Resume"
+                assert page.stopped_line.get_visible()
+                ticks = []
+                GLib.idle_add(lambda: ticks.append(True) and False)
+                until(lambda: ticks)
+                assert scan.is_alive() and not scanned, "the lookup is still stalled while GTK runs"
+                assert not main_thread_lookups, main_thread_lookups
+            finally:
+                gate.set()
+                scan.join(60)
+        assert not scan.is_alive() and scanned[0].meetings[0].recognition_cache_kept
+        sync_snapshot(never_started)
+        assert page.write_button.get_label() == "Transcribe" and not page.stopped_line.get_visible()
         sync_snapshot(replace(running, eta_minutes=0))
         assert "Transcribing, less than a minute left" in labels(page.transcribing_row), "ETA-only refresh must update"
         stopped_early = replace(
