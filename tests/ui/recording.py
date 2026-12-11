@@ -413,6 +413,44 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "Recording since" in services.notifications["recording"]["body"]
     app.activate_action("open-recording", None)
     until(lambda: window.get_visible() and "recording" not in services.notifications)
+
+    # Activate a saved notice while the other meeting is still recording.
+    saved_path = str(saved_row.meeting.directory)
+    stopped_id = "stopped-" + saved_row.meeting.directory.name
+    for cause in ("verificationLost", "pageGone", "callEnded", "tabClosed"):
+        snapshot = dict(recordings=[dict(path=saved_path, stopCause=cause)])
+        app.observe_browser_recordings(snapshot, {saved_path})
+        app.observe_browser_recordings(snapshot, set())
+        cause_line = text("recording.stopped." + cause)
+        until(lambda line=cause_line: services.notifications.get(stopped_id, {}).get("body", "").startswith(line))
+        notice = services.notifications[stopped_id]
+        assert notice["title"] == text("recording.stopped.title")
+        lines = [cause_line, text("recording.stopped.saved")]
+        buttons = []
+        if cause in ("verificationLost", "pageGone"):
+            lines.append(text("recording.stopped.resume"))
+            buttons.append(dict(label=text("common.record"), action="app.resume-browser-recording"))
+        buttons.append(dict(label=text("common.show"), action="app.show-recording", target=saved_path))
+        assert notice["body"].splitlines() == lines
+        assert notice["buttons"] == buttons
+        assert notice["default-action"] == "app.show-recording"
+        assert notice["default-action-target"] == saved_path
+    assert sum(item["id"] == stopped_id for item in services.history) == 4
+    app.activate_action("show-recording", GLib.Variant("s", notice["default-action-target"]))
+    until(lambda: window.meeting_page and window.meeting_page.meeting.directory == saved_row.meeting.directory)
+    app._browser_seen_saved = {saved_path}
+    app.meeting_trash.hidden[saved_row.meeting.directory] = None
+    app.discard_meeting_paths(saved_path)
+    until(lambda: stopped_id not in services.notifications)
+    app.observe_browser_recordings(snapshot, set())  # First poll sees the save while hidden.
+    del app.meeting_trash.hidden[saved_row.meeting.directory]
+    app.observe_browser_recordings(snapshot, app._browser_seen_saved)  # Undo before the next poll.
+    # Receiving a later notification drains any preceding send on the private bus.
+    app.send_notification("after-undo", Gio.Notification.new("After Undo"))
+    until(lambda: "after-undo" in services.notifications)
+    assert stopped_id not in services.notifications
+    assert sum(item["id"] == stopped_id for item in services.history) == 4
+    app.withdraw_notification("after-undo")
     window.back_to_library()
     window._fixture_activity = {}
     window._activity = {}
@@ -549,11 +587,19 @@ with tempfile.TemporaryDirectory() as tmp:
     original_stop = app.stop_browser_recordings
     app.stop_browser_recordings = lambda: stop_calls.append(True)
     try:
+        app.activate_action("resume-browser-recording", None)
+        assert not stop_calls and not app.record_first, "A stale recovery action must leave a new recording running"
         app.activate_action("stop-recording", None)
         assert stop_calls == [True], "Global Stop missed the pending signal recording"
     finally:
         app.stop_browser_recordings = original_stop
         app._browser_snapshot = dict(statuses=[])
+
+    app.activate_action("resume-browser-recording", None)
+    until(lambda: app.record_first is not None)
+    assert app.record_first.start_button.get_sensitive()
+    app.record_first.close()
+    until(lambda: app.record_first is None)
 
     # D74 is a system route from the start, with quiet persisted provenance;
     # it must never display the browser-loss info or send its warning alert.

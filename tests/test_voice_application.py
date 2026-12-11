@@ -165,6 +165,7 @@ def test_removed_meeting_paths_cannot_be_resaved_by_hidden_callbacks(application
     removed = SimpleNamespace(session=SimpleNamespace(directory=gone), pipeline=None)
     retained = SimpleNamespace(session=SimpleNamespace(directory=kept), pipeline=None)
     discarded = []
+    withdrawn = []
     window = SimpleNamespace(
         _pending_recording=gone_path, _browser_snapshot=dict(recordings=[dict(path=gone_path), dict(path=kept_path)])
     )
@@ -175,6 +176,7 @@ def test_removed_meeting_paths_cannot_be_resaved_by_hidden_callbacks(application
         _pending_recording=gone_path,
         _capture_paths={gone_path, kept_path},
         _browser_seen_saved={gone_path, kept_path},
+        withdraw_notification=withdrawn.append,
         _browser_snapshot=dict(
             recordings=[dict(path=gone_path), dict(path=kept_path)],
             statuses=[dict(path=gone_path), dict(path=kept_path)],
@@ -189,7 +191,8 @@ def test_removed_meeting_paths_cannot_be_resaved_by_hidden_callbacks(application
     )
     application_class.discard_meeting_paths(app, gone)
     assert app._pending_recording is None and window._pending_recording is None
-    assert app._browser_seen_saved == {kept_path} and app._last_native is None
+    assert app._browser_seen_saved == {gone_path, kept_path} and app._last_native is None
+    assert withdrawn == ["stopped-" + gone.name]
     assert app._capture_paths == {kept_path}
     assert window._activity_source.paths == {"kept": kept_path}
     assert window._activity_source.snapshot == {"kept": "recording"}

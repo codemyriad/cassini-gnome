@@ -1428,7 +1428,13 @@ def test_snapshot_keeps_host_start_origin_after_toggle_and_control_disconnect(
         assert (
             next(s for s in service.snapshot()["statuses"] if s.get("captureId") == "origin")["automatic"] is automatic
         )
-        client.handle(dict(type="stop", captureId="origin"))
+        remote(client, "voice")
+        # A manual capture can end with the call. A user can also stop an
+        # automatic capture. Both save the audio without a lifecycle notice.
+        reason = "user" if automatic else "callEnded"
+        assert client.handle(dict(type="stop", captureId="origin", reason=reason))["type"] == "stopped"
+        wait_for(lambda: service.snapshot()["recordings"])
+        assert "stopCause" not in service.snapshot()["recordings"][0]
     finally:
         client.close()
         control.close()
