@@ -264,28 +264,30 @@ def worker(application, private, report):
                 command = receive(control)
                 assert command["type"] == "command" and command["action"] == "start"
                 assert command["callGeneration"] == row["callId"]
+                # As the companion does: open the native audio link for this
+                # request, and only then answer the command.
+                audio = launch("io.codemyriad.cassini")
+                send(
+                    audio,
+                    dict(
+                        type="start",
+                        version=1,
+                        independent=True,
+                        captureId=f"bridge-{index}",
+                        requestId=command["requestId"],
+                        callGeneration=row["callId"],
+                        timelineOriginMs=int(time.time() * 1000),
+                        microphone=False,
+                        title=f"Private bridge {index}",
+                    ),
+                )
+                reply = receive(audio)
+                assert reply["type"] == "started", reply
                 send(
                     control, dict(type="result", requestId=command["requestId"], ok=True, status=dict(recording=False))
                 )
                 result = asking.result(20)
                 assert result["attempted"] == 1 and not result["failures"]
-            audio = launch("io.codemyriad.cassini")
-            send(
-                audio,
-                dict(
-                    type="start",
-                    version=1,
-                    independent=True,
-                    captureId=f"bridge-{index}",
-                    requestId=command["requestId"],
-                    callGeneration=row["callId"],
-                    timelineOriginMs=int(time.time() * 1000),
-                    microphone=False,
-                    title=f"Private bridge {index}",
-                ),
-            )
-            reply = receive(audio)
-            assert reply["type"] == "started", reply
             directory = Path(reply["path"])
             assert directory.parent == private / "Musica/Cassini/.cassini/sessions"
             directories.append(directory)

@@ -164,10 +164,11 @@ export async function run({context, call, join, record, recording, samples, powe
    const current = await samples(otherDirectory);
    return current.manifest.events.some(e => e.type === 'othersSource' && e.source === 'system' && e.reason === 'lost') && current;
   }, 'the lost browser link continues on the computer sound');
-  // The worker stays down until a page connects again, so the computer sound
-  // is recorded meanwhile; only then does a new content-script connection
-  // (the reload) wake the terminated MV3 worker and its resume.
-  const system = await poll(async () => (await samples(otherDirectory)).tracks.find(t => t.kind === 'system' && t.frames >= 24000), 'computer sound recorded meanwhile');
+  // The computer sound is recorded meanwhile. Chrome may restart the worker on
+  // its own and the resume may follow within a few hundred ms (0.3 s on CI),
+  // so the gap only has to hold 0.1 s of the 1210 Hz desktop tone. The reload
+  // then makes sure a content-script connection wakes the worker.
+  const system = await poll(async () => (await samples(otherDirectory)).tracks.find(t => t.kind === 'system' && t.frames >= 4800), 'computer sound recorded meanwhile');
   await first.meeting.reload();
   const systemWanted = power(system, 1210), microphoneBleed = power(system, 660);
   assert.ok(systemWanted > .001, JSON.stringify({systemWanted, microphoneBleed}));
