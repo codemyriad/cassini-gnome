@@ -15,6 +15,15 @@ TICK_MS = 40
 _CONSUMED = object()  # An EOS tag already taken: no later EOS message can match it.
 
 
+class _StreamTags:
+    """What the stream probe saw in one generation: the last FLUSH_STOP's seqnum, and the EOS tag."""
+
+    __slots__ = ("eos", "flush")
+
+    def __init__(self):
+        self.flush = self.eos = None
+
+
 class Player(GObject.Object):
     """Plays one file. Times are in milliseconds.
 
@@ -27,6 +36,11 @@ class Player(GObject.Object):
     and shutdown only record what was asked and return; ASYNC_DONE, EOS and
     errors come back through the bus watch, and a failed change through
     GLib.idle_add, all on the main loop.
+
+    Each stop() (and so each load()) starts a new generation with a bus of its
+    own: the GTK thread watches only that bus, and the worker hands it to the
+    pipeline once the previous generation has reached NULL. A preroll or error
+    of a meeting the user has left can only reach a bus nobody watches.
     """
 
     __gtype_name__ = "CassiniPlayer"
@@ -54,13 +68,8 @@ class Player(GObject.Object):
         # of ours (_watch_stream).
         audio_filter = Gst.ElementFactory.make("scaletempo", None) or Gst.ElementFactory.make("identity", None)
         self._pipeline.set_property("audio-filter", audio_filter)
-        # Every stop (and so every load) starts a new generation (D-1437 review). The
-        # worker skips a play or preroll asked for in an older one, and _on_message
-        # ignores what the pipeline posted for one: neither reaches the next meeting.
-        # _bus_generation is the one the worker last set the pipeline going in.
-        self._generation = 0
-        self._bus_generation = 0
-        self._bus_handler = self._watch_bus(self._pipeline)
+        self._bus = self._bus_handler = None
+        self._watch_bus(self._pipeline.get_bus())
         self._tick_id = 0
         self._prerolled = False
         self.seek_origin = None
@@ -71,7 +80,10 @@ class Player(GObject.Object):
         # can give EOS a new seqnum, but the downstream event and bus message
         # share that identity. Matching only the latest segment can misread a
         # queued old message after the new EOS has already reached the filter.
-        self._seek_seqnum = self._flush_seqnum = self._eos_seqnum = None
+        # The probe writes to _probe_tags, which the worker points at a new
+        # generation's _tags only once the old one has reached NULL (D-1437).
+        self._seek_seqnum = None
+        self._tags = self._probe_tags = _StreamTags()
         self._watch_stream(audio_filter)
         # D70 listening: (end_ms, on_done) of the span in progress.
         self._span = None
@@ -85,8 +97,9 @@ class Player(GObject.Object):
         self._load_error: str | None = "No recording is loaded."
         self._preroll_deferred = False
         # One worker per player runs its state changes in order (D-1437). Each
-        # change asked for bumps _state_token, so a queued preroll that a later
-        # change superseded never runs, and only the latest change reports a failure.
+        # change asked for bumps _state_token, so a queued play, pause or preroll
+        # that a later change superseded never runs (a stop's NULL always does),
+        # and only the latest change reports a failure.
         self._state_queue = RetiringExecutor("ct-player")
         self._state_token = 0
 
@@ -100,7 +113,7 @@ class Player(GObject.Object):
         self._prerolled = False
         self._pending_seek = None
         self._at_end = False
-        self._seek_seqnum = self._flush_seqnum = self._eos_seqnum = None
+        self._seek_seqnum = None  # stop() has started fresh _tags.
         self.seek_origin = None
         self.position = 0
         missing = runtime.missing_gst_elements(Gst.ElementFactory.find, runtime.playback_elements(uri))
@@ -123,17 +136,6 @@ class Player(GObject.Object):
         else:
             self._preroll_deferred = True
 
-    def _watch_bus(self, pipeline):
-        """Deliver *pipeline*'s current-generation messages to _on_message on the main loop."""
-        bus = pipeline.get_bus()
-        bus.add_signal_watch()
-        return bus.connect("message", self._on_message)
-
-    def _unwatch_bus(self, pipeline, handler):
-        bus = pipeline.get_bus()
-        bus.disconnect(handler)
-        bus.remove_signal_watch()
-
     def _queue(self, fn, *args, **kwargs):
         """Run fn on the player's worker, after every state change already asked for."""
         return self._state_queue.submit(fn, *args, **kwargs)
@@ -146,34 +148,50 @@ class Player(GObject.Object):
         """
         self._preroll_deferred = False
         self._state_token += 1
-        return self._queue(self._change_state, self._pipeline, state, self._state_token, self._generation)
+        return self._queue(self._change_state, self._pipeline, state, self._state_token)
 
-    def _change_state(self, pipeline, state, token, generation, *, superseded=False):
-        """Worker thread: set *pipeline* to *state*. False when skipped as superseded.
+    def _change_state(self, pipeline, state, token):
+        """Worker thread: set *pipeline* to *state*; False when a later change superseded it first.
 
-        A change other than NULL is skipped once a later stop or load began a new
-        generation, or, with *superseded*, once any later change was asked for.
-        Teardown to NULL always runs, in order.
+        The later change sets the state it wants anyway; a superseded preroll of
+        a meeting already left would only open the sink and post stale messages.
         """
-        if state != Gst.State.NULL:
-            if generation != self._generation or (superseded and token != self._state_token):
-                return False
-            # From here the pipeline runs this generation; the old one reached NULL before.
-            self._bus_generation = generation
+        if token != self._state_token and state != Gst.State.NULL:
+            return False
         if pipeline.set_state(state) == Gst.StateChangeReturn.FAILURE and state != Gst.State.NULL:
             GLib.idle_add(self._state_failed, pipeline, token)
-        if generation != self._generation:
-            # A stop came in meanwhile, and its flush may have run before this change's
-            # NULL -> READY reopened the bus. Drop what this generation has posted since;
-            # the bus stays closed until the new generation's NULL -> READY.
-            pipeline.get_bus().set_flushing(True)
         return True
+
+    def _reset(self, pipeline, bus, tags):
+        """Worker thread: end the pipeline's generation, then give it the next one's bus and tags.
+
+        set_state(NULL) has joined every streaming thread when it returns, so
+        nothing of the old generation can post to *bus* or tag an EOS in *tags*.
+        """
+        pipeline.set_state(Gst.State.NULL)
+        pipeline.set_bus(bus)
+        self._probe_tags = tags
+
+    def _watch_bus(self, bus):
+        """GTK thread: dispatch *bus*'s messages to _on_message, and no other bus's."""
+        self._unwatch_bus()
+        bus.add_signal_watch()
+        self._bus = bus
+        self._bus_handler = bus.connect("message", self._on_message)
+
+    def _unwatch_bus(self):
+        """GTK thread: drop the watched bus; its queued messages are never dispatched."""
+        if self._bus is not None:
+            self._bus.disconnect(self._bus_handler)
+            self._bus.remove_signal_watch()
+            self._bus = self._bus_handler = None
 
     def _state_failed(self, pipeline, token):
         """GTK thread: report a failed state change once, unless the bus did or a later change superseded it."""
-        if token == self._state_token and pipeline is self._pipeline and self.loaded:
-            # The bus usually holds the reason; take it so it is reported once.
-            message = pipeline.get_bus().pop_filtered(Gst.MessageType.ERROR)
+        if token == self._state_token and pipeline is self._pipeline and self.loaded and self._bus is not None:
+            # The bus usually holds the reason; take it so it is reported once. No stop()
+            # since the change was asked for, so the watched bus is this generation's.
+            message = self._bus.pop_filtered(Gst.MessageType.ERROR)
             text = message.parse_error()[0].message if message else "The audio could not be played."
             self.stop()
             self.emit("error", text)
@@ -188,9 +206,7 @@ class Player(GObject.Object):
         if not self._preroll_deferred or not self.loaded:
             return None
         self._preroll_deferred = False
-        return self._queue(
-            self._change_state, self._pipeline, Gst.State.PAUSED, self._state_token, self._generation, superseded=True
-        )
+        return self._queue(self._change_state, self._pipeline, Gst.State.PAUSED, self._state_token)
 
     def settle(self, timeout=None):
         """Wait until every state change asked for so far has run; False on timeout.
@@ -306,12 +322,15 @@ class Player(GObject.Object):
         self._stale_segment = False
         self.span_follow = None
         self._stop_tick()
-        # Messages already on the bus belong to the pipeline being stopped. Drop them
-        # now, not when the worker reaches NULL; the next NULL -> READY reopens the bus.
-        # Until the worker starts the new generation, _on_message ignores what is left.
-        self._generation += 1
-        self._pipeline.get_bus().set_flushing(True)
-        self._set_state(Gst.State.NULL)
+        # A new generation (D-1437). Whatever the stopped one still posts (a preroll
+        # in flight, its ASYNC_DONE or error) goes to a bus that is no longer watched;
+        # the worker gives the pipeline this bus only once it has reached NULL.
+        bus = Gst.Bus.new()
+        self._watch_bus(bus)
+        self._tags = _StreamTags()
+        self._preroll_deferred = False
+        self._state_token += 1
+        self._queue(self._reset, self._pipeline, bus, self._tags)
         # Up from NULL is a new preroll: seeks wait for its ASYNC_DONE, never for the sink.
         self._prerolled = False
         self.playing = False
@@ -345,9 +364,8 @@ class Player(GObject.Object):
             return
         position = self._query_position() or self.position
         stop = self._stop_ms()
-        drained = self._eos_seqnum is _CONSUMED or (
-            isinstance(self._eos_seqnum, tuple) and self._eos_seqnum[1] == self._seek_seqnum
-        )
+        eos = self._tags.eos
+        drained = eos is _CONSUMED or (isinstance(eos, tuple) and eos[1] == self._seek_seqnum)
         if self._stale_segment or self._at_end or drained or (stop is not None and position >= stop):
             # The span has rendered to its stop and its EOS is on its way: a seek
             # now would drop that EOS and play on past the turn. play() applies
@@ -378,7 +396,7 @@ class Player(GObject.Object):
         )
         # A consumed EOS belongs to the previous segment, not the seek we
         # are about to send. The streaming probe tags any new EOS afresh.
-        self._eos_seqnum = None
+        self._tags.eos = None
         sent = self._pipeline.send_event(event)
         if sent:
             self._seek_seqnum = event.get_seqnum()
@@ -389,17 +407,18 @@ class Player(GObject.Object):
 
         def watch(_pad, info):
             event = info.get_event()
+            tags = self._probe_tags
             if event.type == Gst.EventType.FLUSH_STOP:
-                self._flush_seqnum = event.get_seqnum()
+                tags.flush = event.get_seqnum()
             elif event.type == Gst.EventType.EOS:
-                self._eos_seqnum = event.get_seqnum(), self._flush_seqnum
+                tags.eos = event.get_seqnum(), tags.flush
             return Gst.PadProbeReturn.OK
 
         element.get_static_pad("src").add_probe(Gst.PadProbeType.EVENT_DOWNSTREAM | Gst.PadProbeType.EVENT_FLUSH, watch)
 
     def shutdown(self):
         self.stop()
-        self._unwatch_bus(self._pipeline, self._bus_handler)
+        self._unwatch_bus()
 
     def _start_tick(self):
         if not self._tick_id:
@@ -425,9 +444,9 @@ class Player(GObject.Object):
         if pos is not None and pos != self.position:
             self.position = pos
 
-    def _on_message(self, _bus, message):
-        if self._bus_generation != self._generation:
-            return  # Posted for a meeting, or a playback, that a later stop or load replaced.
+    def _on_message(self, bus, message):
+        if bus is not self._bus:
+            return  # A generation stop() has ended.
         if message.type == Gst.MessageType.ASYNC_DONE:
             if not self._prerolled:
                 self._prerolled = True
@@ -447,9 +466,9 @@ class Player(GObject.Object):
             if ok and dur > 0 and not self.duration:
                 self.duration = dur // Gst.MSECOND
         elif message.type == Gst.MessageType.EOS:
-            if self._eos_seqnum != (message.get_seqnum(), self._seek_seqnum):
+            if self._tags.eos != (message.get_seqnum(), self._seek_seqnum):
                 return  # The end of a segment a later seek replaced.
-            self._eos_seqnum = _CONSUMED
+            self._tags.eos = _CONSUMED
             self._set_state(Gst.State.PAUSED)
             self.playing = False
             self._stop_tick()

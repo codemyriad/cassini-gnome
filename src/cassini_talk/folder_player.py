@@ -285,7 +285,6 @@ class FolderPlayer(Player):
         self.sources = []
         self.audio_sink = audio_sink
         self._pipeline = None
-        self._bus_handler = None
 
     @staticmethod
     def can_play(meeting):
@@ -339,9 +338,9 @@ class FolderPlayer(Player):
         self._pending_seek = None
         self._prerolled = False
         self._at_end = False
-        self._seek_seqnum = self._flush_seqnum = self._eos_seqnum = None
+        self._seek_seqnum = None  # shutdown() has started fresh _tags.
         self._watch_stream(tempo)
-        self._bus_handler = self._watch_bus(pipeline)
+        self._watch_bus(pipeline.get_bus())
         self._load_error = None
         if preroll:
             self._set_state(Gst.State.PAUSED)
@@ -355,9 +354,7 @@ class FolderPlayer(Player):
     def shutdown(self):
         if self._pipeline is not None:
             self.stop()
-            if self._bus_handler:
-                self._unwatch_bus(self._pipeline, self._bus_handler)
-                self._bus_handler = None
+            self._unwatch_bus()
             if self.audio_sink is not None:
                 # Once in NULL, let go of the supplied sink so the next load can add it.
                 self._queue(_release, self._pipeline, self.audio_sink)

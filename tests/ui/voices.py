@@ -309,7 +309,7 @@ with tempfile.TemporaryDirectory() as temporary:
     ):
         voices._play("broken")
     assert len(created) == 1 and created[0]._pipeline.get_state(0).state == Gst.State.NULL
-    assert not created[0]._pipeline.get_bus().handler_is_connected(created[0]._bus_handler)
+    assert created[0]._bus is None  # shutdown() stopped watching the bus.
     assert voices.player is None and voices._sample_pending is None
     del voices.samples["broken"]
     assert "auto" in speaker_labels(page, "marta")

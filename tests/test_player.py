@@ -362,3 +362,85 @@ def test_what_the_old_generation_posts_after_the_flush_is_dropped(tmp_path):
     drain()
     assert not errors and player.position == 600
     player.shutdown()
+
+
+@pytest.mark.parametrize("stage", ["queued", "in-flight"])
+@pytest.mark.parametrize("first", ["valid", "unavailable"])
+def test_a_left_meetings_preroll_does_not_reach_the_next_one(tmp_path, gated_player, first, stage):
+    """D-1437 review: A's ASYNC_DONE must not take B's pending seek, nor A's error stop B.
+
+    *queued*: A's preroll still waits behind an earlier one when B is chosen.
+    *in-flight*: A's preroll is opening the sink when B is chosen.
+    """
+    player, sink = gated_player
+    errors = []
+    player.connect("error", lambda _player, text: errors.append(text))
+    a = _wav(tmp_path / "a.wav", 2000) if first == "valid" else (tmp_path / "gone.wav").as_uri()
+    if stage == "queued":
+        player.load(_wav(tmp_path / "earlier.wav", 2000), 2000)
+        assert sink.entered.wait(5)  # The earlier preroll holds the worker; A's queues behind it.
+        player.load(a, 2000)
+    else:
+        player.load(a, 2000)
+        assert sink.entered.wait(5)  # A's own preroll holds the worker.
+    reached, release = threading.Event(), threading.Event()
+
+    def hold(pipeline):
+        pipeline.get_state(5 * Gst.SECOND)  # A's preroll, if it ran, has completed or failed.
+        reached.set()
+        release.wait(5)
+
+    # Between A's preroll and B's stop, so the main loop can see what A posted.
+    held = player._queue(hold, player._pipeline)
+    player.load(_wav(tmp_path / "b.wav", 2000), 2000)
+    assert player.seek(600)
+    sink.gate.set()
+    assert reached.wait(5)
+    drain()  # Dispatch whatever A left for the main loop, as GTK would while the worker is busy.
+    assert not player._prerolled and player._pending_seek == 600
+    release.set()
+    held.result(5)
+    until(lambda: player._prerolled or errors, "B's preroll")
+    assert player.settle(5)
+    assert player._pipeline.get_state(5 * Gst.SECOND)[1] == Gst.State.PAUSED  # B's seek has prerolled.
+    assert not errors and player.loaded
+    assert player._pending_seek is None
+    assert player._query_position() == 600
+    player.shutdown()
+
+
+def test_a_left_meetings_end_does_not_tag_the_next_ones_stream(tmp_path):
+    """D-1437: A's streaming thread may reach its EOS after B is chosen, before the worker stops it."""
+    needs_playbin()
+    player = Player()
+    sink = Gst.ElementFactory.make("fakesink", None)
+    sink.set_property("sync", False)
+    player._pipeline.set_property("audio-sink", sink)
+    audio_filter = player._pipeline.get_property("audio-filter")
+    go, passed, a_end = threading.Event(), threading.Event(), []
+
+    def before(_pad, info):  # Holds A's EOS until B has been chosen.
+        if info.get_event().type == Gst.EventType.EOS:
+            go.wait(5)
+        return Gst.PadProbeReturn.OK
+
+    def after(_pad, info):  # Added after the player's own probe, so runs after it.
+        if info.get_event().type == Gst.EventType.EOS and not passed.is_set():
+            a_end.append(info.get_event().get_seqnum())
+            passed.set()
+        return Gst.PadProbeReturn.OK
+
+    audio_filter.get_static_pad("sink").add_probe(Gst.PadProbeType.EVENT_DOWNSTREAM, before)
+    audio_filter.get_static_pad("src").add_probe(Gst.PadProbeType.EVENT_DOWNSTREAM, after)
+    player.load(_wav(tmp_path / "a.wav"), 300)
+    until(lambda: player._prerolled, "A's preroll")
+    player.play()
+    held = player._queue(passed.wait, 5)  # The worker reaches B's stop only after A's EOS was tagged.
+    player.load(_wav(tmp_path / "b.wav", 5000), 5000)
+    go.set()
+    assert held.result(5) is True
+    until(lambda: player._prerolled, "B's preroll")
+    assert player.settle(5)
+    # B's own EOS may be tagged already if playsink queued B whole; A's never is.
+    assert player._tags.eos is None or player._tags.eos[0] != a_end[0]
+    player.shutdown()
