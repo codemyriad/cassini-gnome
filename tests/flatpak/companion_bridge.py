@@ -226,6 +226,9 @@ def worker(application, private, report):
         return process
 
     try:
+        # The app starts the browser service; a native host only connects to a
+        # running one and exits quietly otherwise (D-1440).
+        status()
         control = launch("io.codemyriad.cassini.control")
         hello = dict(type="hello", version=1, capabilities=["independent-sessions-v1", "call-signals-v1"])
         send(control, hello)
