@@ -100,35 +100,18 @@ observe([dict(peer(), automaticVerified=False)])
 assert dialog.done.get_sensitive(), "Verified auto-admission must not block explicit manual setup"
 assert text("setup.companion.autoUnverified") in labels(dialog.health_box)
 assert dialog.health_scroller.get_visible(), "The compatibility explanation must be shown"
-assert not dialog.health_rows, "Unverified detection must not fabricate a reload-required tab"
+assert not dialog.health_rows, "Unverified detection must not fabricate a tab row"
 observe([peer()])
 assert text("setup.companion.autoUnverified") not in labels(dialog.health_box)
 assert dialog.done.get_sensitive() and not dialog.health_rows and not dialog.health_scroller.get_visible()
 observe([peer(version="0.2.18")])
 assert dialog.done.get_sensitive(), "Version wording cannot gate recording capability or self-check"
 assert text("setup.companion.outdated", version="0.2.18") in labels(dialog.health_box)
-reload = dict(tabId=7, state="reloadRequired", action="reloadMeetingTab", hookSeen=True, relayAlive=False)
-observe([peer(value=health("idle", [reload]))])
-assert not dialog.health_rows and text("setup.companion.reloadTab") not in labels(dialog.health_box)
-observe([peer(value=health("reloadRequired", [reload]))])
-assert dialog.done.get_sensitive() and len(dialog.health_rows) == 1
-browser, tab, caption, button = dialog.health_rows[0]
-assert caption.get_label() == text("setup.companion.reloadTab") and button.get_label() == text(
-    "setup.companion.reloadTab.action"
-)
-requested = []
-dialog._reload_tab = lambda browser, tab: requested.append((browser, tab))
-until(lambda: button.get_mapped() and button.get_sensitive() and button.get_width() > 0)
-assert button.get_realized() and button.activate()
-until(lambda: bool(requested))
-assert requested == [("profile-1", 7)]
-assert dialog.health_rows, "Clicking Reload cannot claim the page recovered"
-observe([peer(value=health("reloadRequired", [reload]), busy=[7])])
-assert not dialog.health_rows[0][3].get_sensitive()
-observe([peer(value=health("reloadRequired", [reload]), caps=["multi-stream-v1"])])
-assert not dialog.health_rows[0][3].get_sensitive()
-observe([peer(), peer("profile-2", check=False, value=health("reloadRequired", [reload]))])
-assert not dialog.done.get_sensitive() and dialog.health_rows[0][:2] == ("profile-2", 7)
+unavailable = dict(tabId=7, state="unavailable", hookSeen=False, relayAlive=False)
+observe([peer(value=health("unavailable", [unavailable]))])
+assert dialog.done.get_sensitive() and not dialog.health_rows, "calls-v2 health never asks for a tab reload"
+observe([peer(), peer("profile-2", check=False, value=health("unavailable", [unavailable]))])
+assert not dialog.done.get_sensitive() and text("setup.companion.filesMissing") in labels(dialog.health_box)
 for scheme, suffix in [(Adw.ColorScheme.FORCE_LIGHT, "light"), (Adw.ColorScheme.FORCE_DARK, "dark")]:
     Adw.StyleManager.get_default().set_color_scheme(scheme)
     frames = []
@@ -150,5 +133,5 @@ dialog.discard()
 controller.close()
 window.close()
 print(
-    "PASS companion health: connected + files, every profile, diagnostic version, idle silence, exact-tab explicit reload, busy guards, light/dark"
+    "PASS companion health: connected + files, every profile, diagnostic version, idle silence, no reload guidance, light/dark"
 )

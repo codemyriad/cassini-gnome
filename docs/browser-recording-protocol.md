@@ -3,9 +3,14 @@
 The canonical contract, schemas, shared extension and conformance vectors are
 vendored under [browser-protocol](../browser-protocol/README.md). Its exact Git
 revision is recorded in [PINNED_COMMIT](../browser-protocol/PINNED_COMMIT).
-The current pin, `0ee15022`, ships companion 0.2.45: control reconnects are bounded by a persisted churn budget
+The current pin, `b918596e`, ships companion 0.2.46 with `calls-v2` (#132, #133, D-1441/D-1442): the
+extension hooks built-in meeting sites only (and sites the user enables), and pushes `callStarted`/`callEnded`
+events and `meetings` rows with `hook`, `callId` and `service`. GNOME adopts it in D-1443: thin native hosts, one
+browser service that owns every capture, the shared calls-v2 recording policy, and the Linux PipeWire fallback
+(see [call-lifecycle.md](call-lifecycle.md)).
+Before it, `0ee15022` shipped companion 0.2.45: control reconnects are bounded by a persisted churn budget
 (0.2.45, #126, D-1401) and the MAIN-world WebRTC hook setup tolerates modified prototypes (0.2.44, #125, D-1402).
-It also brings the service lifecycle, start-budget and simple call-signal specifications (#127, #129, #132) and the
+It also brought the service lifecycle, start-budget and simple call-signal specifications (#127, #129, #132) and the
 event-gated Nextcloud Talk silence regression test (#131, D-1387).
 Before it, `a29b6d5f` shipped companion 0.2.43: an open popup mirrors finalized verified call signals
 (#124, D-1363), worker-generated microphone lineage survives the capture filter and PCM gate (#123, D-1362),
@@ -62,22 +67,16 @@ to run the request-derived stdio conformance suite.
 
 ## Browser call lifetime
 
-With D52 multistream capability, a present page with no sources gets a 30-second
-others-gone grace only after remote audio has been heard. A missing inventory row
-means unknown, and a control reconnect with fresh retained PCM does not select
-system sound. A browser-confirmed closed tab keeps the two-second grace.
-Navigation or missing page evidence retains D33's 120-second return deadline;
-its system fallback begins after two seconds when The others is selected. A
-retained browser connection can restore on fresh validated PCM. Call-generation
-changes fence the old recording before admitting another call's samples.
+calls-v2 (D-1443): the companion decides when a call starts and ends; the
+service follows the shared policy (`browser-protocol/conformance/calls`). A
+reload holds the recording for 30 s for the same tab's next call; a hang-up,
+navigation or closed tab stops it. When the browser audio link is lost while
+the call goes on, the recording continues on the computer's sound and the
+service asks the browser once per loss and control connection to resume it in
+the same folder (D52.5). See [call-lifecycle.md](call-lifecycle.md).
 
-See [call-lifecycle.md](call-lifecycle.md) for legacy capability behavior and the
-per-capture reconnect, stop and fallback rules.
-
-The private recording harness proves hang-up with a tab left open, reload,
-worker reconnection, expiry without an active call, and unaffected simultaneous
-meetings. Unit tests advance only the recorded missing timestamp to exercise the
-same deadline branches without wall-clock sleeps.
+The private recording harness (`tests/recording/call-signals.mjs`,
+`app-control.mjs`, `live-folder.mjs`) proves these with the real companion.
 
 
 ## Source I/O retirement

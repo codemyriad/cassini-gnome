@@ -69,6 +69,7 @@ ACCEPT_RETRY = 0.1
 STOP_CAUSES = frozenset(("callEnded", "tabClosed", "pageGone"))
 # D58 startFailed details for local refusals and unanswered Starts (banner only).
 _RETIRE = dict(independent=True, reason="user")
+RESUME_CAPTURE = "resume-capture-v1"
 LOCAL_DETAILS = {
     "The browser disconnected": "disconnected",
     "This meeting is already being recorded": "busy",
@@ -170,6 +171,7 @@ class BrowserService:
         self.app_too_old = None
         self.history = history if history is not None else CallHistory()
         self.workers = ThreadPoolExecutor(max_workers=8, thread_name_prefix="ct-brw-work")
+        self._resume_asked = set()  # (captureId, loss serial, peer id): D52.5, one ask each
         self.closed = threading.Event()
         self.pipewire = None
         self._changed_flag = threading.Event()
@@ -439,6 +441,8 @@ class BrowserService:
             with self.lock:
                 actions = self.policy.speech(self._now(), key, remote=event == "speech-remote")
             self._execute(actions)
+        elif event == "sources":
+            self._ask_resumes()  # a committed loss (system/lost) may be resumable
         elif event == "finished":
             with self.lock:
                 tracked = key is not None and self.policy.recording(key) is not None
@@ -542,7 +546,70 @@ class BrowserService:
                     ignored.add(name)
                     LOG.info("Ignoring browser control event: %s", name)
         self._execute(actions)
+        if kind in ("status", "meetings"):
+            self._ask_resumes()
         self._changed()
+
+    def _ask_resumes(self):
+        """D52.5: ask the browser, once per loss and control connection, to resume
+        each recording whose browser audio was lost while its call goes on in the
+        same tab (the companion has released the tab). Nothing here retries."""
+        asks = []
+        with self.lock:
+            live = self.registry.live()
+            self._resume_asked = {a for a in self._resume_asked if any(a[0] == c.capture_id for c in live)}
+            for capture in live:
+                peer, tab = self._peer_for(getattr(capture, "key", None))
+                if peer is None or RESUME_CAPTURE not in peer.capabilities or not peer.status_seen:
+                    continue
+                row = peer.rows.get(tab, {})
+                ask = (capture.capture_id, capture.loss_serial, peer.id)
+                if (
+                    ask in self._resume_asked
+                    or not (capture.browser_lost and capture.others)
+                    or capture.audio_connected
+                    or capture.stopping
+                    or capture.finished
+                    or capture.call_generation is None
+                    or row.get("callId") != capture.call_generation
+                    or row.get("hook") != "ready"
+                    or tab in peer.busy_tabs()
+                ):
+                    continue
+                self._resume_asked.add(ask)
+                asks.append((peer, tab, capture))
+        for peer, tab, capture in asks:
+            self.workers.submit(self._ask_resume, peer, tab, capture)
+
+    def _ask_resume(self, peer, tab, capture):
+        from .session_events import source_state
+
+        request_id = peer.request_id()
+        capture.mark_resume_ask(request_id)  # R82 1b: one refusal entry per ask
+        try:
+            lost_at = source_state(capture.host.session.manifest.get("events")).since_ms
+            result = peer.command(
+                "start",
+                tab,
+                timeout=self.command_timeout,
+                request_id=request_id,
+                mode="tracks",
+                independent=True,
+                captureLocal=not capture.native_me,
+                keepOnNavigation=True,
+                callGeneration=capture.call_generation,
+                resumeCapture=dict(captureId=capture.capture_id, timelineOriginMs=capture.origin_ms, lostAtMs=lost_at),
+            )
+        except (AttributeError, OSError, ValueError) as error:
+            capture.clear_resume_ask(request_id)
+            LOG.info("Could not ask the browser to resume recording %s: %s", capture.capture_id, error)
+            return
+        self._record("resumeAsked", capture.key)
+        if result is not None and result.get("ok") is not True:
+            # D52.5: informational; the recording stays on computer sound.
+            capture.refuse_resume(
+                None, str(result.get("error", "The browser did not resume"))[:500], request_id=request_id
+            )
 
     def _record_request(self, peer, packet):
         """The popup's Record or Stop (popup-record-v1): answered at once, then done."""
@@ -870,7 +937,7 @@ class BrowserService:
             _, uid, _ = _peer_credentials(connection)
             if uid != os.getuid():
                 raise PermissionError("Browser service belongs to another user")
-            return self.shutdown_idle(packet.get("identity"))
+            return self._may_shut_down(packet.get("identity"))
         if action == "start-all":
             return self.start_all(group_id=packet.get("groupId"), only=packet.get("only"))
         if action == "stop-all":
@@ -924,19 +991,26 @@ class BrowserService:
                     except (OSError, ValueError, TimeoutError) as error:
                         result = {"error": str(error)}
                     send_packet(stream, result)
+                    if packet.get("action") == "shutdown" and result.get("shutdown") is True:
+                        self.close()  # only after the caller has its answer
             except (OSError, ValueError) as error:
                 LOG.debug("Connection ended: %s", error)
             finally:
                 with contextlib.suppress(OSError, ValueError):
                     stream.close()  # flushing to a peer that left must not raise
 
-    def shutdown_idle(self, identity):
+    def _may_shut_down(self, identity):
         if identity != self.identity:
             return dict(shutdown=False, reason="changed")
         if self.busy():
             return dict(shutdown=False, reason="busy")
-        self.close()
         return dict(shutdown=True)
+
+    def shutdown_idle(self, identity):
+        result = self._may_shut_down(identity)
+        if result["shutdown"]:
+            self.close()
+        return result
 
     def close(self):
         self.closed.set()

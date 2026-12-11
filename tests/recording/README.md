@@ -7,23 +7,24 @@ The browser protocol and source format are shared with Cassini for Mac.
 
 ## Layers
 
-`call-signals.mjs` runs the pinned companion's collector and `AppControl` in
-Chromium through native messaging and GNOME, with private Pulse microphone and
-desktop tones. The unmodified generic collector stays unknown on passive
-playback. A separately labelled controlled trusted adapter supplies mixed-route
-contract inputs with explicit negotiation/document binding to exercise actual
-system PCM, shared ownership, reconnect, Stop suppression, persisted route and
-call-ended Stop. It is not real-site mixed qualification. The legacy 0.2.25
-branch verifies failure-closed automatic admission and explicit manual Record.
-Headless E1 regressions retain held input dispatch, metadata checkpoints and
-the exact 120-second evidence-loss policy. Companion 0.2.26's real Talk split-PC
-producer qualification passed before the adoption pin.
+`call-signals.mjs` runs the pinned companion (calls-v2) unmodified in Chromium
+through both thin native hosts, the browser service and GNOME. A meeting site
+playing audio without a call, and a real call on a page that is no meeting
+site, never record. A reload holds an automatic recording: the same tab's next
+call continues it in the same folder, and with no call back it is saved after
+RELOAD_GRACE (`pageGone`).
 
-`app-control.mjs` also drives the production What is recorded dialog through
-off/on choices, then reloads a tab and terminates/restarts its worker. It checks
-frozen ended WAVs, new spans with the same source identity, continuous microphone,
-actual system fallback tones, independent concurrent capture, the hidden info
-line and no duplicate folders or automatic switch back. `sources.py` separately
+`app-control.mjs` drives the Library's Record, individual and global Stop on
+two concurrent calls served on a built-in meeting site, then the calls-v2
+automatic path: turning automatic recording on picks up the call in progress
+(not the calls the user stopped), each automatic start has its Stop/Discard
+notification, the portal shortcut stops all, a hidden window still records a
+new call, hang-up saves it (`callEnded`), and a silent call that ends within a
+minute goes to the trash. `source-changes.mjs` then covers hang-up and a closed
+tab, the What is recorded dialog off/on, a reload held and continued in the
+same folder, a reload without return, and a worker restart: the lost browser
+link continues on the computer's sound and is resumed into the same folder
+(D52.5), never duplicated. `sources.py` separately
 proves native stream release/restart and asynchronous Stop during a source change.
 `stall.py` holds the capture lock or slows checkpoint fsyncs under real pulsesrc
 taps (R93-2): stalls up to 8 s must lose no input and save completed, Stop during

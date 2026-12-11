@@ -66,8 +66,8 @@ def drain_app_workers(
         watch = getattr(app, "browser_watch", None)
         if watch is not None:
             watch.close()
-            watch.executor.shutdown(wait=True)
-            finish_worker(watch.future)
+            watch.thread.join(10)
+            assert not watch.thread.is_alive(), "The browser service link did not close"
         for recorder in tuple(getattr(app, "native_captures", {}).values()):
             if getattr(recorder, "_executor", None) is not None:
                 recorder._executor.shutdown(wait=True)

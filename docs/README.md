@@ -10,7 +10,6 @@ decisions (D-numbers) and the shared string catalog live in
 
 - [recording-comfort.md](recording-comfort.md): the Recording page and recording with Cassini hidden.
 - [background-recording.md](background-recording.md): background recording (D35.3).
-- [verified-auto-admission.md](verified-auto-admission.md): verified automatic recording admission (D80).
 - [native-capture-clock.md](native-capture-clock.md): native capture clock and dropout silence.
 - [d52-source-ownership.md](d52-source-ownership.md), [d52-source-grouping.md](d52-source-grouping.md), [d52-capture-record.md](d52-capture-record.md): audio sources, source changes and source diagnostics (D52).
 - [recording-details-draft.md](recording-details-draft.md): the Recording details dialog (D28 Part A).
@@ -20,7 +19,7 @@ decisions (D-numbers) and the shared string catalog live in
 ## Browser companion
 
 - [browser-recording-protocol.md](browser-recording-protocol.md): the browser recording protocol.
-- [call-lifecycle.md](call-lifecycle.md): browser call lifetime (D33).
+- [call-lifecycle.md](call-lifecycle.md): browser calls and automatic recording (calls-v2, D-1443).
 - [local-browser-companion.md](local-browser-companion.md): local browser companion setup (D39/D39.1).
 - [setup-responsiveness.md](setup-responsiveness.md): companion clicks and playback speed.
 - See also [browser-extension/README.md](../browser-extension/README.md).

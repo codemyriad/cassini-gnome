@@ -180,7 +180,7 @@ try {
  const hosts = path.join(profile, 'hosts'), pids = path.join(profile, 'pids');
  await mkdir(hosts, {recursive: true});
  const shims = {
-  'io.codemyriad.cassini': `import sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'audio-host.log'))},'a',buffering=1)\nfrom cassini_talk.browser_host import main\nsys.exit(main(directory=${JSON.stringify(library)},open_completed=False))\n`,
+  'io.codemyriad.cassini': `import sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'audio-host.log'))},'a',buffering=1)\nfrom cassini_talk.browser_host import main\nsys.exit(main())\n`,
   'io.codemyriad.cassini.control': `import sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'control-host.log'))},'a',buffering=1)\nfrom cassini_talk.browser_control_host import main\nsys.exit(main())\n`,
  };
  for (const [name, script] of Object.entries(shims)) {
@@ -195,7 +195,7 @@ try {
  controlHost = registered['io.codemyriad.cassini.control'];
  // The production broker, started as ensure_service would (same module and socket), but
  // with its log kept: ensure_service discards its stderr. Hosts and app connect to it.
- const service = execFileSync('/usr/bin/python3', ['-I', '-c', `import sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nfrom cassini_talk.browser_service import service_path\nprint(service_path())`], {encoding: 'utf8'}).trim();
+ const service = execFileSync('/usr/bin/python3', ['-I', '-c', `import sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nfrom cassini_talk.browser_wire import service_path\nprint(service_path())`], {encoding: 'utf8'}).trim();
  broker = spawn('/usr/bin/python3', ['-c', `import logging,sys\nlogging.basicConfig(level=logging.INFO,format='%(created).3f %(levelname)s %(name)s %(threadName)s: %(message)s')\nsys.argv=['browser_service','--serve',${JSON.stringify(service)}]\nlogging.getLogger('live-folder').info('broker starting on %s',sys.argv[2])\nfrom cassini_talk.browser_service import main\nmain()\nlogging.getLogger('live-folder').warning('broker main returned (lock held elsewhere, or closed)')\n`],
   {env: {...process.env, PYTHONPATH: path.join(root, 'src')}, stdio: ['ignore', 'ignore', 'pipe'], detached: true});
  broker.stderr.pipe(createWriteStream(path.join(artifacts, 'broker.log')));
@@ -228,7 +228,11 @@ try {
  const meeting = await context.newPage(), remote = await remoteBrowser.newPage();
  watchPage(meeting, 'meeting'); watchPage(remote, 'remote');
  await meeting.addInitScript(observeExtension);
- for (const page of [meeting, remote]) await page.goto(`http://127.0.0.1:${server.address().port}/`);
+ // The companion (calls-v2) hooks built-in meeting sites only: the meeting tab is the
+ // local fixture served on a Jitsi URL; the far end stays an ordinary local page.
+ await context.route('https://meet.jit.si/**', route => route.fulfill({status: 200, contentType: 'text/html', body: fixture}));
+ await meeting.goto('https://meet.jit.si/cassini-live-folder');
+ await remote.goto(`http://127.0.0.1:${server.address().port}/`);
  await meeting.evaluate(title => {document.title = title;}, TITLE);
  // Hook revision 4 (companion 0.2.43) records Me only from a source with microphone provenance,
  // but the hash-pinned scenarios/product-topologies.mjs sends a bare oscillator as localTone. Its

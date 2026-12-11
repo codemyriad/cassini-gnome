@@ -69,7 +69,8 @@ def _to_chrome(stream, outgoing, done):
 
 
 def relay(role, *, path=None, stdin=None, stdout=None, refuse=None):
-    """Relay until either side closes. With no service, answer `refuse` (if any)
+    """Relay until either side closes (Chrome reads nothing after closing its
+    port). With no service, answer `refuse` (if any)
     to Chrome's first frame, so its request fails at once instead of hanging.
     CASSINI_CONTROL_SOCKET (conformance) names a test endpoint that takes the
     frames without the role line."""

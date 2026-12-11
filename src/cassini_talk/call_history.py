@@ -37,6 +37,7 @@ EVENTS = frozenset(
         "fallbackStarted",
         "startFailed",
         "suppressed",
+        "resumeAsked",
     )
 )
 _FIELDS = ("at", "event", "reason", "route", "tab", "recording", "automatic")

@@ -3,6 +3,7 @@
 synthetic companion, the recordings they start and stop, and the app's pushed
 state (D-1443)."""
 
+import base64
 import json
 import os
 import subprocess
@@ -214,12 +215,23 @@ def test_native_starts_need_the_hosts_ask_or_the_popups_whole_tab_grant(service)
         assert unasked.started["type"] == "error"
     finally:
         unasked.close()
-    whole_tab = Audio(service.path, start_packet("whole-tab", microphone=False, mode="tab"))
+    # The companion's popup "Record the whole tab": a legacy, non-independent Start.
+    whole_tab = Audio(
+        service.path,
+        dict(type="start", version=1, title="Meeting", features=[], callGeneration="doc-1"),
+    )
     try:
         assert whole_tab.started["type"] == "started"
         row = wait_for(lambda: recording(service))
-        assert row["id"] == "capture:whole-tab" and not row["automatic"]
+        assert row["id"].startswith("capture:") and not row["automatic"]
         assert not [t for t in Tap.instances if t.kind == "microphone"]
+        # Its Stop names no identity either: it saves the recording all the same.
+        whole_tab.send(dict(type="track", id="tab", label="Tab audio", kind="tab", sampleRate=48000, channels=2))
+        pcm = base64.b64encode(b"\x01\x00" * 2 * 4800).decode()
+        whole_tab.send(dict(type="audio", id="tab", sequence=0, offsetMs=0, pcm=pcm))
+        assert whole_tab.send(dict(type="stop", reason="user"))["type"] == "stopped"
+        manifest = json.loads((Path(row["path"]) / "session.json").read_text())
+        assert manifest["state"] == "completed", manifest.get("problem")
     finally:
         whole_tab.close()
 
@@ -237,6 +249,80 @@ def test_losing_browser_audio_keeps_the_recording_on_the_computers_sound(service
         assert recording(service, 4)
     finally:
         companion.close()
+
+
+def test_a_lost_audio_link_is_asked_once_to_resume_into_the_same_folder(service):
+    """D52.5: the companion released the tab while its call goes on; one resume
+    ask per loss and control connection, attached by a native resume (D52.3c)."""
+
+    def answer(packet):
+        if "resumeCapture" in packet:
+            return dict(ok=True)  # the browser opens its own native resume below
+        start = start_packet(f"capture-{packet['tabId']}", request_id=packet["requestId"])
+        start["callGeneration"] = packet["callGeneration"]  # the companion names the call it records
+        companion.audio[packet["tabId"]] = Audio(service.path, start)
+        return dict(ok=True)
+
+    automatic(service)
+    companion = Companion(service.path, capabilities=("calls-v2", "sender-me-v1", "resume-capture-v1"), answer=answer)
+    try:
+        companion.call_started(4, "call-1")
+        audio = companion.started(4)
+        audio.remote(loud=True, ms=300)
+        row = wait_for(lambda: recording(service, 4))
+        capture = service.registry.get(audio.capture_id)
+        audio.close()
+        wait_for(lambda: capture.browser_lost, message="system/lost")
+        companion.send(dict(type="status", recording=False))
+        ask = wait_for(lambda: next((c for c in companion.commands if "resumeCapture" in c), None))
+        lost = next(e for e in capture.host.session.manifest["events"] if e.get("reason") == "lost")
+        assert ask["action"] == "start" and ask["tabId"] == 4 and ask["callGeneration"] == "call-1"
+        assert ask["resumeCapture"] == dict(
+            captureId=audio.capture_id, timelineOriginMs=capture.origin_ms, lostAtMs=lost["atMs"]
+        )
+        companion.send(dict(type="status", recording=False))
+        companion.send(dict(type="meetings", meetings=list(companion.rows.values())))
+        wait_for(lambda: ("resumeAsked", None) in events(service))
+        assert sum("resumeCapture" in c for c in companion.commands) == 1, "one ask per loss and connection"
+        resumed = Audio(
+            service.path,
+            dict(
+                type="resume",
+                version=1,
+                independent=True,
+                captureId=audio.capture_id,
+                timelineOriginMs=capture.origin_ms,
+                callGeneration="call-1",
+                features=["source-outcomes-v1", "resume-capture-v1"],
+                requestId=ask["requestId"],
+                title="Meeting",
+            ),
+        )
+        assert resumed.started["resumed"] is True and resumed.started["path"] == row["path"]
+        resumed.remote("them-again", loud=True, ms=300)
+        wait_for(lambda: not capture.browser_lost, message="browser/restored")
+        assert recording(service, 4)["path"] == row["path"]
+        resumed.close()
+    finally:
+        companion.close()
+
+
+def test_a_resume_for_an_unknown_recording_is_refused_and_opens_nothing(service):
+    refused = Audio(
+        service.path,
+        dict(
+            type="resume",
+            version=1,
+            independent=True,
+            captureId="nobody",
+            timelineOriginMs=1,
+            callGeneration="call-1",
+            features=["resume-capture-v1"],
+        ),
+    )
+    assert refused.started["type"] == "error"
+    assert not service.registry.values()
+    refused.close()
 
 
 def test_the_control_link_dropping_stops_nothing(service):

@@ -29,6 +29,7 @@ from readiness import wait_until  # noqa: E402
 from spectro_memory import render_state_bytes, source_digest  # noqa: E402
 
 Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
+from cassini_talk.browser_watch import BrowserWatch  # noqa: E402
 from cassini_talk.capture_activity import BrowserActivity  # noqa: E402
 from cassini_talk.main import CassiniApplication  # noqa: E402
 
@@ -94,7 +95,9 @@ with tempfile.TemporaryDirectory() as temporary:
         window = app.get_active_window()
         window.set_default_size(1130, 730)
         window.navigation.set_animate_transitions(False)
-        window._activity_source = BrowserActivity(window._activity_tick, path=path)
+        # The app's one pushed link, to the probe's private service (screenshot mode starts none).
+        app.browser_watch = BrowserWatch(app._browser_changed, path=path, absent=app._browser_absent)
+        window._activity_source = BrowserActivity(window._activity_tick, snapshot=app._browser_snapshot, path=path)
         until(lambda: window.live_meeting() is not None, "independent browser capture in Library")
         window.open_meeting(window.live_meeting())
         page = window.recording_page

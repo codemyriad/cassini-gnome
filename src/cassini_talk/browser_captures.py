@@ -11,6 +11,7 @@ others). This module has its own lock; it never takes the inventory's.
 import contextlib
 import logging
 import threading
+import time
 from uuid import uuid4
 
 from .browser_wire import read_packet, send_packet
@@ -97,22 +98,54 @@ class CaptureRegistry:
         return capture
 
     def _admit(self, packet):
-        """(key, automatic) of a native Start, from the host ask it echoes."""
-        if packet.get("type") != "start" or packet.get("independent") is not True:
-            raise ProtocolError("state", "Expected an independent recording start")
+        """(key, automatic) of a native Start: the service's own ask, which it
+        echoes, or the popup's "Record the whole tab"."""
+        if packet.get("type") != "start":
+            raise ProtocolError("state", "Expected a recording start")
+        if packet.get("independent") is not True:
+            if any(field in packet for field in ("requestId", "captureId", "microphone")):
+                raise ProtocolError("state", "Expected an independent recording start")
+            # The popup's whole-tab Start: the browser's own grant (activeTab), one tab
+            # track, no host ask, and never the native microphone. It names no
+            # identity, so the service gives it one.
+            packet.update(
+                independent=True,
+                captureId=str(uuid4()),
+                timelineOriginMs=int(time.time() * 1000),
+                microphone=False,
+                mode="tab",
+            )
+            return None, False
         if not isinstance(packet.get("captureId"), str) or not packet["captureId"]:
             raise ProtocolError("state", "Invalid independent capture identity")
         with self.lock:
             ask = self.asks.pop(packet.get("requestId"), None) if "requestId" in packet else None
         if ask is not None:
             return ask
-        if packet.get("mode") == "tab" and "requestId" not in packet:
-            # A whole-tab popup Start has its own browser grant and no host ask;
-            # it never opens the native microphone.
-            if packet.get("microphone") is not False:
-                raise StartCancelled("Whole-tab Start requires the microphone off")
-            return None, False
         raise StartCancelled("Independent native Start requires its exact host requestId")
+
+    def _resume(self, packet):
+        """D52.3c: attach this new audio transport to the live recording that lost
+        its own, or refuse and change nothing (the caller keeps no capture)."""
+        from .browser_capture import RESUME_FEATURE, ResumeRefused
+
+        features = packet.get("features")
+        if (
+            packet.get("version") != 1
+            or packet.get("independent") is not True
+            or not isinstance(features, list)
+            or RESUME_FEATURE not in features
+        ):
+            raise ResumeRefused("Invalid resume request")
+        target = self.get(packet.get("captureId"))
+        if target is None or target.finished:
+            raise ResumeRefused()
+        try:
+            return target, target.resume(packet)
+        except ResumeRefused as error:
+            # D58 #10: in the recording's own folder, once per ask.
+            target.refuse_resume(packet, str(error), request_id=packet.get("requestId"))
+            raise
 
     def start_fallback(self, key, *, automatic=True, route="pipewire", refusals=(), title="", native_me=True):
         """The computer's sound as The others (and the microphone as Me): the
@@ -148,19 +181,26 @@ class CaptureRegistry:
 
     def serve_audio(self, stream):
         """One thin audio host: native Start, then the capture's packets, until EOF."""
-        capture, problem, spans = None, None, set()
+        capture, problem, spans, whole_tab = None, None, set(), False
         try:
             while (packet := read_packet(stream)) is not None:
                 try:
-                    if capture is None:
+                    if capture is None and packet.get("type") == "resume":
+                        capture, result = self._resume(packet)
+                    elif capture is None:
+                        whole_tab = packet.get("independent") is not True
                         key, automatic = self._admit(packet)
                         capture = self._new(packet["captureId"], key, automatic, "browser")
                         # Me comes from the page sender when the companion records it.
                         result = capture.start(packet, native_me=packet.get("captureLocal") is not True)
                     else:
+                        if whole_tab and packet.get("type") == "stop":
+                            packet.setdefault("captureId", capture.capture_id)  # the identity we gave it
                         result = capture.handle(packet)
                         if packet.get("type") == "track" and isinstance(packet.get("id"), str):
                             spans.add(packet["id"])
+                        if capture.browser_lost and capture.browser_ready and not capture.restore_blocked:
+                            capture.restore()  # a resumed transport delivers PCM: browser/restored
                 except Exception as error:
                     problem = str(error)
                     code = (

@@ -1,10 +1,10 @@
-// Real extension -> native hosts -> broker -> Library, using private devices only.
+// Real extension -> thin native hosts -> browser service (calls-v2) -> Library, using private devices only.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {spawn, execFile, execFileSync} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createServer} from 'node:http';
-import {mkdtemp, mkdir, readFile, readdir, writeFile, chmod, rm} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, writeFile, chmod, rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {createInterface} from 'node:readline';
@@ -24,7 +24,9 @@ const server = createServer((_req, res) => {res.setHeader('Content-Type', 'text/
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const evidence = {scenarios: [], console: []}, pending = [], pairs = [];
 let context, remoteBrowser, ui, microphone;
-let legacyCompanion, senderMe;
+// Meetings open on a built-in meeting site (Jitsi), so companion 0.2.46+ hooks them
+// (calls-v2 hooks meeting sites only); the far end stays an ordinary local page.
+const site = 'https://meet.jit.si/';
 // The meeting page's microphone: Chromium's fake capture device plays this
 // 660 Hz tone, the same tone the private OS microphone carries.
 async function microphoneTone(file, frequency=660) {
@@ -71,10 +73,10 @@ function power(track, frequency) {
  }
  return (real * real + imaginary * imaginary) / (count * count);
 }
-async function join(title, localHz, remoteHz, id) {
+async function join(title, localHz, remoteHz, id, {silent = false} = {}) {
  const meeting = await context.newPage(), remote = await remoteBrowser.newPage();
  pairs.push({meeting, remote});
- for (const page of [meeting, remote]) {
+ for (const [page, url] of [[meeting, site + encodeURIComponent(title)], [remote, `http://127.0.0.1:${server.address().port}/`]]) {
   await page.addInitScript(() => {
    window.cassiniDiscoveryEvidence = [];
    window.addEventListener('message', event => {
@@ -84,16 +86,17 @@ async function join(title, localHz, remoteHz, id) {
     }
    });
   });
-  await page.goto(`http://127.0.0.1:${server.address().port}/`); await page.click('#join');
+  await page.goto(url); await page.click('#join');
  }
  await meeting.evaluate(async ({title, localHz}) => {document.title = title; await window.join(localHz, true);}, {title, localHz});
  await remote.evaluate(hz => window.join(hz), remoteHz);
+ if (silent) await remote.evaluate(() => meeting.mute(true)); // the far end never speaks
  // The far end is another computer: its speaker playing our Me must not reach this desktop's sink.
  await remote.evaluate(() => {document.querySelector('audio').muted = true;});
  const offer = await meeting.evaluate(async () => {await meeting.pc.setLocalDescription(await meeting.pc.createOffer()); return meeting.description();});
  const answer = await remote.evaluate(async offer => {await meeting.pc.setRemoteDescription(offer); await meeting.pc.setLocalDescription(await meeting.pc.createAnswer()); return meeting.description();}, offer);
  await meeting.evaluate(answer => meeting.pc.setRemoteDescription(answer), answer);
- await poll(async () => (await call()).meetings.some(m => m.title === title), `app discovers ${title}`);
+ await poll(async () => (await call()).meetings.some(m => m.title === title && m.callGeneration), `app sees the call in ${title}`);
  const worker = context.serviceWorkers().find(worker => worker.url().includes(id)) || await context.waitForEvent('serviceworker');
  await worker.evaluate(async title => {const tab = (await chrome.tabs.query({})).find(tab => tab.title === title); await chrome.tabs.update(tab.id, {muted: true});}, title);
  return {meeting, remote};
@@ -123,16 +126,14 @@ async function recording(title) {
 try {
  const manifest = JSON.parse(await readFile(path.join(extension, 'manifest.json')));
  assert.ok(manifest.key, 'the companion has a pinned key');
- legacyCompanion = manifest.version === '0.2.25';
- // sender-me-v1 (0.2.27+): Me is the page's own sender track, and Cassini opens no OS microphone.
- senderMe = manifest.version.split('.').map(Number).reduce((value, part) => value * 1000 + part, 0) >= 2027;
- evidence.senderMe = senderMe;
  evidence.companionVersion = manifest.version;
  const id = [...createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32)].map(c => String.fromCharCode(97 + parseInt(c, 16))).join('');
  assert.equal(id, 'pcafdaahfhjiolfpfnlhmljfgoabbaij');
  await mkdir(path.join(profile, 'NativeMessagingHosts'), {recursive: true});
- await hostManifest('io.codemyriad.cassini', `#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nfrom cassini_talk.browser_host import main\nsys.exit(main(directory=${JSON.stringify(artifacts)},open_completed=False))\n`, id);
- await hostManifest('io.codemyriad.cassini.control', `#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'control-host.log'))},'a',buffering=1)\nimport json\nfrom cassini_talk import browser_control_host as host\nwrite=host.write_message\ndef trace(stream,packet):\n with open(${JSON.stringify(path.join(artifacts, 'host-commands.jsonl'))},'a') as log: log.write(json.dumps(packet)+'\\n')\n write(stream,packet)\nhost.write_message=trace\nsys.exit(host.main())\n`, id);
+ // Both hosts are thin relays to the service the app starts; the control relay
+ // also logs every frame it hands Chrome, so commands are checked as sent.
+ await hostManifest('io.codemyriad.cassini', `#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'audio-host.log'))},'a',buffering=1)\nfrom cassini_talk.browser_host import main\nsys.exit(main())\n`, id);
+ await hostManifest('io.codemyriad.cassini.control', `#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'control-host.log'))},'a',buffering=1)\nfrom cassini_talk import browser_host as relay, browser_control_host as host\nwrite=relay._write_all\ndef trace(fd,data):\n if fd==1:\n  with open(${JSON.stringify(path.join(artifacts, 'host-commands.jsonl'))},'a') as log: log.write(data[4:].decode()+'\\n')\n write(fd,data)\nrelay._write_all=trace\nsys.exit(host.main())\n`, id);
  ui = spawn('/usr/bin/python3', [path.join(root, 'tests/recording/browser-ui.py'), '--build', build], {stdio: ['pipe', 'pipe', 'pipe'], env: {...process.env}});
  ui.stderr.pipe(createWriteStream(path.join(artifacts, 'gnome-ui.log')));
  createInterface({input: ui.stdout}).on('line', line => {try {pending.shift()?.(JSON.parse(line));} catch {evidence.console.push(line);}});
@@ -153,10 +154,12 @@ try {
  const flags = ['--no-sandbox', '--ozone-platform=x11', '--autoplay-policy=no-user-gesture-required', '--allow-loopback-in-peer-connection', '--disable-features=WebRtcHideLocalIpsWithMdns', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'];
  const pageMicrophone = await microphoneTone(path.join(profile, 'page-microphone-660.wav'));
  context = await chromium.launchPersistentContext(profile, {channel: 'chromium', headless: false, ignoreDefaultArgs: ['--mute-audio'], args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, ...flags, `--use-file-for-fake-audio-capture=${pageMicrophone}`]});
+ await context.route(site + '**', route => route.fulfill({status: 200, contentType: 'text/html', body: fixture}));
  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
  assert.equal(new URL(worker.url()).host, id);
  worker.on('console', message => evidence.console.push(message.text()));
  await poll(async () => (await call()).connected > 0, 'actual companion handshake in Library');
+ assert.ok((await call()).browserPeers.every(peer => peer.capabilities.includes('calls-v2')), 'the pinned companion negotiates calls-v2');
  remoteBrowser = await chromium.launch({headless: false, ignoreDefaultArgs: ['--mute-audio'], args: flags});
  if (process.env.CASSINI_TEST_TALK_URL) {
   await (await import('./verified-talk.mjs')).run({context, remoteBrowser, call, automatic, poll, samples, startsSent, evidence});
@@ -170,10 +173,9 @@ try {
  const powers = [];
  for (let i=0; i<directories.length; i++) {
   const audio = await samples(directories[i]);
-  const me = senderMe ? 'local' : 'microphone', duplicate = senderMe ? 'microphone' : 'local';
-  const microphone = audio.tracks.find(t => t.kind === me), remote = audio.tracks.find(t => t.kind === 'remote');
-  assert.ok(microphone && remote && !audio.tracks.some(t => t.kind === duplicate),
-   senderMe ? 'page sender Me plus browser remote, without an OS microphone copy' : 'native mic copy plus browser remote, without page-local duplication');
+  // sender-me-v1: Me is the page's own sender track, and Cassini opens no OS microphone.
+  const microphone = audio.tracks.find(t => t.kind === 'local'), remote = audio.tracks.find(t => t.kind === 'remote');
+  assert.ok(microphone && remote && !audio.tracks.some(t => t.kind === 'microphone'), 'page sender Me plus browser remote, without an OS microphone copy');
   const wanted = power(remote, [880, 990][i]), bleed = power(remote, [990, 880][i]), mic = power(microphone, 660);
   assert.ok(wanted > .001 && bleed < wanted * .01 && mic > .001, `muted source/mic isolation: ${JSON.stringify({wanted, bleed, mic})}`);
   powers.push({wanted, bleed, mic});
@@ -183,6 +185,7 @@ try {
  await join('Later call stays manual', 770, 1210, id);
  const manual = await call();
  assert.equal(manual.meetings.length, 3);
+ assert.ok(manual.meetings.every(m => m.hook === 'ready' && m.service === 'Jitsi Meet' && m.callGeneration), 'each hooked call reports its callId');
  assert.equal(manual.statuses.filter(s => s.recording).length, 2, 'a later call must not join manual Record');
  await call({action: 'reopen'});
  execFileSync('import', ['-window', 'root', path.join(artifacts, 'app-recording.png')]);
@@ -209,141 +212,72 @@ try {
   }, 'manual browser Stop saves app-owned end facts');
  }
  evidence.scenarios.push({name: 'library-records-two-active-calls-muted-tab-and-sink-independent-mic-stop', directories, powers});
- const startsBeforeAuto = (await startsSent()).length;
+ // calls-v2: turning automatic recording on picks up the call already running
+ // that the user never stopped; the two calls the user stopped stay stopped.
  await automatic(true);
- if (legacyCompanion) {
-  // .25 cannot acknowledge verified-auto-admission-v1 or supply the ledger.
-  // Do not use sourceCount/heard to bypass the production admission gate.
-  const state = await poll(async () => {
-   const state = await call();
-   // Inventory can arrive before the hook's packet evidence. Wait for the
-   // app's own heard update; existence of three rows is not audio readiness.
-   return state.auto && state.settingsReady && state.meetings.length === 3 && state.browserPeers.length &&
-    state.meetings.every(meeting => meeting.heard && meeting.sourceCount > 0) ? state : null;
-  }, 'legacy opt-in and heard source inventory observed');
-  assert.ok(state.browserPeers.every(peer => peer.diagnostics.extensionVersion === '0.2.25' && peer.automaticVerified === false));
-  assert.ok(state.browserPeers.every(peer => !peer.capabilities.includes('verified-auto-admission-v1')));
-  assert.ok(state.meetings.every(meeting => meeting.heard && meeting.sourceCount > 0));
-  assert.ok(!state.statuses.some(s => s.recording || s.starting), 'old companion must not automatically Start');
-  assert.equal(state.recordStartPending, false);
-  assert.equal(state.error, null);
-  assert.deepEqual(state.library.map(m => m.path).sort(), directories.toSorted(), 'opt-in creates no recording folder');
-  await call({action: 'show-companion'});
-  const setup = await poll(async () => {
-   const state = await call(); return state.companionAutoUnverified ? state : null;
-  }, 'real setup shows autoUnverified for the connected legacy companion');
-  evidence.scenarios.push({name: 'legacy-companion-auto-fails-closed-with-guidance', peers: state.browserPeers, guidance: setup.companionGuidance});
-  assert.equal((await startsSent()).length, startsBeforeAuto, 'no Start crosses the actual native control host writer');
-  await call({action: 'close-companion'});
-  // Preserve the actual capture/shortcut/notification checks through manual intent.
-  await record();
- }
- // The real pinned producer must qualify captured sending plus received RTP;
- // synthetic senders alone never authorize these automatic Starts.
- await poll(async () => (await call()).statuses.filter(s => s.recording).length === 3,
-  legacyCompanion ? 'explicit manual Record starts every current call' : 'verified auto opt-in starts every current call');
- // The toggle's mode is an app projection updated independently of inventory.
- // Drive it only when the app itself offers Stop for these new captures.
+ const picked = await poll(async () => {
+  const active = (await call()).statuses.filter(s => s.recording);
+  return active.length === 1 && active[0].automatic && active[0].title === 'Later call stays manual' && active[0];
+ }, 'automatic recording picks up the call in progress');
+ await new Promise(resolve => setTimeout(resolve, 3000));
+ assert.deepEqual((await call()).statuses.filter(s => s.recording || s.starting).map(s => s.title), ['Later call stays manual'], 'user-stopped calls stay stopped');
+ const automaticStarts = (await startsSent()).filter(packet => packet.tabId === picked.tabId);
+ assert.equal(automaticStarts.length, 1, 'the service sends one automatic Start through the real control relay');
+ assert.equal(automaticStarts[0].callGeneration, (await call()).meetings.find(m => m.title === 'Later call stays manual').callGeneration);
+ // Every automatic start has its own notification, with Stop and Move to Trash.
+ const notice = await poll(async () => (await call()).notifications['automatic-' + path.basename(picked.path)], 'a Stop/Discard notification for the automatic start');
+ assert.deepEqual(notice.buttons.map(button => button.action).sort(), ['app.discard-browser-recording', 'app.stop-browser-recording']);
+ assert.ok(notice.body.includes('Later call stays manual'));
  await poll(async () => (await call()).recordingToStop.length > 0, 'app Record toggle offers Stop');
  await call({action: 'shortcut'});
  await poll(async () => !(await call()).statuses.some(s => s.recording), 'actual portal shortcut stops all sessions');
- await automatic(false);
- await automatic(true);
- if (legacyCompanion) await record();
- await poll(async () => (await call()).statuses.filter(s => s.recording).length === 3, legacyCompanion ? 'manual hidden capture' : 'auto re-enabled for hidden capture');
+ // The user stopped these calls: they stay stopped while the same calls go on.
+ await new Promise(resolve => setTimeout(resolve, 3000));
+ assert.ok(!(await call()).statuses.some(s => s.recording || s.starting), 'a user Stop is not undone by the call still running');
+ await poll(async () => !Object.keys((await call()).notifications).some(key => key.startsWith('automatic-')), 'notifications withdrawn after Stop');
+ // Hang up every call; a new call then records automatically while the window is hidden.
+ for (const pair of pairs) {await pair.meeting.evaluate(() => meeting.pc.close()); await pair.remote.evaluate(() => meeting.pc.close());}
+ await poll(async () => (await call()).meetings.every(m => !m.callGeneration), 'every call ends (callEnded)');
  await call({action: 'close-window'});
  await poll(async () => (await call()).status === 'Window closed', 'desktop approves background capture');
- const hidden = await poll(async () => (await call()).notifications.recording, 'native hidden notification');
- assert.ok(hidden.buttons.some(button => button.action === 'app.stop-recording'));
- await call({action: 'notification-stop'});
- await poll(async () => !(await call()).statuses.some(s => s.recording) && !(await call()).notifications.recording, 'notification Stop stops all hidden captures');
- for (const pair of pairs) {await pair.meeting.evaluate(() => meeting.pc.close()); await pair.remote.evaluate(() => meeting.pc.close());}
- await poll(async () => !(await call()).meetings.length, 'all previous calls end while hidden');
- await join('New hidden meeting', 550, 1100, id);
- if (legacyCompanion) {
-  const state = await call();
-  assert.ok(!state.statuses.some(s => s.recording || s.starting), 'new legacy call stays manual while hidden');
-  await call({action: 'shortcut'});
- }
- await recording('New hidden meeting');
- if (legacyCompanion) {
-  // Explicit Record can present Library; close it before checking its hidden notification.
-  await call({action: 'close-window'});
-  await poll(async () => (await call()).status === 'Window closed', 'manual recording moved to the background');
- }
- const nextHidden = await poll(async () => (await call()).notifications.recording, legacyCompanion ? 'manual call has a hidden recording notification' : 'new call auto-records without visible window');
+ const hiddenCall = await join('New hidden meeting', 550, 1100, id);
+ const hiddenDirectory = await recording('New hidden meeting');
+ const nextHidden = await poll(async () => (await call()).notifications['automatic-' + path.basename(hiddenDirectory)], 'new call auto-records without visible window');
  assert.ok(nextHidden.body.includes('New hidden meeting'));
- await call({action: 'notification-stop'});
- await poll(async () => !(await call()).statuses.some(s => s.recording), 'new hidden meeting stopped');
+ // Hang-up: the companion's callEnded (peersClosed) stops the recording, which
+ // heard remote speech, so it is saved.
+ await hiddenCall.meeting.evaluate(() => meeting.pc.close());
+ const ended = await poll(async () => {
+  const current = await samples(hiddenDirectory);
+  return current.manifest.state === 'completed' && current;
+ }, 'hang-up saves the automatic recording', 30000);
+ assert.equal(ended.manifest.events.filter(e => e.type === 'end').at(-1).reason, 'callEnded');
  await call({action: 'reopen'});
+ // A false start: an automatic recording that ends within a minute, with no
+ // remote speech, goes to the trash by itself.
+ const silent = await join('Silent false start', 550, 1320, id, {silent: true});
+ const silentDirectory = await poll(async () => (await call()).statuses.find(s => s.recording && s.title === 'Silent false start' && s.path)?.path, 'silent call auto-records');
+ await silent.meeting.evaluate(() => meeting.pc.close());
+ await poll(async () => {
+  const state = await call();
+  return !state.statuses.some(s => s.path === silentDirectory) && !state.library.some(m => m.path === silentDirectory);
+ }, 'a silent automatic false start is moved to the trash', 30000);
+ await poll(async () => {
+  try {await readFile(path.join(silentDirectory, 'session.json')); return false;}
+  catch (error) {if (error.code === 'ENOENT') return true; throw error;}
+ }, 'its folder leaves the Library');
+ assert.ok((await readFile(path.join(hiddenDirectory, 'session.json'))).length, 'the saved call stays');
  await automatic(false);
  for (const pair of pairs) {await pair.meeting.evaluate(() => meeting.pc.close()); await pair.remote.evaluate(() => meeting.pc.close());}
- await poll(async () => !(await call()).meetings.length, 'inventory removes ended calls');
  // Release completed fixtures and their Web Audio graphs before the next scenario.
  for (const pair of pairs) {await pair.meeting.close(); await pair.remote.close();}
  pairs.length = 0;
- evidence.scenarios.push({name: legacyCompanion ? 'legacy-manual-record-hidden-shortcut-native-notification-stop-all-new-call-reopen' : 'verified-auto-record-hidden-native-notification-stop-all-new-call-reopen'});
- // D30: the real app must not auto-record connected pre-join receive slots.
- const {connectReceiveSlots, switchReceiveSlot} = await import(process.env.CASSINI_TEST_TOPOLOGIES || path.join(root, 'browser-protocol/scenarios/product-topologies.mjs'));
- const prejoin = await context.newPage(), prejoinRemote = await remoteBrowser.newPage();
- for (const page of [prejoin, prejoinRemote]) await page.goto(`http://127.0.0.1:${server.address().port}/`);
- await prejoin.evaluate(() => {document.title = 'Pre-join evidence fixture';});
- await automatic(true);
- const previousFolders = (await Promise.all([artifacts, path.join(artifacts, '.cassini', 'sessions')].map(async parent => {
-  let entries;
-  try {entries = await readdir(parent, {withFileTypes: true});}
-  catch (error) {if (error.code === 'ENOENT') return []; throw error;}
-  return entries.filter(entry => entry.isDirectory() && entry.name.startsWith('Recording-')).map(entry => path.join(parent, entry.name));
- }))).flat().sort();
- await poll(async () => JSON.stringify((await call()).library.map(m => m.path).sort()) === JSON.stringify(previousFolders), 'saved Library observed before pre-join');
- await connectReceiveSlots(prejoin, prejoinRemote, [[1100], [1320], [1540]], {prejoin: true});
- await prejoin.evaluate(() => {
-  window.prejoinEvidenceSamples = [];
-  window.prejoinEvidenceClock = setInterval(async () => {
-   const stats = await topologyPeer.getStats();
-   prejoinEvidenceSamples.push([...stats.values()].filter(r => r.type === 'inbound-rtp' && r.kind === 'audio').map(r => r.packetsReceived));
-  }, 1000);
- });
- const candidate = await poll(async () => (await call()).meetings.find(m => m.title === 'Pre-join evidence fixture'), 'pre-join is listed');
- assert.equal(candidate.sourceCount, 3, 'preview sender is not counted');
- assert.equal(candidate.heard, false);
- await poll(async () => {
-  const state = await call();
-  assert.ok(!state.statuses.some(s => s.recording), 'auto-record started before receiving call audio');
-  assert.deepEqual(state.library.map(m => m.path).sort(), previousFolders, 'pre-join created a Library folder');
-  return (await prejoin.evaluate(() => prejoinEvidenceSamples.length)) >= 3;
- }, 'three actual pre-join stats samples without recording');
- const beforeJoin = await prejoin.evaluate(() => prejoinEvidenceSamples);
- assert.ok(beforeJoin.every(sample => sample.length === 0), 'pre-join has no inbound RTP report');
- await switchReceiveSlot(prejoinRemote, 0, [1100]);
- const heard = await poll(async () => (await call()).meetings.find(m => m.title === 'Pre-join evidence fixture' && m.heard === true), 'joined call evidence reaches Library');
- assert.equal(heard.sourceCount, 3);
- const passiveState = await call();
- assert.ok(!passiveState.statuses.some(s => s.recording || s.starting), 'inbound RTP without captured sending never verifies a call');
- assert.deepEqual(passiveState.library.map(m => m.path).sort(), previousFolders, 'passive RTP creates no recording folder');
- if (legacyCompanion) await record();
- else {
-  // Real native-captured sending progress completes the cohort. The synthetic
-  // preview and truthful received RTP above must never authorize Start alone.
-  await prejoin.evaluate(async () => {
-   const track = (await navigator.mediaDevices.getUserMedia({audio: true})).getAudioTracks()[0];
-   await topologyPeer.getSenders().find(sender => sender.track).replaceTrack(track);
-  });
- }
- const joinedDirectory = await recording('Pre-join evidence fixture');
- const joinedAudio = await samples(joinedDirectory);
- assert.ok(joinedAudio.tracks.some(t => t.kind === 'remote' && power(t, 1100) > .001), 'joined remote audio recorded');
- await call({action: 'stop', path: joinedDirectory});
- await poll(async () => (await samples(joinedDirectory)).manifest.state === 'completed', 'joined evidence fixture saved');
- await automatic(false);
- await prejoin.close(); await prejoinRemote.close();
- await poll(async () => !(await call()).meetings.length, 'pre-join scenario cleaned up');
- evidence.scenarios.push({name: legacyCompanion ? 'legacy-prejoin-and-inbound-rtp-stay-manual' : 'verified-prejoin-receive-slots-auto-record-on-qualified-call', beforeJoin,
-  sourceCount: candidate.sourceCount, heardBefore: candidate.heard, heardAfter: heard.heard, directory: joinedDirectory});
+ await poll(async () => !(await call()).meetings.length, 'inventory removes closed tabs');
+ evidence.scenarios.push({name: 'calls-v2-auto-in-progress-notifications-user-stop-hidden-callEnded-false-start', hiddenDirectory, silentDirectory});
 
- await (await import('./source-changes.mjs')).run({context, call, join, record, recording, samples, power, poll, automatic, id, artifacts, evidence, senderMe});
+ await (await import('./source-changes.mjs')).run({context, call, join, record, recording, samples, power, poll, automatic, id, artifacts, evidence});
  }
- console.log('PASS real Library Record/individual Stop/global Stop; concurrent muted source capture and mic copies; legacy verified-admission boundary and manual hidden controls');
+ console.log('PASS real Library Record/individual Stop/global Stop; concurrent muted source capture; calls-v2 automatic start, notifications, user Stop, hang-up and false start');
 } catch (error) {
  evidence.failure = error.stack;
  try {evidence.failureState = await call();} catch {}

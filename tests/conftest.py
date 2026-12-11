@@ -14,7 +14,6 @@ from types import SimpleNamespace
 
 import pytest
 import shard_plan
-from browser_fixture import close_private, serve_private
 
 TESTS = Path(__file__).resolve().parent
 _shard = pytest.StashKey()
@@ -203,6 +202,8 @@ def sealed_at(monkeypatch):
 @pytest.fixture
 def service(tmp_path):
     """The real browser service on a private socket, with synthetic devices (browser_fixture.py)."""
+    from browser_fixture import close_private, serve_private
+
     browser, worker = serve_private(tmp_path)
     try:
         yield browser

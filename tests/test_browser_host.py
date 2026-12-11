@@ -273,8 +273,10 @@ def relay_through(tmp_path, run, frames, answer):
         stdin_r, stdin_w = os.pipe()
         stdout_r, stdout_w = os.pipe()
         os.write(stdin_w, b"".join(frame(p) for p in frames))
-        os.close(stdin_w)
+        # Chrome keeps its port open while it waits for answers: the relay ends
+        # when the service closes, with every reply forwarded.
         assert run(path, stdin_r, stdout_w) == 0
+        os.close(stdin_w)
         os.close(stdout_w)
         os.close(stdin_r)
         worker.join(10)

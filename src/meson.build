@@ -298,7 +298,6 @@ talk_sources = files(
   'cassini_talk/flatpak-native-host.sh',
   'cassini_talk/cairo_shadows.py',
   'cassini_talk/companion_setup.py',
-  'cassini_talk/browser_notifications.py',
   'cassini_talk/portable.py',
   'cassini_talk/runtime.py',
   'cassini_talk/summary.py',

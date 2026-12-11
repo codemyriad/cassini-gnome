@@ -90,7 +90,7 @@ class Audio:
         self.connection = connect(path, timeout=BOUND)
         self.stream = self.connection.makefile("rwb")
         send_packet(self.stream, dict(role="audio"))
-        self.capture_id = start["captureId"]
+        self.capture_id = start.get("captureId")  # None: the popup's whole-tab Start
         self.started = self.send(start)
 
     def send(self, packet):

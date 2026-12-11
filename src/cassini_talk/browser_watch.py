@@ -35,27 +35,30 @@ class BrowserWatch:
         self.generation = time.monotonic_ns()
         self.snapshot = {}
         self._profiles = None
-        self._profile_timer = 0
         if profiles_changed is not None:
-            # Browser profiles are files, not service state: a slow local check.
-            self._profile_timer = GLib.timeout_add_seconds(PROFILE_CHECK_S, self._check_profiles)
-            self._check_profiles()
-        threading.Thread(target=self._run, daemon=True, name="ct-brw-watch").start()
+            # Browser profiles are files, not service state: a slow local check, off the GTK thread.
+            threading.Thread(target=self._watch_profiles, daemon=True, name="ct-brw-prof").start()
+        self.thread = threading.Thread(target=self._run, daemon=True, name="ct-brw-watch")
+        self.thread.start()
 
-    def _check_profiles(self):
+    def _watch_profiles(self):
         from .companion import profile_inventory
 
-        if self.closed.is_set():
-            return GLib.SOURCE_REMOVE
-        try:
-            profiles = profile_inventory()
-        except OSError:
-            profiles = "unavailable"
-            LOG.debug("Could not inspect browser profiles", exc_info=True)
-        if profiles != self._profiles:
-            self._profiles = profiles
+        while not self.closed.is_set():
+            try:
+                profiles = profile_inventory()
+            except OSError:
+                profiles = "unavailable"
+                LOG.debug("Could not inspect browser profiles", exc_info=True)
+            if profiles != self._profiles:
+                self._profiles = profiles
+                GLib.idle_add(self._deliver_profiles)
+            self.closed.wait(PROFILE_CHECK_S)
+
+    def _deliver_profiles(self):
+        if not self.closed.is_set():
             self.profiles_changed()
-        return GLib.SOURCE_CONTINUE
+        return GLib.SOURCE_REMOVE
 
     def _run(self):
         failures = 0
@@ -85,8 +88,9 @@ class BrowserWatch:
             if browser_service.read_packet(stream) != dict(ready=True, protocol=2):
                 raise OSError("Application browser connection unavailable")
             with self.lock:
-                if generation != self.generation:
-                    self._send_state()
+                changed = generation != self.generation
+            if changed:
+                self._send_state()
             connection.settimeout(None)  # Pushes come when something changes.
             snapshot = {}
             while (packet := browser_service.read_packet(stream)) is not None:
@@ -110,20 +114,21 @@ class BrowserWatch:
         return GLib.SOURCE_REMOVE
 
     def _send_state(self):
-        if self.connection is not None:
+        """Tell the service the latest state (off the GTK thread; the service ignores an older generation)."""
+        with self.lock:
+            connection, state = self.connection, dict(active=self.active, generation=self.generation)
+        if connection is not None:
             try:
-                self.connection.sendall(
-                    json.dumps(dict(active=self.active, generation=self.generation)).encode() + b"\n"
-                )
+                connection.sendall(json.dumps(state).encode() + b"\n")
             except OSError:
                 with contextlib.suppress(OSError):
-                    self.connection.shutdown(2)
+                    connection.shutdown(2)
 
     def set_active(self, active):
         with self.lock:
             self.active = active
             self.generation = max(self.generation + 1, time.monotonic_ns())
-            self._send_state()
+        threading.Thread(target=self._send_state, daemon=True, name="ct-brw-state").start()
 
     def pause(self):
         self.set_active(False)
@@ -133,9 +138,6 @@ class BrowserWatch:
 
     def close(self):
         self.closed.set()
-        if self._profile_timer:
-            GLib.source_remove(self._profile_timer)
-            self._profile_timer = 0
         with self.lock:
             if self.connection is not None:
                 with contextlib.suppress(OSError):
