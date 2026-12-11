@@ -70,7 +70,7 @@ def test_build_script_writes_describe_inside_a_checkout_and_nothing_outside(tmp_
     outside.mkdir()
     assert script.describe(outside) == ""
     if shutil.which("git") is None:
-        pytest.skip("git is not installed")
+        return  # Package builds have no git: the outside-a-checkout case above is the one they build.
     repo = tmp_path / "repo"
     repo.mkdir()
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
