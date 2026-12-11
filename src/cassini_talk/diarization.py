@@ -219,6 +219,25 @@ def split_segments(segments, group_id, turns):
     return result
 
 
+def has_participant_label(track):
+    name = track.get("participantName")
+    return track.get("labelSource") == "dom" or (isinstance(name, str) and bool(name.strip()))
+
+
+def eligible_group_ids(kinds, participant_groups, *, origin="own"):
+    """D121 uses the full layout, including silent groups and names on later spans."""
+    remote_count = sum("remote" in group_kinds for group_kinds in kinds.values())
+    return {
+        speaker
+        for speaker, group_kinds in kinds.items()
+        if origin == "received"
+        or speaker == "others"
+        or (speaker == "me" and len(kinds) == 1)
+        or group_kinds & {"tab", "media", "application"}
+        or ("remote" in group_kinds and remote_count == 1 and speaker not in participant_groups)
+    }
+
+
 def group_tracks(tracks, *, origin="own"):
     """Input may carry the already validated D11 `speaker` from prepare_tracks.
 
@@ -227,18 +246,22 @@ def group_tracks(tracks, *, origin="own"):
     speaker ID stays reserved. It joins no group and no rejoin; a group whose
     every track is silent is absent.
     """
+    from .source_ownership import track_speaker_id
     from .source_spans import bounds, separate
 
     groups, kinds = {}, {}
+    participant_groups = set()
     planned = []
     for track in tracks:
         kind = track.get("kind", "original" if origin == "received" else "remote")
-        identity = track.get("sourceTrackId") or track["id"]
-        fallback = "me" if kind in ("microphone", "local") else "others" if kind == "system" else "track-" + identity
-        speaker = track.get("speaker", "track-original" if origin == "received" else fallback)
-        planned.append(dict(track, speaker=speaker, kind=kind))
-        if track.get("silent") is True:
-            kinds.setdefault(speaker, set()).add(kind)
+        track = dict(track, kind=kind)
+        speaker = track.setdefault("speaker", "track-original" if origin == "received" else track_speaker_id(track))
+        base = track.setdefault("baseSpeaker", speaker)
+        kinds.setdefault(base, set()).add(kind)
+        if has_participant_label(track):
+            participant_groups.add(base)
+        planned.append(track)
+    eligible = eligible_group_ids(kinds, participant_groups, origin=origin)
     separated, diagnostics = separate(
         [track for track in planned if track.get("silent") is not True],
         reserved=[track["speaker"] for track in planned],
@@ -246,19 +269,12 @@ def group_tracks(tracks, *, origin="own"):
     for diagnostic in diagnostics:
         LOG.warning("Diarization diagnostic: %s", diagnostic)
     for track in separated:
-        speaker, kind = track["speaker"], track["kind"]
-        group = groups.setdefault(speaker, dict(id=speaker, tracks=[], eligible=False, durationMs=0))
+        speaker = track["speaker"]
+        group = groups.setdefault(
+            speaker, dict(id=speaker, tracks=[], eligible=track["baseSpeaker"] in eligible, durationMs=0)
+        )
         group["tracks"].append(track["id"])
-        kinds.setdefault(speaker, set()).add(kind)
         if "frames" in track:
             _start, end = bounds(track, display=True)
             group["durationMs"] = max(group["durationMs"], math.floor(end))
-    for speaker, group in groups.items():
-        group["eligible"] = (
-            origin == "received"
-            or speaker == "others"
-            or speaker == "me"
-            and len(kinds) == 1
-            or bool(kinds[speaker] & {"remote", "tab", "media", "application"})
-        )
     return list(groups.values())

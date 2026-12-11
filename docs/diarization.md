@@ -19,8 +19,9 @@ Nemotron model path, CPU provider, two threads and minimum on/off durations of
 checked against the pinned header by the existing compiled ABI test.
 
 D11 groups are preserved. System sound, browser mixed-audio sources, locally
-transcribed received audio and a sole microphone group are eligible. Independent
-participant tracks are left alone. Audio uses the shared downmix/FIR and s16 to
+transcribed received audio and a sole microphone group are eligible. A browser remote group is eligible only when it is the sole remote group and
+none of its tracks carries a participant name or DOM label. Silent remote groups
+count toward this limit. Live staging and warming follow the same rule. Audio uses the shared downmix/FIR and s16 to
 float32 conversion; spans are summed on the meeting clock, with silent gaps.
 An unnamed disk-backed scratch file is mapped by the child rather than decoding
 an entire long meeting into RAM or `/tmp`. Inputs shorter than 0.2 seconds do not

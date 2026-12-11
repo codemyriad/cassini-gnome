@@ -96,6 +96,9 @@ def test_preparer_and_real_diarizer_input_keep_overlapping_tones_separate(tmp_pa
     assert len({s["colourIndex"] for s in speakers.values()}) == 2
     assert "source-spans-separated" in caplog.text
     by_id = {job["id"]: job for job in jobs}
+    assert all(group["eligible"] for group in group_tracks(jobs))
+    named_jobs = [dict(job, labelSource="dom") if job["id"] == jobs[1]["id"] else job for job in jobs]
+    assert not any(group["eligible"] for group in group_tracks(named_jobs))
     for group in group_tracks(jobs):
         with rejoin([by_id[i] for i in group["tracks"]], scratch=tmp_path / "scratch") as (stream, frames, _sha):
             samples = np.frombuffer(stream.read(), dtype="<f4")
@@ -117,6 +120,7 @@ def test_preparer_and_real_diarizer_input_keep_overlapping_tones_separate(tmp_pa
     unknown = replace(meeting, tracks=tuple(replace(t, start_offset_ms=None) for t in meeting.tracks), lane_rows=())
     unknown_jobs, _ = prepare_tracks(unknown)
     assert len({t["speaker"] for t in unknown_jobs}) == 3
+    assert all(group["eligible"] for group in group_tracks(unknown_jobs))
 
 
 def test_conflict_ids_do_not_look_like_d24_subvoices():

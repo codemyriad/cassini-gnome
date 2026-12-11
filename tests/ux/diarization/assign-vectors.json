@@ -969,6 +969,233 @@
       ]
     },
     {
+      "id": "multi-remote-sfu-ineligible",
+      "operation": "groupTracks",
+      "sourceTest": "D121 / D-1408",
+      "origin": "own",
+      "tracks": [
+        {
+          "id": "mic",
+          "kind": "microphone",
+          "startOffsetMs": 0,
+          "frames": 16000,
+          "sampleRate": 16000
+        },
+        {
+          "id": "remote-a",
+          "kind": "remote",
+          "sourceTrackId": "remote-wire-1",
+          "startOffsetMs": 0,
+          "frames": 16000,
+          "sampleRate": 16000
+        },
+        {
+          "id": "remote-b",
+          "kind": "remote",
+          "sourceTrackId": "remote-wire-2",
+          "startOffsetMs": 0,
+          "frames": 16000,
+          "sampleRate": 16000
+        }
+      ],
+      "expected": [
+        {
+          "id": "me",
+          "tracks": [
+            "mic"
+          ],
+          "eligible": false,
+          "durationMs": 1000
+        },
+        {
+          "id": "track-remote-wire-1",
+          "tracks": [
+            "remote-a"
+          ],
+          "eligible": false,
+          "durationMs": 1000
+        },
+        {
+          "id": "track-remote-wire-2",
+          "tracks": [
+            "remote-b"
+          ],
+          "eligible": false,
+          "durationMs": 1000
+        }
+      ]
+    },
+    {
+      "id": "dom-named-remote-ineligible",
+      "operation": "groupTracks",
+      "sourceTest": "D121 / D-1408",
+      "origin": "own",
+      "tracks": [
+        {
+          "id": "mic",
+          "kind": "microphone",
+          "startOffsetMs": 0,
+          "frames": 16000,
+          "sampleRate": 16000
+        },
+        {
+          "id": "remote-alice",
+          "kind": "remote",
+          "sourceTrackId": "remote-wire-1",
+          "label": "Alice",
+          "participantName": "Alice",
+          "labelSource": "dom",
+          "startOffsetMs": 0,
+          "frames": 16000,
+          "sampleRate": 16000
+        }
+      ],
+      "expected": [
+        {
+          "id": "me",
+          "tracks": [
+            "mic"
+          ],
+          "eligible": false,
+          "durationMs": 1000
+        },
+        {
+          "id": "track-remote-wire-1",
+          "tracks": [
+            "remote-alice"
+          ],
+          "eligible": false,
+          "durationMs": 1000
+        }
+      ]
+    },
+    {
+      "id": "dom-named-later-span-remote-ineligible",
+      "operation": "groupTracks",
+      "sourceTest": "D121 / D-1408",
+      "origin": "own",
+      "tracks": [
+        {
+          "id": "mic",
+          "kind": "microphone",
+          "startOffsetMs": 0,
+          "frames": 240000,
+          "sampleRate": 16000
+        },
+        {
+          "id": "remote-first",
+          "kind": "remote",
+          "sourceTrackId": "remote-wire-1",
+          "label": "first label",
+          "startOffsetMs": 0,
+          "frames": 80000,
+          "sampleRate": 16000
+        },
+        {
+          "id": "remote-second",
+          "kind": "remote",
+          "sourceTrackId": "remote-wire-1",
+          "label": "Alice",
+          "participantName": "Alice",
+          "labelSource": "dom",
+          "startOffsetMs": 10000,
+          "frames": 80000,
+          "sampleRate": 16000
+        }
+      ],
+      "expected": [
+        {
+          "id": "me",
+          "tracks": [
+            "mic"
+          ],
+          "eligible": false,
+          "durationMs": 15000
+        },
+        {
+          "id": "track-remote-wire-1",
+          "tracks": [
+            "remote-first",
+            "remote-second"
+          ],
+          "eligible": false,
+          "durationMs": 15000
+        }
+      ]
+    },
+    {
+      "id": "multi-remote-keeps-system-eligible",
+      "operation": "groupTracks",
+      "sourceTest": "D121 / D-1408",
+      "origin": "own",
+      "tracks": [
+        {
+          "id": "mic",
+          "kind": "microphone",
+          "startOffsetMs": 0,
+          "frames": 16000,
+          "sampleRate": 16000
+        },
+        {
+          "id": "system",
+          "kind": "system",
+          "startOffsetMs": 0,
+          "frames": 16000,
+          "sampleRate": 16000
+        },
+        {
+          "id": "remote-a",
+          "kind": "remote",
+          "sourceTrackId": "remote-wire-1",
+          "startOffsetMs": 0,
+          "frames": 16000,
+          "sampleRate": 16000
+        },
+        {
+          "id": "remote-b",
+          "kind": "remote",
+          "sourceTrackId": "remote-wire-2",
+          "startOffsetMs": 0,
+          "frames": 16000,
+          "sampleRate": 16000
+        }
+      ],
+      "expected": [
+        {
+          "id": "me",
+          "tracks": [
+            "mic"
+          ],
+          "eligible": false,
+          "durationMs": 1000
+        },
+        {
+          "id": "others",
+          "tracks": [
+            "system"
+          ],
+          "eligible": true,
+          "durationMs": 1000
+        },
+        {
+          "id": "track-remote-wire-1",
+          "tracks": [
+            "remote-a"
+          ],
+          "eligible": false,
+          "durationMs": 1000
+        },
+        {
+          "id": "track-remote-wire-2",
+          "tracks": [
+            "remote-b"
+          ],
+          "eligible": false,
+          "durationMs": 1000
+        }
+      ]
+    },
+    {
       "id": "room-microphone-only",
       "operation": "groupTracks",
       "sourceTest": "D24-2",

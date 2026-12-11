@@ -6,14 +6,15 @@ not change the browser protocol, resampler, VAD or recognition goldens.
 
 ## Assignment vectors
 
-`assign-vectors.json` contains 22 hand-authored cases. Its provenance pins
+`assign-vectors.json` contains 26 hand-authored cases. Its provenance pins
 gocassini's `cassini-go-recorder/internal/transcribe/diarize_test.go` at
 `e5746ec256b243fe5c3154b98c528d2fff32a3f0`. The seven assignment tests include
 both no-turn and invalid-turn variants. They are followed by normalization,
 shared-stream splitting, deterministic output and turn-based numbering cases,
 the D24 float32/inconclusive/sourceTrackId additions, and group/rejoin policy.
 All 17 assignment/normalize/split/apply cases were independently checked
-against the unchanged Go functions; the five grouping/rejoin cases express D24.
+against the unchanged Go functions; the nine grouping/rejoin cases express D24
+and D121 (`D-1408`).
 
 Operations:
 
@@ -36,9 +37,18 @@ Operations:
   the pinned Go helper's numbering test.
 - `groupTracks`: preserve first group/track occurrence. D11 `me` and `others`
   identities take precedence; browser `sourceTrackId` joins off/on spans and
-  labels never establish identity. Browser `remote`, whole-tab (`tab`/`media`/
-  `application`), native system (`others`) and received groups, and a
-  microphone-only room, are eligible; `me` alongside another group is ineligible.
+  labels never establish identity. Whole-tab (`tab`/`media`/`application`),
+  native system (`others`), received groups, and a microphone-only room are
+  eligible; `me` alongside another group is ineligible. Per D121 (`D-1408`), a
+  browser `remote` group is eligible **only** when it is a lone, unnamed remote
+  group (`remote_group_count == 1` across the session layout, including D56
+  silent `remote` groups, and no track in the group carries a capture-supplied
+  `participantName` or `labelSource: "dom"`). Multi-remote SFU sessions (`>= 2`
+  distinct `remote` groups, named or unnamed) and DOM-named `remote` groups
+  (including 1:1 calls) are ineligible (`eligible: false`); when no eligible
+  group remains, `recordingDetails.writingDown.speakerSeparation` records
+  `{"status": "skipped", "reason": "notApplicable"}`. Saved-voice CAM++
+  extraction on non-`me` groups is unchanged.
 - `rejoin`: its tiny already-16kHz PCM inputs exercise leading silence and sum.
   Values are s16 divided by 32768 before summing, without clipping. Inputs
   shorter than 3200 samples never invoke the model. The common FIR has its own

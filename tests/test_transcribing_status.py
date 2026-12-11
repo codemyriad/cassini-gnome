@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from durable import Changes, Finished
+from test_capture_facts import spoken_capture
 from test_library import capture, write_metadata
 
 from cassini_talk import ux_formats as fmt
@@ -113,9 +114,7 @@ def test_resolve_transcribing_state_and_popover_stats_match_wp5_board():
 
 def test_transcription_queue_emits_live_step_transitions_and_clears_on_finish(tmp_path, monkeypatch):
     monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
-    # The fixture's quiet PCM would be D56-silent; audible tracks keep an eligible group.
-    monkeypatch.setattr("cassini_talk.silent_tracks.silent", lambda *_args, **_kwargs: False)
-    session = capture(tmp_path)
+    session = spoken_capture(tmp_path)
     write_metadata(session.directory)
 
     changes = Changes()
@@ -154,7 +153,7 @@ def test_transcription_queue_emits_live_step_transitions_and_clears_on_finish(tm
                     "trackOrder": 0,
                     "language": "en",
                     "etaMinutes": 3,
-                    "segment": {"startSample": 0, "endSample": 1600},
+                    "segment": {"startSample": 0, "endSample": 17600},
                     "words": words_t0,
                 }
             )
@@ -180,7 +179,7 @@ def test_transcription_queue_emits_live_step_transitions_and_clears_on_finish(tm
                     "trackOrder": 1,
                     "language": "en",
                     "etaMinutes": 2,
-                    "segment": {"startSample": 0, "endSample": 3200},
+                    "segment": {"startSample": 0, "endSample": 19200},
                     "words": [{"startMs": 500, "endMs": 680, "text": "again"}],
                 }
             )
@@ -225,9 +224,9 @@ def test_transcription_queue_emits_live_step_transitions_and_clears_on_finish(tm
     )
     first_words = next(p for p in observed if p.step == "words" and p.words_so_far == 2)
     assert first_words.eta_minutes == 3
-    assert 0 < first_words.audio_done_ms < 700
+    assert 0 < first_words.audio_done_ms < 1700
     second_words = next(p for p in observed if p.step == "words" and p.words_so_far == 3)
-    assert second_words.audio_done_ms == 700
+    assert second_words.audio_done_ms == 1700
     assert [p.fraction for p in observed] == sorted(p.fraction for p in observed)
     assert [p.audio_done_ms for p in observed] == sorted(p.audio_done_ms for p in observed)
 
@@ -235,8 +234,7 @@ def test_transcription_queue_emits_live_step_transitions_and_clears_on_finish(tm
 def test_speakers_step_eta_follows_diarizer_and_clears_when_done(tmp_path, monkeypatch):
     """D-1270: after Words reaches 100% audio, the ETA never stays stale through Speakers & Saving."""
     monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
-    monkeypatch.setattr("cassini_talk.silent_tracks.silent", lambda *_args, **_kwargs: False)
-    session = capture(tmp_path)
+    session = spoken_capture(tmp_path)
     write_metadata(session.directory)
     completed = Finished()
     observed: list[TranscriptionProgress] = []
@@ -267,19 +265,19 @@ def test_speakers_step_eta_follows_diarizer_and_clears_when_done(tmp_path, monke
                     "trackOrder": 1,
                     "language": "en",
                     "etaMinutes": 3,
-                    "segment": {"startSample": 0, "endSample": 3200},
+                    "segment": {"startSample": 0, "endSample": 19200},
                     "words": [{"startMs": 500, "endMs": 680, "text": "again"}],
                 }
             )
             summary = {"language": "en", "diagnostics": [], "segments": 1}
             notify({"type": "recognised", "summary": summary, "etaMinutes": 3})
-            notify({"type": "diarizing", "groupId": "others", "etaMinutes": 3})
-            notify({"type": "diarizing", "groupId": "others", "etaMinutes": 2})
+            notify({"type": "diarizing", "groupId": "track-others", "etaMinutes": 3})
+            notify({"type": "diarizing", "groupId": "track-others", "etaMinutes": 2})
             notify(
                 {
                     "type": "diarized",
-                    "groupId": "others",
-                    "durationMs": 600,
+                    "groupId": "track-others",
+                    "durationMs": 1700,
                     "inputSHA256": "a" * 64,
                     "turns": [],
                     "first": True,

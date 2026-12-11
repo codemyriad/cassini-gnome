@@ -99,3 +99,14 @@ def test_approved_long_group_ids_keep_the_required_voice_suffix(tmp_path):
         assert not valid(metadata)
     finally:
         session.finish()
+
+
+@pytest.mark.parametrize(
+    "silent_fields", [{"sourceTrackId": "second"}, {"sourceTrackId": "first", "labelSource": "dom"}]
+)
+def test_silent_remote_counts_in_layout_and_keeps_its_participant_label(silent_fields):
+    tracks = [
+        dict(id="speech", kind="remote", sourceTrackId="first"),
+        dict(id="quiet", kind="remote", silent=True, **silent_fields),
+    ]
+    assert d.group_tracks(tracks) == [dict(id="track-first", tracks=["speech"], eligible=False, durationMs=0)]

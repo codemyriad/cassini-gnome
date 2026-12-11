@@ -1283,11 +1283,15 @@ class SessionFollower:
 
     def _mixed_rows(self, manifest_tracks: list):
         """(rows, D24-eligible meeting, per-track single-source test), as diarization.group_tracks groups them."""
+        from .diarization import eligible_group_ids, has_participant_label
+        from .source_ownership import speaker_lanes, track_speaker_id
+
         valid_rows = []
-        all_kinds = set()
-        system_count = 0
-        me_count = 0
-        identity_counts: dict[str, int] = {}
+        kinds = {}
+        counts = {}
+        participant_groups = set()
+        layout = []
+        repeated_remote = False
         for row in manifest_tracks:
             if not isinstance(row, dict):
                 continue
@@ -1295,34 +1299,40 @@ class SessionFollower:
             if not isinstance(tid, str) or not tid:
                 continue
             kind = _track_kind(row, str(row.get("file", "")))
-            all_kinds.add(kind)
-            if kind == "system":
-                system_count += 1
-            elif kind in ("microphone", "local"):
-                me_count += 1
-            identity = str(row.get("sourceTrackId") or tid)
-            identity_counts[identity] = identity_counts.get(identity, 0) + 1
-            valid_rows.append((tid, kind, identity))
+            row = dict(row, kind=kind)
+            speaker = track_speaker_id(row)
+            if speaker is None:
+                continue
+            if kind == "remote" and "remote" in kinds.get(speaker, ()):
+                repeated_remote = True
+            kinds.setdefault(speaker, set()).add(kind)
+            if has_participant_label(row):
+                participant_groups.add(speaker)
+            valid_rows.append((tid, speaker))
+            layout.append(row)
 
-        eligible = bool(
-            system_count >= 1
-            or (all_kinds & {"remote", "tab", "media", "application"})
-            or (len(all_kinds) == 1 and me_count >= 1)
-        )
+        # Only repeated remote sources can split into overlap lanes. Avoid walking
+        # rotated spans at every checkpoint for ordinary single-source captures.
+        lanes = speaker_lanes(layout)[0] if repeated_remote else [None] * len(layout)
+        track_lanes = {}
+        for (tid, speaker), lane in zip(valid_rows, lanes, strict=True):
+            lane = lane or speaker
+            track_lanes[tid] = lane
+            counts[lane] = counts.get(lane, 0) + 1
 
-        def is_single_source_eligible(tid: str, kind: str, identity: str) -> bool:
+        eligible = eligible_group_ids(kinds, participant_groups)
+
+        def is_single_source_eligible(tid: str, speaker: str) -> bool:
             tr = self.tracks.get(tid)
-            if tr is None or tr.prefix_invalidated or tr.unsupported:
-                return False
-            if kind == "system":
-                return system_count == 1
-            if kind in {"remote", "tab", "media", "application"}:
-                return identity_counts.get(identity, 0) == 1
-            if kind in {"microphone", "local"}:
-                return len(all_kinds) == 1 and me_count == 1
-            return False
+            return (
+                speaker in eligible
+                and counts[track_lanes[tid]] == 1
+                and tr is not None
+                and not tr.prefix_invalidated
+                and not tr.unsupported
+            )
 
-        return valid_rows, eligible, is_single_source_eligible
+        return valid_rows, bool(eligible), is_single_source_eligible
 
     def _sync_live_window(self, manifest_tracks: list) -> None:
         """D118 Tier 2: tap the first mixed track with no participant name (the D24 group) for live speakers."""
@@ -1340,9 +1350,9 @@ class SessionFollower:
         self._live_track_id = None
         if not eligible:
             return
-        for tid, kind, identity in valid_rows:
+        for tid, speaker in valid_rows:
             track = self.tracks[tid]
-            if track.participant_name or not is_single_source_eligible(tid, kind, identity):
+            if track.participant_name or not is_single_source_eligible(tid, speaker):
                 continue
             track.live_window = LiveWindow(
                 tid, lambda sample, track=track: placement.word_ms(track.placed_offset, sample)
@@ -1380,8 +1390,8 @@ class SessionFollower:
         # in manifest order (matching diarization.group_tracks) that has not yet crossed its
         # first checkpoint.
         best_tid = None
-        for tid, kind, identity in valid_rows:
-            if not is_single_source_eligible(tid, kind, identity):
+        for tid, speaker in valid_rows:
+            if not is_single_source_eligible(tid, speaker):
                 continue
             tr = self.tracks[tid]
             if tr._emitted_16k > 0:
