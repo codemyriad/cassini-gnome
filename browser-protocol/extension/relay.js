@@ -10,13 +10,13 @@
   // revision 1 hook would record screen-share audio as Me, and a revision 2 page (with its
   // document-start collector) loses the microphone through WebAudio, so automatic recording never
   // starts on Microsoft Teams: that page needs a reload.
-  const hookRevision = 3;
+  const hookRevision = 4;
   let instanceId = null, hookReady = false, handshakeComplete = false, draining = false, retired = false, handshakeTimer = null;
   const waiters = new Set();
   const listeners = new Map();
   const listen = (name, fn) => { listeners.set(name, fn); window.addEventListener(name, fn); };
   const valid = () => { try { return !retired && !!chrome.runtime.id && (!chrome.runtime.getManifest || !!chrome.runtime.getManifest()); } catch { return false; } };
-  const stripControlChars = (value, maxLength) => [...value.replace(/[\u0000-\u001f\u007f-\u009f]/g, "")].slice(0, maxLength).join("");
+  const stripControlChars = (value, maxLength) => [...value.replace(/[\p{Cc}\p{Cf}]/gu, "")].slice(0, maxLength).join("");
   const utf8ByteLength = value => {
     let bytes = 0;
     for (const ch of value) {
@@ -63,7 +63,7 @@
   const pending = new Set();
   let sourceCount, heard = false, hidden = false;
   const control = message => window.postMessage({ channel: "cassini-control", ...message,
-    moduleURL, workletURL }, "*");
+    ...(message.type === "start" ? {moduleURL, workletURL} : {}) }, "*");
   function armHandshake(ms) {
     clearTimeout(handshakeTimer);
     handshakeTimer = setTimeout(() => {
@@ -102,6 +102,7 @@
     pending.clear(); pendingStart = null; token = null; port = null;
     hookReady = false; handshakeComplete = false; draining = false; instanceId = null;
     if (!valid()) retire();
+    else if (sourceCount > 0 && !hidden) connect();
   }
   function connect() {
     if (port || retired) return;
@@ -177,6 +178,7 @@
       if (hidden) return;
       const count = event.data.sourceCount;
       if (Number.isInteger(count) && count >= 0 && count <= 64) {
+        if (count > 0 && !port && !retired) connect();
         sourceCount = count;
         heard = event.data.heard === true;
         const generations = {};
@@ -201,13 +203,20 @@
     // Page code is untrusted. It may supply audio, never filesystem paths or host commands.
     if (type === "packet" && ["track", "audio", "trackEnd", "sources"].includes(packet?.type)) {
       if (packet.type === "track" && typeof packet.label === "string") packet.label = stripControlChars(packet.label, 200);
-      if (JSON.stringify(packet).length <= 400000) { pending.add(request); send({ type, packet, request }); }
+      try {
+        if (JSON.stringify(packet).length > 400000) throw new Error();
+      } catch {
+        control({type:"ack", token, request, error:"Audio packet exceeds the transport limit.", code:"invalid", scope:"source"});
+        return;
+      }
+      pending.add(request); send({ type, packet, request });
     } else if (["ready", "stopped", "error", "warning"].includes(type)) {
       const details = {};
       if (event.data.transient === true) details.transient = true;
       const source = event.data.sourceTrackId;
       if (typeof source === "string" && source.length > 0 && utf8ByteLength(source) <= 200) {
         details.sourceTrackId = source;
+        if (event.data.audioBlocked === true) details.audioBlocked = true;
         if (event.data.recovered === true) details.recovered = true;
         if (typeof event.data.message === "string") details.message = stripControlChars(event.data.message, 2000);
       }

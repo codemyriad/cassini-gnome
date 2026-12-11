@@ -542,6 +542,45 @@ No release, installed-worktree change, UI action or new graph/native capture pat
 D88 separates the frozen-evidence policy deadline from host scheduling. The actual worker/AppControl unit harness advances its virtual clock and invokes the registered publisher timer while repeated pings receive pongs; it must withdraw unchanged proof by 3000 ms, with refresh intervals at most 1000 ms. The real Chromium fixture still freezes the shipped MAIN collector, waits for unknown evidence, and verifies request-correlated pongs on the same native-control port before and after withdrawal. Its elapsed withdrawal value is diagnostic only; the existing packet timeout only guards a hang. No real media/security cases are skipped.
 
 
+## Worker pipeline lineage (D-1278, extension 0.2.41)
+
+`tests/rtc-evidence-pipelines.mjs` (in `npm test`) loads the extension and reads the
+shipped MAIN collector directly while real loopback RTC media flows. It models the two
+worker shapes current Google Meet uses for the microphone: a `MediaStreamTrackProcessor`
+readable transferred to a dedicated worker that writes a sent `MediaStreamTrackGenerator`
+(lowpass), and one that writes the encoded writable of a sender with no track (the
+WebAssembly encoder; genuine encoded frames come from a second, synthetic sender). Both
+must qualify, and closing the peers and stopping the microphone must report `ended`.
+A third case qualifies the encoded sender, then transfers 17 more live microphone clones
+into its worker (past the 16-track bound); closing every peer and stopping the 16 tracks
+the worker retained must not report `ended` while the seventeenth is live.
+Negatives keep real send and receive progress and must stay unqualified over several
+samples: the microphone and the sink in different workers, a synthetic track behind the
+processor, a disabled microphone (which then qualifies once enabled), a main-thread
+pipe, and a transfer list read through a getter. Waits are on collector reads with a
+failure-only bound. This is collector proof from a controlled model, not a live Meet
+session, worker publication or app admission; Meet's own scripts were read to derive
+the shapes, and no Meet page or account is used.
+
+## Service start budget (D-1401)
+
+`tests/test_service_budget.py` runs `conformance/control/run-service-budget.py`
+against the reference launcher `service-budget-fixture.py`: every
+`startupCrash`, `serviceBudgetCases` and `serviceBudgetLoops` vector in
+`host-lifecycle-vectors.json`, each attempt a fresh process on a private
+endpoint with a logical clock. The two loops are the D-1401 regressions: two
+installations that retire each other every 400 ms for 5 min (6 starts in 751
+attempts), and a service that crashes at startup every second for 5 min (6
+starts in 301 attempts). Neither relies on the reconnect budget or on any
+caller backing off. Four broken launchers must each fail on an admission:
+ignoring the answer, a budget per installation, a crash that does not count,
+and refusals that charge the budget. A fifth refuses correctly but replaces a
+newer-version record with a valid v1 one, and must fail the record check, which
+decides "newer" from the seeded record rather than the file left behind. The pass criterion is the admission count,
+not CPU or elapsed time: a refused attempt exits before initialization, so CPU
+follows admitted starts. `test_host_lifecycle.py` keeps an independent oracle
+for the same vectors. A real host passes when its launcher passes the runner.
+
 ## D73 Web Audio baseline: automatic admission stays negative
 
 `npm run test:webaudio` runs the same five passive-media cases included in
@@ -567,3 +606,17 @@ unit cases run in npm test, including virtual hang-guard cleanup. The real idle
 and Linux retained-native cases keep their document/hook/handshake, session
 identity, no-Stop/no-loss and non-silent PCM assertions. No polling sleep or
 wall-clock elapsed pass criterion remains in this fixture.
+
+## Simple call signals contract (`calls-v2`, D-1441)
+
+`tests/test_calls_v2.py` runs the oracles in `conformance/calls/` against their literal
+vectors: which frame URLs get the call hook (`origin-vectors.json`), the extension's
+callStarted/callEnded timelines including mute and silence that must change nothing
+(`producer-vectors.json`), and the desktop policy with the reload hold, snapshot
+reconciliation of a call that ended while disconnected, false-start discard, user
+Stop/Discard held across the browser and PipeWire routes, and GNOME's PipeWire
+fallback and its hand-off to a late hook (`policy-vectors.json`). It also checks the
+built-in site list against its schema and grammar and the new wire shapes against
+`schemas/`, including both popup Start forms. This proves the contract is self-consistent. It does not prove that the
+extension or either app implements it: they adopt it by running the same inputs
+against their own code, and the real Nextcloud Talk gate keeps checking recordings.

@@ -3,9 +3,17 @@
 The canonical contract, schemas, shared extension and conformance vectors are
 vendored under [browser-protocol](../browser-protocol/README.md). Its exact Git
 revision is recorded in [PINNED_COMMIT](../browser-protocol/PINNED_COMMIT).
-The current pin, `37914d50`, ships companion 0.2.40 unchanged; on top of `f0927dc6` it only syncs the vendored
-cassini-ux strings to `fa9713c` (#119, D-1266), makes the 4-person Talk gate wait for all three receiving peers
-(#117, D-1246) and moves upstream CI to Node 24 actions (#118). Since `f0927dc6`, extension hooks stay out of security-challenge
+The current pin, `0ee15022`, ships companion 0.2.45: control reconnects are bounded by a persisted churn budget
+(0.2.45, #126, D-1401) and the MAIN-world WebRTC hook setup tolerates modified prototypes (0.2.44, #125, D-1402).
+It also brings the service lifecycle, start-budget and simple call-signal specifications (#127, #129, #132) and the
+event-gated Nextcloud Talk silence regression test (#131, D-1387).
+Before it, `a29b6d5f` shipped companion 0.2.43: an open popup mirrors finalized verified call signals
+(#124, D-1363), worker-generated microphone lineage survives the capture filter and PCM gate (#123, D-1362),
+interrupted receivers drop the receive hold and counter continuity (0.2.42, #121, D-1279), and Google Meet calls
+whose microphone goes through a worker plus Teams calls through remote silence are detected (0.2.41, #120, D-1278).
+Before it, `37914d50` shipped companion 0.2.40 unchanged; on top of `f0927dc6` it only synced the vendored
+cassini-ux strings to `fa9713c` (#119, D-1266), made the 4-person Talk gate wait for all three receiving peers
+(#117, D-1246) and moved upstream CI to Node 24 actions (#118). Since `f0927dc6`, extension hooks stay out of security-challenge
 (Turnstile, reCAPTCHA) frames (#116, D-1217), lost meeting frames recover without a reload after an app Stop
 (0.2.39, #115), popups are notified immediately when record requests
 settle or expire (#113), the popup reports an active call whether or not the

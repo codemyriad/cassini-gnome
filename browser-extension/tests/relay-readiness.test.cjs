@@ -21,10 +21,10 @@ test('relay handshake belongs to the current worker instance; stale and incompat
   const f=relay(),port=f.ports[0],responses=[];
   port.onMessage.emit({type:'relayHello',protocol:1,instanceId:'new-instance'});
   f.runtime.emit({type:'cassini-connect'},{},value=>responses.push(value));
-  f.page({type:'hookReady',protocol:1,revision:3,instanceId:'old-instance'});
+  f.page({type:'hookReady',protocol:1,revision:4,instanceId:'old-instance'});
   f.page({type:'hookReady',protocol:2,revision:3,instanceId:'new-instance'});
   assert.equal(responses.length,0);
-  f.page({type:'hookReady',protocol:1,revision:3,instanceId:'new-instance'});
+  f.page({type:'hookReady',protocol:1,revision:4,instanceId:'new-instance'});
   assert.equal(responses[0].connected,true);
   assert.equal(responses[0].instanceId,'new-instance');
   assert.equal(port.sent.filter(m=>m.type==='relayReady').length,1);
@@ -302,9 +302,9 @@ test('synthetic MessageEvent dispatch cannot claim hook readiness',()=>{
  const f=relay(),port=f.ports[0];
  port.onMessage.emit({type:'relayHello',protocol:1,instanceId:'current'});
  for(const listener of f.handlers.get('message'))listener({isTrusted:false,source:f.context.window,
-  data:{channel:'cassini-page',type:'hookReady',protocol:1,revision:3,instanceId:'current'}});
+  data:{channel:'cassini-page',type:'hookReady',protocol:1,revision:4,instanceId:'current'}});
  assert.equal(port.sent.some(message=>message.type==='relayReady'),false);
- f.page({type:'hookReady',protocol:1,revision:3,instanceId:'current'});
+ f.page({type:'hookReady',protocol:1,revision:4,instanceId:'current'});
  assert.equal(port.sent.some(message=>message.type==='relayReady'),true);
 });
 
@@ -312,7 +312,7 @@ test('synthetic MessageEvent dispatch cannot claim hook readiness',()=>{
 test('synthetic pageshow/pagehide cannot reconnect or retire a live relay',()=>{
  const f=relay(),port=f.ports[0];
  port.onMessage.emit({type:'relayHello',protocol:1,instanceId:'current'});
- f.page({type:'hookReady',protocol:1,revision:3,instanceId:'current'});
+ f.page({type:'hookReady',protocol:1,revision:4,instanceId:'current'});
  const before=port.sent.length;
  for(const name of ['pagehide','pageshow'])for(const listener of f.handlers.get(name))listener({isTrusted:false,persisted:true});
  assert.equal(f.ports.length,1);assert.equal(port.disconnected,undefined);assert.equal(port.sent.length,before);
@@ -322,7 +322,7 @@ test('synthetic pageshow/pagehide cannot reconnect or retire a live relay',()=>{
 test('duplicate page hook-ready messages are forwarded only once per handshake',()=>{
  const f=relay(),port=f.ports[0];
  port.onMessage.emit({type:'relayHello',protocol:1,instanceId:'current'});
- for(let i=0;i<200;i++)f.page({type:'hookReady',protocol:1,revision:3,instanceId:'current'});
+ for(let i=0;i<200;i++)f.page({type:'hookReady',protocol:1,revision:4,instanceId:'current'});
  assert.equal(port.sent.filter(message=>message.type==='relayReady').length,1);
 });
 
@@ -462,7 +462,22 @@ test('same-relay reconnect during a >1500 ms drain waits up to 10000 ms before d
   const drainTimer=[...f.timers.values()].find(t=>t.ms===10000);
   assert.ok(drainTimer,'draining handshake uses 10000 ms bound');
   f.page({type:'stopped',token:'departing'});
-  f.page({type:'hookReady',protocol:1,revision:3,instanceId:'restored'});
+  f.page({type:'hookReady',protocol:1,revision:4,instanceId:'restored'});
   assert.equal(fresh.sent.some(m=>m.type==='relayUnavailable'),false);
   assert.equal(fresh.sent.some(m=>m.type==='relayReady'),true);
+});
+
+test('only Start publishes capture URLs and oversized requests receive a source refusal',()=>{
+  const f=relay(),port=f.ports[0];
+  port.onMessage.emit({type:'relayHello',protocol:1,instanceId:'current'});
+  f.page({type:'hookReady',protocol:1,revision:4,instanceId:'current'});
+  assert.ok(f.controls.every(m=>!('moduleURL' in m)&&!('workletURL' in m)));
+  port.onMessage.emit({type:'start',token:'capture'});
+  assert.match(f.controls.at(-1).moduleURL,/capture\.js$/);
+  f.page({type:'packet',token:'capture',request:7,packet:{type:'audio',pcm:'a'.repeat(400000)}});
+  const ack=f.controls.at(-1);
+  assert.equal(ack.type,'ack');assert.equal(ack.request,7);assert.equal(ack.scope,'source');
+  assert.equal(ack.token,'capture');assert.equal('moduleURL' in ack,false);
+  f.page({type:'packet',token:'capture',request:8,packet:{type:'track',label:'A\u202eB\u0085C'}});
+  assert.equal(port.sent.at(-1).packet.label,'ABC');
 });

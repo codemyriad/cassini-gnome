@@ -53,7 +53,7 @@ export async function joinNextcloudTalk(page, {url, name, muted=false}) {
       // its hidden wizard Next button must not be mistaken for an active step.
       const close=dialog.getByRole('button',{name:'Close',exact:true});
       if(await leave.isVisible()&&await close.isVisible()){
-        await close.click({timeout:3000}).catch(async error=>{
+        await close.click({timeout:10000}).catch(async error=>{
           // The wizard can dismiss itself as the call connects during the click.
           if(await dialog.isVisible()||!await leave.isVisible())throw error;
         });

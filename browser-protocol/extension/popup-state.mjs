@@ -35,7 +35,7 @@ function tabFallback(result, tab) {
   if (result.otherCapture === true) return {label: 'Record the whole tab instead', enabled: false,
     hint: 'Another recording is running. Stop it before recording this tab.'};
   return {label: 'Record the whole tab instead', enabled: true,
-    hint: 'Records everything this tab plays as one stereo track, not separate participants. Use it when separate audio cannot be reached.'};
+    hint: 'Records everything this tab plays as one stereo track, not separate participants. Your microphone is excluded unless the tab plays it back.'};
 }
 
 export function popupState(result, tab, reloadedTabId = null) {
@@ -54,6 +54,12 @@ export function popupState(result, tab, reloadedTabId = null) {
   // A whole-tab capture is started by this popup's own click, so its Stop is direct too (no app ask).
   const wholeTab = result?.tabId === tab?.id && result?.mode === 'tab' && (result.recording === true || result.starting === true);
   if (record && wholeTab && record.action === 'stop' && result.stopping !== true) record = {action: 'stop', enabled: true, hint: '', label: 'Stop recording', direct: true, tabId: tab.id, captureId: typeof result.captureId === 'string' ? result.captureId : null};
+  if (view.reloadTabId != null && result.siteAccess === false) {
+    view.reloadTabId = null;
+    view.title = 'Allow Cassini on this site';
+    view.description = 'In the extension’s site access settings, choose Always allow on this site. Then reload the meeting tab when you are ready to rejoin.';
+    if (record?.hint === 'Reload the tab before recording.') record.hint = 'Allow site access before reloading.';
+  }
   const fallback = tabFallback(result, tab);
   const request = record && result.tabId === tab?.id ? result.recordRequest : null;
   if (request?.action === 'start') return {...view, record, fallback: null, reloadTabId: null, tone: 'neutral', title: 'Asking Cassini to start recording…',
@@ -81,7 +87,7 @@ function popupStatus(result, tab, reloadedTabId) {
     note: 'Audio capture is not yet confirmed'};
   if (capture) return {...view, tone: result.failedSources?.length ? 'warning' : 'good',
     title: result.stopping ? 'Finishing browser capture' : result.tracks > 0 ? 'Browser capture is active' : 'Waiting for browser audio',
-    description: result.failedSources?.length ? 'Some browser audio sources have a problem. Check the meeting in Cassini.' :
+    description: result.failedSources?.length ? (result.audioBlocked ? 'Click in the meeting page to allow audio. Cassini will retry.' : 'Some browser audio sources have a problem. Check the meeting in Cassini.') :
       result.tracks > 0 ? 'The extension is capturing audio for this tab. Check Cassini for the recording and its saved audio.' :
         'No audio tracks have been reported for this capture yet. Check the meeting in Cassini.',
     note: result.tracks > 0 ? `${result.tracks} browser audio ${result.tracks === 1 ? 'track' : 'tracks'} · stop here or in Cassini` : 'Waiting for browser audio tracks'};
@@ -89,7 +95,7 @@ function popupStatus(result, tab, reloadedTabId) {
   if (reloadedTabId === tab.id && !sourcedRow) return {...view, title: 'Tab reloaded · rejoin your call',
     description: 'Waiting for fresh meeting sources. Reloading does not confirm that audio is available.'};
   if (current?.state === 'reloadRequired') return {...view, tone: 'warning', reloadTabId: tab.id,
-    title: 'This tab needs to reload', description: 'Cassini cannot reach the meeting’s audio sources on this page. Reload the tab, then rejoin your call.'};
+    title: 'This tab needs to reload', description: 'Check that Cassini always has access to this site, then reload the tab and rejoin your call.'};
   if (current?.state === 'checking') return {...view, title: 'Checking the page connection…',
     description: 'The extension is checking whether it can reach this meeting’s audio sources. Recording is not confirmed.'};
   if (result?.tabEvidence?.tabId === tab.id) {
@@ -99,9 +105,12 @@ function popupStatus(result, tab, reloadedTabId) {
     if (evidence.callEvidence.state === 'unknown' && evidence.transport.documentStart === false && sourcedRow?.state === 'ready') return {...view, tone: 'warning', reloadTabId: tab.id,
       title: 'Reload this tab for automatic detection',
       description: 'This tab was already open when the extension started, so Cassini cannot verify its call. Reload the tab, then rejoin your call. You can still start a recording manually.'};
+    if (evidence.callEvidence.state === 'unknown' && sourcedRow?.state === 'ready' && result.tabEvidence.unverifiedMicSenderObserved === true)
+      return {...view, title:'Interactive session is unverified',
+        description:'Incoming audio is available. Cassini detected outgoing audio but could not verify its microphone source. Manual recording may omit your voice.'};
     if (evidence.callEvidence.state === 'unknown') return {...view, title:'Interactive session is unverified',
       description:sourcedRow?.state === 'ready' ?
-        'Incoming meeting audio is available, but your browser microphone is not sending (muted or listen-only), so Cassini will not start by itself. You can record manually.' :
+        'Incoming meeting audio is available, but Cassini has not seen live audio both ways: your microphone may be muted or listen-only, or nobody else has spoken yet. Cassini will not start by itself until it has. You can record manually.' :
         'Cassini has not verified an interactive media session. Listen-only calls are not recorded automatically; start recording manually once meeting audio is available.'};
     if (evidence.callEvidence.state === 'active') return {...view, tone:'good', title:'Interactive media session detected',
       description:(evidence.captureCapability.kind === 'separated' ?

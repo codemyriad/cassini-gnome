@@ -1,6 +1,8 @@
 // Document-start native observation. No page messages, DOM, or page-replaced
 // globals/prototypes may supply admission facts. No device is opened here.
-(() => {
+((install) => {
+  try { install(); } catch { /* Keep the unavailable reader on unusual page APIs. */ }
+})(() => {
   'use strict';
   // Claim the name before secure-context/capability checks or any setup that
   // can fail. The public function remains an immutable unavailable sentinel
@@ -14,29 +16,47 @@
     descriptor=Object.getOwnPropertyDescriptor, assign=Object.assign, setPrototype=Object.setPrototypeOf, own=Object.prototype.hasOwnProperty,
     push=Array.prototype.push, indexOf=String.prototype.indexOf, slice=String.prototype.slice, deleteProperty=Reflect.deleteProperty, species=Symbol.species, numberFinite=Number.isFinite,
     safeInteger=Number.isSafeInteger, NativePromise=Promise, promiseThen=Promise.prototype.then;
-  const PC=globalThis.RTCPeerConnection, Sender=globalThis.RTCRtpSender,
+  const peerProperty=descriptor(globalThis,'RTCPeerConnection'), PC=peerProperty?.value, Sender=globalThis.RTCRtpSender,
     Receiver=globalThis.RTCRtpReceiver, Transceiver=globalThis.RTCRtpTransceiver,
     Track=globalThis.MediaStreamTrack, Stream=globalThis.MediaStream,
     Stats=globalThis.RTCStatsReport, AudioNodeClass=globalThis.AudioNode, AudioParamClass=globalThis.AudioParam,
     Context=globalThis.AudioContext||globalThis.webkitAudioContext, SourceNode=globalThis.MediaStreamAudioSourceNode,
     TrackSourceNode=globalThis.MediaStreamTrackAudioSourceNode,
     DestinationNode=globalThis.MediaStreamAudioDestinationNode, NativeWeakMap=globalThis.WeakMap;
-  if (!PC || typeof globalThis.crypto?.randomUUID!=='function') return;
-  const method=(prototype,key)=>descriptor(prototype||{},key)?.value;
+  if (typeof PC!=='function' || !peerProperty.writable || typeof globalThis.crypto?.randomUUID!=='function') return;
+  const peerPrototype=PC.prototype, constructor=descriptor(peerPrototype,'constructor');
+  if(!constructor?.configurable || typeof constructor.value!=='function')return;
+  const method=(prototype,key)=>{
+    const value=descriptor(prototype||{},key)?.value;
+    return typeof value==='function'?value:undefined;
+  };
   const getter=(prototype,key)=>descriptor(prototype||{},key)?.get;
   const call=(fn,target,args=[])=>apply(fn,target,args);
   // Native promise values must not inherit a page-installed thenable hook:
   // otherwise a page can substitute a synthetic stream or mutate stats before
   // our captured callback runs. These interfaces have no native then member.
-  for (const prototype of [Stream?.prototype,Stats?.prototype]) if(prototype)
-    define(prototype,'then',{value:undefined});
+  // Install each guard only when observing that API. If a site already uses the
+  // property, leave its API semantics alone and withhold that evidence.
+  const guardValues = prototype => {
+    let guarded = false;
+    return () => {
+      if (guarded) return true;
+      try {
+        if (!prototype || 'then' in prototype) return false;
+        define(prototype,'then',{value:undefined});
+        guarded = true;
+      } catch { return false; }
+      return true;
+    };
+  };
+  const guardStreams=guardValues(Stream?.prototype), guardReports=guardValues(Stats?.prototype);
   // Promise.prototype.then normally consults page-mutable @@species. Give
   // this invocation a private constructor with a fixed species, then restore
   // the API promise's own descriptor without invoking its inherited getter.
   const thenConstructor=create(null);define(thenConstructor,species,{value:NativePromise});freeze(thenConstructor);
   const then=(promise,yes,no)=>{
     const previous=descriptor(promise,'constructor');
-    define(promise,'constructor',{value:thenConstructor,configurable:true});
+    try{define(promise,'constructor',{value:thenConstructor,configurable:true})}catch{return}
     try{return call(promiseThen,promise,[yes,no])}
     finally{if(previous)define(promise,'constructor',previous);else deleteProperty(promise,'constructor')}
   };
@@ -49,14 +69,16 @@
     senderTrack=getter(Sender?.prototype,'track'), receiverTrack=getter(Receiver?.prototype,'track'),
     transceiverSender=getter(Transceiver?.prototype,'sender'), transceiverReceiver=getter(Transceiver?.prototype,'receiver'),
     direction=getter(Transceiver?.prototype,'currentDirection'),
-    connection=getter(PC.prototype,'connectionState'), ice=getter(PC.prototype,'iceConnectionState'),
-    signaling=getter(PC.prototype,'signalingState');
-  const transceivers=method(PC.prototype,'getTransceivers'), senderStats=method(Sender?.prototype,'getStats'),
+    connection=getter(peerPrototype,'connectionState'), ice=getter(peerPrototype,'iceConnectionState'),
+    signaling=getter(peerPrototype,'signalingState');
+  const transceivers=method(peerPrototype,'getTransceivers'), senderStats=method(Sender?.prototype,'getStats'),
     receiverStats=method(Receiver?.prototype,'getStats'), statsEach=method(Stats?.prototype,'forEach'),
     streamTracks=method(Stream?.prototype,'getAudioTracks'), clone=method(Track?.prototype,'clone'),
     streamClone=method(Stream?.prototype,'clone'), trackLabel=getter(Track?.prototype,'label');
+  const remoteProperty=descriptor(peerPrototype,'setRemoteDescription'), remote=remoteProperty?.value;
+  if(!connection || !ice || !signaling || !transceivers || !remoteProperty?.writable || typeof remote!=='function')return;
   const clock=performance, nativeNow=clock.now, origin=clock.timeOrigin,
-    nativeTimeout=setTimeout, nativeClear=clearTimeout, nativeInterval=setInterval,
+    nativeTimeout=setTimeout, nativeClear=clearTimeout, nativeInterval=setInterval, nativeClearInterval=globalThis.clearInterval,
     locationObject=location, href=getter(locationObject,'href'), uuid=crypto.randomUUID, cryptoObject=crypto;
   const now=()=>call(nativeNow,clock), cancel=id=>call(nativeClear,timerTarget,[id]);
   // Capture the receiver of timer calls too: page replacement of globalThis
@@ -67,12 +89,16 @@
   const roots=list(), peers=list(), excessPeers=list(), excessRoots=list();
   let qualified=list(), overflowQualified=list(), lostEndpoint=false;
   let overflow=false, generation=0, revision=0, receivedVersion=0, sentVersion=0,
-    address=addressOf(), sampling=false, heard=false;
+    address=addressOf(), sampling=false, heard=false, pass=0;
   const documentGeneration=call(uuid,cryptoObject);
+  // Longest remote silence, after a received burst, that still counts as received
+  // progress while every one-second sample finds the same report fresh and unchanged.
+  const receiveHold=30000;
   // Captured-microphone lineage: a getUserMedia audio track (its own root), a
-  // proven clone of a lineage track, or the output track of a native WebAudio
-  // MediaStreamAudioDestinationNode (node). An output track has a root only
-  // while a live captured microphone source reaches that node (see reaches).
+  // proven clone of a lineage track, the output track of a native WebAudio
+  // MediaStreamAudioDestinationNode (node), or an audio MediaStreamTrackGenerator
+  // whose writable went to a dedicated Worker (worker). An output track has a root
+  // only while a live captured microphone source reaches that node or worker.
   const weakGet=method(NativeWeakMap?.prototype,'get'),weakSet=method(NativeWeakMap?.prototype,'set');
   const lookup=(map,key)=>{try{return call(weakGet,map,[key])}catch{return undefined}};
   const remember=(map,key,value)=>{try{call(weakSet,map,[key,value]);return true}catch{return false}};
@@ -81,6 +107,17 @@
     if(lineageIndex)return lookup(lineageIndex,track)||null;
     for(let i=0;i<roots.length;i++)if(roots[i].track===track)return roots[i];return null;
   };
+  // Worker pipelines: processor readable -> its source track; sink writable ->
+  // {track} for an audio generator or {sender} for an encoded sender; worker ->
+  // the processor tracks it received; encoded sender -> the worker that holds its writable.
+  const WorkerClass=globalThis.Worker,Processor=globalThis.MediaStreamTrackProcessor,Generator=globalThis.MediaStreamTrackGenerator;
+  const workerPost=method(WorkerClass?.prototype,'postMessage'),processorReadable=getter(Processor?.prototype,'readable'),
+    generatorWritable=getter(Generator?.prototype,'writable'),encodedStreams=method(Sender?.prototype,'createEncodedStreams'),
+    readableLocked=getter(globalThis.ReadableStream?.prototype,'locked'),writableLocked=getter(globalThis.WritableStream?.prototype,'locked'),
+    isArray=Array.isArray,iterator=Symbol.iterator;
+  const pipes=!!(lineageIndex&&workerPost&&processorReadable&&readableLocked&&writableLocked);
+  const processorTracks=pipes?new NativeWeakMap():null,sinks=pipes?new NativeWeakMap():null,
+    workerSources=pipes?new NativeWeakMap():null,encodedWorkers=pipes?new NativeWeakMap():null;
   // Compact in place without consulting page-owned array methods.
   const retire=(entries,ended)=>{
     let kept=0;
@@ -95,11 +132,11 @@
     if(entries.length<limit)add(entries,item);else lostEndpoint=true;
   };
   const endedTrack=track=>get(trackState,track)==='ended';
-  const rememberRoot=(track,ancestor=track,node=null)=>{
+  const rememberRoot=(track,ancestor=track,node=null,worker=null)=>{
     if(lineageOf(track))return;
     if(roots.length>=1024)retire(roots,value=>endedTrack(value.track));
     if(roots.length>=1024){rememberExcess(excessRoots,track,1024,endedTrack);return}
-    const value={track,root:ancestor,node};
+    const value={track,root:ancestor,node,worker};
     if(lineageIndex&&!remember(lineageIndex,track,value))return;add(roots,value);
   };
   const live=track=>get(trackKind,track)==='audio'&&get(trackState,track)==='live';
@@ -170,7 +207,29 @@
   }
   function lineage(track,state){
     const value=lineageOf(track);if(!value)return null;
-    return value.root||reaches(value.node,state);
+    return value.root||(value.node?reaches(value.node,state):value.worker?workerRoot(value.worker,state):null);
+  }
+  // Worker pipeline lineage (extension 0.2.41): a dedicated Worker that received,
+  // through a native transfer recorded below, the readable of a native
+  // MediaStreamTrackProcessor on a lineage track carries that microphone into
+  // every sink it also received the same way. Each worker is walked at most
+  // once per evaluation, under the evaluation's depth and work budget.
+  function workerRoot(worker,state){
+    const known=lookup(state.memo,worker);if(known!==undefined)return known;
+    remember(state.memo,worker,null);
+    const fed=pipes?lookup(workerSources,worker):null;
+    if(!fed||state.depth>8)return null;
+    let found=null;state.depth++;
+    try{
+      for(let i=0;i<fed.tracks.length;i++){
+        if(--state.budget<0)break;
+        const track=fed.tracks[i];
+        if(!live(track)||get(trackEnabled,track)!==true||get(trackMuted,track)!==false)continue;
+        found=lineage(track,state);if(found)break;
+      }
+    }finally{state.depth--}
+    remember(state.memo,worker,found);
+    return found;
   }
   const root=track=>lineage(track,evaluation());
   // An output ends like a track: natively, when its context closed, or when
@@ -182,6 +241,7 @@
   const finished=(track,state)=>{
     if(get(trackState,track)==='ended')return true;
     const value=lineageOf(track);if(!value||value.root||state.depth>8||--state.budget<0)return false;
+    if(!value.node)return value.worker?workerEnded(value.worker,state):false;
     const known=lookup(state.memo,value.node);if(known!==undefined)return known;
     remember(state.memo,value.node,false);
     let ended=contextOf(value.node)==='closed';
@@ -195,6 +255,19 @@
     remember(state.memo,value.node,ended);
     return ended;
   };
+  // A worker-fed sink ends when every microphone track ever transferred into
+  // that worker has ended; terminating a worker or cancelling a stream is not an end.
+  const workerEnded=(worker,state)=>{
+    const known=lookup(state.memo,worker);if(known!==undefined)return known;
+    remember(state.memo,worker,false);
+    const fed=pipes?lookup(workerSources,worker):null;
+    let ended=!!fed&&!fed.overflow&&fed.tracks.length>0;
+    state.depth++;
+    try{for(let i=0;ended&&i<fed.tracks.length;i++)if(!finished(fed.tracks[i],state))ended=false}
+    finally{state.depth--}
+    remember(state.memo,worker,ended);
+    return ended;
+  };
   const closed=pc=>get(signaling,pc)==='closed'||get(connection,pc)==='closed';
   const connected=pc=>!closed(pc)&&(get(connection,pc)==='connected'||get(ice,pc)==='connected'||get(ice,pc)==='completed');
   const endpointsEnded=endpoints=>{
@@ -202,6 +275,8 @@
     for(let i=0;i<endpoints.length;i++){
       const entry=endpoints[i];if(!closed(entry.pc))return false;
       for(let j=0;j<entry.tracks.length;j++)if(!finished(entry.tracks[j],check))return false;
+      // A trackless encoded sender's witness is its worker: its current sources and overflow latch.
+      for(let j=0;j<entry.workers.length;j++)if(--check.budget<0||!workerEnded(entry.workers[j],check))return false;
     }
     return true;
   };
@@ -226,8 +301,10 @@
     }
   };
   const record=pc=>{for(let i=0;i<peers.length;i++)if(peers[i].pc===pc)return peers[i];return null};
+  let samplingTimer;
   const register=pc=>{
     refresh();if(record(pc))return;
+    if(!samplingTimer)samplingTimer=call(nativeInterval,timerTarget,[sample,1000]);
     if(terminal()){generation++;reset()}
     // Retire closed objects before applying the bound. Qualified endpoints keep
     // the minimal terminal references until a native new-session boundary.
@@ -243,13 +320,15 @@
   const capture=globalThis.navigator.mediaDevices;
   const gum=capture?.getUserMedia;
   if(gum&&streamTracks)capture.getUserMedia=function(){
+    const observe=guardStreams();
     const promise=call(gum,this,arguments);
+    if(!observe)return promise;
     then(promise,stream=>{
       try{const tracks=call(streamTracks,stream);for(let i=0;i<tracks.length;i++)if(live(tracks[i]))rememberRoot(tracks[i])}catch{}
     },()=>{});
     return promise;
   };
-  if(clone)Track.prototype.clone=function(){const track=call(clone,this,arguments),value=lineageOf(this);if(value)rememberRoot(track,value.root,value.node);return track};
+  if(clone)Track.prototype.clone=function(){const track=call(clone,this,arguments),value=lineageOf(this);if(value)rememberRoot(track,value.root,value.node,value.worker);return track};
   // MediaStream.clone() clones natively, past the track wrapper. Chrome keeps
   // audio track order; an index pair inherits only with the same native label.
   if(streamClone&&streamTracks&&trackLabel)Stream.prototype.clone=function(){
@@ -258,7 +337,7 @@
       const from=call(streamTracks,this),to=call(streamTracks,stream);
       if(from.length===to.length)for(let i=0;i<from.length;i++){
         const value=lineageOf(from[i]);
-        if(value&&get(trackLabel,from[i])===get(trackLabel,to[i]))rememberRoot(to[i],value.root,value.node);
+        if(value&&get(trackLabel,from[i])===get(trackLabel,to[i]))rememberRoot(to[i],value.root,value.node,value.worker);
       }
     }catch{}
     return stream;
@@ -354,11 +433,85 @@
       return result;
     };
   }
+  if(pipes){
+    const slot=(args,position)=>position<args.length?args[position]:undefined;
+    const locked=value=>{const readable=get(readableLocked,value);return readable!==null?readable:get(writableLocked,value)};
+    const record=(key,value)=>{const entry=create(null);entry[key]=value;return entry};
+    const feed=(worker,track)=>{
+      let fed=lookup(workerSources,worker);
+      if(!fed){fed={tracks:list(),overflow:false};if(!remember(workerSources,worker,fed))return}
+      for(let i=0;i<fed.tracks.length;i++)if(fed.tracks[i]===track)return;
+      if(fed.tracks.length>=16)retire(fed.tracks,endedTrack);
+      if(fed.tracks.length<16)add(fed.tracks,track);else fed.overflow=true;
+    };
+    // Read own track and maxBufferSize once and pass a null-prototype options
+    // bag, so getters or proxies cannot hand native construction another track.
+    globalThis.MediaStreamTrackProcessor=new Proxy(Processor,{construct(target,args,newTarget){
+      const options=slot(args,0);
+      if(options&&(typeof options==='object'||typeof options==='function')){
+        let track,size,read=false;try{track=data(options,'track');size=data(options,'maxBufferSize');read=true}catch{}
+        if(read&&track!==undefined){
+          const clean=create(null);clean.track=track;if(size!==undefined)clean.maxBufferSize=size;
+          const processor=construct(target,[clean],newTarget);
+          try{if(get(trackKind,track)==='audio'){const readable=get(processorReadable,processor);if(readable)remember(processorTracks,readable,track)}}catch{}
+          return processor;
+        }
+      }
+      return construct(target,args,newTarget);
+    }});
+    if(Generator&&generatorWritable)globalThis.MediaStreamTrackGenerator=new Proxy(Generator,{construct(target,args,newTarget){
+      const generator=construct(target,args,newTarget);
+      try{if(get(trackKind,generator)==='audio'){const writable=get(generatorWritable,generator);if(writable)remember(sinks,writable,record('track',generator))}}catch{}
+      return generator;
+    }});
+    if(encodedStreams)Sender.prototype.createEncodedStreams=function(){
+      const streams=call(encodedStreams,this,arguments);
+      try{const writable=data(streams,'writable');if(writable&&get(writableLocked,writable)===false)remember(sinks,writable,record('sender',this))}catch{}
+      return streams;
+    };
+    // Only a transfer this native call performed links a stream to the worker:
+    // native conversion iterates a private copy through its own iterator, and
+    // each item must go from unlocked to locked across the successful call.
+    WorkerClass.prototype.postMessage=function(){
+      let args=arguments,copy=null,before=null;
+      try{
+        const options=slot(arguments,1);let given;
+        if(isArray(options))given=options;
+        else if(options&&typeof options==='object'){given=data(options,'transfer');if(!isArray(given))given=undefined}
+        const length=given?data(given,'length'):undefined;
+        if(safeInteger(length)&&length>=0&&length<=256){
+          const items=list();let complete=true;
+          for(let i=0;i<length;i++){const entry=descriptor(given,i);if(!entry||!call(own,entry,['value'])){complete=false;break}add(items,entry.value)}
+          if(complete){
+            define(items,iterator,{value:()=>{
+              let index=0;const next=create(null);
+              next.next=()=>{const result=create(null);result.done=index>=items.length;result.value=result.done?undefined:items[index++];return result};
+              return next;
+            }});
+            before=list();for(let i=0;i<items.length;i++)add(before,locked(items[i]));
+            const clean=create(null);clean.transfer=items;
+            args=[slot(arguments,0),isArray(options)?items:clean];copy=items;
+          }
+        }
+      }catch{args=arguments;copy=null}
+      const result=call(workerPost,this,args);
+      if(copy)try{
+        for(let i=0;i<copy.length;i++){
+          const item=copy[i];if(before[i]!==false||locked(item)!==true)continue;
+          const track=lookup(processorTracks,item);if(track){feed(this,track);continue}
+          const sink=lookup(sinks,item);if(!sink)continue;
+          if(sink.track)rememberRoot(sink.track,null,null,this);
+          else if(sink.sender&&!lookup(encodedWorkers,sink.sender))remember(encodedWorkers,sink.sender,this);
+        }
+      }catch{}
+      return result;
+    };
+  }
   const Wrapped=new Proxy(PC,{construct(target,args,newTarget){const pc=construct(target,args,newTarget);register(pc);return pc}});
+  define(peerPrototype,'constructor',{value:Wrapped,writable:true,configurable:true});
   globalThis.RTCPeerConnection=Wrapped;
   if(globalThis.webkitRTCPeerConnection===PC)globalThis.webkitRTCPeerConnection=Wrapped;
-  const remote=method(PC.prototype,'setRemoteDescription');
-  if(remote)PC.prototype.setRemoteDescription=function(){
+  peerPrototype.setRemoteDescription=function(){
     const value=call(remote,this,arguments),entry=record(this),stamp=generation;
     if(entry)then(value,()=>{refresh();if(stamp===generation&&!closed(entry.pc)&&entry.generation!==generation){entry.generation=generation;entry.receivers=list();entry.senders=list();entry.heard=false}},()=>{});
     return value;
@@ -371,9 +524,15 @@
     try{then(read(),finish,()=>finish(null))}catch{finish(null)}
   });
   const find=(entries,object)=>{for(let i=0;i<entries.length;i++)if(entries[i].object===object)return entries[i];return null};
-  const samples=reports=>{
+  const samples=(reports,expectedType)=>{
     const result=list();
-    try{call(statsEach,reports,[report=>{if(result.length<128)add(result,report);else overflow=true}])}catch{return result}
+    try{
+      call(statsEach,reports,[report=>{
+        if(data(report,'type')!==expectedType||(data(report,'kind')??data(report,'mediaType'))!=='audio')return;
+        if(result.length<128)add(result,report);
+        else overflow=true;
+      }]);
+    }catch{/* An unavailable native report supplies no further samples. */}
     return result;
   };
   // Allow up to 5 ms negative skew from performance.now() timer coarsening vs RTCStatsReport.timestamp.
@@ -383,15 +542,17 @@
     try{
       const slots=call(transceivers,pc);
       if(slots.length<=64)return slots;
-      overflow=true;
+      if(slots.length>512)overflow=true;
+      let relevant=0;
       // Preserve source observation on large calls. Prefer live duplex slots,
       // then fill each direction's remaining endpoint budget independently.
       const inbound=list(),outbound=list();
-      for(let i=0;i<slots.length&&i<512&&result.length<64;i++){
+      for(let i=0;i<slots.length&&i<512;i++){
         const slot=slots[i],receiver=get(transceiverReceiver,slot),sender=get(transceiverSender,slot);
         const incoming=receive(pc,receiver,get(receiverTrack,receiver),slot);
         const outgoing=sending(pc,sender,get(senderTrack,sender),slot,diagnostic);
-        if(incoming&&outgoing)add(result,slot);
+        if((incoming||outgoing)&&++relevant>64)overflow=true;
+        if(incoming&&outgoing){if(result.length<64)add(result,slot)}
         else if(incoming&&inbound.length<64)add(inbound,slot);
         else if(outgoing&&outbound.length<64)add(outbound,slot);
       }
@@ -401,7 +562,17 @@
     }catch{}
     return result;
   };
+  // An encoded sender with no track sends what its worker writes: it is captured
+  // while that worker holds a live, enabled, unmuted rooted microphone (D-1278).
+  const encodedFeed=sender=>{const worker=pipes?lookup(encodedWorkers,sender):undefined;return worker?{worker,fed:lookup(workerSources,worker)||null}:null};
   const sending=(pc,sender,track,slot,diagnostic)=>{
+    if(track===null){
+      if(!connected(pc)||get(senderTrack,sender)!==null||get(transceiverSender,slot)!==sender||(get(direction,slot)!=='sendrecv'&&get(direction,slot)!=='sendonly'))return false;
+      const encoded=encodedFeed(sender);if(!encoded)return false;
+      const captured=!!encoded.fed&&!encoded.fed.overflow&&workerRoot(encoded.worker,evaluation())!==null;
+      if(!captured&&diagnostic)diagnostic.unverifiedMicSenderObserved=true;
+      return captured;
+    }
     if(!connected(pc)||get(senderTrack,sender)!==track||!live(track)||get(trackEnabled,track)!==true||get(trackMuted,track)!==false)return false;
     const captured=root(track)!==null;
     if(get(transceiverSender,slot)!==sender||(get(direction,slot)!=='sendrecv'&&get(direction,slot)!=='sendonly'))return false;
@@ -411,8 +582,14 @@
   const receive=(pc,receiver,track,slot)=>connected(pc)&&get(receiverTrack,receiver)===track&&live(track)&&
     get(transceiverReceiver,slot)===receiver&&(get(direction,slot)==='sendrecv'||get(direction,slot)==='recvonly');
   async function sample(){
-    if(sampling)return;sampling=true;refresh();const stamp=generation;
+    if(sampling)return;sampling=true;refresh();const stamp=generation,current=++pass;
     try{
+      if(nativeClearInterval){
+        let open=false;
+        for(let i=0;i<peers.length;i++)if(!closed(peers[i].pc)){open=true;break}
+        if(!open&&(!qualified.length||terminal())){call(nativeClearInterval,timerTarget,[samplingTimer]);samplingTimer=null;return}
+      }
+      if(!guardReports())return;
       const tasks=list();
       for(let i=0;i<peers.length;i++){
         const entry=peers[i];if(entry.generation!==stamp||!connected(entry.pc))continue;
@@ -437,26 +614,48 @@
         if(stamp!==generation||entry.generation!==stamp||!(task.receive?receive:sending)(entry.pc,task.object,task.track,task.slot))continue;
         const entries=task.receive?entry.receivers:entry.senders;
         let state=find(entries,task.object);
-        if(state&&state.track!==task.track){state.track=task.track;state.slot=task.slot;state.counts=list();state.at=-Infinity;state.progress=0;state.votes=0}
-        if(!state){state={object:task.object,track:task.track,slot:task.slot,counts:list(),at:-Infinity,progress:0,votes:0};if(entries.length<64)add(entries,state);else{overflow=true;continue}}
-        const values=samples(report),counts=list();
+        if(state&&state.track!==task.track){state.track=task.track;state.slot=task.slot;state.counts=list();state.at=-Infinity;state.progress=0;state.votes=0;state.holdUntil=-Infinity}
+        if(!state){state={object:task.object,track:task.track,slot:task.slot,counts:list(),at:-Infinity,progress:0,votes:0,holdUntil:-Infinity};if(entries.length<64)add(entries,state);else{overflow=true;continue}}
+        state.pass=current;
+        const values=samples(report,task.receive?'inbound-rtp':'outbound-rtp'),counts=list();let observed=false;
         for(let j=0;j<values.length;j++){
-          const row=values[j],type=data(row,'type'),kind=data(row,'kind')??data(row,'mediaType'),id=data(row,'id'),
+          const row=values[j],id=data(row,'id'),
             count=data(row,task.receive?'packetsReceived':'packetsSent'),at=data(row,'timestamp');
-          if(type!==(task.receive?'inbound-rtp':'outbound-rtp')||kind!=='audio'||typeof id!=='string'||!safeInteger(count)||count<0)continue;
+          if(typeof id!=='string'||!safeInteger(count)||count<0)continue;
           const currentFresh=fresh(row);
           let previous=null;for(let k=0;k<state.counts.length;k++)if(state.counts[k].id===id)previous=state.counts[k];
           if(previous&&task.receive&&count-previous.count>=10)state.votes++;
-          if(previous&&previous.fresh&&currentFresh&&at>previous.at&&at-previous.at<=2500&&count>previous.count){
-            state.at=at-origin;state.progress=task.receive?++receivedVersion:++sentVersion;
+          const consecutive=previous&&previous.fresh&&currentFresh&&at>previous.at&&at-previous.at<=2500;
+          if(consecutive&&count>previous.count){
+            state.at=at-origin;state.progress=task.receive?++receivedVersion:++sentVersion;observed=true;
+            // A burst (the ten-packet floor) arms the receive hold; a stray packet never does.
+            if(task.receive&&count-previous.count>=10)state.holdUntil=state.at+receiveHold;
+          }else if(consecutive&&task.receive&&count===previous.count&&at-origin<=state.holdUntil){
+            // Remote silence on an established receive stream: the relay sends no RTP at all
+            // (Microsoft Teams forwards nothing while nobody else speaks). The same live
+            // receiver's report is still fresh and unchanged, so the hold renews receive proof.
+            state.at=at-origin;state.progress=++receivedVersion;observed=true;
           }
           add(counts,{id,count,at,fresh:currentFresh});
         }
         state.counts=counts;
+        // Any sample without progress or a held silent observation (missing, stale,
+        // decreasing or replaced report) ends the hold until a new burst re-arms it.
+        if(!observed)state.holdUntil=-Infinity;
       }
       if(stamp===generation)revision++;
     }catch{/* Any unavailable native brand or API withdraws proof. */}
-    finally{sampling=false}
+    finally{
+      // A tracked receiver this sample did not process (disconnected or closed peer, receive
+      // direction removed, receiver/track invalidated during the sample, failed sample) loses
+      // its hold, its last proof time and counter continuity: after it returns it needs two fresh
+      // samples to prove progress again, and only a new burst re-arms the hold.
+      for(let i=0;i<peers.length;i++){
+        const receivers=peers[i].receivers;
+        for(let j=0;j<receivers.length;j++){const state=receivers[j];if(state.pass!==current){state.holdUntil=-Infinity;state.at=-Infinity;state.counts=list()}}
+      }
+      sampling=false;
+    }
   }
   function read(){
     refresh();const instant=now();let sourceCount=0,senderCount=0,receivedPeers=0,capturedSendingPeers=0,samePeerCount=0,
@@ -465,7 +664,7 @@
     for(let i=0;i<peers.length;i++){
       const entry=peers[i];if(entry.generation!==generation||!connected(entry.pc))continue;
       let receiving=false,sendingNow=false;
-      const slots=nativeSlots(entry.pc,diagnostic),captured=list();
+      const slots=nativeSlots(entry.pc,diagnostic),captured=list(),feeders=list();
       for(let j=0;j<slots.length;j++){
         const slot=slots[j],receiver=get(transceiverReceiver,slot),track=get(receiverTrack,receiver),sender=get(transceiverSender,slot),out=get(senderTrack,sender);
         if(receive(entry.pc,receiver,track,slot)){
@@ -476,13 +675,19 @@
         if(sending(entry.pc,sender,out,slot,diagnostic)){
           senderCount++;
           const proof=find(entry.senders,sender);
-          if(proof?.track===out&&instant-proof.at<=2500){sendingNow=true;if(proof.progress>sent){sent=proof.progress;sendAt=proof.at}add(captured,out)}
+          if(proof?.track===out&&instant-proof.at<=2500){
+            sendingNow=true;if(proof.progress>sent){sent=proof.progress;sendAt=proof.at}
+            // A trackless encoded sender's endpoint is its worker: the terminal check reads
+            // that worker's current microphones and overflow latch, never a copy of them.
+            if(out===null){const worker=encodedFeed(sender)?.worker;if(worker){let known=false;for(let k=0;k<feeders.length;k++)if(feeders[k]===worker)known=true;if(!known)add(feeders,worker)}}
+            else add(captured,out);
+          }
         }
       }
       if(entry.heard)heardNow=true;
       if(receiving)receivedPeers++;if(sendingNow)capturedSendingPeers++;
       if(receiving&&sendingNow)samePeerCount++;
-      if(receiving||sendingNow)add(members,{pc:entry.pc,tracks:captured});
+      if(receiving||sendingNow)add(members,{pc:entry.pc,tracks:captured,workers:feeders});
     }
     // D80.5: all these native peers belong to this one document/frame collector.
     // Never combine observations from another collector, document or relay port.
@@ -494,14 +699,14 @@
       for(let j=0;j<qualified.length;j++)if(qualified[j].pc===member.pc)endpoint=qualified[j];
       // Retain previously observed capture endpoints through mute/replacement
       // until a native terminal/new-session boundary, as in the same-PC path.
-      if(endpoint){if(member.tracks.length)endpoint.tracks=member.tracks}
+      if(endpoint){if(member.tracks.length||member.workers.length){endpoint.tracks=member.tracks;endpoint.workers=member.workers}}
       else if(qualified.length<64)add(qualified,member);
       else{
         // No room to qualify it: keep its endpoint as a teardown witness (once per peer) so the end of the
         // episode is never reported while its microphone is still live; with no room even for that, never report it.
         overflow=true;cohortQualified=false;
         let witness=null;for(let j=0;j<overflowQualified.length;j++)if(overflowQualified[j].pc===member.pc)witness=overflowQualified[j];
-        if(witness){if(member.tracks.length)witness.tracks=member.tracks}
+        if(witness){if(member.tracks.length||member.workers.length){witness.tracks=member.tracks;witness.workers=member.workers}}
         else if(overflowQualified.length<64)add(overflowQualified,member);
         else lostEndpoint=true;
       }
@@ -512,6 +717,5 @@
       receivedPeers,capturedSendingPeers,samePeerCount:overflow?0:samePeerCount,unverifiedMicSenderObserved:diagnostic.unverifiedMicSenderObserved,
       receivedVersion:received,sentVersion:sent,ended:terminal()});
   }
-  call(nativeInterval,timerTarget,[sample,1000]);
   collector=read;
-})();
+});

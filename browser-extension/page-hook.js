@@ -1,16 +1,29 @@
-(() => {
-  if (!window.RTCPeerConnection || globalThis.__cassiniPageHook) return;
+((install) => {
+  // MAIN-world capability lookups and installation can throw on page-owned proxies.
+  try { install(); } catch { /* Leave the hook unavailable in this frame. */ }
+})(() => {
+  "use strict";
+  if (globalThis.__cassiniPageHook) return;
+  const peerProperty = Object.getOwnPropertyDescriptor(window, "RTCPeerConnection");
+  const original = peerProperty?.value;
+  if (typeof original !== "function" || !peerProperty.writable) return;
+  const prototype = original.prototype;
+  const constructor = Object.getOwnPropertyDescriptor(prototype, "constructor");
+  if (!constructor?.configurable || typeof constructor.value !== "function") return;
   // Revision 2 excludes display-share audio from Me and gates sender mute on the render clock.
   // Revision 3 (0.2.28) follows microphone and display lineage through WebAudio, here and in the
   // document-start collector, so automatic recording works on pages that process the microphone.
   // The relay refuses an older hook still alive in a page opened before an update (reload required).
-  const hookRevision = 3;
-  globalThis.__cassiniPageHook = {protocol:1, revision:hookRevision};
+  // Revision 4 (0.2.43) requires microphone provenance for a Me source.
+  const hookRevision = 4;
   const peers = new Set(), closedPeers = new WeakSet();
-  const original = window.RTCPeerConnection;
   // Capture before wrapping: hook reads must never register peers recursively.
-  const methods = Object.fromEntries(["close", "getStats", "getReceivers", "getSenders", "getTransceivers", "createOffer", "createAnswer", "setLocalDescription", "setRemoteDescription", "addTrack", "addTransceiver"]
-    .map(name => [name, original.prototype[name]]));
+  const methods = Object.create(null);
+  for (const name of ["close", "getStats", "getReceivers", "getSenders", "getTransceivers", "createOffer", "createAnswer", "setLocalDescription", "setRemoteDescription", "addTrack", "addTransceiver"]) {
+    const property = Object.getOwnPropertyDescriptor(prototype, name);
+    if (!property?.writable || typeof property.value !== "function") return;
+    methods[name] = property.value;
+  }
   const getTransceivers = pc => Reflect.apply(methods.getTransceivers, pc, []);
   const getSenders = pc => Reflect.apply(methods.getSenders, pc, []);
   const closed = pc => closedPeers.has(pc) || pc.signalingState === "closed" || pc.connectionState === "closed";
@@ -62,16 +75,21 @@
     return sourceKeys.get(root);
   }
   const sourceRoot = track => sourceRoots.get(track) || track;
+  const senderSlots = new WeakMap();
+  const senderParameters = globalThis.RTCRtpSender?.prototype.getParameters;
   function sending(sender, pc) {
     const track = sender.track;
     if (!track || track.readyState !== "live" || !track.enabled || track.muted || closed(pc)) return false;
-    const transceiver = getTransceivers(pc).find(t => t.sender === sender);
+    const transceiver = senderSlots.get(sender) || getTransceivers(pc).find(t => t.sender === sender);
     if (transceiver && !["sendonly", "sendrecv"].includes(transceiver.currentDirection)) return false;
-    const encodings = sender.getParameters().encodings;
+    const encodings = (senderParameters ? Reflect.apply(senderParameters, sender, []) : sender.getParameters()).encodings;
     return !encodings?.length || encodings.some(e => e.active !== false);
   }
-  function rememberReceivers(pc) {
-    for (const {receiver} of getTransceivers(pc)) if (receiver?.track) {
+  function rememberReceivers(pc, slots = getTransceivers(pc)) {
+    for (const slot of slots) {
+      if (slot.sender) senderSlots.set(slot.sender, slot);
+      const receiver = slot.receiver;
+      if (!receiver?.track) continue;
       knownReceiverRoots.add(sourceRoot(receiver.track));
       receiverGeneration(receiver, pc);
     }
@@ -123,24 +141,57 @@
     return false;
   }
   // --- WebAudio & media lineage tracking ---
-  // WebAudio lineage, the same rules as the native collector's (rtc-evidence.js): a
-  // MediaStreamAudioDestinationNode output carries what its graph's sources reach through
-  // successful AudioNode connections. AudioParam modulation carries nothing.
+  // WebAudio and Worker pipeline lineage, matching the native collector's (rtc-evidence.js):
+  // a MediaStreamAudioDestinationNode output carries what its graph's sources reach through
+  // successful AudioNode connections (AudioParam modulation carries nothing), and an audio
+  // MediaStreamTrackGenerator carries what a dedicated Worker received via transferred
+  // MediaStreamTrackProcessor readables alongside that generator's writable.
   const capturedMicrophones = new WeakSet();
   const audioSources = new WeakMap(), audioInputs = new WeakMap(), audioOutputs = new WeakMap(), audioOutputTracks = new WeakMap();
+  const processorTracks = new WeakMap(), generatorSinks = new WeakMap(), workerSources = new WeakMap(), generatorWorkers = new WeakMap();
+  // A muted input can retain an existing span, but cannot open a mixed span or pass PCM.
+  function microphoneSource(track, existing) {
+    if (capturedDisplay(track)) return false;
+    if (capturedMicrophones.has(sourceRoot(track))) return true;
+    const reach = audioReach(track);
+    return !!(reach?.microphone || (existing && reach?.connectedMic));
+  }
   const isAudioNode = value => typeof AudioNode === "function" && value instanceof AudioNode;
   // A microphone overrides display exclusion only while it is live, enabled and unmuted, its
   // context renders, and it reaches the output through port 0 (output 0 into input 0), as in
   // the collector. Shared-screen audio counts through any port: excluding it errs toward safety.
   const audibleMicrophone = track => track?.readyState === "live" && track.enabled === true && track.muted !== true;
+  function workerReach(worker, depth, memo) {
+    if (depth > 8) return { microphone: false, connectedMic: false, display: true, preview: false };
+    if (memo.has(worker)) return memo.get(worker) || { microphone: false, connectedMic: false, display: false, preview: false };
+    memo.set(worker, null);
+    const reach = { microphone: false, connectedMic: false, display: false, preview: false };
+    const fed = workerSources.get(worker);
+    if (fed) {
+      for (const input of fed.tracks) {
+        const nested = audioReach(input, depth + 1, memo);
+        const inputRoot = sourceRoot(input);
+        if (input.readyState === "live" && (capturedMicrophones.has(inputRoot) || nested?.connectedMic)) reach.connectedMic = true;
+        if (audibleMicrophone(input) && (capturedMicrophones.has(inputRoot) || nested?.microphone)) reach.microphone = true;
+        if (capturedDisplay(input) || nested?.display) reach.display = true;
+        if (knownReceiverRoots.has(inputRoot) || knownLocalTracks.has(inputRoot) || nested?.preview) reach.preview = true;
+      }
+    }
+    memo.set(worker, reach);
+    return reach;
+  }
   function audioReach(track, depth = 0, memo = new Map()) {
-    const output = audioOutputTracks.get(sourceRoot(track)) || audioOutputTracks.get(track);
-    if (!output) return null;
+    const root = sourceRoot(track);
+    const output = audioOutputTracks.get(root) || audioOutputTracks.get(track);
+    if (!output) {
+      const worker = generatorWorkers.get(root) || generatorWorkers.get(track);
+      return worker ? workerReach(worker, depth, memo) : null;
+    }
     // A graph too deep or too wide to walk is unknown: treated as shared-screen audio, never Me.
     if (depth > 8) return { microphone: false, display: true };
     if (memo.has(output)) return memo.get(output) || { microphone: false, display: false };
     memo.set(output, null);
-    const reach = { microphone: false, display: false };
+    const reach = { microphone: false, connectedMic: false, display: false, preview: false };
     let running = false;
     try { running = output.context?.state === "running"; } catch {}
     // Walk twice: through every edge for display audio, through port-0 edges for microphones.
@@ -155,11 +206,19 @@
           // A stream source renders one of its tracks: it is a microphone only when every
           // track is an audible captured microphone, and display when any track is display.
           if (micPath) {
+            if (running && !source.element && tracks.length && tracks.every(input => input.readyState === "live" &&
+                (capturedMicrophones.has(sourceRoot(input)) || audioReach(input, depth + 1, memo)?.connectedMic))) reach.connectedMic = true;
             if (running && !source.element && tracks.length && tracks.every(input => audibleMicrophone(input) &&
                 (capturedMicrophones.has(sourceRoot(input)) || audioReach(input, depth + 1, memo)?.microphone))) reach.microphone = true;
           // Raw display reachability: a nested output's own microphone must not hide
           // shared-screen audio that a later splitter or port routes on alone.
-          } else if (tracks.some(input => capturedDisplay(input) || audioReach(input, depth + 1, memo)?.display)) reach.display = true;
+          } else {
+            for (const input of tracks) {
+              const nested = audioReach(input, depth + 1, memo);
+              if (capturedDisplay(input) || nested?.display) reach.display = true;
+              if (knownReceiverRoots.has(sourceRoot(input)) || knownLocalTracks.has(sourceRoot(input)) || nested?.preview) reach.preview = true;
+            }
+          }
         }
         for (const edge of audioInputs.get(queue[i]) || []) {
           if (micPath && (edge.output !== 0 || edge.input !== 0)) continue;
@@ -254,6 +313,102 @@
       return result;
     };
   }
+  const ownData = (value, key) => {
+    const entry = Object.getOwnPropertyDescriptor(value, key);
+    return entry && Object.prototype.hasOwnProperty.call(entry, "value") ? entry.value : undefined;
+  };
+  const readableLocked = Object.getOwnPropertyDescriptor(globalThis.ReadableStream?.prototype || {}, "locked")?.get;
+  const writableLocked = Object.getOwnPropertyDescriptor(globalThis.WritableStream?.prototype || {}, "locked")?.get;
+  const streamLocked = value => {
+    if (readableLocked) try { return Reflect.apply(readableLocked, value, []); } catch {}
+    if (writableLocked) try { return Reflect.apply(writableLocked, value, []); } catch {}
+    return typeof value?.locked === "boolean" ? value.locked : null;
+  };
+  const feedWorker = (worker, track) => {
+    let fed = workerSources.get(worker);
+    if (!fed) { fed = { tracks: [] }; workerSources.set(worker, fed); }
+    if (fed.tracks.includes(track)) return;
+    if (fed.tracks.length >= 16) fed.tracks = fed.tracks.filter(t => t.readyState !== "ended");
+    if (fed.tracks.length < 16) fed.tracks.push(track);
+  };
+  if (typeof globalThis.MediaStreamTrackProcessor === "function") {
+    globalThis.MediaStreamTrackProcessor = new Proxy(globalThis.MediaStreamTrackProcessor, {
+      construct(target, args, newTarget) {
+        const options = args.length > 0 ? args[0] : undefined;
+        if (options && (typeof options === "object" || typeof options === "function")) {
+          let track, size, read = false;
+          try { track = ownData(options, "track"); size = ownData(options, "maxBufferSize"); read = true; } catch {}
+          if (read && track !== undefined) {
+            const clean = Object.create(null);
+            clean.track = track;
+            if (size !== undefined) clean.maxBufferSize = size;
+            const processor = Reflect.construct(target, [clean], newTarget);
+            try {
+              if (track?.kind === "audio" && processor?.readable) processorTracks.set(processor.readable, track);
+            } catch {}
+            return processor;
+          }
+        }
+        return Reflect.construct(target, args, newTarget);
+      }
+    });
+  }
+  if (typeof globalThis.MediaStreamTrackGenerator === "function") {
+    globalThis.MediaStreamTrackGenerator = new Proxy(globalThis.MediaStreamTrackGenerator, {
+      construct(target, args, newTarget) {
+        const generator = Reflect.construct(target, args, newTarget);
+        try {
+          if (generator?.kind === "audio" && generator.writable) generatorSinks.set(generator.writable, generator);
+        } catch {}
+        return generator;
+      }
+    });
+  }
+  const workerPrototype = globalThis.Worker?.prototype;
+  if (typeof workerPrototype?.postMessage === "function") {
+    const workerPost = workerPrototype.postMessage;
+    workerPrototype.postMessage = function (...args) {
+      let callArgs = args, copy = null, before = null;
+      try {
+        const options = args.length > 1 ? args[1] : undefined;
+        let given;
+        if (Array.isArray(options)) given = options;
+        else if (options && typeof options === "object") {
+          given = ownData(options, "transfer");
+          if (!Array.isArray(given)) given = undefined;
+        }
+        const length = given ? ownData(given, "length") : undefined;
+        if (Number.isSafeInteger(length) && length >= 0 && length <= 256) {
+          const items = [];
+          let complete = true;
+          for (let i = 0; i < length; i++) {
+            const entry = Object.getOwnPropertyDescriptor(given, i);
+            if (!entry || !Object.prototype.hasOwnProperty.call(entry, "value")) { complete = false; break; }
+            items.push(entry.value);
+          }
+          if (complete) {
+            before = items.map(streamLocked);
+            const clean = Object.create(null);
+            clean.transfer = items;
+            callArgs = [args[0], Array.isArray(options) ? items : clean];
+            copy = items;
+          }
+        }
+      } catch { callArgs = args; copy = null; }
+      const result = Reflect.apply(workerPost, this, callArgs);
+      if (copy) try {
+        for (let i = 0; i < copy.length; i++) {
+          const item = copy[i];
+          if (before[i] !== false || streamLocked(item) !== true) continue;
+          const track = processorTracks.get(item);
+          if (track) { feedWorker(this, track); continue; }
+          const generator = generatorSinks.get(item);
+          if (generator) generatorWorkers.set(generator, this);
+        }
+      } catch {}
+      return result;
+    };
+  }
   const devices = navigator.mediaDevices;
   if (devices?.getUserMedia) {
     const getUserMedia = devices.getUserMedia;
@@ -283,7 +438,7 @@
         const from = this.getAudioTracks(), to = stream.getAudioTracks();
         if (from.length === to.length) from.forEach((track, index) => inherit(to[index], track));
         // Unpaired clones of a stream holding display audio must never become Me.
-        else if (from.some(isDisplayTrack)) to.forEach(track => knownDisplayTracks.add(track));
+        else if (from.some(track => isDisplayTrack(track))) to.forEach(track => knownDisplayTracks.add(track));
       } catch {}
       return stream;
     };
@@ -322,6 +477,7 @@
     if (closed(pc)) { retirePeer(pc); return; }
     if (peers.has(pc) || peerGenerations.has(pc)) return;
     peers.add(pc);
+    if (!samplingTimer) samplingTimer = setInterval(sampleEvidence, 1000);
     // Read-only observation cannot prove an unknown peer belongs to a later
     // in-page call. A new constructor or fresh applied remote description can.
     peerGenerations.set(pc, created || callGeneration === 0 ? callGeneration : null);
@@ -334,8 +490,9 @@
   window.RTCPeerConnection = new Proxy(original, {
     construct(target, args, newTarget) { const pc = Reflect.construct(target, args, newTarget); remember(pc, true); return pc; }
   });
+  Object.defineProperty(prototype, "constructor", {value:window.RTCPeerConnection, writable:true, configurable:true});
   if (window.webkitRTCPeerConnection === original) window.webkitRTCPeerConnection = window.RTCPeerConnection;
-  original.prototype.close = function (...args) {
+  prototype.close = function (...args) {
     retirePeer(this);
     const value = Reflect.apply(methods.close, this, args);
     discover();
@@ -344,7 +501,7 @@
   // Recovery for connections created by a cached constructor or before the extension loaded.
   for (const name of ["getStats", "getReceivers", "getSenders", "getTransceivers", "createOffer", "createAnswer", "setLocalDescription", "setRemoteDescription", "addTrack", "addTransceiver"]) {
     const method = methods[name];
-    original.prototype[name] = function (...args) {
+    prototype[name] = function (...args) {
       remember(this);
       const generation = callGeneration;
       const value = Reflect.apply(method, this, args);
@@ -427,6 +584,10 @@
   // peer may prove a real handoff before the old owners' grace expires.
   async function sampleEvidence() {
     const sourceCount = discover();
+    if (!peers.size && !latched && typeof clearInterval === "function") {
+      clearInterval(samplingTimer); samplingTimer = null;
+      resetEvidence(); return;
+    }
     const tick = { at: performance.now(), voters: new Set() };
     evidenceTicks.push(tick);
     if (evidenceTicks.length > 3) evidenceTicks.shift();
@@ -473,7 +634,7 @@
       discover();
     } finally { sampling = false; }
   }
-  setInterval(sampleEvidence, 1000);
+  let samplingTimer;
   // --- Capture session control ---
   let active = null, waitingHandshake = null;
   const emit = (token, value) => window.postMessage({ channel: "cassini-page", token, ...value }, "*");
@@ -522,14 +683,14 @@
         pending.then(() => state.sourceUpdates.delete(pending), () => state.sourceUpdates.delete(pending));
         return pending;
       };
-      const warn = (transient=false, sourceTrackId, message) => {
+      const warn = (transient=false, sourceTrackId, message, audioBlocked=false) => {
         const details = {};
         if (sourceTrackId) {
           const previous = state.warnings.get(sourceTrackId);
           message ||= previous?.message || "One track was interrupted and has a gap. The other tracks continue.";
-          if (previous?.message === message && previous.transient === transient) return;
-          state.warnings.set(sourceTrackId, {message, transient});
-          Object.assign(details, {sourceTrackId, message});
+          if (previous?.message === message && previous.transient === transient && previous.audioBlocked === audioBlocked) return;
+          state.warnings.set(sourceTrackId, {message, transient, audioBlocked});
+          Object.assign(details, {sourceTrackId, message, audioBlocked});
         }
         emit(state.token, { type: "warning", transient: transient === true, ...details });
       };
@@ -558,10 +719,10 @@
             }
             const sources = new Map(), roots = new Set(), localSenders = [];
             for (const pc of peers) {
-              rememberReceivers(pc);
-              for (const {receiver} of getTransceivers(pc)) if (receiver?.track) roots.add(sourceRoot(receiver.track));
+              const slots = getTransceivers(pc);
+              rememberReceivers(pc, slots);
               if (closed(pc)) { retirePeer(pc); continue; }
-              for (const transceiver of getTransceivers(pc)) {
+              for (const transceiver of slots) {
                 const receiver = transceiver.receiver;
                 const proof = receiver && packetProof.get(receiver);
                 if (connected(pc) && ["recvonly", "sendrecv"].includes(transceiver.currentDirection) && receiver?.track &&
@@ -570,8 +731,8 @@
                 }
               }
               for (const sender of getSenders(pc)) if (sender.track) {
-                if (isDisplayTrack(sender.track)) {
-                  roots.add(sourceRoot(sender.track));
+                if (!microphoneSource(sender.track, state.senderGroups.has(sender))) {
+                  if (isDisplayTrack(sender.track)) roots.add(sourceRoot(sender.track));
                   continue;
                 }
                 knownLocalTracks.add(sender.track);
@@ -606,7 +767,7 @@
               // The microphone each other sender of a group sends now (or resumes after a null mute).
               const otherMics = candidate => [...candidate.owners].flatMap(([other, owner]) => {
                 const track = other.track || owner.track;
-                return other === sender || !track || track.readyState === "ended" || isDisplayTrack(track) || closed(owner.pc) ? [] : [sourceRoot(track)];
+                return other === sender || !track || track.readyState === "ended" || !microphoneSource(track, true) || closed(owner.pc) ? [] : [sourceRoot(track)];
               });
               let group = null;
               for (const candidate of state.localGroups) {
@@ -624,7 +785,7 @@
             // leaves its source only when its peer closes or its last track ends.
             for (const group of state.localGroups) {
               for (const [sender, owner] of group.owners)
-                if (owner.track.readyState === "ended" || isDisplayTrack(owner.track) || closed(owner.pc) || state.senderGroups.get(sender) !== group) {
+                if (owner.track.readyState === "ended" || !microphoneSource(owner.track, true) || (sender.track && sender.track !== owner.track) || closed(owner.pc) || state.senderGroups.get(sender) !== group) {
                   group.owners.delete(sender);
                   if (state.senderGroups.get(sender) === group) state.senderGroups.delete(sender);
                 }
@@ -643,7 +804,7 @@
               if (media.srcObject instanceof MediaStream) {
                 for (const track of media.srcObject.getAudioTracks()) {
                   // A removed sender or display-share preview must not reappear as standalone page media.
-                  if (!roots.has(sourceRoot(track)) && !knownReceiverRoots.has(sourceRoot(track)) && !knownLocalTracks.has(sourceRoot(track)) && !isDisplayTrack(track) &&
+                  if (!roots.has(sourceRoot(track)) && !knownReceiverRoots.has(sourceRoot(track)) && !knownLocalTracks.has(sourceRoot(track)) && !isDisplayTrack(track) && !audioReach(track)?.preview &&
                       (!trackGenerations.has(sourceRoot(track)) || trackGenerations.get(sourceRoot(track)) === callGeneration)) {
                     trackGenerations.set(sourceRoot(track), callGeneration);
                     sources.set(track, { kind: "media", root: sourceRoot(track) });
@@ -658,7 +819,11 @@
               // another Me source) restarts under that source: an old recorder keeps its old identity.
               const owner = sources.get(track);
               const moved = owner && state.recordsByTrack.get(track)?.sourceTrackId !== sourceKey(owner.root || sourceRoot(track));
-              if (track.readyState === "ended" || !owner || recorder.failed || moved) { await recorder.stop(track.readyState === "ended" ? "ended" : "replaced").catch(error => { if (!recorder.failed) warn(error); }); state.tracks.delete(track); }
+              if (track.readyState === "ended" || !owner || recorder.failed || moved) {
+                try { await recorder.stop(track.readyState === "ended" ? "ended" : "replaced"); }
+                catch (error) { if (!recorder.failed) sourceFailed(state.recordsByTrack.get(track), error.message); }
+                state.tracks.delete(track);
+              }
             }
             for (const [track, metadata] of sources) {
               if (state.stopping) break;
@@ -667,6 +832,7 @@
               const enabled = () => {
                 if (!track.enabled || track.muted) return false;
                 if (!metadata.owners) return true;
+                if (!microphoneSource(track, false)) return false;
                 for (const [sender, owner] of metadata.owners)
                   if (sender.track && sourceRoot(sender.track) === sourceRoot(track) && sending(sender, owner.pc)) return true;
                 return false;
@@ -686,7 +852,7 @@
               const recorder = await capture({ stream: new MediaStream([track]), id, sourceTrackId,
                 reportOutcomes: message.sourceOutcomes === true, nextSpanId, live: () => track.readyState === "live",
                 label: record.label, labelSource: record.labelSource, kind: metadata.kind, enabled,
-                origin: message.origin, workletURL: message.workletURL, send, getSharedContext: () => state.context ??= new AudioContext({ sampleRate: 48000 }), warn: (message, details) => details?.kind === "recovered" ? recovered(record.sourceTrackId) : warn(details?.kind === "retry", record.sourceTrackId, message),
+                origin: message.origin, workletURL: message.workletURL, send, getSharedContext: () => state.context ??= new AudioContext({ sampleRate: 48000 }), warn: (message, details) => details?.kind === "recovered" ? recovered(record.sourceTrackId) : warn(details?.kind === "retry", record.sourceTrackId, message, details?.audioBlocked),
                 fail: message => sourceFailed(record, message) });
               state.tracks.set(track, recorder);
               } catch (error) { if (!intentional(error)) { state.refusedTracks.add(track); sourceFailed(record); } }
@@ -722,4 +888,5 @@
       }
     }
   });
-})();
+  globalThis.__cassiniPageHook = {protocol:1, revision:hookRevision};
+});

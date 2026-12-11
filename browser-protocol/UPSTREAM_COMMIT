@@ -1,26 +1,26 @@
-tree 0a8d4359f2071afc5492fc1d571b1250d86ddf9a
-parent e6849ed496d1b0fe4f0f59cd75791e95b259b272
-parent 8ba38ef3fe5c93ae99f2b7cea67ff41158320b86
-author Silvio Tomatis <silviot@gmail.com> 1796349647 +0100
-committer GitHub <noreply@github.com> 1796349647 +0100
+tree 213b9265cdb6be0cc4bc4d4b13f4893e6faef202
+parent 037a4ebc486df369e5ac23e6889ddffbcf5c2301
+parent 4eabd58b8eb41c050cf186ae2c940ead28aa80e1
+author Silvio Tomatis <silviot@gmail.com> 1797003563 +0100
+committer GitHub <noreply@github.com> 1797003563 +0100
 gpgsig -----BEGIN PGP SIGNATURE-----
  
- wsFcBAABCAAQBQJrEh7PCRC1aQ7uu5UhlAAASS0QABJ8yAWSTWrSfEb0nxK3Gf0x
- 5s0LG1bjpsQIhvESf2MMIERRCSKOcIosr0rN8VrLZz3w3zluI0oCuhE1iaZupICl
- MsN+mdoQvXC8pY/EW7UkixUCpOYRuznwoSqhnf17OfafOmGxPMojTSYb2tl8ylU4
- 632qAbKzBudJypQTWM3a+MDmkpYZoVPTsvFsdNvWXZ2jK4tRtWoY/WofL6FrveEI
- LwRjG90iY38wGE3MobxwWXN4cE/CUbNbUyQptQoBeBdojDky5GPb311yHaA5RZ/W
- c8BIlRWHKuhtGZixHFCWsUNniwfs9AL/GZEbocrWcaDDIE4TwL2ehF7l6naTY0qE
- Y+6SDYD7cL10j5Q5lQTVF+LAzc/TVj0dNRKaJDE2UgzV0H/TCy9pW6MkotAeaRKr
- Pgt5/N1eWrNIWeRfbJGseJTmsMr4mdVEmhH28JGGDXxJX3+mvzf02pdHwtTo0+w5
- 9A+bcmTV9lMCWMG6eWpefOAZtEn7oLSDtUx4tev4OTWn250w7fXQIPGVRJtW18XB
- 5E1YrvFHonrpi/CFW7nE1BxXeC2nq5s02g+5BiVrkfLozB22MVRNVSGJneuyzaaG
- BYc3ktLMeo/FyhItBoGAnjAJY7DS+T9bGO5mYp2S1BagCP829YYaIQOfI5g0bj6C
- yYite19sBh5T/1VFoKN3
- =iHjB
+ wsFcBAABCAAQBQJrHBkrCRC1aQ7uu5UhlAAAXk0QAF54ZYO3c5n9RAPNw9aGOxRI
+ 2MjatK1vUB+0/2GR+tvHl02PEhHSOv/xyslXXdbs4CzcVuZIV18s1X3z9cwhlS+L
+ 5a35viXtsJhsTfG4jcEX7si+eHmJRxJm1CTJKobdkFL64B8u83oWr7uRK31hzNPu
+ +SbYiesY+oAd8unX/2xjKJag/kbk9RkyyDHmhDtIGGPHVtgfRD2LSHZJb2JTjC2z
+ 02PRL6u1PP0MMK4nY/AIndl54kkmNA6xvCP9ve+EAtNp4jWat4Nt86zmH5JTWL2i
+ QyZmMMg/uQak/xhDOqVd9qIhsAJazg/tgKDTz0BbHos4gWNPw40TlwA7FJ/pz1i0
+ jIVmHdU51nj8m+7SorYPT3N6gNoNmeZPV0nbuYShPor+kU3KVBTIeLhjhMOMyW+3
+ ck1JnqAGPK4zRjHkM76xpJGyj4LvbsKRc46lbSIEPF8/Tu1DIdGIEzH0d309oI2c
+ Ll2/Qd8QA0uJnGGceDsI/XyDWkwSSXZsBEanzSHyUVQHENAk0xc2sMQDmrqMaa1e
+ tDrhuytdV3n+At28d6HYU8HgqialKzAlFO0eKDQFmyjtggrdLp4WOWQVDRoFSycA
+ uuByY/GFBpBvcg8mdJRuY160Ppq5EF7tsgl53PRk3QkDOzi3GduWz6C7XTGCq6aY
+ RXUTrxWox5DWPcD2gkQA
+ =JadJ
  -----END PGP SIGNATURE-----
  
 
-Merge pull request #119 from codemyriad/participate/d-1266
+Merge pull request #131 from codemyriad/participate/d-1387-silence-gate
 
-Sync vendored cassini-ux pin to current main (D-1266)
+Gate Talk recovery silence on fresh hold renewals and withdrawal, not a 40 s sleep

@@ -28,7 +28,7 @@ function fixture() {
   const discover=()=>listeners.forEach(fn=>fn({isTrusted:true,source:window,data:{channel:'cassini-control',type:'discover'}}));
   const state=()=>JSON.parse(JSON.stringify(messages.at(-1)));
   const advance=ms=>{now+=ms;for(const [key,timer]of timeouts)if(timer.at<=now){timeouts.delete(key);timer.fn();}};
-  async function tick(){advance(1000);await timers[0]();}
+  async function tick(){advance(1000);await timers[0]?.();}
   function peer(count=1){const pc=new window.RTCPeerConnection();pc.connectionState='connected';
     pc.receivers=Array.from({length:count},()=>receiver());return pc;}
   return {window,messages,timers,discover,state,tick,peer,advance,timeouts,cachedPeer:()=>new Peer()};

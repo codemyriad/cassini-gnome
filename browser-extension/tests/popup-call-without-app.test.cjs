@@ -113,3 +113,37 @@ test('only the popup preview reads before binding; a publishing round reads an u
     assert.equal(page.reads-before,2,'the popup check still learns the generations before binding');
   }finally{app.close()}
 });
+
+test('finalized verified callSignals transitions refresh an open popup without re-reading the page',async()=>{
+  let state={...raw(),cohortQualified:false,capturedSendingPeers:0,samePeerCount:0,sentVersion:0};
+  const {app,page}=await scriptedTab(()=>state);
+  try{
+    const popupPort={name:'cassini-popup',sender:{id:'extension',url:app.chrome.runtime.getURL('popup.html')},
+      messages:[],postMessage(m){this.messages.push(m)},onDisconnect:{addListener(){}}};
+    app.chrome.runtime.onConnect.emit(popupPort);
+    // Open popup while unverified (muted): caches unknown.
+    assert.equal((await rpc(app,{tabId:2,fresh:true})).tabEvidence.callEvidence.state,'unknown');
+    popupPort.messages.length=0;
+    app.api.genericProducer.identity=()=>'profile-1';
+    // Qualifying evidence returns: background publishes active and notifies the open popup.
+    state={...raw(),receivedVersion:4,sentVersion:4};
+    const snap1=await app.api.genericProducer.snapshot({verified:true,epoch:1,configurationEpoch:1});
+    app.api.appControl.signalFinalize(snap1,{verified:true});
+    assert.equal(popupPort.messages.length,1,'state transition unknown->active notifies open popup once');
+    const readsBefore=page.reads;
+    const afterActive=await rpc(app,{tabId:2});
+    assert.equal(page.reads,readsBefore,'popup refresh reads mirrored worker state without touching the page');
+    assert.equal(afterActive.tabEvidence.callEvidence.state,'active');
+    // An unchanged active renewal must not spam popup change notices.
+    state={...raw(),receivedVersion:5,sentVersion:5};
+    const snap2=await app.api.genericProducer.snapshot({verified:true,epoch:1,configurationEpoch:1});
+    app.api.appControl.signalFinalize(snap2,{verified:true});
+    assert.equal(popupPort.messages.length,1,'unchanged active renewal does not spam popup notifications');
+    // Withdrawal back to unknown notifies the open popup again.
+    state={...raw(),cohortQualified:false,capturedSendingPeers:0,samePeerCount:0,receivedVersion:6,sentVersion:5};
+    const snap3=await app.api.genericProducer.snapshot({verified:true,epoch:1,configurationEpoch:1});
+    app.api.appControl.signalFinalize(snap3,{verified:true});
+    assert.equal(popupPort.messages.length,2,'state transition active->unknown notifies open popup');
+    assert.equal((await rpc(app,{tabId:2})).tabEvidence.callEvidence.state,'unknown');
+  }finally{app.close()}
+});

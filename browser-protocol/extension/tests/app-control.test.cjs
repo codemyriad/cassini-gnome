@@ -61,8 +61,9 @@ for (const phase of ['discovery', 'inventory']) test('app control: lifecycle sta
     const started = await app.command({ type:'command', requestId:'record', action:'start', tabId:2, mode:'tracks', independent:true, keepOnNavigation:true });
     assert.equal(started.ok,true); await app.api.appControl.publishing;
     const gate = new Promise(resolve => { release=resolve; }); let entered=false;
-    const key = phase === 'discovery' ? 'query' : 'get', lookup = app.chrome.tabs[key];
-    app.chrome.tabs[key] = async (...args) => { entered=true; await gate; return lookup(...args); };
+    const target = phase === 'discovery' ? app.api.appControl : app.chrome.tabs;
+    const key = phase === 'discovery' ? 'connected' : 'get', lookup = target[key];
+    target[key] = async (...args) => { entered=true; await gate; return lookup.apply(target,args); };
     app.ports.at(-1).disconnect();
     app.chrome.alarms.onAlarm.emit({name:'cassini-app-control'});
     await until(()=>entered);

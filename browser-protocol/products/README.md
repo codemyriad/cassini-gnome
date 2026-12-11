@@ -6,7 +6,7 @@ behavior is an observation to record, not something inferred from the topology f
 Chromium is the current target (Chrome 116 minimum).
 
 Use the exact popup buttons **Start recording**, **Record the whole tab instead**, and **Stop recording**.
-Each recording creates `~/Music/Cassini/Recording-<UUID>/`; copy the path shown in the popup.
+Each recording creates `~/Music/Cassini/Recording-<UUID>/`; record the saved folder path from the Cassini Library.
 Retain that folder. After Stop, attach session.json and the output of
 `python3 conformance/summarize.py /absolute/Recording-UUID --tones 440,880` to a result
 using TEMPLATE.md. Copy sanitized handwritten results into results/; generated CI model

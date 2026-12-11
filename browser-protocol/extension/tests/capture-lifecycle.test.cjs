@@ -143,7 +143,7 @@ test('production page quota survives seventy real worklet failures and then reco
  const fixture=require('./support/page-capture-harness.cjs'),time=clock();let attempts=0;
  class FlakyContext extends Context {constructor(){super();this.audioWorklet.addModule=async()=>{if(++attempts<=70)throw Error('generated initial worklet failure')}}}
  await fixture(async f=>{
-  f.peer.senders=[{track:{id:'mic',label:'Microphone',kind:'audio',readyState:'live',enabled:true,muted:false},getParameters:()=>({encodings:[]})}];
+  f.peer.senders=[{track:(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0],getParameters:()=>({encodings:[]})}];
   await f.start('seventy-initial-failures',{sourceOutcomes:true});
   for(let i=0;i<70;i++)await time.advance(retryDelay(i));
   assert.equal(attempts,71);assert.equal(nodes.length,1);
@@ -167,7 +167,7 @@ test('a real allocation limit is terminal for that track with no thirty-second r
 test('a refused live track is terminal and rescans never reattach or re-warn it',async()=>mocked(async({capture,Context})=>{
  const fixture=require('./support/page-capture-harness.cjs'),time=clock();
  await fixture(async f=>{
-  f.peer.senders=[{track:{id:'mic',label:'Microphone',kind:'audio',readyState:'live',enabled:true,muted:false},getParameters:()=>({encodings:[]})}];
+  f.peer.senders=[{track:(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0],getParameters:()=>({encodings:[]})}];
   await f.start('refused',{sourceOutcomes:true});assert.equal(f.captures[0].recorder.failed,true);
   const warnings=f.messages.filter(m=>m.type==='warning').length;assert.equal(warnings,1);
   for(let i=0;i<5;i++)await f.scan();
@@ -180,7 +180,7 @@ test('Stop retains a source still retrying before its first track was opened',as
  const fixture=require('./support/page-capture-harness.cjs'),time=clock();
  class Unavailable extends Context {constructor(){super();this.audioWorklet.addModule=async()=>{throw Error('generated initial attach failure')}}}
  await fixture(async f=>{
-  f.peer.senders=[{track:{id:'mic',label:'Microphone',kind:'audio',readyState:'live',enabled:true,muted:false},getParameters:()=>({encodings:[]})}];
+  f.peer.senders=[{track:(await f.navigator.mediaDevices.getUserMedia({audio:true})).getAudioTracks()[0],getParameters:()=>({encodings:[]})}];
   await f.start('unrecovered',{sourceOutcomes:true});assert.equal(f.captures[0].recorder.state,'retrying');await f.stop();
   const records=f.messages.filter(m=>m.type==='packet'&&m.packet.type==='sources').flatMap(m=>m.packet.discoveredSources);
   assert.equal(records.at(-1).failed,true);assert.equal(time.timers.size,0);
@@ -399,3 +399,24 @@ test('sources without a sender gate keep their PCM and schedule no mute poll',as
  nodes[0].port.onmessage({data:{pcm:new Int16Array(8192).fill(1000).buffer,frame:0}});await tick();
  assert.deepEqual(zeroSpans(samplesOf(packets)[0]),[]);await recorder.stop();
 }));
+
+test('Stop waits for an in-flight offscreen Start and releases its stream',async()=>{
+  let handle, finishCapture, stopped=false, released=false;
+  const track={addEventListener(){},stop(){released=true}};
+  const vm=require('node:vm');
+  const context={
+    chrome:{runtime:{onMessage:{addListener(fn){handle=fn}}}},
+    navigator:{mediaDevices:{async getUserMedia(){return {getTracks:()=>[track]}}}},
+    capture:()=>new Promise(resolve=>{finishCapture=resolve}),
+    crypto:{randomUUID:()=>'span'},URL,location:{href:'chrome-extension://extension/offscreen.html'}
+  };
+  const source=fs.readFileSync(path.join(__dirname,'../offscreen.js'),'utf8');
+  vm.runInNewContext(source.replace(/^import .*\n/,''),context);
+  const request=type=>new Promise(resolve=>handle({target:'offscreen',type},null,resolve));
+  const start=request('start'),stop=request('stop');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(released,false);
+  finishCapture({async stop(){stopped=true}});
+  await Promise.all([start,stop]);
+  assert.equal(stopped,true);assert.equal(released,true);
+});

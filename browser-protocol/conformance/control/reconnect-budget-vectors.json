@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "constants": {"CHURN_WINDOW":60000,"CHURN_LIMIT":3,"HEALTHY_AFTER":60000,"HOLD_BASE":30000,"HOLD_MAX":300000},
+  "note": "D-1401 churn budget, for extension control reconnects. Wall-clock milliseconds; the record is persisted so it survives process and MV3 worker restarts. A step with `ended` records a connection that ended at atMs after living `ended` ms; a step with `check` reloads the persisted record (or `stored`, when given) and asks how long the next attempt must wait. `expect` is that hold in ms from atMs (0: the budget allows an attempt now; the ordinary 1-30 s retry still applies). A lifetime >= HEALTHY_AFTER clears the budget. CHURN_LIMIT short ends within CHURN_WINDOW (an end exactly CHURN_WINDOW old no longer counts) trip it; once tripped every short end holds HOLD_BASE doubling to HOLD_MAX, until a healthy connection or HEALTHY_AFTER of quiet after the last hold ended. A check clamps a hold that a backwards clock left longer than HOLD_MAX and persists the clamped record (a later check reloads it); ends in the future do not count; a missing or malformed record is a fresh budget.",
+  "cases": [
+    {"name":"three-short-ends-in-a-minute-trip-the-budget", "steps":[
+      {"atMs":1000000,"ended":500,"expect":0},
+      {"atMs":1001500,"ended":500,"expect":0},
+      {"atMs":1003500,"ended":500,"expect":30000}
+    ]},
+    {"name":"every-later-short-end-doubles-the-hold-up-to-five-minutes", "steps":[
+      {"atMs":1000000,"ended":400,"expect":0},
+      {"atMs":1000400,"ended":400,"expect":0},
+      {"atMs":1000800,"ended":400,"expect":30000},
+      {"atMs":1031000,"ended":200,"expect":60000},
+      {"atMs":1092000,"ended":1000,"expect":120000},
+      {"atMs":1213000,"ended":1000,"expect":240000},
+      {"atMs":1454000,"ended":1000,"expect":300000},
+      {"atMs":1755000,"ended":1000,"expect":300000}
+    ]},
+    {"name":"a-healthy-connection-clears-the-budget", "steps":[
+      {"atMs":1000000,"ended":100,"expect":0},
+      {"atMs":1001000,"ended":100,"expect":0},
+      {"atMs":1002000,"ended":100,"expect":30000},
+      {"atMs":1092000,"ended":60000,"expect":0},
+      {"atMs":1093000,"ended":100,"expect":0},
+      {"atMs":1094000,"ended":100,"expect":0},
+      {"atMs":1095000,"ended":100,"expect":30000}
+    ]},
+    {"name":"just-under-healthy-is-still-short", "steps":[
+      {"atMs":1000000,"ended":59999,"expect":0},
+      {"atMs":1001000,"ended":59999,"expect":0},
+      {"atMs":1002000,"ended":59999,"expect":30000}
+    ]},
+    {"name":"an-end-a-full-window-old-no-longer-counts", "steps":[
+      {"atMs":1000000,"ended":100,"expect":0},
+      {"atMs":1030000,"ended":100,"expect":0},
+      {"atMs":1060000,"ended":100,"expect":0},
+      {"atMs":1089999,"ended":100,"expect":30000}
+    ]},
+    {"name":"a-slow-duel-every-32-seconds-is-not-held", "steps":[
+      {"atMs":1000000,"ended":31000,"expect":0},
+      {"atMs":1032000,"ended":31000,"expect":0},
+      {"atMs":1064000,"ended":31000,"expect":0},
+      {"atMs":1096000,"ended":31000,"expect":0},
+      {"atMs":1128000,"ended":31000,"expect":0}
+    ]},
+    {"name":"the-hold-survives-a-restart", "steps":[
+      {"atMs":1000000,"ended":0,"expect":0},
+      {"atMs":1000001,"ended":0,"expect":0},
+      {"atMs":1000002,"ended":0,"expect":30000},
+      {"atMs":1010002,"check":true,"expect":20000},
+      {"atMs":1030001,"check":true,"expect":1},
+      {"atMs":1030002,"check":true,"expect":0},
+      {"atMs":1031000,"ended":0,"expect":60000}
+    ]},
+    {"name":"quiet-after-the-hold-forgets-the-strikes", "steps":[
+      {"atMs":1000000,"ended":100,"expect":0},
+      {"atMs":1001000,"ended":100,"expect":0},
+      {"atMs":1002000,"ended":100,"expect":30000},
+      {"atMs":1091999,"ended":100,"expect":60000},
+      {"atMs":1211999,"ended":100,"expect":0}
+    ]},
+    {"name":"a-backwards-clock-cannot-stretch-a-hold", "steps":[
+      {"atMs":1000000,"check":true,"stored":{"ends":[9000000,9000001,9000002],"strikes":4,"notBefore":9240002},"expect":300000},
+      {"atMs":1100000,"check":true,"expect":200000},
+      {"atMs":1300000,"check":true,"expect":0},
+      {"atMs":1300001,"ended":0,"expect":300000}
+    ]},
+    {"name":"ends-from-the-future-do-not-count", "steps":[
+      {"atMs":1000000,"check":true,"stored":{"ends":[5000000,5000001],"strikes":0,"notBefore":0},"expect":0},
+      {"atMs":1000001,"ended":0,"expect":0},
+      {"atMs":1000002,"ended":0,"expect":0},
+      {"atMs":1000003,"ended":0,"expect":30000}
+    ]},
+    {"name":"a-malformed-record-is-a-fresh-budget", "steps":[
+      {"atMs":1000000,"check":true,"stored":"tampered","expect":0},
+      {"atMs":1000000,"check":true,"stored":{"ends":[1.5],"strikes":0,"notBefore":0},"expect":0},
+      {"atMs":1000000,"check":true,"stored":{"ends":[],"strikes":-1,"notBefore":2000000},"expect":0},
+      {"atMs":1000000,"check":true,"stored":{"ends":[],"strikes":true,"notBefore":2000000},"expect":0},
+      {"atMs":1000000,"check":true,"stored":{"ends":[],"strikes":1,"notBefore":"2000000"},"expect":0},
+      {"atMs":1000001,"ended":0,"expect":0}
+    ]}
+  ]
+}

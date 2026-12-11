@@ -1,0 +1,265 @@
+{
+ "rule": "SPEC-CONTROL.md, Received-media hold (extension 0.2.42, D-1279)",
+ "note": "One captured-microphone sendrecv peer, sampled once per second. Each tick adds receive/send packets to the inbound/outbound audio counters; age is the report timestamp age in ms; gapMs is extra time before the tick. expect is the collector's cohortQualified after that tick. Proof without a renewing sample still expires PROGRESS_AGE_MS after its last observation. Optional per-tick connection (peer connection state) and direction (transceiver currentDirection) apply before that tick and persist until changed.",
+ "constants": {
+  "RECEIVE_HOLD_MS": 30000,
+  "PROGRESS_AGE_MS": 2500,
+  "BURST_PACKETS": 10
+ },
+ "vectors": [
+  {
+   "name": "teams-remote-silence-after-burst-holds",
+   "ticks": [
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": false
+    },
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": true
+    },
+    {
+     "repeat": 29,
+     "receive": 0,
+     "send": 5,
+     "expect": true
+    }
+   ]
+  },
+  {
+   "name": "hold-expires-30s-after-last-burst-then-2500ms-withdrawal",
+   "ticks": [
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": false
+    },
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": true
+    },
+    {
+     "repeat": 32,
+     "receive": 0,
+     "send": 5,
+     "expect": true
+    },
+    {
+     "receive": 0,
+     "send": 5,
+     "expect": false
+    },
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": true
+    }
+   ]
+  },
+  {
+   "name": "stray-packets-never-arm-hold",
+   "ticks": [
+    {
+     "receive": 3,
+     "send": 20,
+     "expect": false
+    },
+    {
+     "receive": 3,
+     "send": 20,
+     "expect": true
+    },
+    {
+     "repeat": 2,
+     "receive": 0,
+     "send": 5,
+     "expect": true
+    },
+    {
+     "repeat": 2,
+     "receive": 0,
+     "send": 5,
+     "expect": false
+    }
+   ]
+  },
+  {
+   "name": "stale-report-breaks-hold",
+   "ticks": [
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": false
+    },
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": true
+    },
+    {
+     "receive": 0,
+     "send": 5,
+     "receiverAge": 4000,
+     "expect": true
+    },
+    {
+     "receive": 0,
+     "send": 5,
+     "expect": true
+    },
+    {
+     "repeat": 3,
+     "receive": 0,
+     "send": 5,
+     "expect": false
+    }
+   ]
+  },
+  {
+   "name": "missed-sample-breaks-hold",
+   "ticks": [
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": false
+    },
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": true
+    },
+    {
+     "gapMs": 3000,
+     "receive": 0,
+     "send": 5,
+     "expect": false
+    },
+    {
+     "repeat": 2,
+     "receive": 0,
+     "send": 5,
+     "expect": false
+    }
+   ]
+  },
+  {
+   "name": "hold-never-renews-a-silent-microphone",
+   "ticks": [
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": false
+    },
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": true
+    },
+    {
+     "receive": 0,
+     "send": 0,
+     "expect": true
+    },
+    {
+     "receive": 0,
+     "send": 0,
+     "expect": true
+    },
+    {
+     "receive": 0,
+     "send": 0,
+     "expect": false
+    }
+   ]
+  },
+  {
+   "name": "disconnected-for-one-sample-needs-new-burst",
+   "ticks": [
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": false
+    },
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": true
+    },
+    {
+     "receive": 0,
+     "send": 5,
+     "expect": true
+    },
+    {
+     "connection": "disconnected",
+     "receive": 0,
+     "send": 5,
+     "expect": false
+    },
+    {
+     "connection": "connected",
+     "repeat": 10,
+     "receive": 0,
+     "send": 5,
+     "expect": false
+    },
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": true
+    },
+    {
+     "receive": 0,
+     "send": 5,
+     "expect": true
+    }
+   ]
+  },
+  {
+   "name": "receive-direction-removed-for-one-sample-needs-new-burst",
+   "ticks": [
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": false
+    },
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": true
+    },
+    {
+     "receive": 0,
+     "send": 5,
+     "expect": true
+    },
+    {
+     "direction": "sendonly",
+     "receive": 0,
+     "send": 5,
+     "expect": false
+    },
+    {
+     "direction": "sendrecv",
+     "repeat": 10,
+     "receive": 0,
+     "send": 5,
+     "expect": false
+    },
+    {
+     "receive": 20,
+     "send": 20,
+     "expect": true
+    },
+    {
+     "receive": 0,
+     "send": 5,
+     "expect": true
+    }
+   ]
+  }
+ ]
+}

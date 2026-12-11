@@ -137,7 +137,7 @@ export async function run({context, call, join, record, recording, samples, powe
   // D33: the same tab returns on its retained native connection. It must
   // restore browser PCM, keeping the folder and the original microphone WAV.
   await first.meeting.click('#join');
-  await first.meeting.evaluate(async () => {document.title = 'Fallback browser meeting'; await window.join(440);});
+  await first.meeting.evaluate(async () => {document.title = 'Fallback browser meeting'; await window.join(440, 'processed');});
   await first.remote.evaluate(async () => {meeting.pc.close(); await window.join(880);});
   const offer = await first.meeting.evaluate(async () => {
    await meeting.pc.setLocalDescription(await meeting.pc.createOffer()); return meeting.description();

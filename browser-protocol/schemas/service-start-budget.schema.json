@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Browser service start budget",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "admissionsMs", "holdMs", "holdUntilMs", "pending"],
+  "properties": {
+    "version": {"const": 1},
+    "admissionsMs": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/time"}},
+    "holdMs": {"$ref": "#/$defs/hold"},
+    "holdUntilMs": {"$ref": "#/$defs/time"},
+    "pending": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["admittedAtMs", "shortHoldMs"],
+          "properties": {
+            "admittedAtMs": {"$ref": "#/$defs/time"},
+            "shortHoldMs": {"$ref": "#/$defs/hold"}
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "time": {"type": "integer", "minimum": 0},
+    "hold": {"enum": [0, 30000, 60000, 120000, 240000, 300000]}
+  }
+}

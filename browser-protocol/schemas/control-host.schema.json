@@ -35,7 +35,8 @@
           "items": {
             "enum": [
               "call-signals-v1",
-              "verified-auto-admission-v1"
+              "verified-auto-admission-v1",
+              "calls-v2"
             ]
           },
           "allOf": [
@@ -50,8 +51,19 @@
                   "const": "call-signals-v1"
                 }
               }
+            },
+            {
+              "if": {
+                "contains": {
+                  "const": "calls-v2"
+                }
+              },
+              "then": {
+                "maxItems": 1
+              }
             }
-          ]
+          ],
+          "$comment": "calls-v2 (D-1441) is exclusive: it is configured alone, never with the D74/D80.3 pair it replaces."
         }
       },
       "required": [
