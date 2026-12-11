@@ -255,7 +255,7 @@ def test_quit_generation_rejects_a_late_application_lease_and_resume_allows_new_
         stream = connection.makefile("rwb")
         leases.append((connection, stream))
         send_packet(stream, dict(role="application", active=True, generation=generation))
-        assert read_packet(stream) == dict(ready=True, protocol=2)
+        assert read_packet(stream) == dict(ready=True, protocol=3)
 
     try:
         request("configure", path=path, autoRecord=True)

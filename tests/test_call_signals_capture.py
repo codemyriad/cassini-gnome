@@ -366,7 +366,7 @@ def test_application_readiness_gates_system_start(signals):
     try:
         with lease.makefile("rwb") as wire:
             send_packet(wire, dict(role="application", active=True, generation=1))
-            assert read_packet(wire) == dict(ready=True, protocol=2)
+            assert read_packet(wire) == dict(ready=True, protocol=3)
         capture = d.started()
         assert {kind for kind in capture.native_taps} == {"microphone", "system"}
     finally:
@@ -772,7 +772,7 @@ def test_a_mixed_audio_recording_keeps_strict_proof_until_its_call_ends(signals,
         lease = connect(d.path)
         lease_wire = lease.makefile("rwb")
         send_packet(lease_wire, dict(role="application", active=True, generation=1))
-        assert read_packet(lease_wire) == dict(ready=True, protocol=2)
+        assert read_packet(lease_wire) == dict(ready=True, protocol=3)
     request("configure", path=d.path, autoRecord=True)
     p = d.open()  # Strict proof negotiated: automatic recording can admit.
     d.report(p, [call()])

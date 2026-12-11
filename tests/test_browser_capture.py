@@ -875,7 +875,7 @@ def test_lost_audio_acknowledgement_falls_back_to_system_without_native_mic(serv
     monkeypatch.setattr(browser_service, "send_packet", blocked_ack)
     actor.start()
     try:
-        assert browser_service.read_packet(peer_stream) == dict(ready=True, protocol=2, identity=service.identity)
+        assert browser_service.read_packet(peer_stream) == dict(ready=True, protocol=3, identity=service.identity)
         send(
             peer_stream,
             dict(

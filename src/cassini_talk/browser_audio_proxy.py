@@ -7,6 +7,7 @@ import socket
 import threading
 
 from . import browser_service
+from .broker_lifecycle import check
 from .recording_session import ProtocolError
 
 
@@ -21,13 +22,12 @@ class BrowserAudioProxy:
         try:
             browser_service.send_packet(self.stream, dict(role="audio"))
             ready = browser_service.read_packet(self.stream)
-            if not isinstance(ready, dict) or ready.get("ready") is not True or ready.get("protocol") != 2:
+            if not isinstance(ready, dict) or ready.get("ready") is not True:
                 raise OSError("Independent browser capture is unavailable")
-            from .broker_identity import matches
-
+            # Any compatible broker serves, whichever build or installation
+            # started it (D-1406). Its identity is diagnostic only.
+            check(ready.get("protocol"))
             self.identity = ready.get("identity")
-            self.legacy = self.identity is None
-            self.broker_stale = not matches(self.identity)
         except Exception:
             self.close()
             raise

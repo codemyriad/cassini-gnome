@@ -26,6 +26,10 @@ def state_text(state):
         )
     if state["phase"] == "failed":
         return text("browser.state.failed", reason=text("browser.state.reason." + state["reason"]))
+    if state["phase"] == "brokerStale":
+        # The service runs, but speaks another protocol (D-1406): it is not
+        # available to this app until it ends itself.
+        return text("browser.state.failed", reason=text("browser.state.reason.temporary"))
     return text("browser.state." + state["phase"])
 
 
@@ -143,6 +147,8 @@ class BrowserConnection:
         self.error = None
         # D58 point 5: a companion speaks a newer control version than this app.
         self.app_too_old = False
+        # D-1406: the running browser service speaks another protocol.
+        self.broker_stale = False
         self.browsers = self.names = ()
         self.future = None
         self.timer = 0
@@ -160,7 +166,9 @@ class BrowserConnection:
             if self.error and self.error.reason == "noBrowser"
             else "failed"
             if self.error
-            # A real setup failure keeps its Retry; appTooOld comes after it.
+            # A real setup failure keeps its Retry; brokerStale and appTooOld come after it.
+            else "brokerStale"
+            if self.broker_stale
             else "appTooOld"
             if self.app_too_old
             else "waiting"
@@ -183,16 +191,24 @@ class BrowserConnection:
             return
         from .browser_health import read_peers
 
-        before = self.connected, self.names, self.app_too_old, self.peers
+        before = self.connected, self.names, self.app_too_old, self.peers, self.broker_stale
+        self.broker_stale = False  # A compatible service answered.
         self.peers = read_peers(snapshot.get("browserPeers"))
         self.connected = bool(snapshot.get("connectedBrowsers", snapshot.get("browsers")))
         self.ever_connected |= self.connected
         self.names = tuple(snapshot.get("browserNames", []))
         self.app_too_old = bool(snapshot.get("appTooOld")) and not self.connected
-        if before != (self.connected, self.names, self.app_too_old, self.peers):
+        if before != (self.connected, self.names, self.app_too_old, self.peers, self.broker_stale):
             self.changed()
         if not self.connected and self.succeeded and self.browsers and not self.future and not self.timer:
             self._check_health()
+
+    def mark_broker_stale(self):
+        if self.closed or self.broker_stale:
+            return
+        self.broker_stale = True
+        self.connected = False
+        self.changed()
 
     def _check_health(self):
         if self.health_future is not None or self.closed:

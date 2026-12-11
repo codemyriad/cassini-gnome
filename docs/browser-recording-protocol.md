@@ -143,22 +143,37 @@ back that expectation. Periodic WAV flush/fsync failures retire only that writer
 and checkpoint every healthy writer. Manifest and directory durability errors
 remain fatal; they are never downgraded into a per-source response.
 
-### Broker build identity and idle upgrades
+### Broker lifecycle: the service updates itself (D-1406)
 
-Status and the internal audio-ready reply carry the broker's immutable payload
-identity (app, version, build ID, module root, PID and start time). Clients compare
-it with the current installed payload; Flatpak clients consult the host's current
-deployment while the broker reports the build it actually loaded. Legacy audio
-ready replies remain accepted and marked as legacy.
+GNOME follows SPEC-CONTROL "Host and broker lifecycle". One broker serves the
+user across installations: the one listening wins, and a candidate that loses
+the `.lock` election exits without touching it. Clients (the app watcher,
+Settings, setup, the audio proxy, BuildRefresh and the native hosts) only
+connect, or start a broker when none listens. They check one integer
+app↔service protocol, now 3 (`broker_lifecycle.PROTOCOL`), never the broker's
+build identity, and never terminate a compatible broker. A broker speaking
+another protocol is kept; the app reports it as `brokerStale` ("Couldn’t
+connect. The connection service isn’t available right now.") until a
+compatible broker answers.
 
-A mismatched or identity-less broker is retired only after an idle status. New
-brokers recheck their identity and unfinished captures/recording operations under
-the same lock as Start, then accept an idle shutdown. Legacy retirement checks the
-socket peer UID and exact Python module/socket command line, rereads status and
-uses a pidfd to send SIGINT without a PID-reuse race. Unknown or busy peers remain
-running. The client waits for the old service lock before spawning its replacement.
-SIGTERM takes the broker's normal capture-finalization path. BuildRefresh performs
-its own idle recheck before restarting the app.
+The broker alone ends itself: on SIGTERM/SIGINT, on its idle timeout, and once
+idle after its **own** installation changed. Every 10 s, off the accept loop, it
+compares the build it loaded (status `identity`, diagnostic only) with its own
+`build-info.json` (a Flatpak asks the host for its current deployment, as the
+app's own update check does). An update still being installed is not a change
+yet. Unfinished captures and recording operations defer the exit under the
+same lock as Start. An update to another installation has no bearing on it.
+
+A broker from before protocol 3 cannot update itself. A newer client asks it,
+only while its status is idle, to close through its own `shutdown` request,
+which that broker rechecks under its lock; the client then waits for its lock
+before starting one replacement. That happens once and only goes up, so two
+installations settle. Protocol 3 brokers refuse `shutdown` and still report
+`idleShutdown`, so older clients ask (and are refused) rather than signal them.
+Brokers from before 2026-11-06 (no `idleShutdown`) are no longer signalled:
+they are reported incompatible until they exit. SIGTERM takes the broker's
+normal capture-finalization path. BuildRefresh checks broker activity before
+restarting the app, and leaves the broker running.
 
 Native messaging hosts never start or retire a broker (D-1440): the control
 host and the audio host only connect. With no broker listening, the control host
