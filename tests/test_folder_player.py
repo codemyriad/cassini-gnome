@@ -6,7 +6,7 @@ import math
 import wave
 
 import pytest
-from playback_events import wait_for_playback
+from playback_events import gated_sink, wait_for_playback
 
 gi = pytest.importorskip("gi")
 gi.require_version("Gst", "1.0")
@@ -203,10 +203,44 @@ def test_folder_state_failure_does_not_mark_playing(tmp_path):
         player._pipeline.set_state = lambda state: (
             Gst.StateChangeReturn.FAILURE if state == Gst.State.PLAYING else original(state)
         )
-        player.play()
-        assert errors and not player.playing and player._tick_id == 0
+        player.play()  # The worker's failure reaches the main loop afterwards.
+        wait_for_playback(lambda: bool(errors), "the failure report")
+        assert not player.playing and player._tick_id == 0
     finally:
         player.shutdown()
+
+
+def test_folder_shutdown_during_a_blocked_preroll_closes_sources_after_null(tmp_path):
+    """D-1437 review: closing the window while the sink opens returns at once; the
+    worker closes the PCM sources only once the pipeline no longer reads them."""
+    from gi.repository import GLib
+
+    path = tmp_path / "valid.wav"
+    frames = tone(path, 440, seconds=0.1)
+    sink = gated_sink()
+    player = FolderPlayer(audio_sink=sink)
+    try:
+        player.load_tracks([CaptureTrack(path, frames, 48000, 0, True)], preroll=False)
+        pipeline = player._pipeline
+        closed = []
+        for source in player.sources:
+            source.close = lambda close=source.close: closed.append(sink.released.is_set()) or close()
+        player.prepare()
+        assert sink.entered.wait(5)
+        returned = []
+        GLib.idle_add(lambda: returned.append(player.shutdown() or not sink.released.is_set()) or GLib.SOURCE_REMOVE)
+        wait_for_playback(lambda: returned, "shutdown to return")
+        assert returned == [True] and closed == []
+        assert player._pipeline is None and player.sources == []
+        sink.gate.set()
+        assert player.settle(5)
+        assert closed == [True]
+        assert pipeline.get_state(0)[1] == Gst.State.NULL
+        assert sink.get_parent() is None  # Released, so a later load can add it.
+    finally:
+        sink.gate.set()
+        player.shutdown()
+        player.settle(5)
 
 
 @pytest.mark.parametrize("kind", ["folder", "file"])

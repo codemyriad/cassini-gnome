@@ -263,6 +263,16 @@ class PCMSource:
             self.decoder = None
 
 
+def _close_sources(sources):
+    for source in sources:
+        source.close()
+
+
+def _release(pipeline, element):
+    if element.get_parent() is pipeline:
+        pipeline.remove(element)
+
+
 class FolderPlayer(Player):
     """Player's transport properties, with PCM appsrc branches instead of playbin."""
 
@@ -289,6 +299,10 @@ class FolderPlayer(Player):
         tracks = [track for track in tracks if track.frames != 0]
         if not tracks:
             raise ValueError("No recording sources")
+        if self.audio_sink is not None and self.audio_sink.get_parent() is not None:
+            # A supplied sink (tests, screenshots) is a fakesink or appsink that opens no
+            # device, so waiting here for the worker to release it from the last pipeline is brief.
+            self.settle()
         pipeline = Gst.Pipeline.new(None)
         self._pipeline = pipeline
         mixer = Gst.ElementFactory.make("audiomixer", None)
@@ -348,10 +362,14 @@ class FolderPlayer(Player):
                 bus.disconnect(self._bus_handler)
                 bus.remove_signal_watch()
                 self._bus_handler = None
+            if self.audio_sink is not None:
+                # Once in NULL, let go of the supplied sink so the next load can add it.
+                self._queue(_release, self._pipeline, self.audio_sink)
             self._pipeline = None
-        for source in self.sources:
-            source.close()
-        self.sources.clear()
+        if self.sources:
+            # Streaming threads read these until the worker has taken the pipeline to NULL (D-1437).
+            self._queue(_close_sources, self.sources)
+            self.sources = []
         self._load_error = self._not_loaded
         self._prerolled = False
         self._pending_seek = None
