@@ -6,6 +6,7 @@ import contextlib
 import fcntl
 import json
 import os
+import queue
 import selectors
 import shutil
 import signal
@@ -402,30 +403,53 @@ def test_flatpak_installation_changed_asks_the_host_for_its_current_deployment(m
 
 @contextlib.contextmanager
 def self_updating(private, monkeypatch, changed):
+    """A self-checking broker whose installation checks and shutdown decisions are observable.
+
+    `checks` receives every installation check's answer; `decisions` receives
+    the busy answer of every self-update decision serve() takes (under the
+    lock, right before it would close). Tests wait on these instead of sleeping.
+    """
     from broker_fixture import stop_broker
 
     from cassini_talk import broker_identity
 
-    monkeypatch.setattr(broker_identity, "installation_changed", lambda loaded: changed.is_set())
+    checks, decisions = queue.Queue(), queue.Queue()
+
+    def check(loaded):
+        result = changed.is_set()
+        checks.put(result)
+        return result
+
+    monkeypatch.setattr(broker_identity, "installation_changed", check)
     service = browser_service.BrowserService(private.with_suffix(".json"), notifier=lambda *_: None)
+    busy = service._busy_locked
+
+    def deciding():
+        result = busy()
+        decisions.put(result)
+        return result
+
+    service._busy_locked = deciding
     ready = threading.Event()
     thread = threading.Thread(target=service.serve, args=(private, ready), kwargs=dict(self_check=0.01), daemon=True)
     thread.start()
     assert ready.wait(BOUND)
     try:
-        yield service, thread
+        yield service, thread, checks, decisions
     finally:
         stop_broker(service, thread, private)
 
 
 def test_the_broker_exits_once_idle_after_its_own_installation_changed(private, monkeypatch):
     changed = threading.Event()
-    with self_updating(private, monkeypatch, changed) as (service, thread):
-        time.sleep(0.1)
-        assert thread.is_alive(), "An unchanged installation keeps its broker"
+    with self_updating(private, monkeypatch, changed) as (service, thread, checks, decisions):
+        # A second check proves the watcher read the first "unchanged" and kept going.
+        assert checks.get(timeout=BOUND) is False and checks.get(timeout=BOUND) is False
+        assert thread.is_alive() and decisions.empty(), "An unchanged installation keeps its broker"
         changed.set()
         thread.join(BOUND)
         assert not thread.is_alive() and service.closed.is_set() and not private.exists()
+        assert decisions.get_nowait() is False, "It closed through the idle decision"
         with pytest.raises(ValueError, match="cancelled"):
             service.start_all()
 
@@ -435,7 +459,7 @@ def test_the_self_update_waits_for_inflight_recording_operations(private, monkey
     from types import SimpleNamespace as Capture
 
     changed = threading.Event()
-    with self_updating(private, monkeypatch, changed) as (service, thread):
+    with self_updating(private, monkeypatch, changed) as (service, thread, checks, decisions):
         with service.lock:
             if activity == "capture":
                 service.captures["opening"] = Capture(finished=False, directory=None)
@@ -448,7 +472,9 @@ def test_the_self_update_waits_for_inflight_recording_operations(private, monkey
             else:
                 service._stopping_all.set()
         changed.set()
-        time.sleep(0.2)
+        # Barrier: serve() noticed the change and took its shutdown decision
+        # while the in-flight state was present, and chose to stay up.
+        assert decisions.get(timeout=BOUND) is True, f"{activity} must keep the broker up"
         assert thread.is_alive() and not service.closed.is_set()
         with service.lock:
             service.captures.clear()
