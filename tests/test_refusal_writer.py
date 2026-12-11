@@ -7,8 +7,7 @@ import logging
 from pathlib import Path
 
 import pytest
-from test_browser_service import service  # noqa: F401
-from test_resume_capture_host import broker, payload_identity  # noqa: F401
+from browser_fixture import Companion, wait_for
 from test_voice_application import application_class  # noqa: F401
 
 from cassini_talk import refusals
@@ -148,7 +147,6 @@ def test_captured_source_rows_stay_authoritative_next_to_refusals():
     [
         (TimeoutError("The browser did not finish the recording command"), "timeout"),
         (ValueError("The browser disconnected"), "disconnected"),
-        (ValueError("A recording command is still being processed"), "busy"),
         (ValueError("This meeting is already being recorded"), "busy"),
         (ValueError("This meeting is no longer available"), "gone"),
         (OSError("No route"), None),
@@ -162,11 +160,11 @@ def test_start_failed_details_are_banner_only_and_carry_no_text(error, expected)
 
 
 def test_a_cancelled_start_is_not_a_refusal():
-    from cassini_talk.browser_service import StartRefused, start_refusals
+    from cassini_talk.browser_service import StartRejected, start_refusals
 
     assert start_refusals(ValueError("Recording start was cancelled")) == []
-    held = [refusals.entry(0, "browser", "startRejected", detail="busy")]
-    assert start_refusals(StartRefused("busy", held)) == held
+    rejected = StartRejected("busy", dict(ok=False, error="busy", code="busy"))
+    assert start_refusals(rejected) == [rejected.refusal]
 
 
 def test_banner_captions_follow_the_first_refusal():
@@ -246,51 +244,6 @@ def test_every_refusal_line_is_published_in_six_languages():
 # The browser host: a refused resume, and the hello version.
 
 
-def test_refused_resume_is_start_rejected_in_the_same_folder(broker):  # noqa: F811
-    from test_capture_record import declare, pcm
-    from test_resume_capture_host import ACK, lose, proxy, resume, started
-
-    client, capture = started(broker)
-    assert client.handle(declare("guest", "doc-1:source:1")) == ACK
-    assert client.handle(pcm("guest", 480)) == ACK
-    lose(broker, client, capture)
-    events = json.dumps(capture.host.session.manifest["events"])
-    folder = capture.directory
-    capture.mark_resume_ask("ask-1")  # R82 1b: refusals are recorded for an ask.
-    attempt = proxy(broker)
-    try:
-        reply = attempt.handle(resume(capture, timelineOriginMs=capture.origin_ms + 1, requestId="ask-1"))
-        assert reply["type"] == "error" and reply["scope"] == "command"
-        saved = json.loads((folder / "session.json").read_text())
-        (item,) = saved["refusals"]
-        assert (item["side"], item["code"], item["detail"]) == ("browser", "startRejected", "resumeRefused")
-        assert item["message"] == "Target is no longer active." and 0 < item["atMs"] <= refusals.MAX_MS
-        # A refusal changes nothing else: no event, state or source.
-        assert json.dumps(capture.host.session.manifest["events"]) == events
-        assert not capture.finished and capture.browser_lost and capture.directory == folder
-    finally:
-        attempt.close()
-        capture.stop()
-
-
-def test_a_refused_resume_of_a_finished_recording_writes_nothing(broker):  # noqa: F811
-    from test_capture_record import declare, pcm
-    from test_resume_capture_host import ACK, lose, proxy, resume, started
-
-    client, capture = started(broker)
-    assert client.handle(declare("guest", "doc-1:source:1")) == ACK
-    assert client.handle(pcm("guest", 480)) == ACK
-    lose(broker, client, capture)
-    capture.stop()
-    before = (capture.directory / "session.json").read_bytes()
-    attempt = proxy(broker)
-    try:
-        assert attempt.handle(resume(capture))["type"] == "error"
-    finally:
-        attempt.close()
-    assert (capture.directory / "session.json").read_bytes() == before
-
-
 def hello(path, version):
     from cassini_talk.browser_service import connect, send_packet
 
@@ -302,22 +255,19 @@ def hello(path, version):
 
 
 @pytest.mark.parametrize("version", [2, 0, "1", None])
-def test_a_newer_hello_is_visible_as_app_too_old(broker, caplog, version):  # noqa: F811
-    from test_browser_service import wait_for
-
+def test_a_newer_hello_is_visible_as_app_too_old(service, caplog, version):
     from cassini_talk.browser_connection import BrowserConnection
     from cassini_talk.browser_service import request
 
     caplog.set_level(logging.WARNING, logger="cassini_talk.browser_service")
-    connection, stream = hello(broker.path, version)
+    connection, stream = hello(service.path, version)
     try:
         # The broker closes the connection either way.
         connection.settimeout(5)
         assert stream.read(1) == b""
-        wait_for(
-            lambda: any("hello version" in r.getMessage() or "update Cassini" in r.getMessage() for r in caplog.records)
-        )
-        snapshot = request(path=broker.path)
+        if version == 2:
+            wait_for(lambda: any("update Cassini" in r.getMessage() for r in caplog.records))
+        snapshot = request(path=service.path)
         assert snapshot["appTooOld"] is (version == 2)
         controller = BrowserConnection(
             lambda: None, available=False, later=lambda *_: 0, post=lambda *_: 0, cancel=lambda *_: None
@@ -329,11 +279,9 @@ def test_a_newer_hello_is_visible_as_app_too_old(broker, caplog, version):  # no
         connection.close()
     if version == 2:
         # A compatible companion clears it.
-        from test_browser_sessions import Extension
-
-        peer = Extension(broker.path, (3,))
+        peer = Companion(service.path)
         try:
-            assert request(path=broker.path)["appTooOld"] is False
+            assert request(path=service.path)["appTooOld"] is False
         finally:
             peer.close()
 
@@ -367,50 +315,6 @@ def test_a_fallback_whose_device_fails_is_not_a_turn_on_refusal(tmp_path):
         capture.stop()
 
 
-@pytest.mark.parametrize("code", ["busy", "noSources"])
-def test_an_automatic_start_never_falls_back_on_busy(service, code):  # noqa: F811
-    import threading
-
-    from test_browser_service import browser
-
-    from cassini_talk.browser_service import read_packet, request, send_packet
-
-    server, path = service
-    done = threading.Event()
-    automatic = server._automatic
-
-    def observed(*args):
-        try:
-            automatic(*args)
-        finally:
-            done.set()
-
-    server._automatic = observed
-    connection, stream = browser(path)
-    message = "A recording is already running. Stop it before starting another."
-    try:
-        request("configure", path=path, autoRecord=True)
-        command = read_packet(stream)
-        assert command["action"] == "start"
-        send_packet(stream, dict(type="result", requestId=command["requestId"], ok=False, error=message, code=code))
-        assert done.wait(5)  # Bound only: the automatic start task signals its end.
-        captures = [c for c in server.captures.values() if c.directory is not None]
-        if code == "busy":
-            assert not captures, "D58 #11: busy never records the meeting a second time"
-        else:
-            (capture,) = captures
-            assert capture.host.session.manifest["refusals"] == [
-                dict(atMs=0, side="browser", code="startRejected", detail="noSources", message=message)
-            ]
-            capture.stop()
-    finally:
-        stream.close()
-        connection.close()
-
-
-# #173 review fixes.
-
-
 def recordings_started(application, snapshot):
     """main._recordings_started on a finished start-all, with a minimal application."""
     from concurrent.futures import Future
@@ -439,36 +343,20 @@ def recordings_started(application, snapshot):
 
 
 @pytest.mark.parametrize("answer", ["none", "disconnect"])
-def test_an_unanswered_start_shows_the_banner_at_the_production_timeout_ratio(tmp_path, application_class, answer):  # noqa: F811
-    """Production waits as long for one Start as for the whole batch (25 s each)."""
-    import threading
+def test_an_unanswered_start_shows_the_banner(service, application_class, answer):  # noqa: F811
     from concurrent.futures import ThreadPoolExecutor
 
-    from broker_fixture import stop_broker
-    from test_browser_sessions import Extension
-    from test_refusal_vectors import Taps
+    from cassini_talk.browser_service import request
 
-    from cassini_talk.browser_service import BrowserService, request
-
-    Taps.refused = {}
-    broker_service = BrowserService(
-        tmp_path / "config.json",
-        capture_parent=tmp_path / "library",
-        tap_factory=Taps,
-        notifier=lambda *_: None,
-        command_timeout=1,
-    )
-    broker_service.batch_timeout = broker_service.command_timeout
-    path = tmp_path / "broker/browser.sock"
-    ready = threading.Event()
-    worker = threading.Thread(target=broker_service.serve, args=(path, ready), daemon=True)
-    worker.start()
-    assert ready.wait(2)
-    peer = Extension(path, (3,))
+    service.command_timeout = 1
+    peer = Companion(service.path, answer=False)
     try:
+        peer.meeting(3)
+        wait_for(lambda: request(path=service.path)["meetings"])
         with ThreadPoolExecutor(1) as pool:
-            pending = pool.submit(request, "start-all", path=path)
-            assert peer.receive()["action"] == "start"
+            pending = pool.submit(request, "start-all", path=service.path)
+            wait_for(lambda: peer.commands)
+            assert peer.commands[0]["action"] == "start"
             if answer == "disconnect":
                 peer.close()
             snapshot = pending.result(10)
@@ -482,7 +370,6 @@ def test_an_unanswered_start_shows_the_banner_at_the_production_timeout_ratio(tm
         assert app.recording_failure["action"] == "common.tryAgain" and app.recording_error is None
     finally:
         peer.close()
-        stop_broker(broker_service, worker, path)
 
 
 def test_a_cancelled_record_shows_no_banner(application_class):  # noqa: F811
@@ -490,36 +377,6 @@ def test_a_cancelled_record_shows_no_banner(application_class):  # noqa: F811
         application_class, dict(cancelled=True, failures=[dict(refusals=[], error="x")], statuses=[], meetings=[])
     )
     assert app.recording_failure is None and app.recording_error is None
-
-
-def test_a_local_fallback_failure_keeps_the_browser_refusal_first(broker, monkeypatch):  # noqa: F811
-    from concurrent.futures import ThreadPoolExecutor
-
-    from test_browser_sessions import Extension
-
-    from cassini_talk.browser_service import request, send_packet
-
-    def busy(*_args, **_kwargs):
-        raise ValueError("A recording command is still being processed")
-
-    monkeypatch.setattr(broker.service, "start_fallback", busy)
-    peer = Extension(broker.path, (3,))
-    message = "No audio is available from that meeting yet."
-    try:
-        with ThreadPoolExecutor(1) as pool:
-            pending = pool.submit(request, "start-all", path=broker.path)
-            command = peer.receive()
-            result = dict(type="result", requestId=command["requestId"], ok=False, error=message, code="noSources")
-            send_packet(peer.stream, result)
-            snapshot = pending.result(10)
-        stored = snapshot["failures"][0]["refusals"]
-        assert stored == [
-            dict(atMs=0, side="browser", code="startRejected", detail="noSources", message=message),
-            dict(atMs=0, side="browser", code="startFailed", detail="busy"),
-        ]
-        assert refusals.banner(stored)["caption"] == "errors.refusal.noSources"
-    finally:
-        peer.close()
 
 
 def test_a_folder_kept_for_typed_content_stores_each_refusal_once(tmp_path):
@@ -586,23 +443,24 @@ def test_the_folder_is_removed_under_the_metadata_lock(tmp_path, monkeypatch):
     assert not session.directory.exists(), "No orphan folder"
 
 
-def test_app_too_old_expires_and_never_hides_a_setup_failure(broker):  # noqa: F811
-    from test_browser_service import wait_for
+def test_app_too_old_expires_and_never_hides_a_setup_failure(service):
+    from browser_fixture import Clock
 
     from cassini_talk.browser_connection import BrowserConnection
     from cassini_talk.browser_service import APP_TOO_OLD_S, request
     from cassini_talk.companion import SetupError
 
-    connection, stream = hello(broker.path, 2)
+    clock = service.clock = Clock()
+    connection, stream = hello(service.path, 2)
     try:
         connection.settimeout(5)
         assert stream.read(1) == b""
     finally:
         stream.close()
         connection.close()
-    wait_for(lambda: request(path=broker.path)["appTooOld"])
-    broker.clock.now += APP_TOO_OLD_S + 1  # The newer companion stopped retrying.
-    assert request(path=broker.path)["appTooOld"] is False
+    wait_for(lambda: request(path=service.path)["appTooOld"])
+    clock.now += APP_TOO_OLD_S + 1  # The newer companion stopped retrying.
+    assert request(path=service.path)["appTooOld"] is False
 
     controller = BrowserConnection(
         lambda: None, available=False, later=lambda *_: 0, post=lambda *_: 0, cancel=lambda *_: None
@@ -611,59 +469,6 @@ def test_app_too_old_expires_and_never_hides_a_setup_failure(broker):  # noqa: F
     assert controller.snapshot()["phase"] == "appTooOld"
     controller.error = SetupError("buildMissing", retryable=True)
     assert controller.snapshot()["phase"] == "failed", "A real setup failure keeps its Retry"
-
-
-from test_resume_capture_host import REFUSALS as RESUME_REFUSALS  # noqa: E402
-
-
-@pytest.mark.parametrize("name", [*RESUME_REFUSALS, "stop_all", "cancelled", "attached", "restored"])
-def test_only_a_refused_resume_of_a_waiting_recording_is_recorded(broker, name):  # noqa: F811
-    """D58 #10: recorded only while the recording waits on system for that call.
-
-    A user Stop, Stop all, a cancelled capture, a resume for another call, an
-    attached or restored capture: command scoped only, nothing in the file.
-    """
-    from test_capture_record import declare, pcm
-    from test_resume_capture_host import ACK, lose, proxy, restored, resume, started
-
-    client, capture = started(broker, capture_local=RESUME_REFUSALS.get(name, {}).get("capture_local", True))
-    assert client.handle(declare("guest", "doc-1:source:1")) == ACK
-    assert client.handle(pcm("guest", 480)) == ACK
-    lose(broker, client, capture)
-    packet, other = {}, None
-    if name in RESUME_REFUSALS:
-        case = RESUME_REFUSALS[name]
-        if case.get("before") is not None:
-            case["before"](broker, capture)
-        packet = case.get("packet", {})
-        packet = packet(capture) if callable(packet) else packet
-    elif name == "stop_all":
-        broker.service._stopping_all.set()
-    elif name == "cancelled":
-        broker.service._cancelled_captures[capture.capture_id] = "user"
-    else:
-        other = proxy(broker)
-        assert other.handle(resume(capture))["resumed"] is True
-        if name == "restored":
-            restored(broker, other, capture, "returned", "doc-1:source:2")
-    before = list(capture.host.session.manifest.get("refusals", []))
-    capture.mark_resume_ask("ask-1")  # R82 1b: refusals are recorded for an ask.
-    attempt = proxy(broker)
-    try:
-        assert attempt.handle(resume(capture, **packet, requestId="ask-1"))["type"] == "error"
-        after = capture.host.session.manifest.get("refusals", [])
-        if name == "origin":
-            (item,) = after[len(before) :]
-            assert (item["side"], item["code"], item["detail"]) == ("browser", "startRejected", "resumeRefused")
-        else:
-            assert after == before, name
-    finally:
-        attempt.close()
-        if other is not None:
-            other.close()
-        broker.service._stopping_all.clear()
-        broker.service._cancelled_captures.pop(capture.capture_id, None)
-        capture.stop()
 
 
 def test_a_new_browser_record_clears_an_earlier_start_error(application_class):  # noqa: F811
@@ -752,29 +557,3 @@ def test_a_stop_during_fallback_startup_leaves_no_folder_and_no_banner(tmp_path,
     else:
         assert capture.discarded and not list(tmp_path.iterdir())
     assert all(tap.stopped for tap in taps.made if tap.started)
-
-
-def test_a_cancelled_fallback_start_keeps_no_browser_refusal_for_the_banner(broker, monkeypatch):  # noqa: F811
-    from concurrent.futures import ThreadPoolExecutor
-
-    from test_browser_sessions import Extension
-
-    from cassini_talk.browser_service import request, send_packet
-    from cassini_talk.refusals import StartCancelled
-
-    def stopped(*_args, **_kwargs):
-        raise StartCancelled("Recording start was cancelled")
-
-    monkeypatch.setattr(broker.service, "start_fallback", stopped)
-    peer = Extension(broker.path, (3,))
-    try:
-        with ThreadPoolExecutor(1) as pool:
-            pending = pool.submit(request, "start-all", path=broker.path)
-            command = peer.receive()
-            result = dict(type="result", requestId=command["requestId"], ok=False, error="No page", code="noSources")
-            send_packet(peer.stream, result)
-            snapshot = pending.result(10)
-        # A Stop is not a refusal: the browser's refusal leads no banner.
-        assert snapshot["failures"][0]["refusals"] == []
-    finally:
-        peer.close()

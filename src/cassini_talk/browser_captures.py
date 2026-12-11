@@ -114,10 +114,12 @@ class CaptureRegistry:
             return None, False
         raise StartCancelled("Independent native Start requires its exact host requestId")
 
-    def start_fallback(self, key, *, automatic=True):
-        """The Linux fallback: the computer's sound and the microphone, as Me / The others."""
+    def start_fallback(self, key, *, automatic=True, route="pipewire", refusals=(), title="", native_me=True):
+        """The computer's sound as The others (and the microphone as Me): the
+        Linux fallback for a browser call the companion cannot hook, and a
+        Record the companion rejected (D58: `refusals` holds its refusal)."""
         capture_id = str(uuid4())
-        capture = self._new(capture_id, key, automatic, "pipewire")
+        capture = self._new(capture_id, key, automatic, route)
         capture.browser_lost = True
         clock = SessionClock()
         try:
@@ -128,12 +130,13 @@ class CaptureRegistry:
                     captureId=capture_id,
                     timelineOriginMs=clock.origin_ms,
                     microphone=True,
-                    title="",
+                    title=title,
                 ),
                 others_source="system",
                 reason="missing",
+                refusals=refusals,
                 session_clock=clock,
-                native_me=True,
+                native_me=native_me,
             )
         except Exception as error:
             capture.stop(str(error), user_stopped=False)

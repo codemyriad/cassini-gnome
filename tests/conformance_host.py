@@ -17,8 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from cassini_talk.recording_session import BrowserHost, ProtocolError, read_message, write_message  # noqa: E402
 
 
-def main(directory):
-    incoming, outgoing = sys.stdin.buffer, sys.stdout.buffer
+def main(directory, incoming=None, outgoing=None):
+    incoming = incoming or sys.stdin.buffer
+    outgoing = outgoing or sys.stdout.buffer
     host = BrowserHost(directory)
     try:
         while (message := read_message(incoming)) is not None:

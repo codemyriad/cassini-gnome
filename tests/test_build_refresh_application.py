@@ -89,32 +89,6 @@ def test_automatic_handoff_is_held_before_activate_or_open(application_class):  
     assert holds == [True]
 
 
-def test_watch_idle_transition_checks_update_despite_stale_activity(application_class):  # noqa: F811
-    app, held, finished, windows = application()
-    activity = SimpleNamespace(snapshot={"one": "recording"})
-    windows.append(SimpleNamespace(_activity_source=activity, get_visible=lambda: True))
-    app._browser_snapshot = dict(statuses=[dict(recording=True)])
-    app._auto_recording_revision = 0
-    app._permission_sources = set()
-    app._auto_recording_pending = None
-    app._browser_seen_saved = set()
-    app.browser_connection = None
-    app.observe_browser_recordings = lambda *_args: None
-    app.set_auto_recording_hold = lambda _: None
-    app._native_changed = lambda: app.build_refresh.capture_changed()
-    app.build_refresh, clock = controller(app, SimpleNamespace(changed=lambda: True, restart=None))
-    assert not app.build_refresh.pending
-    application_class._browser_changed(app, dict(statuses=[], recordings=[]))
-    clock.finish()
-    assert app.build_refresh.pending and not finished and not held
-    activity.snapshot = {}
-    # The Library's activity tick now notifies BuildRefresh when its independent
-    # snapshot finally clears. It must not need a second Watch transition.
-    app.build_refresh.capture_changed()
-    clock.finish()
-    assert finished and not held
-
-
 def test_explicit_browser_stop_checks_build_even_when_no_update_known(application_class, monkeypatch):  # noqa: F811
     from test_library_monitor import spin_until
 

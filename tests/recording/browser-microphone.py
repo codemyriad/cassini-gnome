@@ -20,14 +20,13 @@ if not pulse.startswith("unix:/tmp/cassini-audio-") or not pulse.endswith("/puls
     raise SystemExit("A private Pulse socket is required")
 sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "src"), str(Path(__file__).resolve().parents[1])]
 import gi  # noqa: E402
-from broker_fixture import authorize_native_start  # noqa: E402
+from browser_fixture import Audio  # noqa: E402
 
 gi.require_version("Gst", "1.0")
 from gi.repository import Gst  # noqa: E402
 from readiness import wait_until  # noqa: E402
 from signal_power import energy  # noqa: E402
 
-from cassini_talk.browser_audio_proxy import BrowserAudioProxy  # noqa: E402
 from cassini_talk.browser_service import BrowserService  # noqa: E402
 
 Gst.init(None)
@@ -75,22 +74,25 @@ try:
         captures = []
         connections = []
         for selected in (True, second_mic):
-            client = BrowserAudioProxy(path=path)
-            clients.append(client)
-            connections.append(client)
             identifier = str(uuid.uuid4())
-            client.handle(
+            # The service's own ask, as its Start command to a companion would make it.
+            service.registry.expect("ask-" + identifier, ("browser-microphone", identifier), False)
+            client = Audio(
+                path,
                 dict(
                     type="start",
                     version=1,
                     independent=True,
                     captureId=identifier,
-                    requestId=authorize_native_start(service, microphone=selected),
+                    requestId="ask-" + identifier,
                     microphone=selected,
+                    captureLocal=False,  # The app's microphone copy is what this proves.
                     timelineOriginMs=int(time.time() * 1000),
                     title="Private browser microphone proof",
-                )
+                ),
             )
+            clients.append(client)
+            connections.append(client)
             capture = service.captures[identifier]
             captures.append(capture)
             client.handle(dict(type="track", id="remote", label="Other", kind="remote", sampleRate=48000, channels=1))
@@ -158,6 +160,6 @@ finally:
     for client in clients:
         client.close()
     producer.set_state(Gst.State.NULL)
-    service.closed.set()
+    service.close()
     thread.join(2)
     (output / "browser-microphone.json").write_text(json.dumps(evidence, indent=2) + "\n")

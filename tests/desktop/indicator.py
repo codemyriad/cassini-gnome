@@ -11,8 +11,6 @@ import pty
 import struct
 import subprocess
 import threading
-import time
-import uuid
 import wave
 from pathlib import Path
 
@@ -464,35 +462,24 @@ def browser_only(appid, microphone):
     here, so a meeting page's own getUserMedia stream is not part of this row.
     """
     import sys
-    from contextlib import ExitStack
 
     sys.path.insert(0, "/usr/share/cassini-talk")
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from broker_fixture import remote_native_start
+    from browser_fixture import Companion
 
-    from cassini_talk.browser_audio_proxy import BrowserAudioProxy
+    from cassini_talk.browser_service import request
 
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
     socket = (runtime / "app" / appid if appid.endswith(".Devel") else runtime) / "cassini" / "browser-v2.sock"
     until(socket.exists, "browser broker socket")
-    proxy = BrowserAudioProxy(path=socket)
-    authorization = ExitStack()
+    # A sender-me-v1 calls-v2 companion: the app's Record asks it, and it opens the audio link.
+    companion = Companion(socket, microphone=microphone)
+    proxy = None
     try:
-        request_id = authorization.enter_context(remote_native_start(socket, microphone=microphone))
-        capture = str(uuid.uuid4())
-        proxy.handle(
-            dict(
-                type="start",
-                version=1,
-                independent=True,
-                captureId=capture,
-                requestId=request_id,
-                microphone=microphone,
-                captureLocal=True,  # A sender-me-v1 companion records Me from the page sender.
-                timelineOriginMs=int(time.time() * 1000),
-                title="D41.1 browser-only privacy measurement",
-            )
-        )
+        companion.meeting(2, title="D41.1 browser-only privacy measurement")
+        meeting = until(lambda: request(path=socket)["meetings"], "the companion's meeting")[0]["id"]
+        request("start", path=socket, id=meeting)
+        proxy = companion.started(2)
         if microphone:
             proxy.handle(
                 dict(
@@ -555,8 +542,9 @@ def browser_only(appid, microphone):
         stopped = proxy.handle(dict(type="stop"))
         until(lambda: capture_inputs() == [], "browser capture streams released")
     finally:
-        proxy.close()
-        authorization.close()
+        if proxy is not None:
+            proxy.close()
+        companion.close()
     return dict(
         path="browser companion only, " + ("Me + The others" if microphone else "The others"),
         inputs=expected,

@@ -15,9 +15,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
-from broker_fixture import authorize_native_start, stop_broker  # noqa: E402
+from browser_fixture import Audio  # noqa: E402
 
-from cassini_talk.browser_audio_proxy import BrowserAudioProxy  # noqa: E402
 from cassini_talk.browser_service import BrowserService  # noqa: E402
 from cassini_talk.native_tap import NativeTap  # noqa: E402
 
@@ -32,20 +31,20 @@ def main():
         root / "browser.json",
         capture_parent=root / "Library",
         tap_factory=partial(NativeTap, test=True),
-        notifier=lambda *_: None,
     )
     ready = threading.Event()
     worker = threading.Thread(target=service.serve, args=(socket_path, ready), daemon=True)
     worker.start()
     assert ready.wait(5), "private broker socket was not ready"
-    proxy = BrowserAudioProxy(path=socket_path)
-    request_id = authorize_native_start(service)
+    request_id = "spectrogram-ask"
+    service.registry.expect(request_id, ("synthetic", 2), False)
     # One instant is both the declared timeline origin and the producer's
     # clock, as a browser stamps offsetMs from capture time: chunk n is
     # captured at origin + n chunks. What is captured while Start and the
     # tracks are handled (session checkpoints fsync) is sent once they are.
     origin_ms, origin = int(time.time() * 1000), time.monotonic()
-    proxy.handle(
+    proxy = Audio(
+        socket_path,
         dict(
             type="start",
             version=1,
@@ -54,8 +53,9 @@ def main():
             requestId=request_id,
             timelineOriginMs=origin_ms,
             microphone=True,
+            captureLocal=False,
             title="Spectrogram browser measurement",
-        )
+        ),
     )
     for n in range(4):
         proxy.handle(
@@ -140,7 +140,8 @@ def main():
         assert not producer.is_alive(), "browser audio producer did not exit"
         proxy.handle(dict(type="stop"))
         proxy.close()
-        stop_broker(service, worker, socket_path)
+        service.close()
+        worker.join(10)
 
 
 if __name__ == "__main__":

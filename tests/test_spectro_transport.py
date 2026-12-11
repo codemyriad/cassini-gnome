@@ -13,13 +13,11 @@ import threading
 import pytest
 
 pytest.importorskip("gi")
+from browser_fixture import asked_audio
 from gi.repository import GLib
-from test_browser_capture import server as server
-from test_browser_capture import start
 from test_recorder import spin_until
 from test_spectro_analysis import tone
 
-from cassini_talk.browser_audio_proxy import BrowserAudioProxy
 from cassini_talk.spectro_transport import MeterClient, decode_columns
 
 
@@ -45,11 +43,11 @@ def pcm(proxy, sequence=0, *, offset_ms=None):
     )
 
 
-def test_two_views_share_analysis_of_one_session_and_unmap_stops_it(server):
-    service, path, _root = server
-    one, other = BrowserAudioProxy(path=path), BrowserAudioProxy(path=path)
-    first = start(one, "first", microphone=False)
-    start(other, "unobserved", microphone=False)
+def test_two_views_share_analysis_of_one_session_and_unmap_stops_it(service):
+    path = service.path
+    one = asked_audio(service, path, "first", microphone=False)
+    other = asked_audio(service, path, "unobserved", microphone=False, key=("synthetic", 2))
+    first = one.started
     track(one)
     track(other)
     received = [[], []]
@@ -80,10 +78,10 @@ def test_two_views_share_analysis_of_one_session_and_unmap_stops_it(server):
         other.close()
 
 
-def test_finished_session_closes_meter_and_releases_its_observer(server):
-    service, path, _root = server
-    proxy = BrowserAudioProxy(path=path)
-    created = start(proxy, "first", microphone=False)
+def test_finished_session_closes_meter_and_releases_its_observer(service):
+    path = service.path
+    proxy = asked_audio(service, path, "first", microphone=False)
+    created = proxy.started
     client = MeterClient(path, created["path"], lambda *_: None)
     source = service.captures["first"].spectrogram
     try:
@@ -96,8 +94,8 @@ def test_finished_session_closes_meter_and_releases_its_observer(server):
         proxy.close()
 
 
-def test_unknown_directory_does_not_allocate_an_analyser(server, tmp_path):
-    _service, path, _root = server
+def test_unknown_directory_does_not_allocate_an_analyser(service, tmp_path):
+    path = service.path
     closed = []
     client = MeterClient(
         path, tmp_path / "outside", lambda *_: pytest.fail("Unknown session sent columns"), closed.append
@@ -173,10 +171,10 @@ def test_invalid_or_unbounded_meter_data_is_rejected(field, value):
         decode_columns(packet)
 
 
-def test_a_broken_view_callback_releases_the_producer_without_stopping_audio(server):
-    service, path, _root = server
-    proxy = BrowserAudioProxy(path=path)
-    created = start(proxy, "first", microphone=False)
+def test_a_broken_view_callback_releases_the_producer_without_stopping_audio(service):
+    path = service.path
+    proxy = asked_audio(service, path, "first", microphone=False)
+    created = proxy.started
     track(proxy)
 
     def broken(_now, lanes):
@@ -199,15 +197,15 @@ def test_a_broken_view_callback_releases_the_producer_without_stopping_audio(ser
 
 
 @pytest.mark.parametrize("initial_ms", [0, 1000])
-def test_window_mapping_controls_real_broker_feed_without_stopping_capture(server, monkeypatch, initial_ms):
+def test_window_mapping_controls_real_broker_feed_without_stopping_capture(service, monkeypatch, initial_ms):
     from recording.readiness import wait_until
     from test_spectro_views import Strip, Window
 
     from cassini_talk.spectro_views import BrokerFeed, WindowSpectrograms
 
-    service, path, _root = server
-    proxy = BrowserAudioProxy(path=path)
-    created = start(proxy, "mapped-feed", microphone=False)
+    path = service.path
+    proxy = asked_audio(service, path, "mapped-feed", microphone=False)
+    created = proxy.started
     track(proxy)
     capture = service.captures["mapped-feed"]
     clock = [initial_ms]

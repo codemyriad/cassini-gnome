@@ -15,8 +15,8 @@ try:
 except ValueError:
     pytest.skip("Real publication tests require GStreamer", allow_module_level=True)
 
+from browser_fixture import Tap, remote
 from durable import DURABLE_BOUND, saved
-from test_browser_capture import Tap, remote
 from test_recorder import spin_until
 
 from cassini_talk import library_publication
@@ -169,9 +169,8 @@ def test_quit_cancels_native_publish_queued_behind_another_capture(tmp_path, mon
 
 
 def test_browser_rpc_stop_acknowledges_pcm_and_returns_saving_paths_for_quit(tmp_path, monkeypatch):
-    from test_browser_capture import start as start_wire
+    from browser_fixture import asked_audio
 
-    from cassini_talk.browser_audio_proxy import BrowserAudioProxy
     from cassini_talk.browser_service import BrowserService, request
     from cassini_talk.capture_activity import read_browser_activity
 
@@ -187,14 +186,14 @@ def test_browser_rpc_stop_acknowledges_pcm_and_returns_saving_paths_for_quit(tmp
         return original(*args, **kwargs)
 
     monkeypatch.setattr(finalize, "finalize", slow_publish)
-    service = BrowserService(tmp_path / "broker-config.json", tap_factory=Tap, notifier=lambda *_args: None)
+    service = BrowserService(tmp_path / "broker-config.json", tap_factory=Tap)
     socket = tmp_path / "broker/service.sock"
     worker = threading.Thread(target=service.serve, args=(socket, ready), daemon=True)
     worker.start()
     assert ready.wait(2)
-    client = BrowserAudioProxy(path=socket)
+    client = asked_audio(service, socket, "rpc-published", microphone=False)
     try:
-        path = start_wire(client, "rpc-published", service=service)["path"]
+        path = client.started["path"]
         remote(client, "remote")
         stopped = request("stop-all", path=socket)
         assert entered.wait(3)
@@ -213,7 +212,7 @@ def test_browser_rpc_stop_acknowledges_pcm_and_returns_saving_paths_for_quit(tmp
     finally:
         release.set()
         client.close()
-        service.closed.set()
+        service.close()
         worker.join(3)
         assert not worker.is_alive()
 
@@ -249,10 +248,9 @@ def test_native_publication_failure_is_distinct_from_a_capture_start_failure(tmp
 
 
 def test_browser_stop_queued_during_opus_publication_starts_transcription_when_published(tmp_path, monkeypatch):
+    from browser_fixture import asked_audio
     from durable import Finished
-    from test_browser_capture import start as start_wire
 
-    from cassini_talk.browser_audio_proxy import BrowserAudioProxy
     from cassini_talk.browser_service import BrowserService, request
     from cassini_talk.meeting_store import read_metadata
     from cassini_talk.transcription import TranscriptionQueue
@@ -296,14 +294,14 @@ def test_browser_stop_queued_during_opus_publication_starts_transcription_when_p
 
     finished = Finished()
     queue = TranscriptionQueue(lambda _d: None, finished, root=root, bundle=tmp_path, client_factory=Client)
-    service = BrowserService(tmp_path / "broker-config.json", tap_factory=Tap, notifier=lambda *_args: None)
+    service = BrowserService(tmp_path / "broker-config.json", tap_factory=Tap)
     socket = tmp_path / "broker/service.sock"
     worker = threading.Thread(target=service.serve, args=(socket, ready), daemon=True)
     worker.start()
     assert ready.wait(2)
-    client = BrowserAudioProxy(path=socket)
+    client = asked_audio(service, socket, "teams-stop-queued", microphone=False)
     try:
-        path = start_wire(client, "teams-stop-queued", service=service)["path"]
+        path = client.started["path"]
         remote(client, "remote")
         stopped = request("stop-all", path=socket)
         assert entered.wait(3)
@@ -335,7 +333,7 @@ def test_browser_stop_queued_during_opus_publication_starts_transcription_when_p
         release.set()
         queue.close()
         client.close()
-        service.closed.set()
+        service.close()
         worker.join(3)
         assert not worker.is_alive()
 

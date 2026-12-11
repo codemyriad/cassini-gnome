@@ -75,8 +75,9 @@ def application_activity(app, browser=None, fallback=()):
         return "saving" if state == "recording" and (stop_all_browser or identifier in stopping_ids) else state
 
     activity = {}
-    if browser is None:
-        activity.update({identifier: stopping(identifier, state) for identifier, state in dict(fallback).items()})
+    # A window's BrowserActivity mirrors the app's snapshot; a window without one shows its fixture.
+    shown = dict(fallback) if browser is None else browser.snapshot
+    activity.update({identifier: stopping(identifier, state) for identifier, state in shown.items()})
     activity.update(recorder_activity(app.get_windows() + [app]))
     if recovery := getattr(app, "library_recovery", None):
         activity.update(recovery.activity)

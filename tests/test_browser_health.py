@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """D72 diagnostics and per-profile health never become recording policy."""
 
-import io
-
 import pytest
 
 from cassini_talk import browser_health as H
 from cassini_talk.browser_connection import BrowserConnection as Controller
-from cassini_talk.browser_service import BrowserConnection, BrowserService
 
 CAPS = ["multi-stream-v1", "tab-readiness-v1"]
 
@@ -16,8 +13,8 @@ def status(state="idle", tabs=None):
     return dict(state=state, tabs=[] if tabs is None else tabs, worker="ready", nativeControl="connected")
 
 
-def tab(number=7, state="reloadRequired", **extra):
-    return dict(tabId=number, state=state, action="reloadMeetingTab", hookSeen=True, relayAlive=False, **extra)
+def tab(number=7, state="unavailable", **extra):
+    return dict(tabId=number, state=state, hookSeen=True, relayAlive=False, **extra)
 
 
 def peer(**extra):
@@ -87,108 +84,32 @@ def test_version_comparison_is_diagnostic_only(reported, bundled, expected):
     assert H.older(reported, bundled) is expected
 
 
-def test_idle_unknown_and_unrelated_tabs_never_manufacture_reload_guidance():
-    for value in [None, status(), status("idle", [tab()]), status("ready", [tab(7, "ready")])]:
-        raw = peer()
-        raw["browserHealth"] = value
-        (value,) = H.read_peers([raw])
-        assert H.reload_tabs(value) == ()
-    raw = peer()
-    raw["browserHealth"] = status("reloadRequired", [tab(3, "ready"), tab(7)])
-    (value,) = H.read_peers([raw])
-    assert [t["tabId"] for t in H.reload_tabs(value)] == [7]
-    assert H.can_reload(value, H.reload_tabs(value)[0])
-    value["busyTabs"] = [7]
-    assert not H.can_reload(value, H.reload_tabs(value)[0])
-    value["busyTabs"] = []
-    value["capabilities"] = ["multi-stream-v1"]
-    assert not H.can_reload(value, H.reload_tabs(value)[0])
-
-
 @pytest.mark.parametrize("tabs", [[tab(True)], [tab(-1)], [tab(), tab()], [tab(state="future")], [tab()] * 101])
 def test_malformed_health_is_unknown(tabs):
-    assert H.health(status("reloadRequired", tabs)) is None
+    assert H.health(status("unavailable", tabs)) is None
 
 
-@pytest.fixture
-def service(tmp_path):
-    value = BrowserService(tmp_path / "config.json", notifier=lambda *_: None, command_timeout=0.1)
-    yield value
-    value.workers.shutdown(wait=True)
+def test_reload_required_is_not_a_calls_v2_health_state():
+    assert H.health(status("reloadRequired", [])) is None
+    assert H.health(status("unavailable", [tab()]))["tabs"][0]["state"] == "unavailable"
 
 
-def attach(service, number="one"):
-    browser = BrowserConnection(io.BytesIO(), browser_name="Chrome")
-    service.browsers[browser.id] = browser
-    service.update(
-        browser,
-        dict(
-            type="hello",
-            version=1,
-            capabilities=CAPS,
-            filesOk=True,
-            extensionVersion="0.2.20",
-            extensionInstance=number,
-        ),
-    )
-    service.update(browser, dict(type="status", recording=False, browserHealth=status("reloadRequired", [tab()])))
-    return browser
+def test_the_service_keeps_diagnostics_and_health_without_inventing_meetings(service):
+    from browser_fixture import Companion, wait_for
+    from browser_fixture import status as service_status
 
-
-def test_broker_preserves_diagnostics_and_producer_health_without_inventing_meetings(service):
-    browser = attach(service)
-    (value,) = service.snapshot()["browserPeers"]
-    assert value["diagnostics"]["filesOk"] is True
-    assert value["diagnostics"]["extensionVersion"] == "0.2.20"
-    assert value["browserHealth"]["tabs"][0]["tabId"] == 7
-    assert service.snapshot()["meetings"] == [] and not service.captures
-    service.update(browser, dict(type="status", recording=False, browserHealth=status()))
-    assert H.reload_tabs(service.snapshot()["browserPeers"][0]) == ()
-
-
-def test_reload_is_explicit_profile_scoped_and_cannot_replay_stale_health(service):
-    first, second = attach(service), attach(service, "two")
-    commands = []
-    first.send = lambda packet: pytest.fail("Wrong browser/profile")
-
-    def send(packet):
-        commands.append(packet)
-        service.update(second, dict(type="status", recording=False, browserHealth=status("ready", [tab(7, "ready")])))
-        service.update(
-            second,
-            dict(
-                type="result",
-                requestId=packet["requestId"],
-                ok=True,
-                status=dict(recording=False, browserHealth=status("reloadRequired", [tab()])),
-            ),
+    hello = dict(filesOk=True, extensionVersion="0.2.46", extensionInstance="one")
+    companion = Companion(service.path, capabilities=("calls-v2", *CAPS), hello=hello)
+    try:
+        companion.send(dict(type="status", recording=False, browserHealth=status("unavailable", [tab()])))
+        value = wait_for(
+            lambda: (peers := service_status(service)["browserPeers"]) and peers[0]["browserHealth"] and peers[0]
         )
-
-    second.send = send
-    assert not commands
-    result = service.reload_tab(second.id, 7)
-    assert len(commands) == 1 and commands[0]["action"] == "reloadTab" and commands[0]["independent"] is True
-    value = next(p for p in result["browserPeers"] if p["id"] == second.id)
-    assert value["browserHealth"]["state"] == "ready"
-    assert not service.captures and not service._pending_calls and not service._attempted_calls
-
-
-@pytest.mark.parametrize("guard", ["idle", "capability", "recording", "stopping", "starting", "no-action"])
-def test_reload_admission_rechecks_health_capability_and_busy_state(service, guard):
-    browser = attach(service)
-    browser.send = lambda _: pytest.fail("A guarded reload was dispatched")
-    if guard == "idle":
-        browser.browser_health = status()
-    elif guard == "capability":
-        browser.capabilities.discard("tab-readiness-v1")
-    elif guard in ("recording", "stopping"):
-        browser.states[7] = {guard: True}
-    elif guard == "starting":
-        browser.pending["start"] = {"tabId": 7}
-    else:
-        browser.browser_health["tabs"][0]["action"] = None
-    with pytest.raises(ValueError):
-        service.reload_tab(browser.id, 7)
+        assert value["diagnostics"]["filesOk"] is True and value["diagnostics"]["extensionVersion"] == "0.2.46"
+        assert value["browserHealth"]["state"] == "unavailable" and value["browserHealth"]["tabs"][0]["tabId"] == 7
+        assert service_status(service)["meetings"] == [] and not service.captures
+    finally:
+        companion.close()
 
 
 def test_setup_controller_notifies_on_health_changes_and_drops_disconnected_peers():
@@ -207,49 +128,3 @@ def test_setup_controller_notifies_on_health_changes_and_drops_disconnected_peer
     controller.observe(dict(connectedBrowsers=0, browserNames=[]))
     assert controller.snapshot()["peers"] == ()
     controller.close()
-
-
-def test_explicit_reload_round_trip_uses_the_control_wire_and_waits_for_fresh_health(service, tmp_path, monkeypatch):
-    import threading
-    from concurrent.futures import ThreadPoolExecutor
-
-    from broker_fixture import stop_broker
-
-    from cassini_talk.browser_service import connect, read_packet, request, send_packet
-
-    service.command_timeout = 2  # This is a protocol-ordering proof, not a latency benchmark.
-    path = tmp_path / "private/browser.sock"
-    ready, received = threading.Event(), threading.Event()
-    update = service.update
-
-    def observed(browser, packet):
-        result = update(browser, packet)
-        if packet.get("type") == "status":
-            received.set()
-        return result
-
-    monkeypatch.setattr(service, "update", observed)
-    server = threading.Thread(target=service.serve, args=(path, ready), daemon=True)
-    server.start()
-    assert ready.wait(2)
-    try:
-        with connect(path, timeout=2) as connection, connection.makefile("rwb") as stream:
-            send_packet(stream, dict(role="extension", browserName="Chrome"))
-            send_packet(stream, dict(type="hello", version=1, capabilities=CAPS, filesOk=True))
-            send_packet(stream, dict(type="status", recording=False, browserHealth=status("reloadRequired", [tab()])))
-            assert received.wait(2)
-            (profile,) = request(path=path)["browserPeers"]
-            with ThreadPoolExecutor(max_workers=1) as executor:
-                future = executor.submit(request, "reload-tab", path=path, browserId=profile["id"], tabId=7)
-                command = read_packet(stream)
-                assert command["action"] == "reloadTab" and command["tabId"] == 7 and command["independent"] is True
-                send_packet(stream, dict(type="result", requestId=command["requestId"], ok=True))
-                snapshot = future.result(timeout=3)
-            assert snapshot["browserPeers"][0]["browserHealth"]["state"] == "reloadRequired"
-            received.clear()
-            send_packet(stream, dict(type="status", recording=False, browserHealth=status()))
-            assert received.wait(2)
-            assert H.reload_tabs(request(path=path)["browserPeers"][0]) == ()
-            assert not service.captures and not service._pending_calls
-    finally:
-        stop_broker(service, server, path)

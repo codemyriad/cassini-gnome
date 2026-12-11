@@ -7,7 +7,7 @@ import time
 import wave
 
 import pytest
-from test_browser_capture import Tap
+from browser_fixture import Tap
 from test_spectro_analysis import tone
 
 from cassini_talk.browser_capture import BrowserCapture
@@ -168,31 +168,16 @@ def test_deselected_wire_pcm_is_not_analysed_and_new_span_is_declared(tmp_path):
 
 
 def test_whole_tab_pcm_reaches_others_after_ten_seconds_without_webrtc(tmp_path, monkeypatch):
-    from test_call_lifecycle import Inline
-
-    from cassini_talk.browser_service import BrowserConnection, BrowserService
-
     now = [0.0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
-    service = BrowserService(tmp_path / "config.json")
-    service.workers.shutdown()
-    service.workers = Inline()
-    browser = BrowserConnection(None)
-    service.browsers[browser.id] = browser
     key = "whole-tab"
     start = dict(type="start", independent=True, mode="tab", microphone=False, captureId=key, timelineOriginMs=0)
-    capture = BrowserCapture(service._capture_changed, parent=tmp_path)
-    capture.start(start, admit=service._native_start_guard(start))
+    capture = BrowserCapture(lambda *_: None, parent=tmp_path)
+    capture.start(start)
     capture.elapsed_ms = lambda: now[0] * 1000
-    service.captures[key] = capture
-    row = dict(recording=True, tabId=3, captureId=key, pageState="present")
-    browser.meetings[3] = dict(tabId=3, sourceCount=0)
-    service._status(browser, dict(recording=True, sessions=[row]))
     try:
         # Even before the first track arrives, a silent page is still recording.
-        service.policy()
         now[0] = 10
-        service.policy()
         assert capture.snapshot()["recording"] and not capture.browser_lost
         subscription = capture.spectrogram.subscribe(10000)
         declare(capture, "tab", 2)

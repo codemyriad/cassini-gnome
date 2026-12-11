@@ -80,8 +80,8 @@ class PipeWireWatch:
         self.closed = threading.Event()
         self.process = None
         self._dirty = threading.Event()
-        threading.Thread(target=self._events, daemon=True, name="ct-pipewire-events").start()
-        threading.Thread(target=self._lists, daemon=True, name="ct-pipewire-lists").start()
+        threading.Thread(target=self._events, daemon=True, name="ct-pw-events").start()
+        threading.Thread(target=self._lists, daemon=True, name="ct-pw-lists").start()
 
     def _events(self):
         try:

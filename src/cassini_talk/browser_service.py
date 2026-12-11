@@ -50,6 +50,7 @@ from .browser_wire import (  # noqa: F401  (re-exported: the app's client helper
 )
 from .call_history import CallHistory
 from .call_policy import PIPEWIRE, CallPolicy
+from .refusals import StartCancelled
 
 LOG = logging.getLogger(__name__)
 
@@ -67,6 +68,7 @@ ACCEPT_RETRY = 0.1
 # Why a recording stopped, in the app's words, for a signal (not the user).
 STOP_CAUSES = frozenset(("callEnded", "tabClosed", "pageGone"))
 # D58 startFailed details for local refusals and unanswered Starts (banner only).
+_RETIRE = dict(independent=True, reason="user")
 LOCAL_DETAILS = {
     "The browser disconnected": "disconnected",
     "This meeting is already being recorded": "busy",
@@ -84,6 +86,14 @@ class StartRejected(ValueError):
         self.refusal = from_result(result)
 
 
+class StartRefused(ValueError):
+    """A Start that recorded nothing, with the refusals its banner shows (D58)."""
+
+    def __init__(self, message, refusals):
+        super().__init__(message)
+        self.refusals = list(refusals)
+
+
 def start_refusals(error):
     """The refusals a failed Start shows in its banner. A cancelled Start shows none."""
     from .refusals import entry
@@ -93,7 +103,11 @@ def start_refusals(error):
     if isinstance(error, StartRejected):
         return [error.refusal]
     message = str(error)
-    if isinstance(error, ValueError) and message == "Recording start was cancelled":
+    if (
+        isinstance(error, StartCancelled)
+        or isinstance(error, ValueError)
+        and message == "Recording start was cancelled"
+    ):
         return []
     detail = "timeout" if isinstance(error, TimeoutError) else LOCAL_DETAILS.get(message)
     return [entry(0, "browser", "startFailed", detail=detail)]
@@ -106,8 +120,8 @@ def _peer_credentials(connection):
 class Application:
     """One app's persistent link: whether it lets automatic recording run, and its feed."""
 
-    def __init__(self, stream, pid, active, generation):
-        self.stream, self.pid = stream, pid
+    def __init__(self, stream, pid, active, generation, connection=None):
+        self.stream, self.pid, self.connection = stream, pid, connection
         self.active, self.generation = active, generation
         self.sent = None  # the last snapshot pushed, for diffs
         self.write_lock = threading.Lock()
@@ -163,8 +177,8 @@ class BrowserService:
         self._serve_failures = {}
         self._listener = None
         self._sync_auto()
-        for target, name in ((self._run_timers, "ct-brw-timers"), (self._run_pushes, "ct-brw-push")):
-            threading.Thread(target=target, daemon=True, name=name).start()
+        threading.Thread(target=self._run_timers, daemon=True, name="ct-brw-timers").start()
+        threading.Thread(target=self._run_pushes, daemon=True, name="ct-brw-push").start()
 
     # -- compatibility for spectro_transport and tests -----------------------
 
@@ -213,8 +227,22 @@ class BrowserService:
                 a.active and a.generation > self.paused_pids.get(a.pid, -1) for a in self.applications.values()
             )
             enabled = self.auto_record and (attached or not self.require_application)
-            actions = self.policy.set_auto(self._now(), enabled) if enabled != self.policy.auto else []
+            if enabled == self.policy.auto:
+                return
+            now = self._now()
+            actions = self.policy.set_auto(now, enabled)
+            # Turned on (or the app attached) mid-call: the latest snapshots hold the calls in progress.
+            for peer in self.peers.values() if enabled else ():
+                if peer.calls_v2 and not peer.closed:
+                    actions += self._snapshot_actions(now, peer)
         self._execute(actions)
+
+    def _snapshot_actions(self, now, peer):
+        return self.policy.meetings(
+            now,
+            {peer.key(tab): row.get("callId") for tab, row in peer.rows.items()},
+            owns=lambda key: isinstance(key, tuple) and key[0] == peer.scope,
+        )
 
     # -- policy actions ----------------------------------------------------------
 
@@ -225,10 +253,10 @@ class BrowserService:
     def _execute(self, actions, *, wait=False):
         """Carry out policy actions: each key's in order, keys in parallel. With
         wait, block until done and re-raise a failed Start (the user's Record)."""
+        with self._timers:
+            self._timers.notify_all()  # the policy's next timer may have moved
         if not actions:
             return
-        with self._timers:
-            self._timers.notify_all()
         batches = {}
         for action in actions:
             batches.setdefault(action.key, []).append(action)
@@ -246,8 +274,11 @@ class BrowserService:
                 if route == PIPEWIRE:
                     self._start_fallback()
                 else:
-                    with contextlib.suppress(OSError, ValueError, TimeoutError):
+                    try:
                         self._start_browser(key, action.automatic, action.call_id)
+                    except (OSError, ValueError, TimeoutError):
+                        if not action.automatic:
+                            raise  # The user's Record shows why (its start banner).
             elif action.action == "stop":
                 last = self._stop(key, action.reason)
             elif action.action == "discard":
@@ -281,13 +312,23 @@ class BrowserService:
             finally:
                 self.registry.forget_ask(request_id)
             if result is None:
-                raise (
-                    ValueError("The browser disconnected")
-                    if peer.closed
-                    else TimeoutError("The browser did not finish the recording command")
-                )
+                if peer.closed:
+                    raise ValueError("The browser disconnected")
+                # The Start may still finish in the browser: retire it before any retry.
+                with contextlib.suppress(OSError, ValueError):
+                    peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **_RETIRE))
+                raise TimeoutError("The browser did not finish the recording command")
             if result.get("ok") is not True:
-                raise StartRejected(str(result.get("error", "The browser refused to record"))[:500], result)
+                rejected = StartRejected(str(result.get("error", "The browser refused to record"))[:500], result)
+                if automatic or rejected.refusal.get("detail") == "busy":
+                    # D58 #11: busy may be this tab already recording; never record it twice.
+                    raise StartRefused(str(rejected), [rejected.refusal])
+                self._start_rejected_fallback(key, peer, tab, rejected)
+                with self.lock:
+                    cancelled = self.pending_starts.get(key, {}).get("cancelled")
+                if cancelled:
+                    self._stop(key, "user")
+                return
             with self.lock:
                 cancelled = self.pending_starts.get(key, {}).get("cancelled")
             self._record(
@@ -305,13 +346,35 @@ class BrowserService:
                 actions = self.policy.ended(self._now(), key)
                 if peer is not None:
                     peer.error = str(error)[:500]
-            self._record("startFailed", key, reason=type(error).__name__)
+            self._record("startFailed", key, reason=_failure_reason(error))
             self._execute(actions)
             raise
         finally:
             with self.lock:
                 self.pending_starts.pop(key, None)
             self._changed()
+
+    def _start_rejected_fallback(self, key, peer, tab, rejected):
+        """D58: the companion rejected the user's Record; The others come from the computer's sound."""
+        from .refusals import NothingOpened
+
+        try:
+            capture = self.registry.start_fallback(
+                key,
+                automatic=False,
+                route="system",
+                refusals=[rejected.refusal],
+                title=peer.rows.get(tab, {}).get("title", ""),
+                # Me comes from the page sender when the companion records it; it will not now.
+                native_me=SENDER_ME not in peer.capabilities,
+            )
+        except (NothingOpened, StartCancelled):
+            raise  # It lists the browser refusal first, or none: a Stop.
+        except (OSError, ValueError, TimeoutError) as error:
+            # The browser refused first: it leads the banner and its caption.
+            raise StartRefused(str(error), [rejected.refusal, *start_refusals(error)]) from error
+        self._record("fallbackStarted", key, route="system", reason="startRejected")
+        self._record("recordingStarted", key, route="system", automatic=False, recording=_meeting_uuid(capture))
 
     def _start_fallback(self):
         try:
@@ -322,7 +385,7 @@ class BrowserService:
             LOG.warning("The browser fallback recording did not start: %s", error)
             with self.lock:
                 actions = self.policy.ended(self._now(), PIPEWIRE)
-            self._record("startFailed", PIPEWIRE, route=PIPEWIRE, reason=type(error).__name__)
+            self._record("startFailed", PIPEWIRE, route=PIPEWIRE, reason=_failure_reason(error))
             self._execute(actions)
 
     def _stop(self, key, reason):
@@ -450,11 +513,7 @@ class BrowserService:
                         self._record("hooked" if row["hook"] == "ready" else "hookUnavailable", peer.key(tab))
                 peer.rows = rows
                 if peer.calls_v2:
-                    actions = self.policy.meetings(
-                        now,
-                        {peer.key(tab): row.get("callId") for tab, row in rows.items()},
-                        owns=lambda key: isinstance(key, tuple) and key[0] == peer.scope,
-                    )
+                    actions = self._snapshot_actions(now, peer)
             elif kind in ("callStarted", "callEnded") and peer.calls_v2:
                 tab, call = packet.get("tabId"), packet.get("callId")
                 if type(tab) is int and isinstance(call, str) and 0 < len(call.encode()) <= 200:
@@ -560,7 +619,7 @@ class BrowserService:
                         )
                     )
 
-        threads = [threading.Thread(target=one, args=target, daemon=True) for target in targets]
+        threads = [threading.Thread(target=one, args=target, daemon=True, name="ct-brw-start") for target in targets]
         for thread in threads:
             thread.start()
         for thread in threads:
@@ -602,7 +661,7 @@ class BrowserService:
             if capture.directory is not None:
                 stopped.append(str(capture.directory))
 
-        threads = [threading.Thread(target=one, args=(c,), daemon=True) for c in captures]
+        threads = [threading.Thread(target=one, args=(c,), daemon=True, name="ct-brw-stop") for c in captures]
         for thread in threads:
             thread.start()
         for thread in threads:
@@ -784,7 +843,7 @@ class BrowserService:
         generation = packet.get("generation", 0)
         if type(generation) is not int or generation < 0:
             raise ValueError("Invalid application generation")
-        application = Application(stream, pid, packet.get("active", True) is True, generation)
+        application = Application(stream, pid, packet.get("active", True) is True, generation, connection)
         key = object()
         send_packet(stream, dict(ready=True, protocol=2))
         with self.lock:
@@ -844,7 +903,8 @@ class BrowserService:
         raise ValueError("Invalid meeting command")
 
     def handle(self, connection):
-        with connection, connection.makefile("rwb") as stream:
+        with connection:
+            stream = connection.makefile("rwb")
             try:
                 packet = read_packet(stream)
                 role = packet.get("role") if packet else None
@@ -866,6 +926,9 @@ class BrowserService:
                     send_packet(stream, result)
             except (OSError, ValueError) as error:
                 LOG.debug("Connection ended: %s", error)
+            finally:
+                with contextlib.suppress(OSError, ValueError):
+                    stream.close()  # flushing to a peer that left must not raise
 
     def shutdown_idle(self, identity):
         if identity != self.identity:
@@ -882,6 +945,15 @@ class BrowserService:
             self._timers.notify_all()
         if self.pipewire is not None:
             self.pipewire.close()
+        with self.lock:
+            links = [a.connection for a in self.applications.values()]
+            peers = list(self.peers.values())
+        # The app and the companions see the service leave at once.
+        for connection in links:
+            with contextlib.suppress(OSError, AttributeError):
+                connection.shutdown(socket.SHUT_RDWR)
+        for peer in peers:
+            peer.close()
         listener = self._listener
         if listener is not None:
             with contextlib.suppress(OSError):
@@ -946,7 +1018,9 @@ class BrowserService:
                                     connection.close()
                                 else:
                                     idle_since = time.monotonic()
-                                    threading.Thread(target=self.handle, args=(connection,), daemon=True).start()
+                                    threading.Thread(
+                                        target=self.handle, args=(connection,), daemon=True, name="ct-brw-conn"
+                                    ).start()
                             except Exception as error:
                                 connection.close()
                                 self._serve_failure("admit", error)
@@ -985,6 +1059,21 @@ def _meeting_uuid(capture):
     from .library import meeting_id
 
     return meeting_id(Path(directory))
+
+
+def _failure_reason(error):
+    """A content-free code for a Start that failed (the call history)."""
+    from .refusals import NothingOpened
+
+    if isinstance(error, (StartRefused, StartRejected)):
+        return "rejected"
+    if isinstance(error, NothingOpened):
+        return "nothingOpened"
+    if isinstance(error, StartCancelled):
+        return "cancelled"
+    if isinstance(error, TimeoutError):
+        return "timeout"
+    return LOCAL_DETAILS.get(str(error), "error")
 
 
 def _end_reason(reason):

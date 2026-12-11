@@ -218,10 +218,9 @@ class Taps:
 
 @pytest.fixture
 def broker(tmp_path, monkeypatch):
-    from broker_fixture import stop_broker
-
     from cassini_talk.browser_capture import BrowserCapture
     from cassini_talk.browser_service import BrowserService
+    from cassini_talk.call_history import CallHistory
 
     classify = BrowserCapture._classify
 
@@ -236,7 +235,7 @@ def broker(tmp_path, monkeypatch):
         tmp_path / "config.json",
         capture_parent=tmp_path / "library",
         tap_factory=Taps,
-        notifier=lambda _title, _stop: None,
+        history=CallHistory(tmp_path / "history.jsonl"),
         command_timeout=1,
     )
     path = tmp_path / "broker/browser.sock"
@@ -245,72 +244,51 @@ def broker(tmp_path, monkeypatch):
     worker.start()
     assert ready.wait(2)
     yield service, path, tmp_path / "library"
-    stop_broker(service, worker, path)
+    service.close()
+    worker.join(10)
 
 
 @pytest.mark.parametrize(
     "case", [c for c in gnome_cases() if c["request"]["others"] == "browser"], ids=lambda c: c["name"]
 )
-def test_browser_writer_cases(broker, case, monkeypatch):
-    from test_browser_sessions import Extension
+def test_browser_writer_cases(broker, case):
+    from browser_fixture import Companion, wait_for
 
-    from cassini_talk.browser_service import request, send_packet
+    from cassini_talk.browser_service import request
 
     service, path, library = broker
     browser = next(s for s in start_refusals(case) if s["side"] == "browser")
     Taps.refused = {KINDS[s["side"]]: s for s in start_refusals(case) if s["side"] != "browser"}
+
+    def answer(_command):
+        if browser["code"] != "startRejected":
+            return None  # startFailed/timeout: the Start is never answered.
+        result = dict(ok=False)
+        if "message" in browser:
+            result["error"] = browser["message"]
+        if "detail" in browser:
+            result["code"] = browser["detail"]
+        return result
+
     # The shared vectors describe a sender-me-v1 companion: a rejected Start opens no native Me.
-    peer = Extension(path, (3,), extra=("sender-me-v1",))
-    cleanup_timed_out = threading.Event()
+    peer = Companion(path, answer=lambda command: answer(command) or _unanswered())
     try:
+        peer.meeting(3)
+        wait_for(lambda: request(path=path)["meetings"])
         with ThreadPoolExecutor(1) as pool:
             pending = pool.submit(request, "start-all", path=path)
-            command = peer.receive()
-            assert command["action"] == "start"
-            if browser["code"] == "startRejected":
-                result = dict(type="result", requestId=command["requestId"], ok=False, status=dict(tabId=3))
-                if "message" in browser:
-                    result["error"] = browser["message"]
-                if "detail" in browser:
-                    result["code"] = browser["detail"]
-                send_packet(peer.stream, result)
-            else:
-                # Keep the unanswered Start's real timeout. Once its retirement
-                # Stop is sent, expire that separate deadline through the clock
-                # seam, keeping both timeout paths without a second wall wait.
-                clock, offset = service.deadline_clock, [0]
-                monkeypatch.setattr(service, "deadline_clock", lambda: clock() + offset[0])
-                with service.lock:
-                    (browser_peer,) = service.browsers.values()
-                send, command_call = browser_peer.send, service.command
-
-                def sent(packet):
-                    send(packet)
-                    if packet.get("action") == "stop":
-                        offset[0] += service.command_timeout
-
-                def command_observed(identifier, action, **kwargs):
-                    try:
-                        return command_call(identifier, action, **kwargs)
-                    except TimeoutError:
-                        if action == "stop":
-                            cleanup_timed_out.set()
-                        raise
-
-                monkeypatch.setattr(browser_peer, "send", sent)
-                monkeypatch.setattr(service, "command", command_observed)
-            # startFailed/timeout: neither Start nor its retirement Stop is answered.
             snapshot = pending.result(10)
-            if browser["code"] != "startRejected":
-                cleanup = peer.receive()
-                assert cleanup["action"] == "stop" and cleanup["tabId"] == command["tabId"]
-                assert cleanup_timed_out.is_set()
+        assert peer.commands[0]["action"] == "start"
+        if browser["code"] != "startRejected":
+            # The unanswered Start is retired before anyone may try again.
+            retired = wait_for(lambda: [c for c in peer.commands if c.get("action") == "stop"])
+            assert retired[0]["tabId"] == peer.commands[0]["tabId"]
         active = [s for s in snapshot["statuses"] if s.get("recording") and s.get("path")]
         if not active:
             assert snapshot["failures"] and not list(library.glob("Recording-*"))
             check(case, no_folder(refusals.banner(snapshot["failures"][0]["refusals"])))
             return
-        capture = service.captures[active[0]["captureId"]]
+        capture = service.registry.by_directory(active[0]["path"])
         for identifier, tap in capture.native_taps.values():
             track = next(t for t in capture.host.session.manifest["tracks"] if t["id"] == identifier)
             tap.append(FRAME, track["startOffsetMs"])  # Each opened side records until stop.
@@ -319,6 +297,14 @@ def test_browser_writer_cases(broker, case, monkeypatch):
         check(case, observed(saved, selected_others=True), capture.directory)
     finally:
         peer.close()
+
+
+class _Unanswered(Exception):
+    pass
+
+
+def _unanswered():
+    raise _Unanswered  # Ends the synthetic companion's answering thread without a result.
 
 
 # Wire: an ok:false Start result becomes the browser refusal it records.

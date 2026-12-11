@@ -144,18 +144,12 @@ def test_targeted_browser_stop_does_not_stop_another_meeting(tmp_path, monkeypat
     calls = []
 
     def request(action="status", **values):
-        if action == "stop":
-            calls.append(values["id"])
-        return dict(
-            statuses=[
-                dict(recording=str(index) not in calls, path=path, id=str(index)) for index, path in enumerate(paths)
-            ],
-            meetings=[dict(recording=True, path=path, id=str(index)) for index, path in enumerate(paths)],
-        )
+        calls.append((action, values["directory"]))
+        return dict(statuses=[dict(recording=True, path=paths[0])], stoppedPaths=[values["directory"]])
 
     monkeypatch.setattr(browser_service, "request", request)
     assert stop_browser_captures(paths[1]) == [paths[1]]
-    assert calls == ["1"]
+    assert calls == [("stop-all", paths[1])]
 
 
 def test_long_live_title_is_bounded_without_dropping_batched_notes(tmp_path, monkeypatch):

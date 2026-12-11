@@ -5,15 +5,15 @@ import base64
 import io
 import json
 import os
-import re
 import struct
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from conformance_host import main as serve
 
-from cassini_talk.browser_host import main
+from cassini_talk import browser_control_host, browser_host
 from cassini_talk.recording_session import ProtocolError, RecordingSession, WAVWriter, read_message, write_message
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +27,7 @@ def invoke(tmp_path, messages, **options):
     for message in messages:
         write_message(incoming, message)
     incoming.seek(0)
-    code = main(tmp_path, input_stream=incoming, output_stream=outgoing, **options)
+    code = serve(tmp_path, incoming, outgoing)
     outgoing.seek(0)
     replies = []
     while (reply := read_message(outgoing)) is not None:
@@ -113,26 +113,8 @@ def test_pinned_contract_integrity():
     )
 
 
-def test_app_failure_preserves_completed_session(tmp_path, caplog):
-    calls = []
-
-    def launch(args, **kwargs):
-        calls.append(args)
-        raise FileNotFoundError("test app missing")
-
-    code, replies = invoke(
-        tmp_path, [START, TRACK, AUDIO, {"type": "stop"}], app_path="/isolated/bin/cassini-talk", launcher=launch
-    )
-    assert code == 0 and replies[-1]["type"] == "stopped"
-    manifest = json.loads((Path(replies[-1]["path"]) / "session.json").read_text())
-    assert manifest["state"] == "completed"
-    assert calls == [["/isolated/bin/cassini-talk", str(Path(replies[-1]["path"]) / "session.json")]]
-    assert "app could not start" in caplog.text
-    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", manifest["createdAt"])
-
-
 def test_eof_finalizes_without_launching(tmp_path):
-    code, replies = invoke(tmp_path, [START, TRACK, AUDIO], launcher=lambda *a, **k: pytest.fail("unexpected launch"))
+    code, replies = invoke(tmp_path, [START, TRACK, AUDIO])
     assert code == 0
     manifest = json.loads((Path(replies[0]["path"]) / "session.json").read_text())
     assert manifest["state"] == "interrupted"
@@ -153,7 +135,7 @@ def test_eof_finalizes_without_launching(tmp_path):
 def test_strict_framing_error_response(tmp_path, payload):
     incoming = io.BytesIO(struct.pack("=I", len(payload)) + payload)
     outgoing = io.BytesIO()
-    assert main(tmp_path, False, input_stream=incoming, output_stream=outgoing) == 1
+    assert serve(tmp_path, incoming, outgoing) == 1
     outgoing.seek(0)
     assert read_message(outgoing)["code"] == "framing"
     assert read_message(outgoing) is None
@@ -168,7 +150,7 @@ def test_close_failure_is_io_and_partial_session_survives(tmp_path, monkeypatch)
         raise OSError("disk sync failed")
 
     monkeypatch.setattr(WAVWriter, "close", fail_close)
-    code, replies = invoke(tmp_path, [START, TRACK, AUDIO, {"type": "stop"}], open_completed=False)
+    code, replies = invoke(tmp_path, [START, TRACK, AUDIO, {"type": "stop"}])
     assert code == 1 and replies[-1]["code"] == "io"
     manifest = json.loads((Path(replies[0]["path"]) / "session.json").read_text())
     assert manifest["state"] == "interrupted" and manifest["problemKind"] == "io"
@@ -206,14 +188,14 @@ def test_append_failure_retains_io_reason(tmp_path, monkeypatch):
         raise OSError("disk full")
 
     monkeypatch.setattr(WAVWriter, "append", fail_append)
-    code, replies = invoke(tmp_path, [START, TRACK, AUDIO], open_completed=False)
+    code, replies = invoke(tmp_path, [START, TRACK, AUDIO])
     assert code == 1 and replies[-1]["code"] == "io"
     manifest = json.loads((Path(replies[0]["path"]) / "session.json").read_text())
     assert manifest["state"] == "interrupted" and manifest["problemKind"] == "io"
 
 
 def test_huge_json_integer_offset_has_chunk_error(tmp_path):
-    code, replies = invoke(tmp_path, [START, TRACK, {**AUDIO, "offsetMs": 10**400}], open_completed=False)
+    code, replies = invoke(tmp_path, [START, TRACK, {**AUDIO, "offsetMs": 10**400}])
     assert code == 1 and replies[-1]["code"] == "chunk"
 
 
@@ -247,50 +229,125 @@ def test_installed_host_supplies_player_environment(tmp_path):
     assert values["app_path"] == str(bindir / "cassini-talk")
 
 
-RESUME = dict(
-    type="resume",
-    version=1,
-    independent=True,
-    captureId="stand-in-F",
-    timelineOriginMs=1000,
-    callGeneration="call-A",
-    features=["source-outcomes-v1", "resume-capture-v1"],
-)
+# -- the thin hosts (D-1441): frame <-> line relays to the browser service --
 
 
-def test_a_native_resume_is_relayed_to_the_broker_without_spawning_one(tmp_path, monkeypatch):
-    from cassini_talk import browser_audio_proxy
+def frame(packet):
+    data = json.dumps(packet).encode()
+    return struct.pack("=I", len(data)) + data
 
-    built, handled = [], []
 
-    class Recorder:
-        def __init__(self, *, path=None, spawn=True):
-            built.append(spawn)
-            self.session = None
+def read_frames(fd):
+    replies, data = [], b""
+    while chunk := os.read(fd, 65536):
+        data += chunk
+    while data:
+        (size,) = struct.unpack("=I", data[:4])
+        replies.append(json.loads(data[4 : 4 + size]))
+        data = data[4 + size :]
+    return replies
 
-        def handle(self, message):
-            handled.append(message)
-            return dict(type="started", path="/broker/F", resumed=True)
 
-        def watch(self, _closed):
-            pass
+def relay_through(tmp_path, run, frames, answer):
+    """Run a host against a fake service: `answer(lines)` -> lines to send back."""
+    import socket
+    import threading
 
-        def close(self, *_args, **_kwargs):
-            pass
+    path = tmp_path / "service.sock"
+    received = []
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(path))
+        server.listen()
 
-    monkeypatch.setattr(browser_audio_proxy, "BrowserAudioProxy", Recorder)
-    code, replies = invoke(tmp_path, [RESUME], launcher=lambda *a, **k: pytest.fail("unexpected launch"))
-    assert code == 0 and built == [False] and handled == [RESUME]
-    assert replies == [dict(type="started", path="/broker/F", resumed=True)]
+        def service():
+            connection, _ = server.accept()
+            with connection, connection.makefile("rwb") as stream:
+                lines = [json.loads(stream.readline()) for _ in range(answer["expect"])]
+                received.extend(lines)
+                for reply in answer["reply"]:
+                    stream.write(json.dumps(reply).encode() + b"\n")
+                stream.flush()
+
+        worker = threading.Thread(target=service, daemon=True)
+        worker.start()
+        stdin_r, stdin_w = os.pipe()
+        stdout_r, stdout_w = os.pipe()
+        os.write(stdin_w, b"".join(frame(p) for p in frames))
+        os.close(stdin_w)
+        assert run(path, stdin_r, stdout_w) == 0
+        os.close(stdout_w)
+        os.close(stdin_r)
+        worker.join(10)
+        replies = read_frames(stdout_r)
+        os.close(stdout_r)
+    return received, replies
+
+
+def test_audio_host_relays_frames_as_lines_after_its_role_and_answers_in_flight(tmp_path, monkeypatch):
+    monkeypatch.delenv("CASSINI_CONTROL_SOCKET", raising=False)
+    sent = [START, TRACK, AUDIO, {**AUDIO, "sequence": 1}]
+    acks = [dict(type="ack", id="one", sequence=n) for n in (0, 1)]
+    received, replies = relay_through(
+        tmp_path,
+        lambda path, stdin, stdout: browser_host.relay(dict(role="audio"), path=path, stdin=stdin, stdout=stdout),
+        sent,
+        dict(expect=5, reply=[dict(type="started", path="/p"), dict(type="ok"), *acks]),
+    )
+    # Every frame reaches the service before any reply: acknowledgements are windowed.
+    assert received == [dict(role="audio"), *sent]
+    assert replies == [dict(type="started", path="/p"), dict(type="ok"), *acks]
+
+
+def test_control_host_names_its_browser_then_relays(tmp_path, monkeypatch):
+    monkeypatch.delenv("CASSINI_CONTROL_SOCKET", raising=False)
+    monkeypatch.setattr(browser_control_host, "parent_browser_info", lambda: dict(browserName="Chromium"))
+    hello = dict(type="hello", version=1, capabilities=["calls-v2"])
+    received, replies = relay_through(
+        tmp_path,
+        lambda path, stdin, stdout: browser_control_host.main(path=path, stdin=stdin, stdout=stdout),
+        [hello],
+        dict(expect=2, reply=[dict(type="configure", capabilities=["calls-v2"])]),
+    )
+    assert received == [dict(role="extension", browserName="Chromium"), hello]
+    assert replies == [dict(type="configure", capabilities=["calls-v2"])]
+
+
+def test_conformance_endpoint_takes_frames_without_a_role_line(tmp_path, monkeypatch):
+    monkeypatch.setenv("CASSINI_CONTROL_SOCKET", str(tmp_path / "service.sock"))
+    hello = dict(type="hello", version=1)
+    received, _ = relay_through(
+        tmp_path,
+        lambda path, stdin, stdout: browser_host.relay(dict(role="extension"), stdin=stdin, stdout=stdout),
+        [hello],
+        dict(expect=1, reply=[]),
+    )
+    assert received == [hello]
+
+
+def test_a_host_without_the_service_refuses_its_first_request_at_once(tmp_path, monkeypatch):
+    monkeypatch.delenv("CASSINI_CONTROL_SOCKET", raising=False)
+    stdin_r, stdin_w = os.pipe()
+    stdout_r, stdout_w = os.pipe()
+    os.write(stdin_w, frame(START))
+    os.close(stdin_w)
+    code = browser_host.relay(
+        dict(role="audio"),
+        path=tmp_path / "absent.sock",
+        stdin=stdin_r,
+        stdout=stdout_w,
+        refuse=browser_host.NOT_RUNNING,
+    )
+    os.close(stdout_w)
+    os.close(stdin_r)
+    assert code == 0 and read_frames(stdout_r) == [browser_host.NOT_RUNNING]
+    os.close(stdout_r)
     assert not list(tmp_path.iterdir())
 
 
-def test_a_resume_without_a_running_broker_refuses_before_any_folder(tmp_path, monkeypatch):
-    from cassini_talk import browser_service
-
-    monkeypatch.setattr(browser_service, "service_path", lambda: tmp_path / "no-broker/browser.sock")
-    monkeypatch.setattr(browser_service, "ensure_service", lambda *_a, **_k: pytest.fail("spawned a broker"))
-    code, replies = invoke(tmp_path, [RESUME], launcher=lambda *a, **k: pytest.fail("unexpected launch"))
-    assert code == 0
-    assert [(r["type"], r["code"], r["scope"]) for r in replies] == [("error", "state", "command")]
-    assert not list(tmp_path.iterdir())
+def test_the_hosts_import_nothing_from_the_app():
+    for module in (browser_host, browser_control_host):
+        source = Path(module.__file__).read_text()
+        imports = [line for line in source.splitlines() if line.startswith(("from ", "import "))]
+        assert not [
+            line for line in imports if "cassini" in line or line.startswith("from .") and "browser_host " not in line
+        ]

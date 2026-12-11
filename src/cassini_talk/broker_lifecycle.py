@@ -96,7 +96,7 @@ def busy(status):
 
 
 def inspect(connection):
-    from .browser_service import read_packet, send_packet
+    from .browser_wire import read_packet, send_packet
 
     credentials = struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
     with connection.makefile("rwb") as stream:
@@ -151,7 +151,7 @@ def incumbent(connection, path, *, cancelled=None, clock=None):
     2026-11-06) is kept and reported incompatible until it exits on its own.
     A status that did not arrive in time is {}: alive, protocol unknown.
     """
-    from .browser_service import request
+    from .browser_wire import request
 
     try:
         status, _credentials = inspect(connection)

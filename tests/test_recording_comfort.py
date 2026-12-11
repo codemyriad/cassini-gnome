@@ -12,10 +12,7 @@ try:
     gi.require_version("Gtk", "4.0")
 except ValueError:
     pytest.skip("Recording observations run in the GTK-enabled Recording and distro jobs", allow_module_level=True)
-from durable import durable  # noqa: E402
 from gi.repository import GLib  # noqa: E402
-from test_browser_capture import pending_automatic_reconnect, server  # noqa: E402, F401
-from test_call_signals_capture import signals  # noqa: E402, F401
 
 from cassini_talk.recording_comfort import RecordingComfort  # noqa: E402
 from cassini_talk.recording_details import live_meeting  # noqa: E402
@@ -182,7 +179,7 @@ def test_stopping_browser_capture_stays_active_while_publication_finishes(tmp_pa
 @pytest.mark.parametrize("visible", [False, True])
 @pytest.mark.parametrize("automatic", [False, True])
 def test_committed_browser_loss_alerts_once_and_saved_details_keep_the_cause(tmp_path, monkeypatch, visible, automatic):
-    from test_browser_capture import Tap
+    from browser_fixture import Tap
 
     from cassini_talk.browser_capture import BrowserCapture
     from cassini_talk.capture_details import read_details
@@ -304,95 +301,6 @@ def test_loss_alert_waits_for_checkpoint_and_failed_change_stays_quiet(tmp_path,
         capture.finish()
 
 
-def test_recovered_automatic_start_still_alerts_when_browser_audio_is_lost(
-    pending_automatic_reconnect,  # noqa: F811
-    monkeypatch,
-):
-    case = pending_automatic_reconnect
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(case.capture.directory.parent))
-    case.release.set()
-    durable(case.completed, "automatic Start recovery did not finish")
-    assert not case.errors
-    case.client.handle(dict(type="stop", captureId="recovered-origin", failureReason="lost", cause="frameClosed"))
-    assert case.capture.browser_lost and not case.capture.finished
-    app = application({}, browser=case.service.snapshot())
-    comfort = RecordingComfort(app, automatic=False)
-    try:
-        meeting = live_meeting(case.capture.directory)
-        comfort._fallback_notification(meeting)
-        comfort._fallback_notification(meeting)
-        assert app.notifications == ["recording-fallback-" + meeting.key]
-    finally:
-        close(comfort)
-
-
-def test_signal_owned_native_broker_capture_is_visible_without_browser_loss_alert(
-    signals,  # noqa: F811
-):
-    from test_call_signals import call
-
-    from cassini_talk.browser_service import request
-
-    d = signals
-    p = d.open()
-    request("configure", path=d.path, autoRecord=True)
-    d.report(p, [call()])
-    capture = d.started()
-    app = application({}, browser=d.service.snapshot())
-    comfort = RecordingComfort(app, automatic=False)
-    meeting = live_meeting(capture.directory)
-    comfort.known[meeting.key] = meeting
-    try:
-        assert meeting.capture_source == "gnome"
-        assert meeting.key in comfort.active()
-        assert comfort.sources(meeting).source == "system" and not comfort.sources(meeting).fallback
-        comfort._fallback_notification(meeting)
-        assert not app.notifications
-    finally:
-        close(comfort)
-
-
-def test_pending_signal_start_is_visible_to_capture_controls_before_its_folder_exists(
-    signals,  # noqa: F811
-    monkeypatch,
-):
-    import threading
-
-    from test_call_signals import call
-
-    from cassini_talk.browser_service import request
-    from cassini_talk.capture_guard import capture_targets
-
-    d = signals
-    entered, release, finished = (threading.Event() for _ in range(3))
-    original = d.service._start_signal
-
-    def held(*args):
-        entered.set()
-        durable(release, "test did not release pending input startup")
-        try:
-            return original(*args)
-        finally:
-            finished.set()
-
-    monkeypatch.setattr(d.service, "_start_signal", held)
-    p = d.open()
-    request("configure", path=d.path, autoRecord=True)
-    try:
-        d.report(p, [call()])
-        durable(entered, "signal Start did not reserve its owner")
-        app = application({}, browser=d.service.snapshot())
-        assert capture_targets(app) == ([], True)
-        request("stop-all", path=d.path)
-        capture = next(iter(d.service.captures.values()))
-        assert capture.stop_requested.is_set()
-        release.set()
-        durable(finished, "globally stopped signal Start did not finish")
-        assert not capture.native_taps and capture.directory is None
-    finally:
-        release.set()
-
-
 @pytest.mark.parametrize("retired", [False, True])
 @pytest.mark.parametrize("failed_first", [False, True])
 @pytest.mark.parametrize("cached_snapshot", [False, True])
@@ -401,7 +309,7 @@ def test_refresh_during_old_observation_is_coalesced_and_retirement_cancels_it(
 ):
     from concurrent.futures import Future
 
-    from test_browser_capture import Tap
+    from browser_fixture import Tap
 
     from cassini_talk.browser_capture import BrowserCapture
 

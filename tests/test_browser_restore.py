@@ -4,7 +4,7 @@
 import json
 
 import pytest
-from test_browser_capture import Tap
+from browser_fixture import Tap
 
 from cassini_talk.browser_capture import BrowserCapture
 from cassini_talk.recording_session import ProtocolError
