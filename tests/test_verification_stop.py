@@ -39,7 +39,7 @@ def test_five_saved_tracks_and_stop_notice(server, monkeypatch, renew):  # noqa:
     service, path, library = server
     clock = [0.0]
     monkeypatch.setattr(service, "clock", lambda: clock[0])
-    monkeypatch.setattr(browser_service, "ensure_service", lambda: path)
+    monkeypatch.setattr(browser_service, "service_path", lambda: path)
     row = meeting(3)
     with (
         native_port(browser_control_host.main, path=path) as control,
@@ -50,12 +50,13 @@ def test_five_saved_tracks_and_stop_notice(server, monkeypatch, renew):  # noqa:
             write_message(audio, packet)
             return read_message(audio)
 
-        def evidence(sequence, state, reason):
-            tab = signal(row)
-            tab["callEvidence"].update(state=state, reason=reason)
-            if state == "unknown":
-                tab["callEvidence"]["callGeneration"] = None
-            write_message(control, dict(type="callSignals", sequence=sequence, browserInstance="profile", tabs=[tab]))
+        def evidence(sequence, state=None, reason=None):
+            tabs = []
+            if state is not None:
+                tab = signal(row)
+                tab["callEvidence"].update(state=state, reason=reason)
+                tabs.append(tab)
+            write_message(control, dict(type="callSignals", sequence=sequence, browserInstance="profile", tabs=tabs))
             wait_for(lambda: any(b.signals_sequence == sequence for b in service.browsers.values()))
 
         caps = CAPABILITIES | {"independent-sessions-v1", "sender-me-v1", "multi-stream-v1"}
@@ -103,7 +104,8 @@ def test_five_saved_tracks_and_stop_notice(server, monkeypatch, renew):  # noqa:
                 )
             if block == 0:
                 clock[0] = 4
-                evidence(1, "unknown", "unverified")
+                # The page disappears from the control snapshot while PCM continues.
+                evidence(1)
             elif block == 30:
                 clock[0] = 123.999
                 if renew:
@@ -134,7 +136,7 @@ def test_five_saved_tracks_and_stop_notice(server, monkeypatch, renew):  # noqa:
         observed = [e["observedAt"] for e in history]
         assert observed == sorted(observed)
         assert all(e["observedAt"] >= e["at"] for e in history)
-        assert history[0]["reason"] == "unverified"
+        assert history[0]["reason"] == "pageUnavailable"
         assert list(library.rglob("session.json")) == [directory / "session.json"]
         manifest = json.loads((directory / "session.json").read_text())
         assert manifest["state"] == "completed"

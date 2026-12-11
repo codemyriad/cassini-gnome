@@ -3136,16 +3136,16 @@ class BrowserService:
         held = self._held_without_proof(key, binding)
         if held is None:
             return None  # Its capture lock is busy (#230): decide on a later tick.
+        lost = self.signal_calls.withdrawals.get(binding, now)
+        if key not in self._verified_losses:
+            self._verification_transition(binding, "loss", lost, withdrawal)
+            self._verified_losses[key] = lost
         if held:
             # Muting yourself withdraws the proof (no local sender) while the
             # call goes on (D-1440, D-1360). The loss clock restarts when the
             # remote audio stops arriving, not from the mute.
             self._verified_losses[key] = now
             return None
-        lost = self.signal_calls.withdrawals.get(binding, now)
-        if key not in self._verified_losses:
-            self._verification_transition(binding, "loss", lost, withdrawal)
-            self._verified_losses[key] = lost
         since = self._verified_losses[key]
         if now - since >= BROWSER_RETURN_GRACE:
             self._verification_transition(binding, "expiry", now, "pageGone")
