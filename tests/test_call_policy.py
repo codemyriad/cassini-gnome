@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""calls-v2 policy-vectors.json against the production policy (D-1443)."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from cassini_talk import call_policy
+from cassini_talk.call_policy import PIPEWIRE, CallPolicy
+
+VECTORS = json.loads(
+    (Path(__file__).resolve().parents[1] / "browser-protocol/conformance/calls/policy-vectors.json").read_text()
+)
+
+
+def run(case):
+    policy = CallPolicy(auto=case.get("autoRecord", True), linux=case.get("platform", "linux") == "linux")
+    actions = []
+    for step in case["steps"]:
+        now = step["atMs"]
+        if "callStarted" in step:
+            actions += policy.call_started(now, step["callStarted"]["tabId"], step["callStarted"]["callId"])
+        elif "callEnded" in step:
+            event = step["callEnded"]
+            actions += policy.call_ended(now, event["tabId"], event["callId"], event["reason"])
+        elif "meetings" in step:
+            actions += policy.meetings(now, {row["tabId"]: row.get("callId") for row in step["meetings"]})
+        elif "userRecord" in step:
+            actions += policy.user_record(now, step["userRecord"], step.get("callId"))
+        elif "userStop" in step:
+            actions += policy.user_stop(now, step["userStop"])
+        elif "userDiscard" in step:
+            actions += policy.user_stop(now, step["userDiscard"], discard=True)
+        elif "remoteSpeech" in step:
+            actions += policy.speech(now, step["remoteSpeech"])
+        elif "localSpeech" in step:
+            actions += policy.speech(now, step["localSpeech"], remote=False)
+        elif "pipewire" in step:
+            actions += policy.pipewire(now, step["pipewire"]["mic"], step["pipewire"]["output"])
+        else:
+            assert step.get("tick") or step.get("disconnected"), step
+            actions += policy.advance(now)
+    return [action.vector() for action in actions]
+
+
+def test_constants_match_the_vectors():
+    for name, value in VECTORS["constants"].items():
+        assert getattr(call_policy, name) == value
+
+
+@pytest.mark.parametrize("case", VECTORS["cases"], ids=[case["name"] for case in VECTORS["cases"]])
+def test_policy_vector(case):
+    assert run(case) == case["expect"]
+
+
+def test_mac_platform_never_takes_the_pipewire_route():
+    for case in VECTORS["cases"]:
+        mac = run({**case, "platform": "mac"})
+        assert all(action["route"] == "browser" for action in mac)
+
+
+def test_next_due_names_the_reload_hold_and_the_fallback_timers():
+    policy = CallPolicy()
+    assert policy.next_due() is None
+    policy.call_started(0, 2, "a")
+    policy.call_ended(1000, 2, "a", "reloaded")
+    assert policy.next_due() == 31000
+    assert [a.vector() for a in policy.advance(31000)] == [
+        {"atMs": 31000, "action": "stop", "route": "browser", "tabId": 2, "reason": "pageGone"},
+        {"atMs": 31000, "action": "discard", "route": "browser", "tabId": 2},
+    ]
+    policy.pipewire(40000, True, True)
+    assert policy.next_due() == 42000
+    assert [a.key for a in policy.advance(42000)] == [PIPEWIRE]
+
+
+def test_an_externally_ended_recording_frees_its_tab():
+    policy = CallPolicy()
+    policy.call_started(0, 2, "a")
+    policy.ended(5, 2)
+    assert policy.recording(2) is None
+    assert policy.call_started(10, 2, "a")[0].action == "start"
