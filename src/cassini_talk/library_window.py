@@ -77,6 +77,12 @@ def star_glyph():
     return glyph
 
 
+def _prepare_once(player):
+    """Idle: hand a deferred preroll to the player's worker (D-1437); never blocks GTK."""
+    player.prepare()
+    return GLib.SOURCE_REMOVE
+
+
 class LibraryWindow(Adw.ApplicationWindow):
     def __init__(self, application):
         super().__init__(application=application, title=text("app.name"), default_width=1120, default_height=720)
@@ -2865,16 +2871,16 @@ class LibraryWindow(Adw.ApplicationWindow):
         # A (re)load replaces what the player plays, so listening ends here too.
         self.listen.stop()
         try:
-            # D-1437: preroll=False keeps opening the audio sink out of this turn: it
-            # runs from a low-priority idle after the page's first frame, unless
-            # play, pause or a sample asks for it first.
+            # D-1437: preroll=False keeps opening the audio sink off the GTK thread: a
+            # low-priority idle after the page's first frame hands it to the player's
+            # preroll worker, unless play, pause or a sample asks for audio first.
             lazy = {} if preroll else {"preroll": False}
             if isinstance(self.player, FolderPlayer):
                 self.player.load_tracks(meeting.tracks, meeting.duration_ms, **lazy)
             else:
                 self.player.load(meeting.audio_file.as_uri(), meeting.duration_ms, **lazy)
             if not preroll:
-                GLib.idle_add(lambda player=self.player: player.prepare() and False, priority=GLib.PRIORITY_LOW)
+                GLib.idle_add(_prepare_once, self.player, priority=GLib.PRIORITY_LOW)
         except (OSError, ValueError, RuntimeError, GLib.Error) as error:
             self._playback_error(self.player, str(error))
         if not self._playback_failed:

@@ -6,12 +6,17 @@
 
 """Audio playback with GStreamer playbin, exposed as GObject properties."""
 
+import threading
+
 from gi.repository import GLib, GObject, Gst
 
 from . import runtime
+from .retiring_executor import RetiringExecutor
 
 TICK_MS = 40
 _CONSUMED = object()  # An EOS tag already taken: no later EOS message can match it.
+# Deferred prerolls run here, off the GTK thread, one at a time (D-1437).
+_PREROLL = RetiringExecutor("ct-preroll")
 
 
 class Player(GObject.Object):
@@ -72,6 +77,12 @@ class Player(GObject.Object):
         # Why play() cannot start, or None once a file is loaded.
         self._load_error: str | None = "No recording is loaded."
         self._preroll_deferred = False
+        # D-1437: a deferred preroll opens the audio sink on _PREROLL, which can
+        # block for seconds. Every state change holds _state_lock, and each one made
+        # from the GTK thread bumps _preroll_token first, so a queued preroll that
+        # a later play, pause, stop or load superseded never runs.
+        self._state_lock = threading.Lock()
+        self._preroll_token = 0
 
     @property
     def loaded(self) -> bool:
@@ -100,21 +111,53 @@ class Player(GObject.Object):
         self._load_error = None
         self.duration = duration_ms or 0
         self._pipeline.set_property("uri", uri)
-        self._preroll_deferred = not preroll
         if preroll:
-            self._pipeline.set_state(Gst.State.PAUSED)
+            self._set_state(Gst.State.PAUSED)
+        else:
+            self._preroll_deferred = True
+
+    def _set_state(self, state):
+        """Change the pipeline state from the GTK thread, superseding a queued preroll."""
+        self._preroll_deferred = False
+        self._preroll_token += 1
+        with self._state_lock:
+            return self._pipeline.set_state(state)
 
     def prepare(self):
-        """Start a preroll that load(preroll=False) deferred; True when one started (D-1437).
+        """Start a preroll that load(preroll=False) deferred, on a worker thread (D-1437).
 
-        Opening the audio sink can block the calling thread for a while, so a
-        page that only shows the meeting defers it out of its first frame.
+        Returns the worker's Future, or None when nothing was deferred. Opening
+        the audio sink can block for seconds, so the GTK thread never waits for
+        it here; ASYNC_DONE still arrives through the bus watch on the main loop.
+        A play, pause, stop or load before the worker runs supersedes it; one
+        made while the worker is opening the sink waits for it, as GStreamer's
+        own state lock would.
         """
         if not getattr(self, "_preroll_deferred", False) or not self.loaded:
-            return False
+            return None
         self._preroll_deferred = False
-        self._pipeline.set_state(Gst.State.PAUSED)
+        token = self._preroll_token
+        pipeline = self._pipeline
+        return _PREROLL.submit(self._preroll, pipeline, token)
+
+    def _preroll(self, pipeline, token):
+        """Worker thread: preroll *pipeline* unless the GTK thread has moved on."""
+        with self._state_lock:
+            if token != self._preroll_token or pipeline is not self._pipeline:
+                return False
+            result = pipeline.set_state(Gst.State.PAUSED)
+        if result == Gst.StateChangeReturn.FAILURE:
+            GLib.idle_add(self._preroll_failed, pipeline, token)
         return True
+
+    def _preroll_failed(self, pipeline, token):
+        """GTK thread: report a failed deferred preroll once, unless the bus already did."""
+        if token == self._preroll_token and pipeline is self._pipeline and self.loaded:
+            message = pipeline.get_bus().pop_filtered(Gst.MessageType.ERROR)
+            text = message.parse_error()[0].message if message else "The audio could not be played."
+            self.stop()
+            self.emit("error", text)
+        return GLib.SOURCE_REMOVE
 
     def play(self):
         if not self.loaded:
@@ -130,8 +173,7 @@ class Player(GObject.Object):
             self._pending_seek is not None or self._stop_ms() is not None or self.rate != 1.0
         )
         state = Gst.State.PAUSED if waiting else Gst.State.PLAYING
-        self._preroll_deferred = False
-        if self._pipeline.set_state(state) == Gst.StateChangeReturn.FAILURE:
+        if self._set_state(state) == Gst.StateChangeReturn.FAILURE:
             # The bus usually holds the reason; take it so it is reported once.
             message = self._pipeline.get_bus().pop_filtered(Gst.MessageType.ERROR)
             text = message.parse_error()[0].message if message else "The audio could not be played."
@@ -209,8 +251,7 @@ class Player(GObject.Object):
     def pause(self):
         if not self.loaded:
             return
-        self._preroll_deferred = False
-        self._pipeline.set_state(Gst.State.PAUSED)
+        self._set_state(Gst.State.PAUSED)
         self.playing = False
         self._stop_tick()
         self._update_position()
@@ -227,8 +268,7 @@ class Player(GObject.Object):
         self._stale_segment = False
         self.span_follow = None
         self._stop_tick()
-        self._preroll_deferred = False
-        self._pipeline.set_state(Gst.State.NULL)
+        self._set_state(Gst.State.NULL)
         self.playing = False
 
     def seek(self, ms: int, *, origin=None):

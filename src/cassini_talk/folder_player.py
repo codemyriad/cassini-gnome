@@ -331,9 +331,10 @@ class FolderPlayer(Player):
         bus.add_signal_watch()
         self._bus_handler = bus.connect("message", self._on_message)
         self._load_error = None
-        self._preroll_deferred = not preroll
         if preroll:
-            pipeline.set_state(Gst.State.PAUSED)
+            self._set_state(Gst.State.PAUSED)
+        else:
+            self._preroll_deferred = True
 
     def stop(self):
         if self._pipeline is not None:
