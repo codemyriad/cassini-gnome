@@ -129,6 +129,7 @@ class CaptureTrack:
     # D-1220: the call's display name for a browser participant track, from a
     # session.json `labelSource: "dom"` label (untrusted page text, cleaned).
     participant_name: str | None = None
+    dom_label: bool = False
 
     @property
     def pcm_rate(self):
@@ -765,6 +766,7 @@ class LibraryScanner:
                             _anchors(value),
                             gaps=value.get("gaps") if isinstance(value.get("gaps"), list) else None,
                             participant_name=_participant_name(value, kind),
+                            dom_label=value.get("labelSource") == "dom",
                         )
                     )
                     stated.append(tracks[-1])
@@ -1263,6 +1265,7 @@ def _logical_track(spans, logical):
             clock_anchors=(),
             ended=logical.get("ended"),
             spans=tuple(kept),
+            dom_label=any(span.dom_label for span in kept),
             participant_name=next((span.participant_name for span in kept if span.participant_name), None),
             gaps=logical.get("gaps") if isinstance(logical.get("gaps"), list) else None,
         )

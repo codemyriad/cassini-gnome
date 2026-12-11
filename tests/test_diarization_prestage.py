@@ -1431,3 +1431,34 @@ assert res["groupIds"] == [] and res["diagnostics"][0]["reason"] == "lowDisk"
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
+
+
+@pytest.mark.parametrize("named", [True, False], ids=["dom-participant", "second-silent-remote"])
+def test_participant_capture_skips_staging_warm_and_live_window(tmp_path, monkeypatch, named):
+    meter = _TempFileMeter(monkeypatch)
+    session = RecordingSession(tmp_path, source="chromium")
+    session.add_track("a", "Alice" if named else None, "remote", 48000, 1, label_source="dom" if named else "browser")
+    if not named:
+        session.add_track("b", None, "remote", 48000, 1)
+    append_pcm_chunks(session, "a", bytes(48000 * 4), rate=48000, channels=1)
+    session.checkpoint()
+    follower = SessionFollower(
+        session.directory,
+        DeterministicRecognizer("whistle"),
+        "whistle@" + "a" * 64,
+        DeterministicDetector(),
+        on_cache_entry=lambda _e: None,
+        live_speakers=True,
+        diarization_options=dict(modelPath="m", runtimePath="r", scratch=str(tmp_path / "scratch")),
+    )
+    try:
+        assert follower.refresh()
+        while follower.step():
+            pass
+        assert follower.tracks["a"]._emitted_16k >= 3200
+        assert not follower.ready_for_diarizer_warm()
+        assert follower.live_window() is None
+        assert meter.created == 0
+    finally:
+        follower.close_diarization_staging()
+        session.finish()

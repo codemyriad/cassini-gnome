@@ -581,3 +581,64 @@ def test_mixed_browser_remote_track_separates_saved_voice_from_third_speaker(tmp
         assert by_id["track-teams-recv-1"]["name"] == "Chris"
         assert by_id["track-teams-recv-1"]["provenance"] == "recognised"
         assert meeting.speaker_names == ("Me", "Chris")
+
+
+@pytest.mark.parametrize("named", [True, False], ids=["dom-participant", "two-remotes"])
+def test_queue_skips_nemotron_but_runs_saved_voices_on_participant_tracks(tmp_path, named):
+    from cassini_talk.voice_store import VoiceStore
+
+    session = RecordingSession(tmp_path, source="chromium")
+    session.add_track("a", "Alice" if named else None, "remote", 16000, 1, label_source="dom" if named else "browser")
+    identifiers = ["a"]
+    if not named:
+        session.add_track("b", None, "remote", 16000, 1)
+        identifiers.append("b")
+    for tid in identifiers:
+        session.append(tid, b"\x01\x00" * 32000, 0)
+    session.finish()
+    voices = []
+
+    class Client(CompletedClient):
+        def process_tracks(self, tracks, notify):
+            assert self.diarization is None
+            assert tracks[0].get("participantName") == ("Alice" if named else None)
+            for order, track in enumerate(tracks):
+                notify(
+                    dict(
+                        type="progress",
+                        trackId=track["id"],
+                        trackOrder=order,
+                        language="en",
+                        etaMinutes=0,
+                        words=[dict(text="Hello", startMs=10, endMs=500)],
+                    )
+                )
+            return dict(language="en", diagnostics=[])
+
+        def voiceprints(self, tracks, options, heartbeat):
+            voices.extend(t["speaker"] for t in tracks)
+            return {}
+
+    finished = Finished()
+    queue = TranscriptionQueue(
+        lambda _: None,
+        finished,
+        bundle=tmp_path,
+        root=tmp_path,
+        client_factory=Client,
+        diarization_models=Models(),
+        voice_models=Models(),
+        voice_store=VoiceStore(tmp_path / "voices"),
+    )
+    try:
+        assert queue.enqueue(session.directory)
+        finished.wait(1, exactly=True)
+        metadata = read_metadata(session.directory)
+        assert metadata["transcript"]["status"] == "done"
+        assert metadata["recordingDetails"]["writingDown"]["speakerSeparation"] == dict(
+            status="skipped", reason="notApplicable"
+        )
+        assert voices == ["track-" + tid for tid in identifiers]
+        assert not (session.directory / "speaker-turns.json").exists()
+    finally:
+        queue.close()

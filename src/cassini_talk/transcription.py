@@ -240,14 +240,19 @@ def prepare_tracks(meeting, *, diagnostics=None, silent=None):
     speakers = {}
     for index, track in enumerate(meeting.tracks):
         identity = track.source_track_id or track_identity(track)
-        speaker, name, provenance = track_speaker(
-            dict(id=identity, kind=track.kind, name=getattr(track, "participant_name", None))
-        )
+        participant_name = getattr(track, "participant_name", None)
+        speaker, name, provenance = track_speaker(dict(id=identity, kind=track.kind, name=participant_name))
         if len(speaker) > 256:
             raise ValueError("Capture speaker identifier exceeds metadata limit")
         tracks.append(
             dict(
                 id=track.path.name,
+                **(
+                    {"participantName": participant_name}
+                    if isinstance(participant_name, str) and participant_name
+                    else {}
+                ),
+                **({"labelSource": "dom"} if getattr(track, "dom_label", False) else {}),
                 **({"captureTrackId": track.id} if track.id is not None else {}),
                 path=str(track.path),
                 offsetMs=track.start_offset_ms,
@@ -1863,6 +1868,8 @@ class TranscriptionQueue:
                     voices_options = self.voice_models.request(directory, origin=meeting.origin)
             except (OSError, ValueError):
                 LOG.exception("Saved voices unavailable; keeping ordinary speaker names")
+        if separation["reason"] == "notApplicable":
+            diarization = None
         self.client.keep_for_voices = voices_options is not None
         # D121 (D-1411): the checklist lists Speakers & matching only when it will run:
         # an eligible diarization group, or a saved-voices pass.
