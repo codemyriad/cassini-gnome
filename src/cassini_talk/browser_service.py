@@ -209,7 +209,9 @@ class BrowserService:
         self.peers = {}
         self.applications = {}
         self.paused_pids = {}
-        self.registry = CaptureRegistry(self._capture_event, parent=capture_parent, tap_factory=tap_factory)
+        self.registry = CaptureRegistry(
+            self._capture_event, parent=capture_parent, tap_factory=tap_factory, whole_tab=self._whole_tab_configured
+        )
         self.policy = CallPolicy(
             auto=False,
             linux=sys.platform.startswith("linux") if linux is None else linux,
@@ -262,6 +264,11 @@ class BrowserService:
         scope, tab = key
         peer = next((p for p in self.peers.values() if p.scope == scope and not p.closed), None)
         return peer, tab
+
+    def _whole_tab_configured(self):
+        """Whether a connected companion configured whole-tab-service-v1. The
+        registry asks under its own lock: this takes none (a copy of the peers)."""
+        return any(p.whole_tab and not p.closed for p in list(self.peers.values()))
 
     def _speech_evidence(self, key, serial):
         """(remote, local): whether policy recording `serial` on key has carried
@@ -409,6 +416,11 @@ class BrowserService:
         if self._capture_of(key, pending["serial"], live=True) is not None:
             return None
         peer, tab = pending["peer"], pending["tab"]
+        if self._whole_tab_holds(key, peer, tab):
+            # The popup's whole-tab recording holds the tab (D-1409): not this
+            # Start's, and a Stop without its captureId would end it. The browser
+            # refuses a Start beside it (busy), and the revoked ask admits nothing.
+            return None
         published = peer.sessions.get(tab, {}).get("captureId")
         if (
             isinstance(published, str)
@@ -417,6 +429,20 @@ class BrowserService:
         ):
             return dict(_RETIRE, captureId=published)
         return dict(_RETIRE)
+
+    def _whole_tab_holds(self, key, peer, tab):
+        """Under the lock: whether the popup's whole-tab recording (mode "tab",
+        outside the policy) holds tab, as the browser published it or as a live
+        capture bound to key. A policy Start always asks for mode "tracks": that
+        recording is never one of its own."""
+        if peer.sessions.get(tab, {}).get("mode") == "tab":
+            return True
+        return any(
+            getattr(c, "whole_tab", False) is True
+            and getattr(c, "policy_serial", None) is None
+            and getattr(c, "key", None) == key
+            for c in self.registry.live()
+        )
 
     def _run_queue(self, key):
         """Run key's jobs one after another until its queue is empty."""
@@ -543,9 +569,13 @@ class BrowserService:
             if result is None:
                 if peer.closed:
                     raise ValueError("The browser disconnected")
-                # The Start may still finish in the browser: retire it before any retry.
-                with contextlib.suppress(OSError, ValueError):
-                    peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **_RETIRE))
+                # The Start may still finish in the browser: retire it before any
+                # retry, never the tab's other recording (the popup's whole tab).
+                with self.lock:
+                    stop = self._retirement_stop(key, pending)
+                if stop is not None:
+                    with contextlib.suppress(OSError, ValueError):
+                        peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **stop))
                 raise TimeoutError("The browser did not finish the recording command")
             if result.get("ok") is not True:
                 rejected = StartRejected(str(result.get("error", "The browser refused to record"))[:500], result)
@@ -646,7 +676,19 @@ class BrowserService:
         with self.lock:
             if self.closed.is_set() or serial is not None and serial in self._cancelled:
                 return  # Closing for its update (D-1406), or already stopped: it starts nothing.
-            self._fallback_starts += 1
+            if any(getattr(c, "whole_tab", False) is True for c in self.registry.live()):
+                # The popup's whole tab records outside the policy, yet it is an active
+                # recording (D-1417): no computer sound beside it. Like a failed Start,
+                # not tried again until the browser releases both streams.
+                LOG.info("A whole-tab recording is running: the computer-sound fallback does not start")
+                submission = self._enqueue(self.policy.start_failed(self._now(), PIPEWIRE, serial))
+                skip = True
+            else:
+                self._fallback_starts += 1
+                skip = False
+        if skip:
+            self._launch(submission)
+            return
         try:
             capture = self.registry.start_fallback(PIPEWIRE, automatic=True, serial=serial)
             self._record("fallbackStarted", PIPEWIRE, route=PIPEWIRE)
@@ -700,14 +742,20 @@ class BrowserService:
                     # would end or cancel instead.
                     own = serial if capture is None else getattr(capture, "policy_serial", None)
                     pending = self.pending_starts.get(key)
-                    send = not (
-                        pending is not None and not pending["cancelled"] and (own is None or pending["serial"] != own)
-                    ) and not any(
-                        c is not capture
-                        and getattr(c, "route", "browser") == "browser"
-                        and not getattr(c, "stopping", False)
-                        and getattr(c, "key", None) == key
-                        for c in self.registry.live()
+                    send = (
+                        not (
+                            pending is not None
+                            and not pending["cancelled"]
+                            and (own is None or pending["serial"] != own)
+                        )
+                        and not self._whole_tab_holds(key, peer, tab)
+                        and not any(
+                            c is not capture
+                            and getattr(c, "route", "browser") == "browser"
+                            and not getattr(c, "stopping", False)
+                            and getattr(c, "key", None) == key
+                            for c in self.registry.live()
+                        )
                     )
                 if send:
                     with contextlib.suppress(OSError, ValueError):

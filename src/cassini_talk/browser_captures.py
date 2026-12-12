@@ -24,9 +24,12 @@ KEEP_FINISHED = 20
 
 
 class CaptureRegistry:
-    def __init__(self, changed, *, parent=None, tap_factory=None):
+    def __init__(self, changed, *, parent=None, tap_factory=None, whole_tab=None):
         self.changed = changed  # changed(capture, event), on any thread, never under our lock
         self.parent, self.tap_factory = parent, tap_factory
+        # whole_tab() -> whether a connected companion configured whole-tab-service-v1;
+        # called under our lock, so it never takes the inventory's.
+        self.whole_tab = whole_tab or (lambda: False)
         self.lock = threading.RLock()
         self.captures = {}  # captureId -> BrowserCapture
         self.asks = {}  # host command requestId -> (key, automatic, policy serial)
@@ -122,7 +125,8 @@ class CaptureRegistry:
 
     def _admit(self, packet):
         """(captureId, key, automatic, serial) of a native Start: the service's own ask,
-        which it echoes, or the popup's "Record the whole tab". Called under
+        which it echoes, or the popup's "Record the whole tab" (legacy, or
+        independent with whole-tab-service-v1). Called under
         the registry lock (_new), so a revoked ask admits nothing."""
         if packet.get("type") != "start":
             raise ProtocolError("state", "Expected a recording start")
@@ -142,6 +146,18 @@ class CaptureRegistry:
             return packet["captureId"], None, False, None
         if not isinstance(packet.get("captureId"), str) or not packet["captureId"]:
             raise ProtocolError("state", "Invalid independent capture identity")
+        if packet.get("mode") == "tab":
+            # whole-tab-service-v1: the popup's whole-tab click, independent. It answers
+            # no host ask (a pending one stays pending for its own requestId), and it
+            # never opens the microphone or any other local input.
+            if (
+                "requestId" in packet
+                or packet.get("microphone") is not False
+                or packet.get("captureLocal") is not False
+                or not self.whole_tab()
+            ):
+                raise StartCancelled("Whole-tab Start refused: it needs whole-tab-service-v1 and no local input")
+            return packet["captureId"], None, False, None
         ask = self.asks.pop(packet.get("requestId"), None) if "requestId" in packet else None
         if ask is not None:
             return (packet["captureId"], *ask)

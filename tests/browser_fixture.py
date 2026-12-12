@@ -157,9 +157,11 @@ class Companion:
         self.microphone = microphone  # The extension's own microphone choice, if not the command's
         send_packet(self.stream, dict(role="extension", browserName="Synthetic", browserInstance=instance))
         self.send(dict(type="hello", version=1, capabilities=list(capabilities), **(hello or {})))
-        if "calls-v2" in capabilities:
-            assert read_packet(self.stream) == dict(type="configure", capabilities=["calls-v2"])
-            self.send(dict(type="configured", capabilities=["calls-v2"]))
+        # The service configures what hello offered of these (whole-tab-service-v1: D-1409).
+        offered = [c for c in ("calls-v2", "whole-tab-service-v1") if c in capabilities]
+        if offered:
+            assert read_packet(self.stream) == dict(type="configure", capabilities=offered)
+            self.send(dict(type="configured", capabilities=offered))
         self.send(dict(type="status", recording=False))
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
