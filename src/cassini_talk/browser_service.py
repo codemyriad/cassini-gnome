@@ -325,15 +325,15 @@ class BrowserService:
         runners of the keys that had none. With wait, block until its jobs are
         done (or the monotonic deadline: False) and re-raise a failed Start
         (the user's Record)."""
-        for peer, tab, request_id, capture_id, retired in submission.retire:
+        for peer, tab, request_id, stop, retired in submission.retire:
             # The browser may still be starting it: retire that Start now, and
             # stop waiting for its answer (its ask is revoked: it opens nothing).
             # Its key's runner waits for `retired` before it moves on, so this
             # Stop reaches the browser before the key's next Start does.
             try:
-                fields = dict(_RETIRE, captureId=capture_id) if capture_id is not None else _RETIRE
-                with contextlib.suppress(OSError, ValueError):
-                    peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **fields))
+                if stop is not None:
+                    with contextlib.suppress(OSError, ValueError):
+                        peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **stop))
                 peer.abandon(request_id)
             finally:
                 retired.set()
@@ -355,9 +355,10 @@ class BrowserService:
         hold as its decision (_enqueue), so one not yet run is in its key's
         queue: it will not run. One awaiting the browser loses its admission
         ask, so a late native Start opens nothing. Returns the (peer, tab,
-        requestId, captureId, retired) of the browser Start to retire: _launch
-        sends its Stop, then sets `retired`, which the Start waits for before
-        its key's runner may go on to the key's next Start."""
+        requestId, Stop fields or None, retired) of the browser Start to
+        retire: _launch sends its Stop, if any, then sets `retired`, which the
+        Start waits for before its key's runner may go on to the key's next
+        Start."""
         if any(a.action == "start" and a.serial == serial for job in self._queues.get(key, ()) for a in job.actions):
             self._cancelled.add(serial)
         pending = self.pending_starts.get(key)
@@ -374,19 +375,20 @@ class BrowserService:
                 pending["peer"],
                 pending["tab"],
                 pending["request_id"],
-                self._starting_capture_id(key, pending),
+                self._retirement_stop(key, pending),
                 pending["retired"],
             )
         ]
 
-    def _starting_capture_id(self, key, pending):
-        """Under the lock: the captureId of the recording a pending browser
-        Start opened, when it is known for certain (its audio was admitted, or
-        the browser published it for this Start while no other Start of the
-        tab is in flight); None: a tab-wide Stop retires it."""
-        capture = self._capture_of(key, pending["serial"], live=True)
-        if capture is not None and getattr(capture, "route", "browser") == "browser" and capture.capture_id:
-            return capture.capture_id
+    def _retirement_stop(self, key, pending):
+        """Under the lock: the Stop fields that retire a pending browser Start.
+        None once its audio was admitted here: the stop queued behind the
+        Start stops that recording by its captureId, with its own reason, as
+        soon as the Start returns. The captureId the browser published for
+        this Start, when that is certain (no other Start of the tab is in
+        flight); otherwise the tab's."""
+        if self._capture_of(key, pending["serial"], live=True) is not None:
+            return None
         peer, tab = pending["peer"], pending["tab"]
         published = peer.sessions.get(tab, {}).get("captureId")
         if (
@@ -394,8 +396,8 @@ class BrowserService:
             and published != pending["previous_capture"]
             and not peer.starts_in_flight(tab) - {pending["request_id"]}
         ):
-            return published
-        return None
+            return dict(_RETIRE, captureId=published)
+        return dict(_RETIRE)
 
     def _run_queue(self, key):
         """Run key's jobs one after another until its queue is empty."""

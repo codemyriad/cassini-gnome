@@ -365,11 +365,11 @@ def test_a_failed_start_never_ends_the_tabs_next_recording(service, monkeypatch,
 @pytest.mark.parametrize("admitted", [False, True])
 def test_a_delayed_retirement_never_stops_the_tabs_next_recording(service, monkeypatch, admitted):
     """Call 1 ends while its Start waits for the browser: the stop retires
-    that Start, but sending the retirement is delayed. The browser then
+    that Start, but carrying out the retirement is delayed. The browser then
     answers call 1's Start and call 2 starts. The key's runner waits for the
-    retirement to reach the browser before it starts call 2 (and the
-    retirement names call 1's recording once the browser admitted it), so
-    that Stop never ends call 2's recording."""
+    retirement before it starts call 2, so a tab-wide retirement Stop never
+    ends call 2's recording. Once call 1's audio was admitted, the retirement
+    sends no Stop: the call's own Stop names call 1's recording."""
     from cassini_talk.browser_service import BrowserService
 
     launch = BrowserService._launch
@@ -429,10 +429,11 @@ def test_a_delayed_retirement_never_stops_the_tabs_next_recording(service, monke
         second = wait_for(lambda: service.registry.get("capture-call-2"), message="call 2's recording")
         commands = [c for c in companion.commands if c["type"] == "command"]
         index = commands.index(start_two())
-        retire = next(c for c in commands if c["action"] == "stop")
-        assert commands.index(retire) < index
+        stops = [c for c in commands[:index] if c["action"] == "stop"]
         if admitted:
-            assert retire["captureId"] == "capture-call-1"
+            assert [(c.get("captureId"), c["reason"]) for c in stops] == [("capture-call-1", "callEnded")]
+        else:
+            assert stops and "captureId" not in stops[0] and stops[0]["reason"] == "user"
         assert not [c for c in commands[index + 1 :] if c["action"] == "stop"], "something stopped call 2"
         assert not second.finished and service.policy.recording(key)["callId"] == "call-2"
         assert (key, "call-2") not in service.policy.suppressed
@@ -445,7 +446,8 @@ def test_a_delayed_retirement_never_stops_the_tabs_next_recording(service, monke
 @pytest.mark.parametrize("quitting", [True, False])
 def test_stop_all_stops_a_start_the_browser_admitted_but_has_not_answered(service, quitting):
     """A Start whose recording opened before Stop/Quit reached it: the stop
-    queued behind it stops that recording before Stop/Quit is acknowledged."""
+    queued behind it stops that recording before Stop/Quit is acknowledged,
+    with one Stop that names it (no tab-wide retirement besides)."""
     automatic(service)
     gate = GatedStarts(service, "call-1")
     gate.outcome["call-1"] = "admitted"
@@ -459,6 +461,8 @@ def test_stop_all_stops_a_start_the_browser_admitted_but_has_not_answered(servic
         assert result["stoppedPaths"] == [str(capture.host.session.directory)]
         assert not [s for s in result["statuses"] if s.get("phase") in ("starting", "recording")]
         assert capture.end_reason == ("appQuit" if quitting else "user")
+        stops = [(c.get("captureId"), c["reason"]) for c in companion.commands if c.get("action") == "stop"]
+        assert stops == [("capture-call-1", "appQuit" if quitting else "user")]
     finally:
         gate.release["call-1"].set()
         companion.close()
