@@ -80,6 +80,8 @@ jobs:
       - run: python3 -m unittest discover -s tests -p "test_*.py"
       - run: python3 conformance/check-native-fixture.py
       - run: python3 conformance/check-session-events.py
+      - name: Host and broker lifecycle vectors, literal durations, against the reference launcher (D-1405)
+        run: timeout 300 python3 conformance/control/lifecycle.py conformance/control/lifecycle-fixture.py
       - name: Shared scenario modules parse; live-folder driver and control relay unit tests
         run: |
           for file in scenarios/*.mjs tests/*.mjs; do node --check "$file"; done

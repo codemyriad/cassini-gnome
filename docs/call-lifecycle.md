@@ -1,6 +1,6 @@
 # Browser calls and automatic recording (calls-v2, D-1443)
 
-Shared protocol pin: `b918596e` (companion 0.2.46, `calls-v2`). The policy is the
+Shared protocol pin: `4ac1eece` (companion 0.2.49, `calls-v2`). The policy is the
 shared one in `browser-protocol/conformance/calls` (README, `policy.py`,
 `policy-vectors.json`); `tests/test_call_policy.py` runs GNOME's copy against
 every vector.

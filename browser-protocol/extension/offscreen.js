@@ -12,7 +12,7 @@ function base64(buffer) {
 
 let recording, stream, lastWarning;
 let operations = Promise.resolve();
-const fail = message => { void chrome.runtime.sendMessage({ target: "background", type: "error", message }); };
+const fail = (message, extra = {}) => { void chrome.runtime.sendMessage({ target: "background", type: "error", message, ...extra }); };
 chrome.runtime.onMessage.addListener((message, _sender, respond) => {
   if (message.target !== "offscreen") return;
   operations = operations.then(async () => {
@@ -22,7 +22,7 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: {
         chromeMediaSource: "tab", chromeMediaSourceId: message.streamId
       } }, video: false });
-      for (const track of stream.getTracks()) track.addEventListener("ended", () => fail("Tab audio ended. The partial recording was saved."), { once: true });
+      for (const track of stream.getTracks()) track.addEventListener("ended", () => fail("Tab audio ended. The partial recording was saved.", { ended: true }), { once: true });
       recording = await capture({ stream, id: crypto.randomUUID(), label: "Tab audio", kind: "tab", channels: 2,
         sourceTrackId: message.sourceTrackId, reportOutcomes: message.sourceOutcomes === true,
         origin: message.origin, workletURL: new URL("pcm-worklet.js", location.href).href, audible: true, fail,

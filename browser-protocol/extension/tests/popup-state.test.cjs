@@ -219,6 +219,15 @@ test('a whole-tab capture started from the popup stops directly, even with no ap
   assert.equal(saving.record.enabled,false,'no second stop while saving');
 });
 
+test('D-1417: a whole-tab capture on a page with no call shows the capture, never "No call in progress"',async()=>{
+  const {popupState}=await state;
+  const result=status([],{recording:true,tabId:7,tracks:1,mode:'tab',captureId:'capture-A',appRecording:'available',
+    tabEvidence:{tabId:7,transport:{page:'ready',documentStart:true},callEvidence:{state:'inactive',reason:'noCall'},captureCapability:{kind:'unknown',assurance:'unknown'}}});
+  const view=popupState(result,tab);
+  assert.equal(view.title,'Browser capture is active');assert.equal(view.tone,'good');
+  assert.equal(view.record.direct,true);assert.equal(view.record.captureId,'capture-A');assert.equal(view.fallback,null);
+});
+
 // PR #108 review: the card follows what the worker really has for the tab.
 const evidenceFor = (extra = {}) => ({tabEvidence: {tabId: 7, transport: {page: 'ready', documentStart: false}, callEvidence: {state: 'unknown', reason: 'unverified'}, captureCapability: {kind: 'separated', assurance: 'observed'}}, ...extra});
 

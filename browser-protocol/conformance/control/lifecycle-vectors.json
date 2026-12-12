@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "note": "D-1405 host and broker lifecycle (SPEC-CONTROL.md, 'Host and broker lifecycle'). Run with `python3 conformance/control/lifecycle.py LAUNCHER`. Each case gets its own 0700 directory: CASSINI_CONTROL_SOCKET is the endpoint inside it (the start budget record is that path plus `.start-budget.json`) and CASSINI_LIFECYCLE_DIR is the directory itself (start log, lock). `identities` are opaque installation names the launcher maps to two distinct installations; `protocols` gives the integer protocol version each identity speaks. Clients rotate through every pair of a `clientKinds` entry and an identity, so every client path (app watcher, native control host, native audio host, settings, setup, audio proxy, self-update; host-lifecycle-vectors.json `convergence.clients`) of both installations is exercised, the full rotation at least once whatever `seconds` is. `seconds` is how long clients keep rotating, except in `incumbent`, where it is the failure-only bound on the second start returning after its election; `maxAdmissions` bounds the `admitted` lines in the start log: starts that won the election and were admitted by the service-start budget. In `incumbent`, the endpoint-derived budget record (its `admissionsMs` and `pending`) must also be the same before and after the losing start, so a start that charges the budget before its election fails even if it logs no `admitted` line. The `budget` bound follows from that budget (SPEC-CONTROL.md, 'Host and broker lifecycle'; host-lifecycle-vectors.json `startupCrash`): three admissions in the rolling 60 s window, the next one no earlier than 60 s after the first. Every passing case ends with installation-a's `quit`, which must exit 0 within its bound and leave `status` printing nothing; a quit that fails, hangs or stops nothing fails the case.",
+  "clientKinds": ["watcher", "control-host", "audio-host", "settings", "setup", "audio-proxy", "self-update"],
+  "cases": [
+    {"name": "convergence", "kind": "convergence",
+     "identities": ["installation-a", "installation-b"], "protocols": {"installation-a": 1, "installation-b": 1},
+     "seconds": 60, "maxAdmissions": 2,
+     "expect": "two rounds of 30 s, the service started by installation-a's watcher and then, after an explicit quit, by installation-b's: every client kind of both installations connects; one service start per round, the round's first service answers every probe, and no client ever closes or replaces it"},
+    {"name": "incumbent-wins", "kind": "incumbent",
+     "identities": ["installation-a", "installation-b"], "protocols": {"installation-a": 1, "installation-b": 1},
+     "seconds": 5, "maxAdmissions": 2,
+     "expect": "a second service start while one listens logs its start, decides its election and returns within 5 s (connecting to the incumbent or exiting); it never takes the endpoint, leaves the budget record's admissions and pending start unchanged, and the incumbent keeps answering every client kind of installation-b"},
+    {"name": "protocol-mismatch", "kind": "mismatch",
+     "identities": ["installation-a", "installation-b"], "protocols": {"installation-a": 1, "installation-b": 2},
+     "seconds": 5, "maxAdmissions": 1,
+     "expect": "the client of the other protocol reports `incompatible`; the running service keeps answering and is never replaced"},
+    {"name": "budget", "kind": "budget",
+     "identities": ["installation-a", "installation-b"], "protocols": {"installation-a": 1, "installation-b": 1},
+     "seconds": 45, "maxAdmissions": 3,
+     "expect": "with a service that crashes after admission, before listening, clients keep asking for 45 s; the first 3 clients report `unavailable`, each adding exactly one `admitted` line; every later client reports `held` with a positive `holdMs` and adds none, and each time the endpoint-derived budget record is valid, holds exactly those 3 admissions and still refuses a start"}
+  ]
+}

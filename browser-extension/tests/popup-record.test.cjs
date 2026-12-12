@@ -441,3 +441,31 @@ test('popup record: settling a rejected app command and 10 s expiry both notify 
     assert.equal(timers.size, 0, 'closing the tab cancels the expiry timer');
   } finally { app.close(); }
 });
+
+test('accepted popup Stop stays visible until the app cancels a pending tab lookup', async () => {
+  const app = await setup();
+  let rejectLookup;
+  try {
+    await optIn(app);
+    const lookup = app.chrome.tabs.get;
+    app.chrome.tabs.get = () => {
+      app.chrome.tabs.get = lookup;
+      return new Promise((_, reject) => { rejectLookup = reject; });
+    };
+    const starting = app.command({type:'command', requestId:'start', action:'start', mode:'tracks', tabId:2, independent:true});
+    await until(() => rejectLookup);
+    const reply = rpc(app, {type:'recordRequest', action:'stop', tabId:2});
+    const ask = await asked(app);
+    app.ports[0].onMessage.emit({type:'recordRequestResult', requestId:ask.requestId, ok:true});
+    assert.equal((await reply).recordRequest.state, 'accepted');
+    const stopping = app.command({type:'command', requestId:'stop', action:'stop', tabId:2, independent:true});
+    const status = await rpc(app, {type:'status', tabId:2});
+    assert.equal(status.recordRequest, undefined);
+    assert.ok(status.stopping);
+    rejectLookup(Error('lookup interrupted'));
+    const result = await starting;
+    assert.equal(result.ok, false);
+    assert.equal(result.code, undefined);
+    assert.ok((await stopping).ok);
+  } finally { app.close(); }
+});

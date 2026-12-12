@@ -74,6 +74,24 @@ their real writer boundary and read these same fixtures independently.
 
 D33 adds14 literal monotonic lifecycle vectors, checked by
 `python3 conformance/check-call-lifecycle.py` and adopted unchanged by both apps.
+D-1417 adds whole-tab lifecycle vectors (`conformance/control/whole-tab-lifecycle-vectors.json`,
+same checker): a `mode:"tab"` capture never stops for zero sources, a hang-up or a missing page,
+never falls back, and ends only on a closed tab or transport. `tests/test_whole_tab_lifecycle.py`
+shows the D33 and D52 call oracles fail them, and `extension/tests/whole-tab-service.test.cjs`
+checks the popup's whole-tab Start is independent with the microphone off only for an app that configured
+`whole-tab-service-v1` (otherwise, and with Cassini closed, it stays the direct native capture), and ends as
+`pageGone` (another address, a hash-route change, or either right after an in-page call change)
+or `tabClosed`, never as a loss, while an identical-address reload keeps recording. Closing the tab also ends the
+captured track in the offscreen document; the unit cases deliver that `ended` mid-drain, before `tabs.onRemoved` on a
+still-listed tab, and after the browser dropped the tab, and a still-open tab's ended track stays a loss.
+`tests/whole-tab-close.mjs` repeats the close with real Chromium tabCapture, the real offscreen document and the fixture
+writer, in the browser's own order and with `ended` forced first over CDP, and checks the native Stop is `tabClosed`
+with no `failureReason` and no failed tab source. The unit cases also return `pageState` to `present` on the browser's
+load completion after a reload of an unhooked page and at the next capture after a navigation, and keep a late offscreen
+error or ended track from ending a concurrent call recording or turning a draining Stop into a loss. The vectors'
+`admission` cases give the broker rule for the requestId-less `mode:"tab"` start (opt-in, microphone and captureLocal
+false, never claiming a pending ask, tab tracks only), checked by the same checker with mutants in
+`tests/test_whole_tab_lifecycle.py`. Neither proves an app's live spectrogram or timers.
 The actual loaded-extension independent-session test also reloads a live call,
 checks the original native connection/capture ID/folder and renewed PCM, closes
 another tab, and verifies explicit terminal reasons through the fixture writer.
@@ -620,3 +638,36 @@ built-in site list against its schema and grammar and the new wire shapes agains
 `schemas/`, including both popup Start forms. This proves the contract is self-consistent. It does not prove that the
 extension or either app implements it: they adopt it by running the same inputs
 against their own code, and the real Nextcloud Talk gate keeps checking recordings.
+
+D-1405 host and broker lifecycle vectors (`conformance/control/lifecycle.py LAUNCHER`,
+SPEC-CONTROL.md "Lifecycle conformance runner") start real service and client processes of
+two installation identities on a private socket and directory, never the user's running
+app. Pass conditions are counts and identities: the `start` and `admitted` lines in the
+start log, the endpoint-derived budget record's admissions and pending start around a
+losing start, the service `instance` every probe sees, and each client's outcome. The
+control and audio native hosts are separate client kinds. Clients
+rotate through every pair of client kind and installation, the whole rotation at least once
+however short the run, and convergence runs once with each installation owning the
+service. The 60 s and 45 s durations are how long the stimulus runs, not elapsed-time
+assertions; every launcher command, including a second `service` start deciding its
+election and `quit` returning once the service has ended, is waited on as a process exit
+with a failure-only bound, never a fixed observation window. Both launchers wait on events
+too: a starting client blocks on the service's stdout pipe, which the service closes once
+it listens or is refused and which ends empty when it loses the election or crashes; `quit`
+blocks until the service process is gone (the reference launcher on the `flock` the service
+holds for life, the portable one on end-of-file of the quit connection after the service's
+`bye`). Each such wait has a bound that fails the command. `tests/test_lifecycle.py` runs
+short versions against the reference launcher and nine broken launchers (a client that
+retires another installation's service; one that does so only from the watcher; only
+from the audio host; only installation A's clients doing so; a second start that takes the
+endpoint; one that takes it only after a delay; a start that charges the budget before its
+election, which logs no admission when it loses; a client that replaces a service of
+another protocol; starts that ignore the budget), each of which must fail its own case. It
+also shows the audio-host and early-charge launchers would pass with the audio host folded
+into another kind or with the record check removed, and checks the budget bound
+against `service_budget.py`; CI also runs the literal durations against the reference
+launcher. The runner opens no IPC and sends no Unix-only signal, and
+`tests/test_lifecycle_portable.py` drives a launcher built on `multiprocessing.connection`
+(Unix socket, or named pipe on Windows) through convergence, incumbent and mismatch on
+Linux and, in `.github/workflows/lifecycle-windows.yml`, on Windows. A product host proves
+the rules only when its own launcher passes: GNOME first, then macOS and Windows.

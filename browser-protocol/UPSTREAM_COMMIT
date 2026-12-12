@@ -1,26 +1,26 @@
-tree 48a024278fbdee09b56b0f792ad9cf7b0af0b260
-parent 0ee150223673575ef5945b1a83dd03cc7ab1f3a4
-parent fcc64270990e85207fdd10e1dc1af6c1051b591c
-author Silvio Tomatis <silviot@gmail.com> 1797007401 +0100
-committer GitHub <noreply@github.com> 1797007401 +0100
+tree 23e8998924928838542e9c1ee04f0446c7154427
+parent 16ec249c4e6174ca3fd67271b24dbbe8603d6be0
+parent b37733d8ef965f796d41729b822fb14f383f35f1
+author Silvio Tomatis <silviot@gmail.com> 1797050435 +0100
+committer GitHub <noreply@github.com> 1797050435 +0100
 gpgsig -----BEGIN PGP SIGNATURE-----
  
- wsFcBAABCAAQBQJrHCgpCRC1aQ7uu5UhlAAAdw4QAFhTz5YSQX0Y5Ro9ZnmZwBp7
- nwUTmGW+1/ikQMk/Fn88J975dO7293NCMW7gS62ebkR1bGHtrd8v0HLQtcNzXH/U
- 5cmNT5WDPSIJ/ECxP4h2FDxeySiG+8mILdMMSpeoeILHN/KpiaNpPNQAs/LzOPDZ
- PuT+apP9fUgbqAD8YNdBlC0kZKTT1O5wJWl/wz5oMjXUZ078hzcZu7OsIp6tmknN
- YJiat0IXWOhVK00zo7pnZkdg6VAFdsK8nisMXAYkR69zcvEGioEN3p/rEXYtXf21
- GxkuWIF7d4KHxrtBP+ftc8SIScjCs8G/qNLPNXesaV5E9f59qPjOY6WUW5uXsDAz
- +qS5vCnyrbMt18Sr7APTC8+GCRp47RkuPdYLBikSFQKAbxy275pjzN49XJHk8Iop
- kkzijuDinHnENWbdPa8xMUHVdcJICmThw/cCvcNBL7L2oX9DbhibMEi72Ki3T5aq
- 0/XhLfw8zcnKxYNMCWNR0hkHjm70JWCAveRO2ogs6SvVA9KZ36iUHN4nZPenw3/t
- SqcwHF4eeq3g1AFjgqopCRmKsS/3GM9pyRa4J1H20kttoGpyhZ7hS2+QmfhP4W5N
- hfMMMoQIaPxna33J0IOdl5YVvoqrqWFtUjIzYgQt7bA8QL+v/XDRbIyICZsq6gVi
- TuVPxP0aROEsBfgQwmxa
- =sSl4
+ wsFcBAABCAAQBQJrHNBDCRC1aQ7uu5UhlAAAjyEQAB6NY1F8mpQlIgrGjqRku4y1
+ 1CTRkZs5yPwDeH3xkUm6sSeUQb15IDg3GJ5Z0umICDnBHLoPqo+SYNSZ5W3Rd+yj
+ nGn53j+CYZlFXXDLM/q6YNviF65Cz506cpZUBtpiJULBkbjT1f9elBRYvwom1kJ5
+ kzVM8zQWpRJ3kUi97pbvIFOfEimgZhB+4YUoFgnandDKbTzWy/HvQ7EsCiRO+W/x
+ +kE0jfahO28d+NrN5SjmX16UpMI2zUSDmw0T1qQsob7PDpVRL4SnSWt3fB6qCLHG
+ df2ekdW622qMJO2WVtgOejMQbzMf6DgBi9+C6n6j9bHMzNZEsufMZn8scVj8fUZL
+ DQ2/f/UfodUljpjTOKC4lyzQ12n63rhFIg6dnaql4fnmpu5KR7K2phrYPtsLniaz
+ jvoVnXjxswV3GLvzOhECF0b5W9AQQzLgc2kwUZZxPTyaao7QQpKykYHDxZShKM1H
+ mwj0tQvnH7c//vn3CK4MHIEZft/+XbggwKdtFctmWYvkTMXmL89HeuWPFWVfnRix
+ SLwk7pq96SKSW30ydP9GJr7gY7JR0Jt32lWL91gsCq0cT6rmZ3lR+lAwbGZaphOz
+ qLxzHLZeD3fXMb0jxhdkogJc2310yoiafsj36mHexcX7ME6O4Wf1CUn1qlWezuwm
+ n8QsdsKNt0SR0izfLBGU
+ =ppP/
  -----END PGP SIGNATURE-----
  
 
-Merge pull request #133 from codemyriad/participate/d-1442
+Merge pull request #136 from codemyriad/participate/d-1452
 
-Implement calls-v2 meeting detection and private audio transport (0.2.46)
+Gate remote receiver capture on fresh inbound RTP (0.2.49)

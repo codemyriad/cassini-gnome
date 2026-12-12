@@ -15,6 +15,7 @@ export class AppControl {
     this.budgetLoading = null;
     this.port = null;
     this.callsV2 = false;
+    this.wholeTab = false;
     this.ready = false;
     this.connecting = false;
     this.retry = null;
@@ -22,7 +23,7 @@ export class AppControl {
     this.stopped = false;
     this.requests = new Map();
     this.completed = new Set();
-    this.resumeIntents = new Map();
+    this.startIntents = new Map();
     this.tail = Promise.resolve();
     this.tabTails = new Map();
     // popup-record-v1: popup Start/Stop asks the app, which keeps owning policy.
@@ -95,12 +96,12 @@ export class AppControl {
   }
   close() {
     this.stopped = true;
-    this.resumeIntents.clear();
+    this.startIntents.clear();
     this.failRecordRequests();
     this.cancel(this.retry);
     this.alarms.onAlarm.removeListener(this.alarm);
     this.alarms.clear('cassini-app-control').catch(() => {});
-    const port = this.port; this.port = null; this.callsV2 = false; this.ready = false; this.connecting = false;
+    const port = this.port; this.port = null; this.callsV2 = false; this.wholeTab = false; this.ready = false; this.connecting = false;
     port?.disconnect();
   }
   reconnect() {
@@ -119,6 +120,7 @@ export class AppControl {
     if (port !== this.port) return;
     this.port = null;
     this.callsV2 = false;
+    this.wholeTab = false;
     this.ready = false;
     this.connecting = false;
     this.changed(); // The popup shows app availability.
@@ -127,7 +129,7 @@ export class AppControl {
     this.ended(lifetime);
     try { port.disconnect(); } catch {}
     this.requests.clear(); this.completed.clear();
-    this.resumeIntents.clear();
+    this.startIntents.clear();
     this.failRecordRequests();
     this.reconnect();
   }
@@ -139,6 +141,7 @@ export class AppControl {
     catch { this.ended(0); this.reconnect(); return; }
     this.port = port;
     this.callsV2 = false;
+    this.wholeTab = false;
     this.ready = false;
     this.connecting = true;
     this.tabTails.clear();
@@ -292,14 +295,17 @@ export class AppControl {
   }
   handleConfigure(port, message) {
     const values = message.capabilities;
-    if (!Array.isArray(values) || values.length > 2 || new Set(values).size !== values.length ||
-        values.some(value => !["calls-v2","call-signals-v1","verified-auto-admission-v1"].includes(value)) ||
-        (values.includes("calls-v2") && values.length !== 1) ||
+    // whole-tab-service-v1 (D-1417) is additive: it may join any otherwise valid set,
+    // including calls-v2, which is never configured with the D74/D80.3 pair it replaces.
+    if (!Array.isArray(values) || values.length > 3 || new Set(values).size !== values.length ||
+        values.some(value => !["calls-v2","call-signals-v1","verified-auto-admission-v1","whole-tab-service-v1"].includes(value)) ||
+        (values.includes("calls-v2") && values.some(value => value === "call-signals-v1" || value === "verified-auto-admission-v1")) ||
         (values.includes("verified-auto-admission-v1") && !values.includes("call-signals-v1")) ||
         Object.keys(message).some(key => !["type","capabilities"].includes(key))) return;
     if (this.callsV2 && !values.includes("calls-v2")) this.failRecordRequests();
     this.callsV2 = values.includes("calls-v2") && this.capabilities.includes("calls-v2");
-    this.send(port, {type:"configured", capabilities:this.callsV2 ? ["calls-v2"] : []});
+    this.wholeTab = values.includes("whole-tab-service-v1") && this.capabilities.includes("whole-tab-service-v1");
+    this.send(port, {type:"configured", capabilities:[...(this.callsV2 ? ["calls-v2"] : []), ...(this.wholeTab ? ["whole-tab-service-v1"] : [])]});
     this.changed();
     this.publish();
   }
@@ -345,16 +351,21 @@ export class AppControl {
             AppControl.utf8ByteLength(message.captureId) <= 200))
         && (message.reason === undefined || (message.action === 'stop' &&
             ['user', 'callEnded', 'tabClosed', 'pageGone', 'disk', 'error', 'appQuit'].includes(message.reason)));
-      const intent = { message, cancelled: false, cancelledResume: false };
-      if (validOptions && resume !== undefined) this.resumeIntents.set(key, intent);
-      if (message.independent === true && message.action === 'stop' && AppControl.validTabId(message.tabId) && validOptions) {
-        for (const pending of this.resumeIntents.values()) {
-          if (pending.message.tabId === message.tabId && (message.captureId === undefined || message.captureId === pending.message.resumeCapture.captureId)) {
+      const intent = { message, cancelled: false, cancelledStart: false };
+      if (validOptions && message.action === 'start') this.startIntents.set(key, intent);
+      if (message.action === 'stop' && AppControl.validTabId(message.tabId) && validOptions) {
+        for (const pending of this.startIntents.values()) {
+          if (pending.message.tabId !== message.tabId) continue;
+          const target = pending.message.resumeCapture;
+          if (message.captureId !== undefined && message.captureId !== target?.captureId) continue;
+          // Stop may arrive before the queued Start has reserved its tab.
+          (pending.stopEntries ??= []).push({command: message, intent});
+          if (message.independent === true) {
             pending.cancelled = true;
-            intent.cancelledResume = true;
+            intent.cancelledStart = true;
           }
         }
-        this.cancelPending(message);
+        if (this.cancelPending(message)) intent.cancelledStart = true;
       }
       // D58: `resultCode` carries the open result `code` (SPEC-CONTROL "Result
       // codes"). A Start this app cancelled itself is not classified.
@@ -392,7 +403,7 @@ export class AppControl {
         tail.then(() => { if (this.tabTails.get(message.tabId) === tail) this.tabTails.delete(message.tabId); });
       } else this.tail = tail;
       this.requests.set(key, result);
-      result.finally(() => { if (this.resumeIntents.get(key) === intent) this.resumeIntents.delete(key); });
+      result.finally(() => { if (this.startIntents.get(key) === intent) this.startIntents.delete(key); });
       result.then(() => { if (port === this.port && this.requests.get(key) === result) this.completed.add(key); });
     }
     result.then(value => { if (value) this.send(port, value); });

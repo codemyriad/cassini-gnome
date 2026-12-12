@@ -106,3 +106,30 @@ test('only Start publishes capture URLs and oversized requests receive a source 
   f.page({type:'packet',token:'capture',request:8,packet:{type:'track',label:'A\u202eB\u0085C'}});
   assert.equal(port.sent.at(-1).packet.label,'ABC');
 });
+
+test('a silent worker settles every connect waiter even before relayHello', () => {
+  const f = relay(), replies = [];
+  const probe = () => f.runtime.emit({type:'cassini-connect'}, {}, reply => replies.push(reply.connected));
+  probe();
+  probe();
+  assert.deepEqual(replies, []);
+  const [timer] = f.timers.values();
+  assert.equal(timer.ms, 1500);
+  timer.fn();
+  probe();
+  assert.deepEqual(replies, [false, false, false]);
+  assert.equal(f.ports[0].sent.filter(packet => packet.type === 'relayUnavailable').length, 1);
+});
+
+test('a disconnect after packet-send invalidation preserves the relay cleanup deadline', () => {
+  const f = relay(), port = f.ports[0];
+  port.onMessage.emit({type:'start', token:'old'});
+  f.invalidate();
+  f.page({type:'packet', token:'old', request:1, packet:{type:'track'}});
+  port.onDisconnect.emit();
+  const watchdog = [...f.timers.values()].find(timer => timer.ms === 10000);
+  assert.ok(watchdog);
+  watchdog.fn();
+  for (const handlers of f.handlers.values()) assert.equal(handlers.size, 0);
+  assert.equal(f.timers.size, 0);
+});

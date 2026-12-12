@@ -30,13 +30,14 @@
         },
         "capabilities": {
           "type": "array",
-          "maxItems": 2,
+          "maxItems": 3,
           "uniqueItems": true,
           "items": {
             "enum": [
               "call-signals-v1",
               "verified-auto-admission-v1",
-              "calls-v2"
+              "calls-v2",
+              "whole-tab-service-v1"
             ]
           },
           "allOf": [
@@ -59,11 +60,15 @@
                 }
               },
               "then": {
-                "maxItems": 1
+                "not": {
+                  "contains": {
+                    "const": "call-signals-v1"
+                  }
+                }
               }
             }
           ],
-          "$comment": "calls-v2 (D-1441) is exclusive: it is configured alone, never with the D74/D80.3 pair it replaces."
+          "$comment": "calls-v2 (D-1441) is exclusive of the D74/D80.3 pair it replaces. whole-tab-service-v1 (D-1417, extension 0.2.47) is additive: it may join calls-v2 or the pair."
         }
       },
       "required": [

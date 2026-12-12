@@ -6,7 +6,7 @@ test('worker disconnect drains old page requests before forwarding a new session
  const chrome={runtime:{id:'extension',getURL:x=>'extension://'+x,onMessage:runtime,connect(){const sent=[];const port={sent,onMessage:event(),onDisconnect:event(),postMessage:m=>sent.push(m)};ports.push(port);return port}}};
  const relayEvent=e=>channel.deliver(e.data);
  const channel=require("./support/relay-channel.cjs")(window);
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../relay.js'),'utf8'),{...channel,window,chrome,setTimeout,clearTimeout});
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../relay.js'),'utf8'),{...channel,window,chrome});
  ports[0].onMessage.emit({type:'start',token:'old'});
  relayEvent({data:{channel:'cassini-page',token:'old',type:'packet',request:1,packet:{type:'audio',pcm:new ArrayBuffer(2)}}});
  ports[0].onDisconnect.emit();assert.ok(page.some(m=>m.type==='ack'&&m.request===1&&m.error));
@@ -30,7 +30,7 @@ test('idle discovery forwards only evidence and reconnect requires a fresh hook 
  const chrome={runtime:{id:'extension',getURL:x=>'extension://'+x,onMessage:runtime,connect(){const port={sent:[],onMessage:event(),onDisconnect:event(),postMessage(m){this.sent.push(m)}};ports.push(port);return port}}};
  const relayEvent=e=>channel.deliver(e.data);
  const channel=require("./support/relay-channel.cjs")(window);
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../relay.js'),'utf8'),{...channel,window,chrome,setTimeout,clearTimeout});
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../relay.js'),'utf8'),{...channel,window,chrome});
  const send=data=>channel.deliver({...data, callId:data.heard?'call-a':null});
  send({type:'discovery',sourceCount:3,heard:true,title:'Spoof',url:'https://spoof.invalid/',action:'start',path:'/spoof'});
  assert.deepEqual(JSON.parse(JSON.stringify(ports[0].sent)),[{type:'discovery',sourceCount:3,heard:true,callId:'call-a'}]);
@@ -62,7 +62,7 @@ test('relay forwards live source records and never truncates a full diagnostic l
  const chrome={runtime:{id:'extension',getURL:x=>'extension://'+x,onMessage:runtime,connect(){const port={sent:[],onMessage:event(),onDisconnect:event(),postMessage(m){this.sent.push(m)}};ports.push(port);return port}}};
  const relayEvent=e=>channel.deliver(e.data);
  const channel=require("./support/relay-channel.cjs")(window);
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../relay.js'),'utf8'),{...channel,window,chrome,setTimeout,clearTimeout});
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../relay.js'),'utf8'),{...channel,window,chrome});
  ports[0].onMessage.emit({type:'start',token:'sources'});
  const sources=Array.from({length:257},(_,i)=>({sourceTrackId:`source-${i}`,kind:'remote',failed:true}));
  relayEvent({data:{channel:'cassini-page',token:'sources',type:'packet',request:1,packet:{type:'sources',discoveredSources:sources}}});

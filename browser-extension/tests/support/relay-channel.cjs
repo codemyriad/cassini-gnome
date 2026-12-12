@@ -11,5 +11,6 @@ module.exports = function relayChannel(window) {
     }
   }
   return {MessageChannel, MessageEvent:class {}, ArrayBuffer, btoa,
+    setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), clearTimeout,
     deliver: data => receiver.onmessage({data})};
 };

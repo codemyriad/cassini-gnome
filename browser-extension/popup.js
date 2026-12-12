@@ -161,11 +161,18 @@ element('record').addEventListener('click', async () => {
   if (actionPending || recordTarget === null) return;
   if (directStop) {
     const target = directStop;
-    actionPending = true; ++requestGeneration; recordTarget = null; showRecordError('');
+    actionPending = true; ++requestGeneration; recordError = null; showRecordError('');
+    const confirmed = lastResult;
+    render({...confirmed, stopping: true}, lastTab);
+    lastResult = confirmed;
     try {
-      const result = await boundedReply(chrome.runtime.sendMessage({target: 'background', type: 'stop', tabId: target.tabId, ...(target.captureId ? {captureId: target.captureId} : {})}), 15000);
+      const result = await boundedReply(chrome.runtime.sendMessage({target: 'background', type: 'stop', tabId: target.tabId, ...(target.captureId ? {captureId: target.captureId} : {})}), 45000);
       if (!result || result.error) throw new Error(result?.error || 'The recording could not be stopped.');
-    } catch (error) { showRecordError(error.message); }
+    } catch (error) {
+      recordError = {tabId: target.tabId, action: 'stop'};
+      render(confirmed, lastTab);
+      showRecordError(error.message);
+    }
     finally { actionPending = false; refreshQueued = true; drainRefresh(); }
     return;
   }

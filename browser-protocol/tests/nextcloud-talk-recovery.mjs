@@ -308,7 +308,9 @@ try {
   },'captured_tracks_ready',30000);
   async function recordedMs(kind) {
     const saved = JSON.parse(await readFile(path.join(directory,'session.json'),'utf8'));
-    return Math.max(0,...saved.tracks.filter(t=>t.kind===kind).map(t=>1000*t.frames/t.sampleRate));
+    const durations = saved.tracks.filter(t => t.kind === kind).map(t => 1000 * t.frames / t.sampleRate);
+    report.phases[phase] = {kind, recordedMs: durations.map(Math.round), state: saved.state};
+    return Math.max(0, ...durations);
   }
   phase = 'remoteSilence';
   for(const remote of remotePages) await setTalkMuted(remote,true);
@@ -323,7 +325,10 @@ try {
   control.destroy();
   await controlEvent(()=>controlEpoch>previous && events.some(e=>e._epoch===controlEpoch && e.type==='hello'),'reconnect');
   assert.equal((await configure()).callId,initialCallGen);
+  const beforeUnmute = await meeting.evaluate(() => cassiniRtcTopology());
   for(const remote of remotePages) await setTalkMuted(remote,false);
+  await Promise.all(remotePages.map(remote => confirmTalkMuted(remote, false)));
+  await waitRtcTopology(meeting, {previous: beforeUnmute, receivingPeers: 4});
   await setTalkMuted(meeting,false);
   assert.equal((await configure()).callId,initialCallGen);
   phase = 'continuedRecording';

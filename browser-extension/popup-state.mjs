@@ -53,6 +53,7 @@ export function popupState(result, tab, reloadedTabId = null) {
     (page === 'reloadRequired' || page === 'checking' ? {state: page} : null);
   let record = recordControl(result, tab, current);
   // A whole-tab capture is started by this popup's own click, so its Stop is direct too (no app ask).
+  // Since 0.2.47, with an app that opted in, it runs as an independent service capture (D-1417); its Stop still never needs the app link.
   const wholeTab = result?.tabId === tab?.id && result?.mode === 'tab' && (result.recording === true || result.starting === true);
   if (record && wholeTab && record.action === 'stop' && result.stopping !== true) record = {action: 'stop', enabled: true, hint: '', label: 'Stop recording', direct: true, tabId: tab.id, captureId: typeof result.captureId === 'string' ? result.captureId : null};
   if (view.reloadTabId != null && result.siteAccess === false) {

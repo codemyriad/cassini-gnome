@@ -24,6 +24,7 @@ python3 verify.py
 python3 -m pip install -r requirements-test.txt
 python3 -m unittest discover -s tests -p "test_*.py"
 python3 conformance/check-native-fixture.py && python3 conformance/check-session-events.py
+python3 conformance/control/lifecycle.py conformance/control/lifecycle-fixture.py   # ~2 min, D-1405
 node --test tests/event-value.test.mjs tests/rtc-topology-probe.test.mjs extension/tests/*.test.cjs
 npm ci && npx playwright install chromium && npm test   # Chromium checks; CI adds a private PulseAudio sink
 ```

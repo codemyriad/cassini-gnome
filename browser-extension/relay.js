@@ -7,6 +7,7 @@
   const protocol = 1;
   const hookRevision = 5;
   let instanceId = null, hookReady = false, handshakeComplete = false, draining = false, retired = false, handshakeTimer = null;
+  let cleanupTimer = null;
   const waiters = new Set();
   const listeners = new Map();
   const listen = (name, fn) => { listeners.set(name, fn); window.addEventListener(name, fn); };
@@ -27,6 +28,8 @@
     waiters.clear();
   }
   function cleanup() {
+    clearTimeout(cleanupTimer);
+    channel?.close();
     for (const [name, fn] of listeners) window.removeEventListener?.(name, fn);
     listeners.clear();
     try { chrome.runtime.onMessage.removeListener(runtimeMessage); } catch {}
@@ -45,7 +48,7 @@
         for (const request of pending) control({type:"ack",token:drainingToken,request,error:"The extension reloaded. Audio recorded so far was saved."});
         control({type:"stop",token:drainingToken});
       }
-      handshakeTimer = setTimeout(cleanup, 10000);
+      cleanupTimer = setTimeout(cleanup, 10000);
     } else cleanup();
   }
   function send(message) {
@@ -109,6 +112,7 @@
     }
     pending.clear(); pendingStart = null; token = null; port = null;
     hookReady = false; handshakeComplete = false; draining = false; instanceId = null;
+    clearTimeout(handshakeTimer); settle();
     if (!valid()) retire();
     else if (heard && !hidden) connect();
   }
@@ -118,6 +122,7 @@
     try { connected = chrome.runtime.connect({ name: "cassini-frame" }); }
     catch { retire(); return; }
     port = connected;
+    armHandshake(1500);
     connected.onMessage.addListener(receive);
     // Reconnect asks the hook for fresh evidence; never replay a stale latch.
     control({ type: "discover" });
@@ -205,7 +210,7 @@
     }
     if (drainingToken && event.data.token === drainingToken && type === "stopped") {
       drainingToken = null;
-      if (retired) { clearTimeout(handshakeTimer); cleanup(); return; }
+      if (retired) { cleanup(); return; }
       const next = pendingStart; pendingStart = null;
       if (next && port) receive(next);
       return;

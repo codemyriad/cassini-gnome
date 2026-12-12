@@ -40,6 +40,7 @@
   saveMethods(globalThis.MediaStreamTrack?.prototype, ["clone"]);
   let detached = false;
   const getTransceivers = pc => Reflect.apply(methods.getTransceivers, pc, []);
+  const receiverStats = globalThis.RTCRtpReceiver?.prototype.getStats;
   const getSenders = pc => Reflect.apply(methods.getSenders, pc, []);
   const closed = pc => closedPeers.has(pc) || pc.signalingState === "closed" || pc.connectionState === "closed";
   function retirePeer(pc) {
@@ -515,9 +516,44 @@
       const result = Reflect.apply(method, this, args);
       remember(this);
       if (name === "setRemoteDescription" || name === "setLocalDescription")
-        result?.then(() => discover(), () => {});
+        result?.then(() => {
+          if (name === "setRemoteDescription") {
+            const evidence = active?.receiverEvidence.get(this);
+            if (evidence) {
+              const retained = new Map();
+              for (const slot of getTransceivers(this)) {
+                const receiver = slot.receiver;
+                const entry = evidence.get(receiver);
+                if (entry?.proven && entry.track === receiver.track &&
+                    active.tracks.has(entry.track) && receiving(this, slot))
+                  retained.set(receiver, entry);
+              }
+              // A pending stats read can only update its old, discarded baseline.
+              active.receiverEvidence.set(this, retained);
+            }
+          }
+          discover();
+        }, () => {});
       return result;
     };
+  }
+  function receiving(pc, slot) {
+    const track = slot.receiver?.track;
+    return connected(pc) && ["recvonly", "sendrecv"].includes(slot.currentDirection) &&
+      track?.kind === "audio" && track.readyState === "live";
+  }
+  async function sampleReceiver(receiver, evidence) {
+    try {
+      const stats = await Reflect.apply(receiverStats, receiver, []);
+      const counts = new Map();
+      stats.forEach(report => {
+        if (report.type !== "inbound-rtp" || report.kind !== "audio" ||
+            typeof report.id !== "string" || !Number.isSafeInteger(report.packetsReceived) || report.packetsReceived < 0) return;
+        if (report.packetsReceived > evidence.counts.get(report.id)) evidence.proven = true;
+        counts.set(report.id, report.packetsReceived);
+      });
+      evidence.counts = counts;
+    } catch { /* Retry this receiver on the next recording scan. */ }
   }
   let active = null, waitingHandshake = null, replacement = null;
   const emit = (token, value) => channel?.postMessage({token, ...value},
@@ -577,6 +613,7 @@
     }
     if (message.type === "start" && !active) {
       const state = { token: message.token, sourceOutcomes: message.sourceOutcomes === true, pending: new Map(), sourceUpdates: new Set(), announcedSources: new Set(), tracks: new Map(), recordsByTrack: new WeakMap(), warnings: new Map(), refusedTracks: new WeakSet(), sources: new Map(), spanIds: new Set(), localGroups: new Set(), senderGroups: new Map(), groupTracks: new Map(), next: 0, stopping: false, scanning: false };
+      state.receiverEvidence = new WeakMap();
       active = state;
       const send = packet => new Promise((resolve, reject) => {
         const request = ++state.next;
@@ -623,14 +660,35 @@
           if (state.stopping || state.scanning) return;
           state.scanning = true;
           try {
-                  const sources = new Map(), roots = new Set(), localSenders = [];
+            // A cumulative count can predate Record, resume or renegotiation. Compare
+            // consecutive samples of the same inbound report, then retain proof through silence.
+            const samples = [];
+            for (const pc of peers) {
+              const previous = state.receiverEvidence.get(pc);
+              const current = new Map();
+              state.receiverEvidence.set(pc, current);
+              if (!connected(pc)) continue;
+              for (const slot of getTransceivers(pc)) {
+                if (!receiving(pc, slot)) continue;
+                const { receiver } = slot;
+                let evidence = previous?.get(receiver);
+                if (evidence?.track !== receiver.track)
+                  evidence = { track: receiver.track, counts: new Map(), proven: false };
+                current.set(receiver, evidence);
+                if (!evidence.proven) samples.push(sampleReceiver(receiver, evidence));
+              }
+            }
+            await Promise.all(samples);
+            if (state.stopping) return;
+            const sources = new Map(), roots = new Set(), localSenders = [];
             for (const pc of peers) {
               const slots = getTransceivers(pc);
               rememberReceivers(pc, slots);
               if (closed(pc)) { retirePeer(pc); continue; }
               for (const transceiver of slots) {
                 const receiver = transceiver.receiver;
-                if (connected(pc) && ["recvonly", "sendrecv"].includes(transceiver.currentDirection) && receiver?.track?.readyState === "live") {
+                const evidence = state.receiverEvidence.get(pc)?.get(receiver);
+                if (evidence?.proven && evidence.track === receiver.track && receiving(pc, transceiver)) {
                   sources.set(receiver.track, { kind: "remote", root: receiver });
                 }
               }

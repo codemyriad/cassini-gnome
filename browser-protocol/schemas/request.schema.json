@@ -27,6 +27,13 @@
             "null"
           ]
         },
+        "mode": {
+          "enum": [
+            "tracks",
+            "tab"
+          ],
+          "$comment": "Since extension 0.2.47 (D-1417), on independent starts. Absent means tracks. A tab start is a whole-tab capture (sent only to an app that configured whole-tab-service-v1; it carries no requestId, microphone false and captureLocal false): call lifecycle rules never apply to it."
+        },
         "features": {
           "type": "array",
           "maxItems": 8,

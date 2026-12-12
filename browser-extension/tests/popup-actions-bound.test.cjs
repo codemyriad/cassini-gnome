@@ -79,3 +79,36 @@ test('open popups hear when the app connects, disconnects or changes the record 
     assert.ok(popupPort.sent.length > afterOptIn, 'losing the app link reaches the popup');
   } finally { app.close(); }
 });
+
+test('popup can cancel whole-tab lookup without the app and immediately retry', async () => {
+  const {popupState} = await import('../popup-state.mjs');
+  const app = await setup();
+  const lookup = app.chrome.tabs.get;
+  let entered = false, deadline;
+  app.chrome.tabs.get = () => {
+    app.chrome.tabs.get = lookup;
+    entered = true;
+    return new Promise(() => {});
+  };
+  app.api.sessionTimers.later = (fn, ms) => (deadline = {fn, ms});
+  app.api.sessionTimers.cancel = () => {};
+  const view = async () => popupState(await rpc(app, {type:'status', tabId:2}), app.tabs.get(2));
+  try {
+    const starting = rpc(app, {type:'start', mode:'tab', tabId:2});
+    await until(() => entered);
+    const {record} = await view();
+    assert.ok(record.enabled && record.direct);
+    assert.equal(record.captureId, null);
+    let answered = false;
+    const stopping = rpc(app, {type:'stop', tabId:record.tabId}).then(reply => { answered = true; return reply; });
+    await until(() => deadline?.ms === 15000);
+    const cancelling = await view();
+    assert.equal(cancelling.record.enabled, false);
+    assert.equal(cancelling.title, 'Cancelling browser capture…');
+    assert.equal(answered, false);
+    deadline.fn();
+    assert.equal((await stopping).error, undefined);
+    assert.ok((await app.command({type:'command', requestId:'retry', action:'start', mode:'tracks', tabId:2})).ok);
+    assert.match((await starting).error, /could not start/);
+  } finally { await app.api.stop(); app.close(); }
+});

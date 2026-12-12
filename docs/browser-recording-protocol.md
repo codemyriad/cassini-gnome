@@ -3,7 +3,11 @@
 The canonical contract, schemas, shared extension and conformance vectors are
 vendored under [browser-protocol](../browser-protocol/README.md). Its exact Git
 revision is recorded in [PINNED_COMMIT](../browser-protocol/PINNED_COMMIT).
-The current pin, `b918596e`, ships companion 0.2.46 with `calls-v2` (#132, #133, D-1441/D-1442): the
+The current pin, `4ac1eece`, ships companion 0.2.49: a remote receiver is captured only after fresh inbound
+audio packets prove it (`packetProof`, 0.2.49, #136, D-1452) and Start/Stop waits are bounded (0.2.48, #134,
+D-1440). 0.2.47 (#130) can start the popup's whole-tab recording as an independent service capture for an app that
+configures `whole-tab-service-v1`; GNOME does not opt in yet, so that Start stays the direct whole-tab capture.
+Before it, `b918596e` shipped companion 0.2.46 with `calls-v2` (#132, #133, D-1441/D-1442): the
 extension hooks built-in meeting sites only (and sites the user enables), and pushes `callStarted`/`callEnded`
 events and `meetings` rows with `hook`, `callId` and `service`. GNOME adopts it in D-1443: thin native hosts, one
 browser service that owns every capture, the shared calls-v2 recording policy, and the Linux PipeWire fallback

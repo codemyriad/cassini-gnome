@@ -19,6 +19,7 @@ const frames = new Set();
 // extension reload/update. No content script can read this storage area.
 const relayProtocol = 1;
 const TAB_READY_DEADLINE_MS = 2500;
+const STOP_DEADLINE_MS = 15000;
 const DRAIN_READY_DEADLINE_MS = 10000;
 const relayTimers = {later:(fn,ms)=>setTimeout(fn,ms), cancel:id=>clearTimeout(id)};
 const extensionVersion = chrome.runtime.getManifest?.().version || "test";
@@ -149,7 +150,8 @@ function updateCall(tabId, next, reason) {
   if (last) {
     publish("callEnded", last, reason);
     const pending = pendingStarts.get(tabId)?.session;
-    if (pending && !pending.ready && pending.callGeneration === last) pending.callChanged = true;
+    // D-1417: a whole-tab capture follows the tab, not a call: a call change never ends it.
+    if (pending && !pending.ready && pending.mode !== "tab" && pending.callGeneration === last) pending.callChanged = true;
   }
   if (next) { activeCalls.set(tabId, next); publish("callStarted", next); }
   else activeCalls.delete(tabId);
@@ -409,9 +411,9 @@ function status(session = firstSession()) {
 // status() unchanged for omitted-ID callers and native control consumers.
 function popupTabStatus(tabId) {
   const session = sessions.get(tabId);
-  const pending = pendingStartFor(tabId);
-  const starting = pending || (!!session && !session.ready);
-  const value = session ? status(session) : {tabId, path:null, tracks:0, stopping:false, failedSources:[],
+  const pending = pendingStartRequest(tabId);
+  const starting = !!pending || (!!session && !session.ready);
+  const value = session ? status(session) : {tabId, path:null, tracks:0, mode:pending?.mode, stopping:pending?.timer != null || !!pending?.cancelled, failedSources:[],
     message:starting ? "Preparing browser capture." : "No browser capture is active for this tab."};
   const request = popupRecordRequest(tabId);
   return {...value, tabId, starting, audioBlocked:!!session?.blockedAudioSources?.size, recording:!!session?.ready && !starting, appRecording:appControl.recordAvailability(),
@@ -453,7 +455,9 @@ function popupRecordRequest(tabId) {
   }
   if (request.state === "pending") return request;
   const session = sessions.get(tabId);
-  const reflected = request.action === "start" ? !!session || pendingStartFor(tabId) : !session || session.stopping;
+  const pending = pendingStartRequest(tabId);
+  const reflected = request.action === "start" ? !!session || !!pending :
+    session ? session.stopping : !pending || pending.cancelled || pending.timer != null;
   if (reflected || Date.now() >= request.until) { clearRecordRequest(tabId); return null; }
   return request;
 }
@@ -532,27 +536,69 @@ async function requestRecording(action, tabId) {
 }
 // --- Recording lifecycle (start / stop / packet forwarding) ---
 
+// An ended whole-tab track is a loss only while its tab stays open. The browser may report
+// the ended track just before the tab's removal, so a still-listed tab gets a failure-only
+// bound to be removed before the ended track counts as a capture failure.
+const TAB_CLOSE_SETTLE_MS = 1500;
+const tabRemovalWaiters = new Map();
+async function tabClosing(tabId) {
+  try { await chrome.tabs.get(tabId); }
+  catch { return true; }
+  return new Promise(resolve => {
+    const waiters = tabRemovalWaiters.get(tabId) ?? new Set();
+    const done = closed => { clearTimeout(timer); waiters.delete(done); if (!waiters.size && tabRemovalWaiters.get(tabId) === waiters) tabRemovalWaiters.delete(tabId); resolve(closed); };
+    const timer = setTimeout(() => done(false), TAB_CLOSE_SETTLE_MS);
+    waiters.add(done); tabRemovalWaiters.set(tabId, waiters);
+  });
+}
 function failure(message, session = firstSession(), cause = "lifecycle") {
   if (session) { session.problem ??= message; session.loss = true; session.lossCause ??= cause; notifyControl(); void stop(session); }
 }
+function armStartDeadline(request, reason, cancelNow = true) {
+  const cancel = () => {
+    request.cancelled = true;
+    request.stopReason ??= reason;
+    if (request.session) request.session.stopping = true;
+    notifyControl();
+  };
+  if (cancelNow) cancel();
+  if (request.timer == null) {
+    request.timer = sessionTimers.later(() => {
+      cancel();
+      request.expireStart();
+    }, STOP_DEADLINE_MS);
+    if (!cancelNow) notifyPopups();
+  }
+}
 async function stop(session = firstSession(), reason = "user") {
-  if (!session) { for (const request of pendingStarts.values()) request.cancelled = true; return; }
+  if (!session) {
+    await Promise.all([...pendingStarts.values()].map(request => {
+      armStartDeadline(request, reason);
+      return request.settled;
+    }));
+    return;
+  }
   if (session.stopPromise) return session.stopPromise;
   if (session.closedWatchdog != null) { sessionTimers.cancel(session.closedWatchdog); session.closedWatchdog = null; }
   session.stopping = true;
   notifyControl();
   session.stopPromise = (async () => {
+    // Give in-flight startup work a chance to finish before draining. Expire
+    // both waiters together so the original Start releases its queue slot too.
+    const request = pendingStartRequest(session.tabId);
+    if (request) armStartDeadline(request, reason);
     await session.starting?.catch(() => {});
     try {
       if (session.mode === "tracks") {
         await Promise.all([...session.frames].map(frame => new Promise(resolve => {
-          const timer = setTimeout(() => { session.problem ??= "Part of the meeting page did not finish sending audio. Its last moments are missing from the recording."; resolve(); }, 15000);
+          const timer = setTimeout(() => { session.problem ??= "Part of the meeting page did not finish sending audio. Its last moments are missing from the recording."; resolve(); }, STOP_DEADLINE_MS);
           frame.finished = () => { clearTimeout(timer); frame.finished = null; resolve(); };
           try { frame.port.postMessage({ type: "stop", token: session.token }); }
           catch { frame.finished(); }
         })));
       } else if (await hasOffscreenDocument()) {
-        const response = await chrome.runtime.sendMessage({ target: "offscreen", type: "stop" });
+        const response = await raceWithTimeout(chrome.runtime.sendMessage({ target: "offscreen", type: "stop" }),
+          STOP_DEADLINE_MS, {error: "Tab audio did not finish sending. Its last moments may be missing."}, sessionTimers);
         if (response?.error) session.problem ??= response.error;
       }
       const packet = { type: "stop", problem: session.problem };
@@ -578,9 +624,15 @@ async function stop(session = firstSession(), reason = "user") {
       }
       saved.set(session.tabId, lastStatus);
       if (saved.size > 100) saved.delete(saved.keys().next().value);
-      await persistSessions().catch(() => { lastStatus.message += " Cassini could not update recording status."; });
+      // Keep the final write ordered behind startup, even when storage is stalled.
+      const savedStatus = lastStatus;
+      const persisted = persistSessions().catch(() => { savedStatus.message += " Cassini could not update recording status."; });
+      if (request) await Promise.race([persisted, request.stopDeadline.catch(() => {})]);
+      else await persisted;
       if (session.mode === "tab" && await hasOffscreenDocument()) await chrome.offscreen.closeDocument();
-      await chrome.action.setBadgeText({ text: sessions.size ? "REC" : "" });
+      const badge = chrome.action.setBadgeText({ text: sessions.size ? "REC" : "" });
+      if (request) await Promise.race([badge, request.stopDeadline.catch(() => {})]);
+      else await badge;
       notifyControl();
     }
   })();
@@ -590,19 +642,31 @@ async function stop(session = firstSession(), reason = "user") {
 async function start(mode, tabId = null, options = {}) {
   await recovery;
   if (options.resumeIntent?.cancelled) throw new Error("Recording could not start.");
-  if ((!options.independent && (sessions.size || pendingStarts.size)) || sessions.has(tabId) || pendingStarts.has(tabId)) throw refused("A recording is already running. Stop it before starting another.", "busy");
+  // Whole-tab capture keeps its single offscreen document: it stays exclusive even as an independent capture.
+  const exclusive = !options.independent || mode === "tab";
+  if ((exclusive && (sessions.size || pendingStarts.size)) || sessions.has(tabId) || pendingStarts.has(tabId)) throw refused("A recording is already running. Stop it before starting another.", "busy");
   if (!["tracks", "tab"].includes(mode)) throw refused("Unknown recording mode.", "invalid");
-  const request = { cancelled: false, resumeCapture: options.resumeCapture };
+  const request = { mode, cancelled: false, resumeCapture: options.resumeCapture };
   const key = tabId ?? Symbol();
   if (sessions.size + pendingStarts.size >= 100) throw refused("Cassini has received too many commands. Reconnect and try again.", "limit");
+  request.stopDeadline = new Promise((_, reject) => {
+    request.expireStart = () => reject(new Error("Recording could not start."));
+  });
+  let release;
+  request.settled = new Promise(resolve => { release = resolve; });
   pendingStarts.set(key, request);
+  for (const entry of options.resumeIntent?.stopEntries ?? []) {
+    if (cancelPendingStart(entry.command)) entry.intent.cancelledStart = true;
+  }
   try {
     let tab;
     if (tabId !== null) {
       if (!validTabId(tabId)) throw refused("Choose a meeting to record.", "invalid");
-      try { tab = await chrome.tabs.get(tabId); }
-      catch { throw refused("That meeting is no longer available.", "gone"); }
-    } else [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      tab = await Promise.race([chrome.tabs.get(tabId).catch(() => {
+        if (request.cancelled && pageState(tabId) !== "closed") throw new Error("Recording could not start.");
+        throw refused("That meeting is no longer available.", "gone");
+      }), request.stopDeadline]);
+    } else [tab] = await Promise.race([chrome.tabs.query({ active: true, currentWindow: true }), request.stopDeadline]);
     if (request.cancelled || options.resumeIntent?.cancelled) throw new Error("Recording could not start.");
     if (!validTabId(tab?.id) || !/^https?:/.test(tab.url || "")) throw refused("Open the meeting tab first. Recording works on web pages only.", "notWebPage");
     if (sessions.has(tab.id)) throw refused("A recording is already running. Stop it before starting another.", "busy");
@@ -611,9 +675,12 @@ async function start(mode, tabId = null, options = {}) {
     if (options.expectedCallGeneration !== undefined && options.expectedCallGeneration !== generation)
       throw refused("That call is no longer active.", "gone");
     const target = options.resumeCapture;
-    const session = { callGeneration: generation, mode, tabId: tab.id, independent: options.independent === true, captureLocal: options.captureLocal !== false, keepOnNavigation: options.keepOnNavigation === true, token: target?.captureId ?? crypto.randomUUID(), origin: target?.timelineOriginMs ?? Date.now(), resumeTarget: target,
+    const session = { callGeneration: generation, mode, tabId: tab.id, address: tab.url, independent: options.independent === true, captureLocal: options.captureLocal !== false, keepOnNavigation: options.keepOnNavigation === true, token: target?.captureId ?? crypto.randomUUID(), origin: target?.timelineOriginMs ?? Date.now(), resumeTarget: target,
       frames: new Set(), sourceFrames: new Set(), tracks: 0, trackIds: new Set(), trackReservations: new Set(), endedTrackIds: new Set(), trackSources: new Map(), discoveredSources: new Map(), sourceUpdates: new Set(), lastTab: tab, lastSourceCount: 0, stopping: false, problem: null };
     sessions.set(tab.id, session);
+    // A whole-tab page usually has no relay to report itself present, so a previous capture's
+    // or navigation's "navigating" must not leak into this one: start from the tab's own load state.
+    if (mode === "tab") { const page = tab.status === "loading" ? "navigating" : "present"; if (pageState(tab.id) !== page) setPageState(tab.id, page); }
     request.session = session; // A popup Stop bound to this start follows it to its capture.
     notifyControl();
     const checkStarting = () => {
@@ -626,16 +693,23 @@ async function start(mode, tabId = null, options = {}) {
         throw new Error("Recording could not start.");
       }
     };
-    session.starting = (async () => {
+    const startup = (async () => {
       let streamId;
       if (mode === "tracks") {
-        await chrome.tabs.sendMessage(tab.id, { type: "cassini-connect" }).catch(() => {});
+        // An absent top-level receiver can still have a ready meeting iframe.
+        // A message that never returns must release the command queue.
+        const timedOut = Symbol();
+        const response = await raceWithTimeout(
+          chrome.tabs.sendMessage(tab.id, { type: "cassini-connect" }, { frameId: 0 }).catch(() => null),
+          TAB_READY_DEADLINE_MS, timedOut
+        );
         checkStarting();
         const deadline = Date.now() + 500;
-        while (!session.stopping && ![...frames].some(frame => frame.tabId === tab.id && relayReady(frame)) && Date.now() < deadline) {
+        while (response !== timedOut && !session.stopping && ![...frames].some(frame => frame.tabId === tab.id && relayReady(frame)) && Date.now() < deadline) {
           await new Promise(resolve => setTimeout(resolve, 50));
         }
-        if (![...frames].some(frame => frame.tabId === tab.id && relayReady(frame))) throw refused("Cassini cannot reach this page yet. Try again from the meeting tab.", "pageUnreachable");
+        checkStarting();
+        if (response === timedOut || ![...frames].some(frame => frame.tabId === tab.id && relayReady(frame))) throw refused("Cassini cannot reach this page yet. Try again from the meeting tab.", "pageUnreachable");
 
       } else {
         try { streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id }); }
@@ -646,7 +720,7 @@ async function start(mode, tabId = null, options = {}) {
       session.host = new NativeHost((message,cause) => failure(message, session, cause));
       const start = { type: "start", version: 1, title: tab.title || "Browser meeting", features: ["source-outcomes-v1"],
         callGeneration: session.callGeneration, documentGeneration: documentFor(tab.id) };
-      if (session.independent) Object.assign(start, { independent: true, microphone: options.microphone !== false, captureLocal: session.captureLocal, captureId: session.token, timelineOriginMs: session.origin });
+      if (session.independent) Object.assign(start, { independent: true, mode, microphone: options.microphone !== false, captureLocal: session.captureLocal, captureId: session.token, timelineOriginMs: session.origin });
       // Preserve the originating control ask across delayed native handshakes.
       if (options.requestId !== undefined) start.requestId = options.requestId;
       if (target) {
@@ -655,6 +729,7 @@ async function start(mode, tabId = null, options = {}) {
         start.type = "resume";
         start.features.push("resume-capture-v1");
         delete start.microphone; delete start.captureLocal; // The app retains its actual per-session selection.
+        delete start.mode; // Resume joins a separate-tracks capture; its packet shape is unchanged.
       }
       const result = await session.host.send(start);
       if (target) {
@@ -691,9 +766,12 @@ async function start(mode, tabId = null, options = {}) {
       }
       checkStarting();
       await chrome.action.setBadgeBackgroundColor({ color: "#C62828" });
+      checkStarting();
       await chrome.action.setBadgeText({ text: "REC" });
+      checkStarting();
       notifyControl();
     })();
+    session.starting = Promise.race([startup, request.stopDeadline]);
     try { await session.starting; } catch (error) {
       session.problem ??= error.message;
       if (session.sourceOutcomes && session.tabSourceId && !session.stopping && !session.host?.closed) {
@@ -703,10 +781,15 @@ async function start(mode, tabId = null, options = {}) {
       // loss too. Preserve its native inputs/fallback just like a later relay
       // failure. An explicit Stop during startup must still finalize normally.
       if (session.independent && session.path && !session.stopping) { session.loss = true; session.lossCause ??= error.lossCause || "startupError"; }
-      await stop(session);
+      await stop(session, request.stopReason);
       throw error;
     }
-  } finally { if (pendingStarts.get(key) === request) pendingStarts.delete(key); }
+  } finally {
+    if (request.timer != null) sessionTimers.cancel(request.timer);
+    pendingStarts.delete(key);
+    release();
+    notifyControl();
+  }
 }
 
 // D61: a span's documentGeneration is the browser's record of the frame that
@@ -947,7 +1030,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const result={...(scoped ? popupTabStatus(message.tabId) : status()),browserHealth:browserHealth(), transitions:history};
       if (scoped) {
         const tab = listed.get(message.tabId) || mainFrame(message.tabId)?.port.sender.tab ||
-          (fresh ? await chrome.tabs.get(message.tabId).catch(() => null) : null);
+          (fresh && !result.starting ? await chrome.tabs.get(message.tabId).catch(() => null) : null);
         const site = lookup(tab?.url), frame = mainFrame(message.tabId), callId = activeCalls.get(message.tabId);
         result.site = siteKey(tab?.url);
         result.siteEnabled = !!site;
@@ -964,11 +1047,25 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (offscreen) {
       const active = [...sessions.values()].find(s => s.mode === "tab");
       if (message.type === "warning" && active?.tabSourceId && typeof message.sourceTrackId === "string" && message.sourceTrackId !== active.tabSourceId) return {};
+      // Offscreen errors and warnings belong to the whole-tab capture alone: with none running
+      // (its Stop already retired it) they must never fall through to another recording.
+      if ((message.type === "error" || message.type === "warning") && !active) return {};
+      // Closing the tab also ends its captured track, and the close and the ended track can
+      // arrive in either order. Once the tab is closed, nothing from its draining capture is a loss.
+      if (active?.tabClosed && (message.type === "error" || message.type === "warning")) return {};
+      // A capture already stopping (person, app, navigation) keeps its terminal reason: its
+      // track ending while it drains is the expected end of that Stop, not a loss.
+      if (message.type === "error" && active.stopping) return {};
+      if (message.type === "error" && message.ended === true) {
+        const closed = await tabClosing(active.tabId);
+        if (active.tabClosed || active.stopping || sessions.get(active.tabId) !== active) return {};
+        if (closed) { active.tabClosed = true; void stop(active, "tabClosed"); return {}; }
+      }
       if ((message.type === "error" || message.type === "warning" && !message.transient) && active?.sourceOutcomes && active.tabSourceId) {
         await recordSources(active, [{sourceTrackId:active.tabSourceId,kind:"tab",label:"Tab audio",failed:true}]);
       }
       if (message.type === "warning" && active) { sourceWarning(active, message, "Tab audio lost samples during a recording stall."); return {}; }
-      if (message.type === "error") { failure(message.message, active, "frameError"); return {}; }
+      if (message.type === "error") { if (sessions.get(active.tabId) === active) failure(message.message, active, "frameError"); return {}; }
       if (message.type === "packet" && active?.mode === "tab" && ["track", "audio", ...(active.sourceOutcomes ? ["trackEnd"] : [])].includes(message.packet?.type)) {
         try { await forwardPacket(active, message.packet); }
         catch (error) {
@@ -983,7 +1080,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (!popup) throw new Error("Only the extension popup can control recording.");
     if (message.type === "detectSite") { await changeSite(message.tabId, message.site, message.enabled); return {}; }
     if (message.type === "recordRequest") return {...await requestRecording(message.action, message.tabId), browserHealth:browserHealth()};
-    if (message.type === "start") await start(message.mode, validTabId(message.tabId) ? message.tabId : null);
+    if (message.type === "start") await start(message.mode, validTabId(message.tabId) ? message.tabId : null, popupStartOptions(message.mode));
     else if (message.type === "stop") await stopFromPopup(message);
     else throw new Error("Unknown control message.");
     return {...status(), browserHealth:browserHealth()};
@@ -991,6 +1088,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   return true;
 });
 chrome.tabs.onRemoved.addListener(id => {
+  for (const done of [...(tabRemovalWaiters.get(id) ?? [])]) done(true);
   updateCall(id, undefined, "tabClosed");
   aliases.delete(id); documents.delete(id); unavailable.delete(id);
   const forget = () => { if (listed.delete(id)) persistInventory(); };
@@ -1000,13 +1098,33 @@ chrome.tabs.onRemoved.addListener(id => {
   setPageState(id, "closed");
   for (const frame of frames) if (frame.tabId === id) { frame.sourceCount = 0; frame.heard = false; }
   const session = sessions.get(id);
-  if (session && !session.keepOnNavigation) failure("The meeting tab was closed. The recording so far was saved.", session, "tabClosed");
+  // A closed tab ends a whole-tab capture as an ordinary terminal Stop, never as a loss the app could fall back from.
+  if (session?.mode === "tab") { session.tabClosed = true; void stop(session, "tabClosed"); }
+  else if (session && !session.keepOnNavigation) failure("The meeting tab was closed. The recording so far was saved.", session, "tabClosed");
   if (session?.keepOnNavigation) for (const frame of [...session.frames]) {
     session.frames.delete(frame); frames.delete(frame); frame.obsolete = true; frame.finished?.();
   }
   if (session?.keepOnNavigation) armClosedWatchdog(session);
   notifyControl();
 });
+// D-1417: the popup's whole-tab click is an independent service capture, so the app shows
+// its live spectrogram, only when the connected app opted in (whole-tab-service-v1) and
+// therefore admits a popup start that answers no host ask. The microphone stays off: the
+// tab's own audio only. With Cassini closed, or an app that did not opt in, it stays the
+// direct native capture it always was (the standalone host records it itself).
+function popupStartOptions(mode) {
+  if (mode !== "tab" || !appControl.port || !appControl.wholeTab) return {};
+  return { independent: true, microphone: false, captureLocal: false };
+}
+// D-1417: a whole-tab capture ends as pageGone when its tab's full URL changes, fragment
+// included. This is independent of call identity (callAddress() drops the fragment, and
+// an in-page call change forgets the call URL); only an identical-address reload keeps it.
+function tabNavigated(id, url) {
+  const session = sessions.get(id);
+  if (session?.mode !== "tab" || typeof url !== "string" || url === session.address) return;
+  session.address = url;
+  void stop(session, "pageGone");
+}
 function replaceDocument(tabId, id, url) {
   const prior = documents.get(tabId);
   if (prior?.id === id) return;
@@ -1047,6 +1165,12 @@ chrome.tabs.onUpdated.addListener((id, change, tab) => {
     if (inventoryLoaded) changed(); else void sitesReady.then(changed);
   }
   if (change.audible === true) void connectTabOnDemand(id);
+  // A whole-tab page (a video site) has no relay to report it present after a reload, so the
+  // browser's own load completion does. setPageState keeps "closed" sticky.
+  if (change.status === "complete" && sessions.get(id)?.mode === "tab" && pageState(id) === "navigating") setPageState(id, "present");
+  if (typeof change.url === "string") {
+    if (identitiesHydrated) tabNavigated(id, change.url); else void recovery.then(() => tabNavigated(id, change.url));
+  }
 });
 
 // --- Control plane & producers ---
@@ -1059,7 +1183,7 @@ function controlStatus(tabId = null) {
   if (interrupted.length) packet.interrupted = interrupted;
   packet.sessions = [...sessions.values()].map(session => {
     const value = status(session);
-    return { recording: true, tabId: session.tabId, path: session.path ?? null, captureId: session.token, timelineOriginMs: session.origin, tracks: session.tracks,
+    return { recording: true, tabId: session.tabId, mode: session.mode, path: session.path ?? null, captureId: session.token, timelineOriginMs: session.origin, tracks: session.tracks,
       stopping: session.stopping, message: value.message, pageState: pageState(session.tabId), failedSources: value.failedSources,
       documentGeneration: value.documentGeneration, callGeneration: session.callGeneration };
   });
@@ -1090,6 +1214,10 @@ async function meetings({callsV2 = false} = {}) {
 async function stopFromPopup(message) {
   if (!Number.isSafeInteger(message.tabId)) return stop(); // Legacy untargeted Stop (fixtures).
   const session = sessions.get(message.tabId);
+  if (!session && message.captureId === undefined) {
+    const request = pendingStartRequest(message.tabId);
+    if (request) { armStartDeadline(request, "user"); return request.settled; }
+  }
   if (!session || (typeof message.captureId === "string" && session.token !== message.captureId)) throw refused("That recording already ended.", "gone");
   return stop(session);
 }
@@ -1114,20 +1242,28 @@ async function controlCommandBody(command, intent = {}) {
   } else {
     if (!command.independent && firstSession() && firstSession().tabId !== command.tabId) throw refused("A recording is already running. Stop it before starting another.", "busy");
     const session = sessions.get(command.tabId);
-    if (command.captureId !== undefined && session?.token !== command.captureId && !(intent.cancelledResume && !session))
+    if (command.captureId !== undefined && session?.token !== command.captureId && !(intent.cancelledStart && !session))
       throw refused("That recording is no longer active.", "gone");
     if (session) await stop(session, command.reason);
-    else if (pendingStarts.has(command.tabId)) pendingStarts.get(command.tabId).cancelled = true;
+    else {
+      const request = cancelPendingStart(command);
+      if (request) {
+        await request.settled;
+        // A legacy Stop lets startup finish within its grace period.
+        if (request.session && sessions.get(command.tabId) === request.session) await stop(request.session, command.reason);
+      }
+    }
   }
   return controlStatus(command.independent ? command.tabId : null);
 }
 function cancelPendingStart(command) {
-  const request = pendingStarts.get(command.tabId);
+  const request = pendingStartRequest(command.tabId);
   if (command.captureId !== undefined && sessions.get(command.tabId)?.token !== command.captureId &&
       request?.resumeCapture?.captureId !== command.captureId) return;
-  if (request) request.cancelled = true;
-  const session = sessions.get(command.tabId);
-  if (session && !session.ready) session.stopping = true;
+  if (!request || (!command.independent && firstSession() && firstSession().tabId !== command.tabId)) return false;
+  // Legacy Start still completes first when it finishes within the grace period.
+  armStartDeadline(request, command.reason, command.independent === true);
+  return request;
 }
 // Open popups hear about worker state changes instead of polling for them.
 const popupPorts = new Set();
@@ -1138,7 +1274,7 @@ chrome.runtime.onConnect.addListener(port => {
 });
 function notifyPopups() { for (const port of [...popupPorts]) { try { port.postMessage({type: "changed"}); } catch { popupPorts.delete(port); } } }
 function notifyControl() { appControl.publish(); notifyPopups(); }
-const controlCapabilities = ["independent-sessions-v1", "calls-v2", "page-state-v1", "multi-stream-v1", "resume-capture-v1", "heartbeat-v1", "tab-readiness-v1", "sender-me-v1", "popup-record-v1"];
+const controlCapabilities = ["independent-sessions-v1", "calls-v2", "whole-tab-service-v1", "page-state-v1", "multi-stream-v1", "resume-capture-v1", "heartbeat-v1", "tab-readiness-v1", "sender-me-v1", "popup-record-v1"];
 const appControl = new AppControl({
   changed: () => { pruneRecordRequests(); notifyPopups(); },
   runtime: chrome.runtime, alarms: chrome.alarms, busy: startBusy, capabilities: controlCapabilities, identity: () => ({extensionVersion,extensionInstance,...companionDiagnostics}), cancelPending: cancelPendingStart,

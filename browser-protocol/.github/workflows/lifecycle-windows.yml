@@ -1,0 +1,42 @@
+name: Lifecycle runner on Windows
+# D-1405: conformance/control/lifecycle.py must drive Windows hosts too, so its portability test
+# runs on Windows whenever the runner, its vectors, schema or the portable launcher change. The
+# test uses a plain-file launcher; the reference launcher's flock and Unix socket stay Linux-only
+# and run in ci.yml.
+on:
+  pull_request:
+    paths:
+      - conformance/control/lifecycle.py
+      - conformance/control/lifecycle-vectors.json
+      - schemas/control-lifecycle.schema.json
+      - tests/lifecycle_portable_launcher.py
+      - tests/test_lifecycle_portable.py
+      - requirements-test.txt
+      - .github/workflows/lifecycle-windows.yml
+  push:
+    branches: [main]
+    paths:
+      - conformance/control/lifecycle.py
+      - conformance/control/lifecycle-vectors.json
+      - schemas/control-lifecycle.schema.json
+      - tests/lifecycle_portable_launcher.py
+      - tests/test_lifecycle_portable.py
+      - requirements-test.txt
+      - .github/workflows/lifecycle-windows.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  portable-runner:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-test.txt
+      - run: python -m unittest discover -s tests -p test_lifecycle_portable.py -v
