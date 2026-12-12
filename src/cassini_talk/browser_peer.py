@@ -19,6 +19,9 @@ from .browser_wire import encode_packet
 
 LOG = logging.getLogger(__name__)
 CALLS_V2 = "calls-v2"
+# The popup's "Record the whole tab" as an independent service capture (SPEC-CONTROL
+# "Whole-tab service capture", D-1417): live level and The others spectrogram.
+WHOLE_TAB = "whole-tab-service-v1"
 SENDER_ME = "sender-me-v1"
 MAX_TAB = 9007199254740991
 # A peer that stops reading must not hold the writer or the commands behind it.
@@ -96,7 +99,7 @@ class BrowserPeer:
         self.browser_instance = _token(browser_instance, 128)
         self.capabilities = frozenset()
         self.hello_seen = self.status_seen = False
-        self.calls_v2 = False
+        self.calls_v2 = self.whole_tab = False
         self.diagnostics = {}
         self.health = None
         self.rows = {}
@@ -132,13 +135,19 @@ class BrowserPeer:
         self.capabilities = frozenset(
             c for c in (values if isinstance(values, list) and len(values) <= 16 else ()) if isinstance(c, str)
         )
-        self.calls_v2 = False
-        if CALLS_V2 in self.capabilities:
-            self.send(dict(type="configure", capabilities=[CALLS_V2]))
+        self.calls_v2 = self.whole_tab = False
+        # Only what hello offered: an older companion ignores a configure naming
+        # a capability it does not know, calls-v2 with it.
+        offered = [c for c in (CALLS_V2, WHOLE_TAB) if c in self.capabilities]
+        if offered:
+            self.send(dict(type="configure", capabilities=offered))
 
     def configured(self, packet):
         values = packet.get("capabilities")
-        self.calls_v2 = isinstance(values, list) and values == [CALLS_V2]
+        valid = isinstance(values, list) and all(isinstance(value, str) for value in values)
+        valid = valid and len(set(values)) == len(values) <= 2 and set(values) <= {CALLS_V2, WHOLE_TAB}
+        self.calls_v2 = valid and CALLS_V2 in values
+        self.whole_tab = valid and WHOLE_TAB in values
 
     def status(self, packet):
         if type(packet.get("recording")) is not bool:
@@ -237,6 +246,7 @@ class BrowserPeer:
             capabilities=sorted(self.capabilities),
             diagnostics=dict(self.diagnostics),
             callsV2=self.calls_v2,
+            wholeTabService=self.whole_tab,
             # Automatic recording needs calls-v2; an older companion records manually only.
             automaticVerified=self.calls_v2,
             browserHealth=self.health,
