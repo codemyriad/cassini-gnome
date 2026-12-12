@@ -8,7 +8,6 @@ payload identity their clients load; no client may use it to end a broker.
 The service-start budget cases belong to D-1401 (run-service-budget.py).
 """
 
-import contextlib
 import json
 import os
 import signal
@@ -20,8 +19,15 @@ import pytest
 from test_broker_identity import BOUND, close_broker, private  # noqa: F401
 from test_installed_build import application, controller
 
-from cassini_talk import broker_identity, broker_lifecycle, broker_logging, browser_service
-from cassini_talk.browser_audio_proxy import BrowserAudioProxy
+from cassini_talk import (
+    broker_identity,
+    broker_lifecycle,
+    broker_logging,
+    browser_control_host,
+    browser_host,
+    browser_service,
+    browser_wire,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 VECTORS = json.loads((ROOT / "browser-protocol/conformance/control/host-lifecycle-vectors.json").read_text())
@@ -46,7 +52,9 @@ def observed(private, monkeypatch):  # noqa: F811
         return lambda *args, **_kwargs: seen["terminations"].append((name, args))
 
     monkeypatch.setattr(broker_logging, "launch", counted_launch)
+    # The lifecycle client asks through browser_wire; the app through browser_service.
     monkeypatch.setattr(browser_service, "request", counted_request)
+    monkeypatch.setattr(browser_wire, "request", counted_request)
     for module, name in ((os, "kill"), (os, "killpg"), (signal, "pidfd_send_signal")):
         monkeypatch.setattr(module, name, attempt(name))
     seen["path"] = private
@@ -73,6 +81,18 @@ def application_lease(path):
         broker_lifecycle.check(ready["protocol"])
 
 
+def thin_host(host, path):
+    """A thin native host's whole life: connect, send its role, relay until Chrome closes (D-1441)."""
+    chrome_out, host_in = os.pipe()
+    host_out, chrome_in = os.pipe()
+    os.close(host_in)  # Chrome closed its port at once: the relay ends.
+    try:
+        assert host(path=path, stdin=chrome_out, stdout=chrome_in) == 0
+    finally:
+        for descriptor in (chrome_out, host_out, chrome_in):
+            os.close(descriptor)
+
+
 def client(kind, path):
     """One connectAndReadStatus through the entry point each client type uses."""
     if kind == "appWatcher":
@@ -83,13 +103,16 @@ def client(kind, path):
         return browser_service.request(path=browser_service.ensure_service(path))
     if kind == "controlHost":
         # Native hosts only connect (D-1440): never start, never retire.
-        with browser_service.connect(path, timeout=BOUND):
-            pass
+        thin_host(browser_control_host.main, path)
         return browser_service.request(path=path)
-    if kind in ("audioHost", "audioProxy"):
-        proxy = BrowserAudioProxy(path=path) if kind == "audioHost" else BrowserAudioProxy(path=None, spawn=True)
-        with contextlib.closing(proxy):
-            return browser_service.request(path=path)
+    if kind == "audioHost":
+        thin_host(lambda **kw: browser_host.relay({"role": "audio"}, **kw), path)
+        return browser_service.request(path=path)
+    if kind == "audioProxy":
+        # calls-v2 has no app-side audio proxy: the thin audio host on its
+        # default endpoint is the only other audio client.
+        thin_host(lambda **kw: browser_host.relay({"role": "audio"}, **dict(kw, path=None)), path)
+        return browser_service.request(path=path)
     if kind == "appUpdater":
         # BuildRefresh with a pending update: reads broker activity, closes nothing.
         app, held, finished, _ = application()
@@ -116,8 +139,10 @@ def test_convergence_two_installations_and_every_client_type(observed, monkeypat
     case = VECTORS["convergence"]
     expect = case["expect"]
     path = observed["path"]
-    # BrowserAudioProxy(spawn=True) and BuildRefresh use the default endpoint.
+    # The thin audio host (audioProxy) and BuildRefresh use the default endpoint.
     monkeypatch.setattr(browser_service, "service_path", lambda: path)
+    monkeypatch.setattr(browser_wire, "service_path", lambda: path)
+    monkeypatch.setattr(browser_host, "service_path", lambda: path)
     instances = set()
     rounds = range(case["firstRoundMs"], case["lastRoundMs"] + 1, case["roundIntervalMs"])
     for _at in rounds:
@@ -172,7 +197,7 @@ def test_protocol_mismatch_reports_incompatible_and_keeps_the_service(observed, 
                 browser_service.ensure_service(path)
             assert raised.value.protocol == case["serviceProtocol"], case["expect"]["status"]
             with pytest.raises(broker_lifecycle.BrokerIncompatible):
-                BrowserAudioProxy(path=path)
+                application_lease(path)  # BrowserWatch's own check
         assert instance(browser_service.request(path=path)) == instance(first)
     assert observed["starts"] == case["expect"]["starts"] == 1
     assert len(observed["terminations"]) == case["expect"]["clientTerminationAttempts"] == 0

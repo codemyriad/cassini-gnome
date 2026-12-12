@@ -15,6 +15,7 @@ import time
 from gi.repository import GLib
 
 from . import browser_service
+from .broker_lifecycle import BrokerIncompatible, check
 
 LOG = logging.getLogger(__name__)
 RECONNECT_S = (0.25, 0.5, 1, 2, 5)
@@ -22,12 +23,21 @@ PROFILE_CHECK_S = 5
 
 
 class BrowserWatch:
-    def __init__(self, changed, *, path=None, profiles_changed=None, absent=None):
+    incompatible = None
+    _failure = None
+
+    def __init__(self, changed, *, path=None, profiles_changed=None, absent=None, incompatible=None):
         # changed(snapshot) for each pushed state, on the GTK thread; absent()
         # when the link is lost or no service answers (nothing records).
+        # incompatible() after absent() when the service that listens speaks
+        # another protocol (brokerStale): it is kept, never replaced (D-1406).
         self.changed, self.path = changed, path
         self.profiles_changed = profiles_changed
         self.absent = absent
+        self.incompatible = incompatible
+        # The last failure logged: a missing, refused or incompatible service
+        # is logged once per change, not on every reconnect.
+        self._failure = None
         self.closed = threading.Event()
         self.lock = threading.Lock()
         self.connection = None
@@ -63,16 +73,18 @@ class BrowserWatch:
     def _run(self):
         failures = 0
         while not self.closed.is_set():
+            error = None
             try:
                 self._follow()
                 failures = 0
-            except Exception as error:
+            except Exception as failure:
+                error = failure
                 if not self.closed.is_set():
-                    LOG.info("Browser service link lost: %s", error)
+                    self._log_failure(error)
                 failures += 1
             if self.closed.is_set():
                 return
-            GLib.idle_add(self._deliver_absent)
+            GLib.idle_add(self._deliver_absent, isinstance(error, BrokerIncompatible))
             self.closed.wait(RECONNECT_S[min(failures, len(RECONNECT_S) - 1)])
 
     def _follow(self):
@@ -85,8 +97,13 @@ class BrowserWatch:
                 self.connection = connection
                 generation, active = self.generation, self.active
             browser_service.send_packet(stream, dict(role="application", active=active, generation=generation))
-            if browser_service.read_packet(stream) != dict(ready=True, protocol=2):
+            ready = browser_service.read_packet(stream)
+            if not isinstance(ready, dict) or ready.get("ready") is not True:
                 raise OSError("Application browser connection unavailable")
+            # Any compatible service serves, whichever build or installation
+            # started it (D-1406). Its identity is diagnostic only.
+            check(ready.get("protocol"))
+            self._answered()
             with self.lock:
                 changed = generation != self.generation
             if changed:
@@ -106,12 +123,44 @@ class BrowserWatch:
             self.changed(snapshot)
         return GLib.SOURCE_REMOVE
 
-    def _deliver_absent(self):
+    def _deliver_absent(self, incompatible=False):
         if not self.closed.is_set():
             self.snapshot = {}
             if self.absent is not None:
                 self.absent()
+            if incompatible and self.incompatible is not None:
+                self.incompatible()
         return GLib.SOURCE_REMOVE
+
+    def _log_failure(self, error):
+        """One line per change of failure: reconnects must not flood the journal."""
+        if isinstance(error, browser_service.BROKER_ABSENT):
+            key = "absent"
+        elif isinstance(error, BrokerIncompatible):
+            key = ("incompatible", error.protocol)
+        elif isinstance(error, TimeoutError):
+            key = "timeout"
+        else:
+            key = type(error).__name__
+        if key == self._failure:
+            LOG.debug("Browser service link failed again: %s", error)
+            return
+        self._failure = key
+        if key == "absent":
+            LOG.info("No browser service is listening yet: %s", error)
+        elif isinstance(error, BrokerIncompatible):
+            LOG.warning("Browser service kept, but not used: %s", error)
+        elif key == "timeout":
+            # A slow or still-closing service (D-1281): retried, not a crash.
+            LOG.warning("Browser service link timed out: %s", error)
+        else:
+            LOG.error("Browser service link failed", exc_info=error)
+
+    def _answered(self):
+        """A compatible service accepted the link: the next failure is news again."""
+        if self._failure is not None:
+            LOG.info("Browser service answers again")
+            self._failure = None
 
     def _send_state(self):
         """Tell the service the latest state (off the GTK thread; the service ignores an older generation)."""

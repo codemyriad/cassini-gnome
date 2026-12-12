@@ -146,22 +146,24 @@ remain fatal; they are never downgraded into a per-source response.
 
 GNOME follows SPEC-CONTROL "Host and broker lifecycle". One broker serves the
 user across installations: the one listening wins, and a candidate that loses
-the `.lock` election exits without touching it. Clients (the app watcher,
-Settings, setup, the audio proxy, BuildRefresh and the native hosts) only
-connect, or start a broker when none listens. They check one integer
-app↔service protocol, now 3 (`broker_lifecycle.PROTOCOL`), never the broker's
-build identity, and never terminate a compatible broker. A broker speaking
-another protocol is kept; the app reports it as `brokerStale` ("Couldn’t
-connect. The connection service isn’t available right now.") until a
-compatible broker answers.
+the `.lock` election exits without touching it. Clients (the app's one
+pushed link, Settings, setup, BuildRefresh and the thin native hosts) only
+connect, or start a broker when none listens. The app checks one integer
+app↔service protocol, now 3 (`broker_lifecycle.PROTOCOL`), in its link's
+`ready` reply and in `ensure_service`, never the broker's build identity, and
+never terminates a compatible broker. A broker speaking another protocol is
+kept; the app reports it as `brokerStale` ("Couldn’t connect. The connection
+service isn’t available right now.") until a compatible broker answers. The
+thin hosts relay frames and judge nothing (D-1441).
 
 The broker alone ends itself: on SIGTERM/SIGINT, on its idle timeout, and once
 idle after its **own** installation changed. Every 10 s, off the accept loop, it
 compares the build it loaded (status `identity`, diagnostic only) with its own
 `build-info.json` (a Flatpak asks the host for its current deployment, as the
 app's own update check does). An update still being installed is not a change
-yet. Unfinished captures and recording operations defer the exit under the
-same lock as Start. An update to another installation has no bearing on it.
+yet. Unfinished captures, Starts in flight (browser or PipeWire fallback) and
+Record batches defer the exit, decided under the same lock as Start; a Start
+that takes the lock after that decision starts nothing. An update to another installation has no bearing on it.
 
 A broker from before protocol 3 cannot update itself. A newer client asks it,
 only while its status is idle, to close through its own `shutdown` request,
@@ -178,8 +180,7 @@ Native messaging hosts never start or retire a broker (D-1440): the control
 host and the audio host only connect. With no broker listening, the control host
 exits cleanly and the companion reconnects with its own backoff; an independent
 Start or resume is refused. The app starts the broker. A status reply reads each
-capture's last published snapshot when a checkpoint holds the capture lock, and
-an application's lease survives a status timeout.
+capture's last published snapshot when a checkpoint holds the capture lock.
 
 ### Browser loss evidence
 

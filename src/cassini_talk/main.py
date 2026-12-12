@@ -604,6 +604,7 @@ class CassiniApplication(Adw.Application):
                 self._browser_changed,
                 profiles_changed=self.retry_browser_connection,
                 absent=self._browser_absent,
+                incompatible=self._browser_incompatible,
             )
 
     def _stop_browser_watch(self):
@@ -813,6 +814,13 @@ class CassiniApplication(Adw.Application):
         """listener(snapshot) for each pushed state (Settings, Companion setup); returns a remover."""
         self._browser_listeners.append(listener)
         return lambda: listener in self._browser_listeners and self._browser_listeners.remove(listener)
+
+    def _browser_incompatible(self, *_args):
+        """The running browser service speaks another protocol (brokerStale).
+        It is kept, never replaced (D-1406): the status says so until a
+        compatible service answers (it ends itself once idle)."""
+        if self.browser_connection:
+            self.browser_connection.mark_broker_stale()
 
     def _browser_absent(self, *_args):
         """The service's link is gone, or no service runs: nothing records."""

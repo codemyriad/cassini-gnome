@@ -35,6 +35,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from .broker_lifecycle import PROTOCOL
 from .browser_captures import CaptureRegistry
 from .browser_peer import SENDER_ME, BrowserPeer, meeting_rows
 from .browser_wire import (  # noqa: F401  (re-exported: the app's client helpers)
@@ -65,6 +66,9 @@ PUSH_SETTLE_S = 0.05
 APP_TOO_OLD_S = 65
 LISTENER_BROKEN = frozenset((errno.EBADF, errno.EINVAL, errno.ENOTSOCK))
 ACCEPT_RETRY = 0.1
+# How often a serving service compares its own installation with the build it
+# loaded (D-1406). Native reads are stat-cached; a Flatpak asks the host.
+SELF_CHECK_INTERVAL = 10
 # Why a recording stopped, in the app's words, for a signal (not the user).
 STOP_CAUSES = frozenset(("callEnded", "tabClosed", "pageGone"))
 # D58 startFailed details for local refusals and unanswered Starts (banner only).
@@ -165,6 +169,7 @@ class BrowserService:
         self.registry = CaptureRegistry(self._capture_event, parent=capture_parent, tap_factory=tap_factory)
         self.policy = CallPolicy(auto=False, linux=sys.platform.startswith("linux") if linux is None else linux)
         self.pending_starts = {}  # policy key -> {"automatic": bool, "cancelled": bool}
+        self._fallback_starts = 0  # PipeWire fallback Starts in flight (busy)
         self.groups = {}  # Record batch id -> {"cancelled": bool}
         self.recordings = []  # the latest saved recordings, newest first
         self.browser_streams = dict(mic=False, output=False)
@@ -294,7 +299,13 @@ class BrowserService:
     def _start_browser(self, key, automatic, call_id):
         peer, tab = self._peer_for(key)
         with self.lock:
-            self.pending_starts[key] = dict(automatic=automatic, cancelled=False)
+            # A service closing for its update (D-1406) decided under this lock
+            # that nothing was starting: it starts nothing after that.
+            closing = self.closed.is_set()
+            if not closing:
+                self.pending_starts[key] = dict(automatic=automatic, cancelled=False)
+        if closing:
+            raise ValueError("The browser service is closing")
         try:
             if peer is None:
                 raise ValueError("The browser disconnected")
@@ -379,6 +390,10 @@ class BrowserService:
         self._record("recordingStarted", key, route="system", automatic=False, recording=_meeting_uuid(capture))
 
     def _start_fallback(self):
+        with self.lock:
+            if self.closed.is_set():
+                return  # Closing for its update (D-1406): it starts nothing.
+            self._fallback_starts += 1
         try:
             capture = self.registry.start_fallback(PIPEWIRE, automatic=True)
             self._record("fallbackStarted", PIPEWIRE, route=PIPEWIRE)
@@ -389,6 +404,9 @@ class BrowserService:
                 actions = self.policy.ended(self._now(), PIPEWIRE)
             self._record("startFailed", PIPEWIRE, route=PIPEWIRE, reason=_failure_reason(error))
             self._execute(actions)
+        finally:
+            with self.lock:
+                self._fallback_starts -= 1
 
     def _stop(self, key, reason):
         """Stop key's recording (or its pending Start). Returns the capture it stopped."""
@@ -780,6 +798,7 @@ class BrowserService:
             return bool(
                 self.registry.live()
                 or self.pending_starts
+                or self._fallback_starts
                 or self.groups
                 or any(p.pending or p.sessions for p in self.peers.values())
             )
@@ -840,9 +859,11 @@ class BrowserService:
             ready = [p for p in peers if p.hello_seen and p.status_seen]
             return dict(
                 identity=dict(self.identity),
+                # Kept for clients before protocol 3: without it they would
+                # signal this process instead of asking (and being refused).
                 idleShutdown=True,
                 brokerBusy=self.busy(),
-                protocol=2,
+                protocol=PROTOCOL,
                 browsers=len(peers),
                 connectedBrowsers=len(ready),
                 browserPeers=[p.health_peer() for p in ready],
@@ -912,7 +933,7 @@ class BrowserService:
             raise ValueError("Invalid application generation")
         application = Application(stream, pid, packet.get("active", True) is True, generation, connection)
         key = object()
-        send_packet(stream, dict(ready=True, protocol=2))
+        send_packet(stream, dict(ready=True, protocol=PROTOCOL))
         with self.lock:
             self.applications[key] = application
         try:
@@ -934,10 +955,9 @@ class BrowserService:
         if action == "status":
             return self.snapshot()
         if action == "shutdown":
-            _, uid, _ = _peer_credentials(connection)
-            if uid != os.getuid():
-                raise PermissionError("Browser service belongs to another user")
-            return self._may_shut_down(packet.get("identity"))
+            # Only the service ends itself (D-1406). Clients from before
+            # protocol 3 still ask; they keep it.
+            return dict(shutdown=False, reason="selfManaged")
         if action == "start-all":
             return self.start_all(group_id=packet.get("groupId"), only=packet.get("only"))
         if action == "stop-all":
@@ -991,26 +1011,11 @@ class BrowserService:
                     except (OSError, ValueError, TimeoutError) as error:
                         result = {"error": str(error)}
                     send_packet(stream, result)
-                    if packet.get("action") == "shutdown" and result.get("shutdown") is True:
-                        self.close()  # only after the caller has its answer
             except (OSError, ValueError) as error:
                 LOG.debug("Connection ended: %s", error)
             finally:
                 with contextlib.suppress(OSError, ValueError):
                     stream.close()  # flushing to a peer that left must not raise
-
-    def _may_shut_down(self, identity):
-        if identity != self.identity:
-            return dict(shutdown=False, reason="changed")
-        if self.busy():
-            return dict(shutdown=False, reason="busy")
-        return dict(shutdown=True)
-
-    def shutdown_idle(self, identity):
-        result = self._may_shut_down(identity)
-        if result["shutdown"]:
-            self.close()
-        return result
 
     def close(self):
         self.closed.set()
@@ -1040,7 +1045,24 @@ class BrowserService:
             self._serve_failures[step] = key
             LOG.error("Browser service %s failed; recordings continue", step, exc_info=error)
 
-    def serve(self, path, ready=None, *, idle_timeout=None, watch_pipewire=False):
+    def _watch_installation(self, interval, changed):
+        """D-1406: the service alone notices that its own installation changed.
+
+        Off the accept loop: a Flatpak asks its host, which may take seconds.
+        An update still being installed is not a change yet.
+        """
+        from .broker_identity import installation_changed
+
+        while not self.closed.wait(interval):
+            try:
+                if installation_changed(self.identity):
+                    LOG.info("Browser service installation changed; closing once idle")
+                    changed.set()
+                    return
+            except (OSError, ValueError) as error:
+                LOG.debug("Browser service installation check deferred: %s", error)
+
+    def serve(self, path, ready=None, *, idle_timeout=None, watch_pipewire=False, self_check=None):
         import fcntl
 
         path = Path(path)
@@ -1067,6 +1089,14 @@ class BrowserService:
                     ready.set()
                 idle_since = time.monotonic()
                 cause = "it was asked to close"
+                installation_changed = threading.Event()
+                if self_check is not None:
+                    threading.Thread(
+                        target=self._watch_installation,
+                        args=(self_check, installation_changed),
+                        name="ct-brk-self",
+                        daemon=True,
+                    ).start()
                 try:
                     while not self.closed.is_set():
                         if not path.parent.is_dir():
@@ -1098,6 +1128,16 @@ class BrowserService:
                             except Exception as error:
                                 connection.close()
                                 self._serve_failure("admit", error)
+                        if installation_changed.is_set():
+                            # Decided under the lock: a Start that takes it
+                            # later sees the service closed and starts nothing.
+                            with self.lock:
+                                updating = not self.busy()
+                                if updating:
+                                    self.closed.set()
+                            if updating:
+                                cause = "its installation changed"
+                                break
                         if idle_timeout is not None:
                             with self.lock:
                                 active = self.peers or self.applications or self.registry.live()
@@ -1167,7 +1207,7 @@ def main():
     LOG.info("Browser service started: %s", service.identity)
     signal.signal(signal.SIGTERM, lambda *_: service.close())
     with contextlib.suppress(KeyboardInterrupt):
-        service.serve(args.serve, idle_timeout=args.idle_timeout, watch_pipewire=True)
+        service.serve(args.serve, idle_timeout=args.idle_timeout, watch_pipewire=True, self_check=SELF_CHECK_INTERVAL)
 
 
 if __name__ == "__main__":

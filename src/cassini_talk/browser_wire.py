@@ -81,19 +81,21 @@ def _ensure_service(path=None, *, cancelled=None, absent=None, clock=None):
     if given, hears at once that the first connect found no broker
     (BROKER_ABSENT), before the spawn and its wait of up to 5 s: an exiting
     broker still holds its lock while it stops its captures, so the new one
-    may not take over within it."""
+    may not take over within it.
+
+    The listening service wins, whatever its build or installation (D-1406):
+    one that speaks another protocol raises BrokerIncompatible and keeps
+    running. A status that did not arrive in time keeps it without a verdict."""
+    from .broker_lifecycle import check, incumbent
+
     target = Path(path or service_path())
     try:
-        from .broker_lifecycle import reusable
-
         with connect(target, timeout=0.5) as connection:
-            retained = (
-                reusable(connection, target, cancelled=cancelled)
+            status = (
+                incumbent(connection, target, cancelled=cancelled)
                 if clock is None
-                else reusable(connection, target, cancelled=cancelled, clock=clock)
+                else incumbent(connection, target, cancelled=cancelled, clock=clock)
             )
-            if retained:
-                return target
     except BROKER_ABSENT as error:
         if absent is not None:
             absent(error)
@@ -101,6 +103,11 @@ def _ensure_service(path=None, *, cancelled=None, absent=None, clock=None):
         raise  # Never report a dead socket as ready after a handover timeout.
     except (OSError, ValueError):
         return target
+    else:
+        if status is not None:
+            if status:
+                check(status.get("protocol"))
+            return target
     from .broker_lifecycle import _released
 
     if clock is None:
