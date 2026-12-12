@@ -128,6 +128,46 @@ def test_a_call_that_ends_within_a_minute_without_remote_speech_is_discarded(ser
         companion.close()
 
 
+def test_speech_heard_before_a_call_ends_keeps_it_even_if_its_report_is_late(service, monkeypatch):
+    """The capture hears a second of remote speech, but its report to the
+    policy (a worker) is held until after the callEnded: the recording is
+    judged on what it heard, so it is kept, not discarded as a false start."""
+    held, release = threading.Event(), threading.Event()
+    original = service._on_capture_event
+
+    def gated(capture, event):
+        if event == "speech-remote":
+            held.set()
+            assert release.wait(BOUND), "the test never released the speech report"
+        original(capture, event)
+
+    monkeypatch.setattr(service, "_on_capture_event", gated)
+    automatic(service)
+    companion = Companion(service.path)
+    key = ("browser-1", 4)
+    try:
+        companion.call_started(4, "call-1")
+        audio = companion.started(4)
+        row = wait_for(lambda: recording(service, 4))
+        audio.remote(loud=True, ms=1200)  # answered: the capture has heard it
+        assert held.wait(BOUND)
+        capture = service.registry.get(audio.capture_id)
+        assert capture.speech["remote"].heard
+        assert not service.policy.recordings[key].remote_speech, "the report was not held"
+        companion.call_ended(4, "call-1", "peersClosed")
+        entry = wait_for(lambda: saved(service, row["path"]).get("stopCause") and saved(service, row["path"]))
+        wait_for(lambda: not service._queues, message="the stop's job done")
+        assert entry["stopCause"] == "callEnded" and not capture.discard_requested
+        assert ("discarded", None) not in events(service)
+        # The late report finds the next recording of the tab, if any, not this one.
+        release.set()
+        wait_for(lambda: not service.busy(), message="the late report handled")
+        assert not saved(service, row["path"]).get("discard")
+    finally:
+        release.set()
+        companion.close()
+
+
 def test_the_users_stop_suppresses_that_call_but_not_the_next(service):
     automatic(service)
     companion = Companion(service.path)
@@ -598,6 +638,136 @@ def test_the_popups_record_request_is_answered_then_recorded(service):
         busy = wait_for(lambda: next((c for c in companion.commands if c.get("requestId") == "popup-2"), None))
         assert busy["ok"] is False and busy["code"] == "busy"
     finally:
+        companion.close()
+
+
+@pytest.mark.parametrize("delay", ["arrives late", "runs late"])
+def test_a_delayed_popup_stop_never_stops_the_tabs_next_recording(service, monkeypatch, delay):
+    """The popup's Stop names recording A. It arrives after A's call ended and
+    call B started (arrives late), or it is accepted while A runs and carried
+    out only after that (runs late): either way B keeps recording and call B
+    is not suppressed."""
+    gate, done = threading.Event(), threading.Event()
+    if delay == "runs late":
+        original = service._record_request
+
+        def gated(*arguments):
+            try:
+                assert gate.wait(BOUND), "the test never released the popup's Stop"
+                original(*arguments)
+            finally:
+                done.set()
+
+        monkeypatch.setattr(service, "_record_request", gated)
+    automatic(service)
+    companion = Companion(service.path)
+    key = ("browser-1", 4)
+    stop_a = dict(type="recordRequest", requestId="popup-stop-a", action="stop", tabId=4)
+    try:
+        companion.call_started(4, "call-1")
+        first = companion.started(4)
+        row_a = wait_for(lambda: recording(service, 4))
+        first.remote(loud=True, ms=1200)
+        stop_a["captureId"] = first.capture_id
+        if delay == "runs late":
+            companion.send(stop_a)  # Accepted now; the call signals after it are handled first.
+        companion.call_ended(4, "call-1", "peersClosed")
+        saved(service, row_a["path"])
+        companion.call_started(4, "call-2")
+        second = wait_for(lambda: (a := companion.audio.get(4)) is not first and a, message="B's audio")
+        row_b = wait_for(lambda: (r := recording(service, 4)) and r["path"] != row_a["path"] and r)
+        if delay == "arrives late":
+            companion.send(stop_a)
+            reply = wait_for(
+                lambda: next((c for c in companion.commands if c.get("requestId") == "popup-stop-a"), None)
+            )
+            assert reply["ok"] is False and reply["code"] == "gone"
+        else:
+            gate.set()
+            assert done.wait(BOUND)
+            reply = wait_for(
+                lambda: next((c for c in companion.commands if c.get("requestId") == "popup-stop-a"), None)
+            )
+            assert reply["ok"] is True  # Accepted while A ran; carried out, it finds A ended.
+        wait_for(lambda: not service._queues, message="no stop queued")
+        assert not [c for c in companion.commands if c.get("captureId") == second.capture_id]
+        assert recording(service, 4)["path"] == row_b["path"]
+        assert service.policy.recording(key)["callId"] == "call-2"
+        assert (key, "call-2") not in service.policy.suppressed
+    finally:
+        gate.set()
+        companion.close()
+
+
+@pytest.mark.parametrize("joined", ["while recording", "while starting"])
+def test_a_record_before_joining_resumes_lost_audio_in_the_call_it_adopted(service, joined):
+    """Record before joining: the Start names no call and the browser records
+    under its document's identity. The call then starts (while the recording
+    runs, or while its Start still waits for the browser): the recording
+    adopts it, so after an audio loss it is asked to resume in that call, and
+    the resumed audio restores the browser source."""
+    asked, release = threading.Event(), threading.Event()
+
+    def answer(packet):
+        if "resumeCapture" in packet:
+            return dict(ok=True)  # the browser opens its own native resume below
+        asked.set()
+        if joined == "while starting":
+            assert release.wait(BOUND), "the test never released the Start"
+        start = start_packet("capture-early", request_id=packet["requestId"])
+        start["callGeneration"] = packet.get("callGeneration", "doc-1")
+        companion.audio[packet["tabId"]] = Audio(service.path, start)
+        return dict(ok=True)
+
+    companion = Companion(service.path, capabilities=("calls-v2", "sender-me-v1", "resume-capture-v1"), answer=answer)
+    key = ("browser-1", 4)
+    try:
+        companion.meeting(4)  # Not joined yet: no call.
+        meeting = wait_for(lambda: status(service)["meetings"])[0]["id"]
+        started = threading.Thread(target=request, args=("start",), kwargs=dict(path=service.path, id=meeting))
+        started.start()
+        assert asked.wait(BOUND)
+        assert "callGeneration" not in companion.commands[0]
+        if joined == "while recording":
+            started.join(BOUND)
+            audio = companion.started(4)
+            assert service.registry.get(audio.capture_id).call_generation == "doc-1"
+        companion.call_started(4, "call-1")
+        wait_for(lambda: (service.policy.recording(key) or {}).get("callId") == "call-1", message="adopted")
+        release.set()
+        started.join(BOUND)
+        assert not started.is_alive()
+        audio = companion.started(4)
+        capture = service.registry.get(audio.capture_id)
+        wait_for(lambda: capture.call_generation == "call-1", message="the capture adopted the call")
+        audio.remote(loud=True, ms=300)
+        row = wait_for(lambda: recording(service, 4))
+        audio.close()
+        wait_for(lambda: capture.browser_lost, message="system/lost")
+        companion.send(dict(type="status", recording=False))
+        ask = wait_for(lambda: next((c for c in companion.commands if "resumeCapture" in c), None))
+        assert ask["callGeneration"] == "call-1" and ask["resumeCapture"]["captureId"] == audio.capture_id
+        resumed = Audio(
+            service.path,
+            dict(
+                type="resume",
+                version=1,
+                independent=True,
+                captureId=audio.capture_id,
+                timelineOriginMs=capture.origin_ms,
+                callGeneration="call-1",
+                features=["source-outcomes-v1", "resume-capture-v1"],
+                requestId=ask["requestId"],
+                title="Meeting",
+            ),
+        )
+        assert resumed.started["resumed"] is True and resumed.started["path"] == row["path"]
+        resumed.remote("them-again", loud=True, ms=300)
+        wait_for(lambda: not capture.browser_lost, message="browser/restored")
+        assert not capture.automatic and recording(service, 4)["path"] == row["path"]
+        resumed.close()
+    finally:
+        release.set()
         companion.close()
 
 

@@ -68,9 +68,14 @@ class _Recording:
 
 
 class CallPolicy:
-    def __init__(self, *, auto=True, linux=True):
+    def __init__(self, *, auto=True, linux=True, evidence=None):
         self.auto = auto
         self.linux = linux
+        # evidence(key, serial) -> (remote, local): the speech a recording has
+        # already carried, read at each decision that depends on it. Speech
+        # reaches speech() asynchronously; a call that ends meanwhile is judged
+        # on what was heard, not on what was reported so far.
+        self.evidence = evidence
         self.recordings = {}
         self.suppressed = set()  # (tab, callId) the user stopped
         self.mic = self.output = False
@@ -141,10 +146,12 @@ class CallPolicy:
 
         return self._run(now, step)
 
-    def speech(self, now, key, *, remote=True):
+    def speech(self, now, key, *, remote=True, serial=None):
+        """key's recording carried speech; with serial, only if key still holds that recording."""
+
         def step():
             rec = self.recordings.get(key)
-            if rec is not None:
+            if rec is not None and (serial is None or rec.serial == serial):
                 if remote:
                     rec.remote_speech = True
                 else:
@@ -233,8 +240,16 @@ class CallPolicy:
         self.recordings[key] = _Recording(call_id=call_id, since=now, automatic=automatic, serial=self._serial)
         self._act(now, "start", key, automatic=automatic, call_id=call_id, serial=self._serial)
 
+    def _heard(self, key, rec):
+        """Fold in the speech the recording carried but has not reported yet."""
+        if self.evidence is not None and not (rec.remote_speech and rec.local_speech):
+            remote, local = self.evidence(key, rec.serial)
+            rec.remote_speech = rec.remote_speech or bool(remote)
+            rec.local_speech = rec.local_speech or bool(local)
+
     def _stop(self, now, key, reason):
         rec = self.recordings.pop(key)
+        self._heard(key, rec)
         self._act(now, "stop", key, reason=reason, serial=rec.serial)
         false_start = (
             reason not in ("user", "superseded")
@@ -264,6 +279,7 @@ class CallPolicy:
             return
         fallback = self.recordings.get(PIPEWIRE)
         if fallback and fallback.automatic:
+            self._heard(PIPEWIRE, fallback)
             if fallback.remote_speech or fallback.local_speech or now - fallback.since >= FALSE_START_MS:
                 # The fallback already holds this call: never record it twice.
                 self.suppressed.add((tab, call_id))

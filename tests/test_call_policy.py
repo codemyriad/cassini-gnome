@@ -128,3 +128,35 @@ def test_a_continuation_names_the_recording_it_continues():
     policy.call_ended(10, 2, "a", "reloaded")
     (cont,) = policy.call_started(20, 2, "a2")
     assert cont.action == "continue" and cont.call_id == "a2" and cont.serial == start.serial
+
+
+def test_speech_heard_but_not_yet_reported_keeps_an_ending_call():
+    """Speech reaches speech() through a worker; a callEnded may come first.
+    The evidence of what the recording heard decides, for its serial only."""
+    heard = set()
+    policy = CallPolicy(evidence=lambda key, serial: (serial in heard, False))
+    (start,) = policy.call_started(0, 2, "a")
+    heard.add(start.serial)
+    assert [a.action for a in policy.call_ended(1200, 2, "a", "peersClosed")] == ["stop"]
+    # Another recording's speech is not this one's.
+    policy.call_started(2000, 2, "b")
+    assert [a.action for a in policy.call_ended(3000, 2, "b", "peersClosed")] == ["stop", "discard"]
+
+
+def test_a_fallback_that_heard_speech_is_never_superseded_by_a_late_hook():
+    heard = set()
+    policy = CallPolicy(evidence=lambda key, serial: (False, serial in heard))
+    policy.pipewire(0, True, True)
+    (start,) = policy.advance(call_policy.FALLBACK_START_MS)
+    heard.add(start.serial)
+    assert policy.call_started(3000, 2, "a") == []
+    assert policy.recording(PIPEWIRE) is not None and (2, "a") in policy.suppressed
+
+
+def test_a_late_speech_report_never_marks_the_tabs_next_recording():
+    policy = CallPolicy()
+    (first,) = policy.call_started(0, 2, "a")
+    policy.call_ended(10, 2, "a", "peersClosed")
+    policy.call_started(20, 2, "b")
+    policy.speech(30, 2, serial=first.serial)
+    assert [a.action for a in policy.call_ended(40, 2, "b", "peersClosed")] == ["stop", "discard"]

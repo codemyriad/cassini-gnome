@@ -182,7 +182,11 @@ class BrowserService:
         self.applications = {}
         self.paused_pids = {}
         self.registry = CaptureRegistry(self._capture_event, parent=capture_parent, tap_factory=tap_factory)
-        self.policy = CallPolicy(auto=False, linux=sys.platform.startswith("linux") if linux is None else linux)
+        self.policy = CallPolicy(
+            auto=False,
+            linux=sys.platform.startswith("linux") if linux is None else linux,
+            evidence=self._speech_evidence,
+        )
         # policy key -> the Start awaiting the browser: {"automatic", "cancelled",
         # "serial", "request_id", "peer", "tab"}. One per key: a key's actions run in order.
         self.pending_starts = {}
@@ -228,6 +232,16 @@ class BrowserService:
         peer = next((p for p in self.peers.values() if p.scope == scope and not p.closed), None)
         return peer, tab
 
+    def _speech_evidence(self, key, serial):
+        """(remote, local): whether policy recording `serial` on key has carried
+        speech, as its capture heard it. The capture reports it through a
+        worker (speech-remote/-local), which a callEnded may overtake."""
+        capture = self._capture_of(key, serial)
+        speech = getattr(capture, "speech", None)
+        if not isinstance(speech, dict):
+            return False, False
+        return tuple(getattr(speech.get(side), "heard", False) is True for side in ("remote", "local"))
+
     def _meeting_id(self, key):
         peer, tab = self._peer_for(key)
         return f"{peer.id}:{tab}" if peer is not None else None
@@ -265,6 +279,7 @@ class BrowserService:
                     actions += self._snapshot_actions(now, peer)
             submission = self._enqueue(actions)
         self._launch(submission)
+        self._adopt_calls()
 
     def _snapshot_actions(self, now, peer):
         return self.policy.meetings(
@@ -479,6 +494,8 @@ class BrowserService:
                 automatic=automatic,
                 recording=_meeting_uuid(self._capture_of(key, serial)),
             )
+            # The tab's call may have been adopted while this Start waited.
+            self._adopt_calls()
         except (OSError, ValueError, TimeoutError) as error:
             LOG.warning("Browser recording did not start: %s", error)
             with self.lock:
@@ -631,8 +648,15 @@ class BrowserService:
         if event == "error":
             capture.stop(capture.error, user_stopped=False)
         elif event in ("speech-remote", "speech-local") and key is not None:
+            serial = getattr(capture, "policy_serial", None)
             with self.lock:
-                submission = self._enqueue(self.policy.speech(self._now(), key, remote=event == "speech-remote"))
+                # Only the recording that heard it, never the key's next one.
+                actions = (
+                    self.policy.speech(self._now(), key, remote=event == "speech-remote", serial=serial)
+                    if serial is not None
+                    else []
+                )
+                submission = self._enqueue(actions)
             self._launch(submission)
         elif event == "sources":
             self._ask_resumes()  # a committed loss (system/lost) may be resumable
@@ -742,7 +766,10 @@ class BrowserService:
             elif kind == "result":
                 peer.result(packet)
             elif kind == "recordRequest":
-                self.workers.submit(self._record_request, peer, packet)
+                # A Stop's target is resolved here, in packet order: the recording
+                # the popup showed, never whichever one the tab holds by the time
+                # the worker runs.
+                self.workers.submit(self._record_request, peer, packet, self._popup_stop_target(peer, packet))
             elif kind != "pong":
                 # Forward compatible: a newer companion's message is not a broken link.
                 name = kind[:64] if isinstance(kind, str) else type(kind).__name__
@@ -752,9 +779,34 @@ class BrowserService:
             # In this same hold: a Stop/Quit decided after it finds these Starts queued.
             submission = self._enqueue(actions)
         self._launch(submission)
+        if kind in ("callStarted", "meetings"):
+            self._adopt_calls()
         if kind in ("status", "meetings"):
             self._ask_resumes()
         self._changed()
+
+    def _adopt_calls(self):
+        """Outside the lock. A manual recording started before its call adopts
+        the tab's call in the policy (CallPolicy._call_started); its capture
+        adopts it too, so a resume ask after an audio loss, and the native
+        resume, name that call (D52.5). Run after every call signal and after
+        a Start opens its capture, so an adoption during a pending Start is
+        not lost."""
+        with self.lock:
+            adoptions = []
+            for key in list(self.policy.recordings):
+                call = self.policy.recording(key)["callId"]
+                capture = self._capture_of(key, self.policy.serial(key), live=True)
+                if (
+                    call is not None
+                    and capture is not None
+                    and getattr(capture, "route", "browser") == "browser"
+                    and capture.call_generation != call
+                ):
+                    adoptions.append((capture, call))
+        # Each takes its capture's own lock: never under ours.
+        if [capture for capture, call in adoptions if capture.adopt_call(call)]:
+            self._ask_resumes()
 
     def _ask_resumes(self):
         """D52.5: ask the browser, once per loss and control connection, to resume
@@ -817,7 +869,29 @@ class BrowserService:
                 None, str(result.get("error", "The browser did not resume"))[:500], request_id=request_id
             )
 
-    def _record_request(self, peer, packet):
+    def _popup_stop_target(self, peer, packet):
+        """Under the lock, as the ask arrives: what a popup Stop names (popup-record-v1).
+        ("capture", c): its running recording, by captureId; ("serial", n): the
+        policy recording whose Start was pending (no captureId); ("done", None):
+        that recording is already stopping; None: stale or no Stop."""
+        tab = packet.get("tabId")
+        if packet.get("action") != "stop" or type(tab) is not int:
+            return None
+        key = peer.key(tab)
+        if "captureId" not in packet:
+            # The extension builds the ask from the state it already published
+            # here, so the Start it saw pending is the one the policy follows now.
+            serial = self.policy.serial(key)
+            return None if serial is None else ("serial", serial)
+        capture_id = packet.get("captureId")
+        capture = self.registry.get(capture_id) if isinstance(capture_id, str) else None
+        if capture is None or capture.finished or getattr(capture, "key", None) != key:
+            return None  # Ended, or never this tab's: a later recording of the tab is not its target.
+        if capture.stopping or capture.stop_requested.is_set():
+            return ("done", None)
+        return ("capture", capture)
+
+    def _record_request(self, peer, packet, target=None):
         """The popup's Record or Stop (popup-record-v1): answered at once, then done."""
         request_id, action, tab = packet.get("requestId"), packet.get("action"), packet.get("tabId")
         reply = dict(type="recordRequestResult", requestId=request_id, ok=True)
@@ -827,14 +901,20 @@ class BrowserService:
             reply.update(
                 ok=False, error="A recording is already running. Stop it before starting another.", code="busy"
             )
+        elif action == "stop" and target is None:
+            reply.update(ok=False, error="This recording has already ended.", code="gone")
         with contextlib.suppress(OSError, ValueError):
             peer.send(reply)
         if reply["ok"]:
             with contextlib.suppress(OSError, ValueError, TimeoutError):
                 if action == "start":
                     self.user_record(peer.key(tab), packet.get("callId"))
-                else:
-                    self.user_stop(peer.key(tab))
+                elif target[0] == "capture":
+                    capture = target[1]
+                    if not (capture.finished or capture.stopping or capture.stop_requested.is_set()):
+                        self.user_stop(peer.key(tab), capture=capture)
+                elif target[0] == "serial":
+                    self.user_stop(peer.key(tab), serial=target[1])
 
     # -- user actions --------------------------------------------------------------
 
@@ -849,13 +929,21 @@ class BrowserService:
             submission = self._enqueue(self.policy.user_record(self._now(), key, call_id))
         self._launch(submission, wait=True)
 
-    def user_stop(self, key, *, discard=False, reason="user", capture=None):
-        """Stop key's recording; with `capture`, that recording only: through
-        the policy when it is the one the policy follows, else directly (the
-        tab's previous recording, say, while the policy follows its next)."""
+    def user_stop(self, key, *, discard=False, reason="user", capture=None, serial=None):
+        """Stop key's recording; with `capture` (or the policy recording
+        `serial`), that recording only: through the policy when it is the one
+        the policy follows, else directly (the tab's previous recording, say,
+        while the policy follows its next), never the tab's next one."""
         with self.lock:
-            serial = self.policy.serial(key)
-            tracked = serial is not None and (capture is None or getattr(capture, "policy_serial", None) == serial)
+            current = self.policy.serial(key)
+            if capture is not None:
+                tracked = current is not None and getattr(capture, "policy_serial", None) == current
+            else:
+                tracked = current is not None and serial in (None, current)
+            if not tracked and capture is None and serial is not None:
+                capture = self._capture_of(key, serial, live=True)
+                if capture is None:
+                    return  # It ended already; the tab's next recording is not it.
             submission = self._enqueue(self.policy.user_stop(self._now(), key, discard=discard) if tracked else [])
         if tracked:
             self._launch(submission, wait=True)
