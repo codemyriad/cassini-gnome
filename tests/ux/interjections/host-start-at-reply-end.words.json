@@ -1,0 +1,54 @@
+{
+  "format": "cassini.words.v1",
+  "language": "en",
+  "items": [
+    {
+      "speaker": "ada",
+      "startMs": 0,
+      "endMs": 1000,
+      "text": "So"
+    },
+    {
+      "speaker": "ben",
+      "startMs": 1000,
+      "endMs": 1050,
+      "text": "Ja,"
+    },
+    {
+      "speaker": "ada",
+      "startMs": 1100,
+      "endMs": 1700,
+      "text": "we"
+    },
+    {
+      "speaker": "ben",
+      "startMs": 1300,
+      "endMs": 1350,
+      "text": "ja,"
+    },
+    {
+      "speaker": "ada",
+      "startMs": 1400,
+      "endMs": 1800,
+      "text": "could"
+    },
+    {
+      "speaker": "ben",
+      "startMs": 1450,
+      "endMs": 1600,
+      "text": "ja."
+    },
+    {
+      "speaker": "ada",
+      "startMs": 1600,
+      "endMs": 2000,
+      "text": "go"
+    },
+    {
+      "speaker": "ada",
+      "startMs": 2100,
+      "endMs": 3000,
+      "text": "ahead."
+    }
+  ]
+}

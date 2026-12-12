@@ -5,9 +5,8 @@ Input: the 295 actual words stored by `accept_all` in
 They were captured from the existing test fixture, not reconstructed by hand.
 
 Expected rows: the unmodified shared `generate.ts` pipeline importing the real
-viewer at gocassini `1111155cb0017b47c072a8662c54f28ad7c44223`, using jiti 2.7.0
-(the version pinned in that source's lockfile). The copied generator was run
-outside the repository; no GNOME renderer generated these expectations.
+viewer at gocassini `44cf097943c787d7df2e3df6f395ee0018c92daf`, using jiti 2.7.0
+(the version pinned in that source's lockfile). The input was rendered directly by the viewer.
 
 The viewer's `buildTurnModel` independently reports:
 
@@ -20,13 +19,13 @@ Thus this is credible overlap, above 150 ms, displayed as a chip rather than an
 `corpus-classification.json` is the viewer's model diagnostic, including its
 actual intersection intervals.
 
-Fast tests compare the whole 12-row portable projection and this exact row with
+Fast tests compare the whole 11-row portable projection and this exact row with
 GNOME's additional D63 source-gap information. The existing pipeline corpus
 check also compares its actual stored row roles to this independent expectation,
 retaining its existing acoustic timestamp tolerances. The frozen-word tests
 compare every timestamp and original word index exactly.
 
 `source-gaps.json` preserves the fixture's extra D63 input. These gaps currently
-split two other GNOME rows (14 total versus the viewer's 12); the 49–50 s row is
+split two other GNOME rows (13 total versus the viewer's 11); the 49–50 s row is
 identical with or without them. This difference is recorded, not hidden by the
 selected-row assertion or presented as full D63/viewer parity.

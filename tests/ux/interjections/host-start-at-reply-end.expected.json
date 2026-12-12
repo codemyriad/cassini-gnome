@@ -1,0 +1,85 @@
+{
+  "format": "cassini.render-vector.v1",
+  "source": {
+    "repo": "codemyriad/gocassini",
+    "commit": "44cf097943c787d7df2e3df6f395ee0018c92daf"
+  },
+  "fixture": "host-start-at-reply-end.words.json",
+  "rows": [
+    {
+      "speaker": "ada",
+      "continuation": false,
+      "startMs": 0,
+      "endMs": 3000,
+      "over": [
+        "ben"
+      ],
+      "crosstalk": false,
+      "members": [
+        {
+          "kind": "words",
+          "wordIndices": [
+            0
+          ],
+          "text": "So"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            2
+          ],
+          "text": "we"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            4
+          ],
+          "text": "could"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            6,
+            7
+          ],
+          "text": "go ahead."
+        }
+      ]
+    },
+    {
+      "speaker": "ben",
+      "continuation": false,
+      "startMs": 1000,
+      "endMs": 1600,
+      "over": [
+        "ada"
+      ],
+      "crosstalk": false,
+      "members": [
+        {
+          "kind": "words",
+          "wordIndices": [
+            1
+          ],
+          "text": "Ja,"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            3
+          ],
+          "text": "ja,"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            5
+          ],
+          "text": "ja."
+        }
+      ]
+    }
+  ],
+  "markdown": "# host-start-at-reply-end\n\n**ada** [0:00] (over ben)\n\nSo we could go ahead.\n\n**ben** [0:01] (over ada)\n\nJa, ja, ja.\n"
+}

@@ -1,0 +1,54 @@
+{
+  "format": "cassini.words.v1",
+  "language": "en",
+  "items": [
+    {
+      "speaker": "ada",
+      "startMs": 287,
+      "endMs": 367,
+      "text": "it"
+    },
+    {
+      "speaker": "ada",
+      "startMs": 617,
+      "endMs": 927,
+      "text": "and,"
+    },
+    {
+      "speaker": "ben",
+      "startMs": 1019,
+      "endMs": 1289,
+      "text": "Ja,"
+    },
+    {
+      "speaker": "ada",
+      "startMs": 1087,
+      "endMs": 1337,
+      "text": "uh,"
+    },
+    {
+      "speaker": "ada",
+      "startMs": 1417,
+      "endMs": 2010,
+      "text": "because"
+    },
+    {
+      "speaker": "ben",
+      "startMs": 1519,
+      "endMs": 1979,
+      "text": "oké."
+    },
+    {
+      "speaker": "ada",
+      "startMs": 1637,
+      "endMs": 1747,
+      "text": "of"
+    },
+    {
+      "speaker": "ada",
+      "startMs": 1997,
+      "endMs": 2457,
+      "text": "conflicts."
+    }
+  ]
+}
