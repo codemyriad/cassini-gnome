@@ -322,6 +322,62 @@ def test_stop_all_cancels_a_start_awaiting_admission(service, monkeypatch, quitt
         companion.close()
 
 
+@pytest.mark.parametrize("quitting", [True, False])
+def test_stop_all_cancels_a_start_decided_but_not_yet_submitted(service, monkeypatch, quitting):
+    """Stop/Quit lands between the policy deciding an automatic Start and that
+    Start's runner being launched: the Start is already queued (decided and
+    queued in one lock hold), so the stop cancels it. Nothing reaches the
+    browser, nothing records after Stop/Quit, and a hang-up finds nothing."""
+    from cassini_talk.browser_service import BrowserService
+
+    automatic(service)
+    key = ("browser-1", 4)
+    held, release, decided = threading.Event(), threading.Event(), {}
+    launch = BrowserService._launch
+
+    def gated(self, submission, **options):
+        starts = [a for job in submission.jobs for a in job.actions if a.action == "start"]
+        if starts and not held.is_set():
+            decided["serial"] = starts[0].serial
+            held.set()
+            assert release.wait(BOUND), "the test never released the Start's submission"
+        return launch(self, submission, **options)
+
+    monkeypatch.setattr(BrowserService, "_launch", gated)
+    companion = Companion(service.path)
+    try:
+        companion.meeting(4)
+        wait_for(lambda: status(service)["meetings"], message="the meeting")
+        # One packet, one decision: nothing after it could start the call again.
+        companion.send(dict(type="callStarted", tabId=4, callId="call-1"))
+        assert held.wait(BOUND), "the policy never decided the Start"
+        done = {}
+
+        def stop():
+            done["result"] = request("stop-all", path=service.path, quitting=quitting, generation=1)
+
+        stopping = threading.Thread(target=stop, daemon=True)
+        stopping.start()
+        # Stop/Quit decided while the Start's submission is paused: it cancels the queued Start.
+        wait_for(lambda: decided["serial"] in service._cancelled, message="the queued Start cancelled")
+        assert service.policy.recording(key) is None
+        release.set()
+        stopping.join(BOUND)
+        result = done["result"]
+        assert "error" not in result and result["stoppedPaths"] == []
+        assert not [s for s in result["statuses"] if s.get("phase") in ("starting", "recording")]
+        assert not [c for c in companion.commands if c["action"] == "start"], "a cancelled Start reached the browser"
+        assert not service.registry.live() and not service.pending_starts and not service._queues
+        # The hang-up after Stop/Quit has nothing left to stop, and nothing recorded meanwhile.
+        companion.call_ended(4, "call-1", "peersClosed")
+        wait_for(lambda: ("callEnded", "peersClosed") in events(service), message="the hang-up")
+        assert not service.registry.values() and not recording(service)
+        assert not [c for c in companion.commands if c["action"] == "start"]
+    finally:
+        release.set()
+        companion.close()
+
+
 def test_the_popups_record_request_is_answered_then_recorded(service):
     companion = Companion(service.path)
     try:
