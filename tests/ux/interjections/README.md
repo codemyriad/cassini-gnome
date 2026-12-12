@@ -8,7 +8,8 @@ These are shared test vectors that every Cassini app (GNOME/Python, Mac and iOS/
 
 ## Source
 
-- Viewer: `codemyriad/gocassini`, commit `1111155cb0017b47c072a8662c54f28ad7c44223`. Each expected file records it in `source.commit`.
+- Viewer: `codemyriad/gocassini`, commit `1111155cb0017b47c072a8662c54f28ad7c44223`. Each expected file records its commit in `source.commit`.
+- The D-1431 vectors use viewer commit `44cf097943c787d7df2e3df6f395ee0018c92daf` (gocassini#577). The six older vectors give identical results at that revision.
 - Code paths: `cassini-viewer/src/viewer/portable.ts`, `src/viewer/loadArtifact.ts` (`buildPortableLoadedArtifact`), `src/viewer/meetingExport.ts` (`displaySegmentsForArtifact`), `src/core/overlap.ts` (`buildTranscriptRows`), `src/core/transcript.ts`, and `src/components/MeetingView.svelte` (continuation and crosstalk badge).
 
 ## Files
@@ -21,8 +22,16 @@ These are shared test vectors that every Cassini app (GNOME/Python, Mac and iOS/
 | `overlapping-turns` | A turn's paragraphs stay together; "over" appears only on the first paragraph of a turn |
 | `brief-reply` | No "over" under 150 ms; timing repair removes a fabricated overlap |
 | `seam-gap` | A seam of 400 ms rejoins (chip); a seam of 450 ms does not (separate rows) |
+| `two-fragment-acknowledgment` | Both words of a short acknowledgement stay in one chip at the first interruption |
+| `overlapping-restarts` | Both host fragments may outlast the reply |
+| `longer-acknowledgment` | A reply longer than one second can fold across two host phrases separated by a pause |
+| `enclosed-restarts` | Two fully enclosed host restarts keep the short reply separate |
+| `three-host-starts` | Three host starts keep the reply separate even when every host fragment outlasts it |
+| `host-start-at-reply-end` | A third host start exactly at the reply end counts toward the cap and keeps the reply separate |
+| `host-end-at-reply-end` | A second host fragment ending exactly at the reply end counts as enclosed and keeps the reply separate |
+| `host-end-after-reply-end` | Moving that second host end 1 ms later leaves one enclosed fragment and folds the reply into a chip |
 
-`acknowledgment` and `competing` are the GNOME fixtures from cassini-gnome `tests/ux/interjections/` (as merged in #290, commit 722395a), with one correction. Ben's `"Sounds good."` was a single item, which the format forbids, so it is split into `Sounds` 3050–3300 and `good.` 3300–3550. An item holding several words gets its time shared equally between them. `competing` had no such item and is unchanged. The other four fixtures are synthetic. They use English text and the speakers `ada`, `ben` and `cy`. Items are sorted by `startMs`, with no ties.
+`acknowledgment` and `competing` are the GNOME fixtures from cassini-gnome `tests/ux/interjections/` (as merged in #290, commit 722395a), with one correction. Ben's `"Sounds good."` was a single item, which the format forbids, so it is split into `Sounds` 3050–3300 and `good.` 3300–3550. An item holding several words gets its time shared equally between them. `competing` had no such item and is unchanged. Four of the other fixtures are synthetic. They use English text and the speakers `ada`, `ben` and `cy`. `two-fragment-acknowledgment` is reduced from a real call (D-1431). Its times are rebased to ms from 00:28:08.000, its speakers are renamed `ada` and `ben`, and its text is kept as spoken, including `Ja,` `oké.`. Items are sorted by `startMs`, with no ties.
 
 ## Regenerating
 
@@ -75,7 +84,7 @@ GOCASSINI_COMMIT=$(git -C "$G" rev-parse HEAD) VIEWER="$G/cassini-viewer" \
 
 **Comparing.** Normative fields are `speaker`, `continuation`, `startMs`, `endMs`, `over` (order included), `crosstalk`, and `kind`/`speaker`/`crosstalk`/`wordIndices` of members. Two adjacent `"words"` members in one row render identically to one member, because they are joined by a space. Their boundary is the viewer's block seam and is informative. An app that does not model blocks may concatenate adjacent `"words"` members before comparing. None of these fixtures sets `lowConfidenceSpeaker`, so every `crosstalk` here is `false`.
 
-## Rules the vectors pin (viewer behaviour at 1111155)
+## Rules the vectors pin (viewer behaviour at 1111155, rule 4 as revised at 44cf0979)
 
 1. **Paragraph blocks for a Cassini file** come from `groupTranscriptSegmentsAsReadable` plus `mergeSmallReadableSegments` (portable.ts), applied to the items in file order:
    - Start a new block at any speaker change between consecutive items, at a gap over 4200 ms, past 90 s or 140 words, or once a block has reached 96 words or 45 s and ends a sentence (`[.!?]` plus closing quotes) or is followed by a gap of 2200 ms or more.
@@ -87,7 +96,7 @@ GOCASSINI_COMMIT=$(git -C "$G" rev-parse HEAD) VIEWER="$G/cassini-viewer" \
    - its audible time is ≤ 2000 ms;
    - another speaker's single run was split around it, with side gaps ≤ 500 ms;
    - it does not end after the host run ends (`run.endMs <= host.endMs`, overlap.ts:1441);
-   - at most one host block starts inside it;
+   - at most two host blocks have an audible start in (reply start, reply end], and at most one of those blocks has an audible end at or before the reply end;
    - nesting is one level only.
 
    The chip sits right after the host block that precedes it. A chip is never a row and never produces "over".

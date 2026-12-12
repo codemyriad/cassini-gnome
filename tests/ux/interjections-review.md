@@ -3,7 +3,7 @@
 `interjections-review.json` contains 120 deterministic cases (Python
 `random.Random(292)`) plus two readable-paragraph punctuation controls. Expected
 rows were produced by the actual gocassini viewer at
-`1111155cb0017b47c072a8662c54f28ad7c44223`, using jiti 2.7.0 and the same pipeline
+`44cf097943c787d7df2e3df6f395ee0018c92daf`, using jiti 2.7.0 and the same pipeline
 as `interjections/generate.ts`: portable word/readable/display construction,
 validated transcript index, `displaySegmentsForArtifact`, and
 `buildTranscriptRows`. No GNOME implementation generated expected rows.
@@ -26,5 +26,5 @@ was omitted for standalone punctuation, which the viewer legitimately joins
 without a space; no viewer code was changed.
 
 Generation source, individual input/output fixtures, logs, comparison failures,
-and the benchmark are retained on roy at
+and the benchmark from the original review are retained on roy at
 `/mnt/ai/cassini/dev/evidence/gnome-d84-review-fixes-20261109/`.

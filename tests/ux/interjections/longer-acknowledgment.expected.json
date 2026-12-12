@@ -1,0 +1,55 @@
+{
+  "format": "cassini.render-vector.v1",
+  "source": {
+    "repo": "codemyriad/gocassini",
+    "commit": "44cf097943c787d7df2e3df6f395ee0018c92daf"
+  },
+  "fixture": "longer-acknowledgment.words.json",
+  "rows": [
+    {
+      "speaker": "ada",
+      "continuation": false,
+      "startMs": 287,
+      "endMs": 2457,
+      "over": [],
+      "crosstalk": false,
+      "members": [
+        {
+          "kind": "words",
+          "wordIndices": [
+            0,
+            1
+          ],
+          "text": "it and,"
+        },
+        {
+          "kind": "interjection",
+          "speaker": "ben",
+          "crosstalk": false,
+          "wordIndices": [
+            2,
+            5
+          ],
+          "text": "Ja, oké."
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            3,
+            4
+          ],
+          "text": "uh, because"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            6,
+            7
+          ],
+          "text": "of conflicts."
+        }
+      ]
+    }
+  ],
+  "markdown": "# longer-acknowledgment\n\n**ada** [0:00]\n\nit and, (ben: Ja, oké.) uh, because of conflicts.\n"
+}

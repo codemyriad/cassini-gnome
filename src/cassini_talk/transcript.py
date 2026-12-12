@@ -267,12 +267,12 @@ def _attach_asides(turns: list[Turn]) -> None:
     # Index each host seam once, rather than rescanning all its fragments for
     # every short reply. Suffix minima preserve the viewer's last-block rule
     # even when a producer's block timings are not monotone.
-    seams, starts = [], {}
+    seams, host_bounds = [], {}
     for host in turns:
         if not _bounds(_turn_spans(host)):
             continue
         fragments = [(a, b, _bounds(_spans(host.words[a:b]))) for a, b in host.fragments]
-        starts[host.index] = sorted(bounds[0] for _a, _b, bounds in fragments if bounds)
+        host_bounds[host.index] = sorted(bounds for _a, _b, bounds in fragments if bounds)
         following = float("inf")
         for i in range(len(fragments) - 1, -1, -1):
             _a, end, left = fragments[i]
@@ -304,8 +304,12 @@ def _attach_asides(turns: list[Turn]) -> None:
                 continue
             if right_start - turn.end_ms > SIDE_GAP_MS:
                 continue
-            points = starts[index]
-            if bisect.bisect_right(points, turn.end_ms) - bisect.bisect_right(points, turn.start_ms) > 1:
+            bounds = host_bounds[index]
+            first = bisect.bisect_right(bounds, (turn.start_ms, float("inf")))
+            last = bisect.bisect_right(bounds, (turn.end_ms, float("inf")))
+            if last - first > 2:
+                continue
+            if last - first == 2 and all(end <= turn.end_ms for _, end in bounds[first:last]):
                 continue
             score = (left_end, host.end_ms - host.start_ms, -host.index)
             if best is None or score > best[0]:

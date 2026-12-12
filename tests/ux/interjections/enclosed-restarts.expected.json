@@ -1,0 +1,80 @@
+{
+  "format": "cassini.render-vector.v1",
+  "source": {
+    "repo": "codemyriad/gocassini",
+    "commit": "44cf097943c787d7df2e3df6f395ee0018c92daf"
+  },
+  "fixture": "enclosed-restarts.words.json",
+  "rows": [
+    {
+      "speaker": "ada",
+      "continuation": false,
+      "startMs": 0,
+      "endMs": 4000,
+      "over": [],
+      "crosstalk": false,
+      "members": [
+        {
+          "kind": "words",
+          "wordIndices": [
+            0
+          ],
+          "text": "One"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            2
+          ],
+          "text": "more"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            4
+          ],
+          "text": "thing"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            6
+          ],
+          "text": "first"
+        }
+      ]
+    },
+    {
+      "speaker": "ben",
+      "continuation": false,
+      "startMs": 1000,
+      "endMs": 2500,
+      "over": [],
+      "crosstalk": false,
+      "members": [
+        {
+          "kind": "words",
+          "wordIndices": [
+            1
+          ],
+          "text": "Let"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            3
+          ],
+          "text": "me"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            5
+          ],
+          "text": "finish."
+        }
+      ]
+    }
+  ],
+  "markdown": "# enclosed-restarts\n\n**ada** [0:00]\n\nOne more thing first\n\n**ben** [0:01]\n\nLet me finish.\n"
+}

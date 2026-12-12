@@ -1,0 +1,60 @@
+{
+  "format": "cassini.render-vector.v1",
+  "source": {
+    "repo": "codemyriad/gocassini",
+    "commit": "44cf097943c787d7df2e3df6f395ee0018c92daf"
+  },
+  "fixture": "host-end-after-reply-end.words.json",
+  "rows": [
+    {
+      "speaker": "ada",
+      "continuation": false,
+      "startMs": 0,
+      "endMs": 2700,
+      "over": [],
+      "crosstalk": false,
+      "members": [
+        {
+          "kind": "words",
+          "wordIndices": [
+            0
+          ],
+          "text": "So"
+        },
+        {
+          "kind": "interjection",
+          "speaker": "ben",
+          "crosstalk": false,
+          "wordIndices": [
+            1,
+            3,
+            5
+          ],
+          "text": "Ja, ja, ja."
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            2
+          ],
+          "text": "we"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            4
+          ],
+          "text": "could"
+        },
+        {
+          "kind": "words",
+          "wordIndices": [
+            6
+          ],
+          "text": "go."
+        }
+      ]
+    }
+  ],
+  "markdown": "# host-end-after-reply-end\n\n**ada** [0:00]\n\nSo (ben: Ja, ja, ja.) we could go.\n"
+}

@@ -1,0 +1,48 @@
+{
+  "format": "cassini.words.v1",
+  "language": "en",
+  "items": [
+    {
+      "speaker": "ada",
+      "startMs": 0,
+      "endMs": 1000,
+      "text": "One"
+    },
+    {
+      "speaker": "ben",
+      "startMs": 1000,
+      "endMs": 1300,
+      "text": "Let"
+    },
+    {
+      "speaker": "ada",
+      "startMs": 1300,
+      "endMs": 1600,
+      "text": "more"
+    },
+    {
+      "speaker": "ben",
+      "startMs": 1600,
+      "endMs": 1900,
+      "text": "me"
+    },
+    {
+      "speaker": "ada",
+      "startMs": 1900,
+      "endMs": 2200,
+      "text": "thing"
+    },
+    {
+      "speaker": "ben",
+      "startMs": 2200,
+      "endMs": 2500,
+      "text": "finish."
+    },
+    {
+      "speaker": "ada",
+      "startMs": 2510,
+      "endMs": 4000,
+      "text": "first"
+    }
+  ]
+}
