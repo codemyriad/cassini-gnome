@@ -365,34 +365,21 @@ def test_a_failed_start_never_ends_the_tabs_next_recording(service, monkeypatch,
 @pytest.mark.parametrize("admitted", [False, True])
 def test_a_delayed_retirement_never_stops_the_tabs_next_recording(service, monkeypatch, admitted):
     """Call 1 ends while its Start waits for the browser: the stop retires
-    that Start, but carrying out the retirement is delayed. The browser then
-    answers call 1's Start and call 2 starts. The key's runner waits for the
-    retirement before it starts call 2, so a tab-wide retirement Stop never
-    ends call 2's recording. Once call 1's audio was admitted, the retirement
-    sends no Stop: the call's own Stop names call 1's recording."""
+    that Start, but the stopper's _launch is delayed past the browser's answer,
+    call 2's Start and call 2's recording (however long: no timeout lets the
+    key move on first). The retired Start sends its own retirement Stop before
+    its key's runner starts call 2, and the late _launch sends nothing, so a
+    tab-wide retirement Stop never ends call 2's recording. Once call 1's
+    audio was admitted, the retirement sends no Stop: the call's own Stop
+    names call 1's recording."""
     from cassini_talk.browser_service import BrowserService
 
     launch = BrowserService._launch
-    release, blocked, delayed = threading.Event(), threading.Event(), []
-
-    class Watched(threading.Event):
-        def wait(self, timeout=None):
-            blocked.set()  # The Start waits for its retirement to be sent.
-            return super().wait(timeout)
+    release, delayed = threading.Event(), []
 
     def gated(self, submission, **options):
         if not submission.retire or delayed:
             return launch(self, submission, **options)
-        with self.lock:
-            # Watch the event each retired Start waits for, if it waits for one.
-            for index, entry in enumerate(submission.retire):
-                watched = Watched()
-                for pending in self.pending_starts.values():
-                    if any(item is pending.get("retired") for item in entry if isinstance(item, threading.Event)):
-                        pending["retired"] = watched
-                submission.retire[index] = tuple(
-                    watched if isinstance(item, threading.Event) else item for item in entry
-                )
 
         def later():
             assert release.wait(BOUND), "the test never released the retirement"
@@ -423,10 +410,9 @@ def test_a_delayed_retirement_never_stops_the_tabs_next_recording(service, monke
         def start_two():
             return next((c for c in companion.commands if c.get("callGeneration") == "call-2"), None)
 
-        wait_for(lambda: blocked.is_set() or start_two(), message="the runner waiting or going on")
-        assert start_two() is None, "call 2's Start was sent before call 1's retirement"
-        release.set()
+        # The stopper's _launch is still held: the runner goes on regardless.
         second = wait_for(lambda: service.registry.get("capture-call-2"), message="call 2's recording")
+        assert not release.is_set()
         commands = [c for c in companion.commands if c["type"] == "command"]
         index = commands.index(start_two())
         stops = [c for c in commands[:index] if c["action"] == "stop"]
@@ -434,9 +420,19 @@ def test_a_delayed_retirement_never_stops_the_tabs_next_recording(service, monke
             assert [(c.get("captureId"), c["reason"]) for c in stops] == [("capture-call-1", "callEnded")]
         else:
             assert stops and "captureId" not in stops[0] and stops[0]["reason"] == "user"
-        assert not [c for c in commands[index + 1 :] if c["action"] == "stop"], "something stopped call 2"
+        # The late _launch finds the retirement sent: it sends nothing now.
+        release.set()
+        delayed[0].join(BOUND)
+        assert not delayed[0].is_alive()
         assert not second.finished and service.policy.recording(key)["callId"] == "call-2"
         assert (key, "call-2") not in service.policy.suppressed
+        # Call 2's own end: the peer sends in order, so any Stop the late
+        # _launch sent would come before this one.
+        companion.call_ended(4, "call-2", "peersClosed")
+        wait_for(lambda: next((c for c in companion.commands if c.get("captureId") == "capture-call-2"), None))
+        commands = [c for c in companion.commands if c["type"] == "command"]
+        after = [(c.get("captureId"), c["reason"]) for c in commands[index + 1 :] if c["action"] == "stop"]
+        assert after == [("capture-call-2", "callEnded")], "something stopped call 2"
     finally:
         release.set()
         gate.release["call-1"].set()

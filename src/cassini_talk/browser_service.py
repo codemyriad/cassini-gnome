@@ -137,6 +137,34 @@ class _Submission:
         self.jobs, self.retire, self.runners = list(jobs), list(retire), list(runners)
 
 
+class _Retirement:
+    """A cancelled browser Start's retirement, decided under the service lock:
+    its Stop (fields, or None once its audio was admitted) is sent exactly
+    once, by whichever comes first: the stopper's _launch, or the Start itself
+    before its key's runner may go on to the key's next Start. However late
+    _launch runs, its Stop never follows that next Start (D-1443)."""
+
+    def __init__(self, peer, tab, request_id, stop):
+        self.peer, self.tab, self.request_id, self.stop = peer, tab, request_id, stop
+        self._lock = threading.Lock()
+        self.sent = False
+
+    def dispatch(self):
+        """Send the Stop unless it was. Returns once it was handed to the peer's writer."""
+        with self._lock:
+            if self.sent:
+                return
+            self.sent = True
+            if self.stop is not None:
+                # Never blocks: the peer queues it for its writer, in send order.
+                with contextlib.suppress(OSError, ValueError):
+                    self.peer.send(
+                        dict(
+                            type="command", requestId=self.peer.request_id(), action="stop", tabId=self.tab, **self.stop
+                        )
+                    )
+
+
 class Application:
     """One app's persistent link: whether it lets automatic recording run, and its feed."""
 
@@ -325,18 +353,13 @@ class BrowserService:
         runners of the keys that had none. With wait, block until its jobs are
         done (or the monotonic deadline: False) and re-raise a failed Start
         (the user's Record)."""
-        for peer, tab, request_id, stop, retired in submission.retire:
+        for retirement in submission.retire:
             # The browser may still be starting it: retire that Start now, and
             # stop waiting for its answer (its ask is revoked: it opens nothing).
-            # Its key's runner waits for `retired` before it moves on, so this
-            # Stop reaches the browser before the key's next Start does.
-            try:
-                if stop is not None:
-                    with contextlib.suppress(OSError, ValueError):
-                        peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **stop))
-                peer.abandon(request_id)
-            finally:
-                retired.set()
+            # The Start dispatches it too before its key's runner moves on, so
+            # this Stop is sent before the key's next Start, or not at all.
+            retirement.dispatch()
+            retirement.peer.abandon(retirement.request_id)
         for key in submission.runners:
             threading.Thread(target=self._run_queue, args=(key,), daemon=True, name="ct-brw-key").start()
         if submission.jobs:
@@ -354,11 +377,10 @@ class BrowserService:
         if that has not recorded yet. Every Start is queued in the same lock
         hold as its decision (_enqueue), so one not yet run is in its key's
         queue: it will not run. One awaiting the browser loses its admission
-        ask, so a late native Start opens nothing. Returns the (peer, tab,
-        requestId, Stop fields or None, retired) of the browser Start to
-        retire: _launch sends its Stop, if any, then sets `retired`, which the
-        Start waits for before its key's runner may go on to the key's next
-        Start."""
+        ask, so a late native Start opens nothing. Returns the _Retirement of
+        the browser Start to retire: _launch dispatches it, and so does the
+        Start before its key's runner may go on to the key's next Start (the
+        first one sends its Stop, if any)."""
         if any(a.action == "start" and a.serial == serial for job in self._queues.get(key, ()) for a in job.actions):
             self._cancelled.add(serial)
         pending = self.pending_starts.get(key)
@@ -369,16 +391,10 @@ class BrowserService:
             self.registry.forget_ask(pending["request_id"])
         if pending["peer"] is None:
             return []  # Not asked yet: it will not be (_start_browser checks under this lock).
-        pending["retired"] = threading.Event()
-        return [
-            (
-                pending["peer"],
-                pending["tab"],
-                pending["request_id"],
-                self._retirement_stop(key, pending),
-                pending["retired"],
-            )
-        ]
+        pending["retired"] = _Retirement(
+            pending["peer"], pending["tab"], pending["request_id"], self._retirement_stop(key, pending)
+        )
+        return [pending["retired"]]
 
     def _retirement_stop(self, key, pending):
         """Under the lock: the Stop fields that retire a pending browser Start.
@@ -470,7 +486,7 @@ class BrowserService:
                     # The recording it opened finished before its answer: this
                     # Start's outcome, not that "finished", ends it in the policy.
                     ended=False,
-                    # Set once a stop's retirement of this Start reached the browser.
+                    # A stop's _Retirement of this Start, dispatched before the key moves on.
                     retired=None,
                 )
                 self.pending_starts[key] = pending
@@ -584,8 +600,10 @@ class BrowserService:
                     actions = self.policy.start_failed(self._now(), key, serial)
                 submission = self._enqueue(actions)
             self._launch(submission)
-            if retired is not None and not retired.wait(self.command_timeout):
-                LOG.warning("A retired browser Start's Stop was not sent in time")
+            if retired is not None:
+                # Its Stop is sent now unless the stopper's _launch sent it: the
+                # key's next Start always follows it, never a late one (D-1443).
+                retired.dispatch()
             self._changed()
 
     def _start_rejected_fallback(self, key, peer, tab, rejected, serial=None, call_id=None):
