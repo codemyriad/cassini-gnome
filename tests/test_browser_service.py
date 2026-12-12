@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from browser_fixture import Audio, Companion, Tap, history, start_packet, status, wait_for
 
+from cassini_talk.broker_lifecycle import PROTOCOL
 from cassini_talk.browser_service import connect, read_packet, request, send_packet
 
 
@@ -378,7 +379,7 @@ def test_the_app_link_receives_state_diffs_and_gates_automatic_recording(tmp_pat
         assert not browser.policy.auto, "nothing records automatically without an attached app"
         with connect(path, timeout=10) as connection, connection.makefile("rwb") as stream:
             send_packet(stream, dict(role="application", active=True, generation=1))
-            assert read_packet(stream) == dict(ready=True, protocol=2)
+            assert read_packet(stream) == dict(ready=True, protocol=PROTOCOL)
             first = read_packet(stream)
             assert first["type"] == "state" and first["changed"]["autoRecord"] is True
             wait_for(lambda: browser.policy.auto, message="auto on")
