@@ -171,25 +171,38 @@ class CaptureRegistry:
             raise
 
     def start_fallback(
-        self, key, *, automatic=True, route="pipewire", refusals=(), title="", native_me=True, serial=None
+        self,
+        key,
+        *,
+        automatic=True,
+        route="pipewire",
+        refusals=(),
+        title="",
+        native_me=True,
+        serial=None,
+        call_generation=None,
     ):
         """The computer's sound as The others (and the microphone as Me): the
         Linux fallback for a browser call the companion cannot hook, and a
-        Record the companion rejected (D58: `refusals` holds its refusal)."""
+        Record the companion rejected (D58: `refusals` holds its refusal; it
+        names the tab's call, `call_generation`, which a resume must match)."""
         capture_id = str(uuid4())
         capture = self._new(capture_id, key, automatic, route, serial=serial)
         capture.browser_lost = True
         clock = SessionClock()
+        message = dict(
+            type="start",
+            version=1,
+            captureId=capture_id,
+            timelineOriginMs=clock.origin_ms,
+            microphone=True,
+            title=title,
+        )
+        if call_generation is not None:
+            message["callGeneration"] = call_generation
         try:
             capture.start(
-                dict(
-                    type="start",
-                    version=1,
-                    captureId=capture_id,
-                    timelineOriginMs=clock.origin_ms,
-                    microphone=True,
-                    title=title,
-                ),
+                message,
                 others_source="system",
                 reason="missing",
                 refusals=refusals,

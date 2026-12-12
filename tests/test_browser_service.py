@@ -362,6 +362,86 @@ def test_a_failed_start_never_ends_the_tabs_next_recording(service, monkeypatch,
         companion.close()
 
 
+@pytest.mark.parametrize("admitted", [False, True])
+def test_a_delayed_retirement_never_stops_the_tabs_next_recording(service, monkeypatch, admitted):
+    """Call 1 ends while its Start waits for the browser: the stop retires
+    that Start, but sending the retirement is delayed. The browser then
+    answers call 1's Start and call 2 starts. The key's runner waits for the
+    retirement to reach the browser before it starts call 2 (and the
+    retirement names call 1's recording once the browser admitted it), so
+    that Stop never ends call 2's recording."""
+    from cassini_talk.browser_service import BrowserService
+
+    launch = BrowserService._launch
+    release, blocked, delayed = threading.Event(), threading.Event(), []
+
+    class Watched(threading.Event):
+        def wait(self, timeout=None):
+            blocked.set()  # The Start waits for its retirement to be sent.
+            return super().wait(timeout)
+
+    def gated(self, submission, **options):
+        if not submission.retire or delayed:
+            return launch(self, submission, **options)
+        with self.lock:
+            # Watch the event each retired Start waits for, if it waits for one.
+            for index, entry in enumerate(submission.retire):
+                watched = Watched()
+                for pending in self.pending_starts.values():
+                    if any(item is pending.get("retired") for item in entry if isinstance(item, threading.Event)):
+                        pending["retired"] = watched
+                submission.retire[index] = tuple(
+                    watched if isinstance(item, threading.Event) else item for item in entry
+                )
+
+        def later():
+            assert release.wait(BOUND), "the test never released the retirement"
+            launch(self, submission, **options)
+
+        delayed.append(threading.Thread(target=later, daemon=True))
+        delayed[-1].start()
+        return True
+
+    monkeypatch.setattr(BrowserService, "_launch", gated)
+    automatic(service)
+    gate = GatedStarts(service, "call-1")
+    if admitted:
+        gate.outcome["call-1"] = "admitted"
+    companion = gate.companion = Companion(service.path, answer=gate)
+    key = ("browser-1", 4)
+    try:
+        companion.call_started(4, "call-1")
+        assert gate.asked["call-1"].wait(BOUND)
+        if admitted:
+            wait_for(lambda: service.registry.get("capture-call-1"), message="call 1's recording admitted")
+        companion.call_ended(4, "call-1", "peersClosed")
+        wait_for(lambda: delayed, message="the retirement decided")
+        companion.call_started(4, "call-2")
+        wait_for(lambda: (service.policy.recording(key) or {}).get("callId") == "call-2", message="call 2 followed")
+        gate.release["call-1"].set()  # The browser answers call 1's Start.
+
+        def start_two():
+            return next((c for c in companion.commands if c.get("callGeneration") == "call-2"), None)
+
+        wait_for(lambda: blocked.is_set() or start_two(), message="the runner waiting or going on")
+        assert start_two() is None, "call 2's Start was sent before call 1's retirement"
+        release.set()
+        second = wait_for(lambda: service.registry.get("capture-call-2"), message="call 2's recording")
+        commands = [c for c in companion.commands if c["type"] == "command"]
+        index = commands.index(start_two())
+        retire = next(c for c in commands if c["action"] == "stop")
+        assert commands.index(retire) < index
+        if admitted:
+            assert retire["captureId"] == "capture-call-1"
+        assert not [c for c in commands[index + 1 :] if c["action"] == "stop"], "something stopped call 2"
+        assert not second.finished and service.policy.recording(key)["callId"] == "call-2"
+        assert (key, "call-2") not in service.policy.suppressed
+    finally:
+        release.set()
+        gate.release["call-1"].set()
+        companion.close()
+
+
 @pytest.mark.parametrize("quitting", [True, False])
 def test_stop_all_stops_a_start_the_browser_admitted_but_has_not_answered(service, quitting):
     """A Start whose recording opened before Stop/Quit reached it: the stop
@@ -950,6 +1030,65 @@ def test_a_lost_audio_link_is_asked_once_to_resume_into_the_same_folder(service)
         resumed.remote("them-again", loud=True, ms=300)
         wait_for(lambda: not capture.browser_lost, message="browser/restored")
         assert recording(service, 4)["path"] == row["path"]
+        resumed.close()
+    finally:
+        companion.close()
+
+
+@pytest.mark.parametrize("call", ["hooked later", "joined later"])
+def test_a_rejected_record_is_resumed_into_the_same_folder_in_its_call(service, call):
+    """The browser refuses the user's Record: The others come from the
+    computer's sound, in a recording that names the tab's call (or adopts the
+    call the tab joins later). Once the meeting's hook is ready in that call,
+    the browser is asked to resume it, and the resumed audio lands in the same
+    folder and restores the browser source."""
+
+    def answer(packet):
+        if "resumeCapture" in packet:
+            return dict(ok=True)  # the browser opens its own native resume below
+        return dict(ok=False, error="Tab capture refused")
+
+    companion = Companion(service.path, capabilities=("calls-v2", "sender-me-v1", "resume-capture-v1"), answer=answer)
+    key = ("browser-1", 4)
+    try:
+        if call == "hooked later":
+            companion.meeting(4, call="call-1", hook="loading")
+        else:
+            companion.meeting(4)  # Not joined yet: no call.
+        meeting = wait_for(lambda: status(service)["meetings"])[0]["id"]
+        request("start", path=service.path, id=meeting)
+        capture = wait_for(lambda: service.registry.for_key(key), message="the computer's sound recording")
+        assert capture.route == "system" and capture.browser_lost
+        assert [c["action"] for c in companion.commands if c["type"] == "command"] == ["start"]
+        if call == "hooked later":
+            assert capture.call_generation == "call-1"
+            companion.meeting(4, call="call-1")  # The hook is ready now.
+        else:
+            assert capture.call_generation is None
+            companion.call_started(4, "call-1")
+            wait_for(lambda: capture.call_generation == "call-1", message="the call adopted")
+        ask = wait_for(lambda: next((c for c in companion.commands if "resumeCapture" in c), None))
+        assert ask["callGeneration"] == "call-1" and ask["resumeCapture"]["captureId"] == capture.capture_id
+        assert ask["captureLocal"] is True  # Me joins from the page sender.
+        path = str(capture.host.session.directory)
+        resumed = Audio(
+            service.path,
+            dict(
+                type="resume",
+                version=1,
+                independent=True,
+                captureId=capture.capture_id,
+                timelineOriginMs=capture.origin_ms,
+                callGeneration="call-1",
+                features=["source-outcomes-v1", "resume-capture-v1"],
+                requestId=ask["requestId"],
+                title="Meeting",
+            ),
+        )
+        assert resumed.started["resumed"] is True and resumed.started["path"] == path
+        resumed.remote("them-again", loud=True, ms=300)
+        wait_for(lambda: not capture.browser_lost, message="browser/restored")
+        assert recording(service, 4)["path"] == path and not capture.finished
         resumed.close()
     finally:
         companion.close()

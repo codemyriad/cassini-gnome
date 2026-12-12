@@ -325,12 +325,18 @@ class BrowserService:
         runners of the keys that had none. With wait, block until its jobs are
         done (or the monotonic deadline: False) and re-raise a failed Start
         (the user's Record)."""
-        for peer, tab, request_id in submission.retire:
+        for peer, tab, request_id, capture_id, retired in submission.retire:
             # The browser may still be starting it: retire that Start now, and
             # stop waiting for its answer (its ask is revoked: it opens nothing).
-            with contextlib.suppress(OSError, ValueError):
-                peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **_RETIRE))
-            peer.abandon(request_id)
+            # Its key's runner waits for `retired` before it moves on, so this
+            # Stop reaches the browser before the key's next Start does.
+            try:
+                fields = dict(_RETIRE, captureId=capture_id) if capture_id is not None else _RETIRE
+                with contextlib.suppress(OSError, ValueError):
+                    peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **fields))
+                peer.abandon(request_id)
+            finally:
+                retired.set()
         for key in submission.runners:
             threading.Thread(target=self._run_queue, args=(key,), daemon=True, name="ct-brw-key").start()
         if submission.jobs:
@@ -349,7 +355,9 @@ class BrowserService:
         hold as its decision (_enqueue), so one not yet run is in its key's
         queue: it will not run. One awaiting the browser loses its admission
         ask, so a late native Start opens nothing. Returns the (peer, tab,
-        requestId) of the browser Start to retire."""
+        requestId, captureId, retired) of the browser Start to retire: _launch
+        sends its Stop, then sets `retired`, which the Start waits for before
+        its key's runner may go on to the key's next Start."""
         if any(a.action == "start" and a.serial == serial for job in self._queues.get(key, ()) for a in job.actions):
             self._cancelled.add(serial)
         pending = self.pending_starts.get(key)
@@ -358,7 +366,36 @@ class BrowserService:
         pending["cancelled"] = True
         if pending["request_id"] is not None:
             self.registry.forget_ask(pending["request_id"])
-        return [(pending["peer"], pending["tab"], pending["request_id"])] if pending["peer"] is not None else []
+        if pending["peer"] is None:
+            return []  # Not asked yet: it will not be (_start_browser checks under this lock).
+        pending["retired"] = threading.Event()
+        return [
+            (
+                pending["peer"],
+                pending["tab"],
+                pending["request_id"],
+                self._starting_capture_id(key, pending),
+                pending["retired"],
+            )
+        ]
+
+    def _starting_capture_id(self, key, pending):
+        """Under the lock: the captureId of the recording a pending browser
+        Start opened, when it is known for certain (its audio was admitted, or
+        the browser published it for this Start while no other Start of the
+        tab is in flight); None: a tab-wide Stop retires it."""
+        capture = self._capture_of(key, pending["serial"], live=True)
+        if capture is not None and getattr(capture, "route", "browser") == "browser" and capture.capture_id:
+            return capture.capture_id
+        peer, tab = pending["peer"], pending["tab"]
+        published = peer.sessions.get(tab, {}).get("captureId")
+        if (
+            isinstance(published, str)
+            and published != pending["previous_capture"]
+            and not peer.starts_in_flight(tab) - {pending["request_id"]}
+        ):
+            return published
+        return None
 
     def _run_queue(self, key):
         """Run key's jobs one after another until its queue is empty."""
@@ -431,6 +468,8 @@ class BrowserService:
                     # The recording it opened finished before its answer: this
                     # Start's outcome, not that "finished", ends it in the policy.
                     ended=False,
+                    # Set once a stop's retirement of this Start reached the browser.
+                    retired=None,
                 )
                 self.pending_starts[key] = pending
         if closing:
@@ -492,7 +531,7 @@ class BrowserService:
                 if automatic or rejected.refusal.get("detail") == "busy":
                     # D58 #11: busy may be this tab already recording; never record it twice.
                     raise StartRefused(str(rejected), [rejected.refusal])
-                self._start_rejected_fallback(key, peer, tab, rejected, serial)
+                self._start_rejected_fallback(key, peer, tab, rejected, serial, call_id)
                 return
             # Cancelled meanwhile: the stop queued behind this Start stops what it opened.
             self._record(
@@ -529,6 +568,8 @@ class BrowserService:
             with self.lock:
                 if self.pending_starts.get(key) is pending:
                     del self.pending_starts[key]
+                # No stop retires it from now on (it is no longer pending).
+                retired = pending["retired"]
                 actions = []
                 if (
                     pending["ended"]
@@ -541,10 +582,16 @@ class BrowserService:
                     actions = self.policy.start_failed(self._now(), key, serial)
                 submission = self._enqueue(actions)
             self._launch(submission)
+            if retired is not None and not retired.wait(self.command_timeout):
+                LOG.warning("A retired browser Start's Stop was not sent in time")
             self._changed()
 
-    def _start_rejected_fallback(self, key, peer, tab, rejected, serial=None):
-        """D58: the companion rejected the user's Record; The others come from the computer's sound."""
+    def _start_rejected_fallback(self, key, peer, tab, rejected, serial=None, call_id=None):
+        """D58: the companion rejected the user's Record; The others come from
+        the computer's sound. The recording names the call it was asked for
+        (or adopts the one the tab joins later), so the browser can be asked to
+        resume it in that call, as after an audio loss (D52.5): its audio, and
+        Me from the page sender, then join the same folder."""
         from .refusals import NothingOpened
 
         try:
@@ -554,9 +601,11 @@ class BrowserService:
                 route="system",
                 refusals=[rejected.refusal],
                 title=peer.rows.get(tab, {}).get("title", ""),
-                # Me comes from the page sender when the companion records it; it will not now.
+                # Me joins with the browser's audio when the companion records it
+                # from the page sender (a resume); an older companion never will.
                 native_me=SENDER_ME not in peer.capabilities,
                 serial=serial,
+                call_generation=call_id,
             )
         except (NothingOpened, StartCancelled):
             raise  # It lists the browser refusal first, or none: a Stop.
@@ -565,6 +614,10 @@ class BrowserService:
             raise StartRefused(str(error), [rejected.refusal, *start_refusals(error)]) from error
         self._record("fallbackStarted", key, route="system", reason="startRejected")
         self._record("recordingStarted", key, route="system", automatic=False, recording=_meeting_uuid(capture))
+        # The tab's call may have been adopted while this Start waited; the
+        # browser may resume it now, or once its hook is ready or it reconnects.
+        self._adopt_calls()
+        self._ask_resumes()
 
     def _start_fallback(self, serial=None):
         with self.lock:
@@ -808,7 +861,8 @@ class BrowserService:
                 if (
                     call is not None
                     and capture is not None
-                    and getattr(capture, "route", "browser") == "browser"
+                    # A tab's recordings: the browser's, and its stand-in for a rejected Start.
+                    and getattr(capture, "route", "browser") in ("browser", "system")
                     and capture.call_generation != call
                 ):
                     adoptions.append((capture, call))
