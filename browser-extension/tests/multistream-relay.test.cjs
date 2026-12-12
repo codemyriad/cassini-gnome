@@ -29,8 +29,8 @@ test('seventy sources cross the production relay and worker into a framed native
   const frame=app.frame(2,64,1),endpoint={onMessage:event(),onDisconnect:event(),postMessage:p=>frame.onMessage.emit(p)};
   frame.postMessage=p=>{frame.sent.push(p);endpoint.onMessage.emit(p)};
   const acknowledgments=new Map(),listeners=new Map(),controls=[],window={addEventListener:(name,fn)=>listeners.set(name,fn),postMessage:p=>{controls.push(p);if(p.type==='ack')acknowledgments.get(p.request)?.(p);if(p.type==='stop')queueMicrotask(()=>page({type:'stopped',token:p.token}))}};
-  const page=p=>listeners.get('message')({isTrusted:true,source:window,data:{channel:'cassini-page',...p}});
-  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../relay.js'),'utf8'),{window,chrome:{runtime:{connect:()=>endpoint,onMessage:event(),getURL:p=>p}}});
+  const channel=require('./support/relay-channel.cjs')(window), page=channel.deliver;
+  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../relay.js'),'utf8'),{...channel,window,chrome:{runtime:{connect:()=>endpoint,onMessage:event(),getURL:p=>p}}});
   const results=new Map(),port=app.api.appControl.port,postResult=port.postMessage;
   port.postMessage=function(p){postResult.call(this,p);if(p.type==='result')results.get(p.requestId)?.(p)};
   async function command(requestId,action){

@@ -261,19 +261,22 @@ for(const recover of [false,true])test(`a timed-out source stays visible through
   if(!receive){queued.push(packet);return;}
   const task=receive(packet);if(packet.type==='start')pageStart=task;
  }};
- const deliver=packet=>listeners.get('message')({isTrusted:true,source:window,data:packet});
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../relay.js'),'utf8'),{window,chrome:{runtime:{connect:()=>endpoint,onMessage:event(),getURL:name=>name==='capture.js'?pageFixture.moduleURL:name}}});
+ const channel=require('./support/relay-channel.cjs')(window), deliver=channel.deliver;
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../relay.js'),'utf8'),{...channel,window,chrome:{runtime:{connect:()=>endpoint,onMessage:event(),getURL:name=>name==='capture.js'?pageFixture.moduleURL:name}}});
  Context.deferReadiness=node=>nodes.indexOf(node)!==1;
  try{
   await pageFixture(async f=>{
    receive=f.receive;
    const bad=f.remote('Waiting voice'),good=f.remote('Healthy voice');
-   await f.tick();bad.packets=good.packets=10;await f.tick();bad.packets=good.packets=20;await f.tick();
+   await f.tick();
    for(const packet of queued.splice(0))await receive(packet);
    const started=await app.command({type:'command',requestId:'start-clock',action:'start',tabId:2,mode:'tracks',independent:true,captureLocal:true});
    assert.equal(started.ok,true);
+   await pageStart;
+   bad.packets=good.packets=10;
+   const firstCapture=f.scan();
    try { await waitForRenderDeadline(1); } catch(error) { throw new Error(JSON.stringify({captures:f.captures.length,page:f.messages,control:frame.sent}),{cause:error}); }
-   await time.advance(4000);await pageStart;
+   await time.advance(4000);await firstCapture;
    assert.equal(f.captures[0].recorder.state,'retrying');assert.equal(nodes.length,2);
    assert.equal(nodes[0].port.onmessage,null);assert.equal(nodes[0].disconnected,true);
    assert.equal(renderers[0].paused,true);assert.equal(renderers[0].srcObject,null);

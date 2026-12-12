@@ -17,6 +17,7 @@ from .refusals import append as append_refusal
 from .session_clock import SessionClock
 from .session_events import source_state
 from .spectro_source import SpectroSource
+from .speech_gate import SpeechGate
 
 RESUME_FEATURE = "resume-capture-v1"
 # D52.3c: a resume may join a system-sound stand-in (D49, seam callConnected) or
@@ -162,6 +163,27 @@ class BrowserCapture:
         self.spectrogram = SpectroSource()
         self._spectro_starts = {}
         self._last_snapshot = None  # The last snapshot() taken under the lock.
+        # calls-v2 (browser_service): the policy key, whether the policy started
+        # it, its route, why the policy stopped it, and the user's or a false
+        # start's Discard.
+        self.key = None
+        self.policy_serial = None  # the policy recording that started it (CallPolicy serial)
+        self.automatic = False
+        self.route = "browser"
+        self.policy_reason = None
+        self.discard_requested = False
+        # Whether The others / Me carried speech (calls-v2 false starts).
+        self.speech = dict(remote=SpeechGate(), local=SpeechGate())
+
+    def _heard(self, kind, pcm, rate, channels):
+        """Feed the speech gates while a false start is still possible (the first
+        minute); tell the service once a side has carried speech."""
+        side = "local" if kind in ("local", "microphone") else "remote"
+        gate = self.speech[side]
+        if gate.heard or self.session_clock is None or self.elapsed_ms() > 60000:
+            return
+        if gate.feed(pcm, rate, channels):
+            self.changed(self, "speech-" + side)
 
     @property
     def directory(self):
@@ -342,6 +364,7 @@ class BrowserCapture:
                     picture_enabled=lambda: self.spectrogram.active,
                     native_me=self.native_me,
                 )
+                self.streams.on_pcm = self._heard
                 self.streams.browser = not self.browser_lost
                 # The start selection records what was requested; a native
                 # side's track is added only when that side opens.
@@ -567,6 +590,7 @@ class BrowserCapture:
                             writer_frames=state["timeline"].writer_frames,
                             host_ns=host_ns + skipped * NS // 48000 if host_ns is not None else None,
                         )
+                        self._heard(kind, selected, 48000, 1)
                         start = self._spectro_starts.get(identifier)
                         if start is None:
                             start = (track.get("spans") or [track])[0].get("startOffsetMs")
@@ -1000,6 +1024,18 @@ class BrowserCapture:
                 timelineOriginMs=self.origin_ms,
                 callGeneration=self.call_generation,
             )
+
+    def adopt_call(self, generation):
+        """calls-v2 reload continuation: the tab's returning call is this
+        recording's call now, so a resume ask and its native resume name it
+        (D52.5). A finished or stopping recording keeps the call it had."""
+        if not isinstance(generation, str) or not 0 < len(generation.encode("utf-8")) <= 200:
+            return False
+        with self.lock:
+            if self.finished or self.stopping or self.stop_requested.is_set():
+                return False
+            self.call_generation = generation
+            return True
 
     def mark_resume_ask(self, request_id):
         """R82 1b: this recording asked the browser to resume it (one entry per ask).

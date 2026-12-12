@@ -21,6 +21,7 @@ export function recordControl(result, tab, current) {
   const hint = app === 'disconnected' ? 'Open Cassini to record from the browser.' :
     app === 'unsupported' ? 'This version of Cassini cannot start recordings from the browser. Update Cassini or use the Cassini app.' :
     current?.state === 'reloadRequired' ? 'Reload the tab before recording.' :
+    current?.state === 'unavailable' ? 'Separate tracks are unavailable on this tab.' :
     current?.state === 'checking' ? 'Wait until the page check finishes.' :
     current?.state !== 'ready' ? 'Join the call first. You can record once meeting audio is available.' : '';
   return {action: 'start', enabled: !hint, hint, label: 'Start recording'};
@@ -52,6 +53,7 @@ export function popupState(result, tab, reloadedTabId = null) {
     (page === 'reloadRequired' || page === 'checking' ? {state: page} : null);
   let record = recordControl(result, tab, current);
   // A whole-tab capture is started by this popup's own click, so its Stop is direct too (no app ask).
+  // Since 0.2.47, with an app that opted in, it runs as an independent service capture (D-1417); its Stop still never needs the app link.
   const wholeTab = result?.tabId === tab?.id && result?.mode === 'tab' && (result.recording === true || result.starting === true);
   if (record && wholeTab && record.action === 'stop' && result.stopping !== true) record = {action: 'stop', enabled: true, hint: '', label: 'Stop recording', direct: true, tabId: tab.id, captureId: typeof result.captureId === 'string' ? result.captureId : null};
   if (view.reloadTabId != null && result.siteAccess === false) {
@@ -96,6 +98,8 @@ function popupStatus(result, tab, reloadedTabId) {
     description: 'Waiting for fresh meeting sources. Reloading does not confirm that audio is available.'};
   if (current?.state === 'reloadRequired') return {...view, tone: 'warning', reloadTabId: tab.id,
     title: 'This tab needs to reload', description: 'Check that Cassini always has access to this site, then reload the tab and rejoin your call.'};
+  if (sourcedRow?.state === 'unavailable') return {...view, tone: 'warning', title: 'Separate tracks are unavailable on this tab',
+    description: 'You can record everything this tab plays as one stereo track.'};
   if (current?.state === 'checking') return {...view, title: 'Checking the page connection…',
     description: 'The extension is checking whether it can reach this meeting’s audio sources. Recording is not confirmed.'};
   if (result?.tabEvidence?.tabId === tab.id) {
@@ -114,7 +118,7 @@ function popupStatus(result, tab, reloadedTabId) {
         'Cassini has not verified an interactive media session. Listen-only calls are not recorded automatically; start recording manually once meeting audio is available.'};
     if (evidence.callEvidence.state === 'active') return {...view, tone:'good', title:'Interactive media session detected',
       description:(evidence.captureCapability.kind === 'separated' ?
-        'Live audio is flowing both ways. This can include microphone tests or early media.' :
+        'The extension can reach audio sources on this page.' :
         'An interactive media session is detected. Audio capture availability is checked separately in Cassini.') +
         // The call verdict comes from the page alone; only recording needs the app.
         (view.connected ? '' : ' Cassini’s app link is not connected, so the popup cannot ask it to record.')};

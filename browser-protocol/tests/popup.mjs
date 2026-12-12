@@ -33,6 +33,8 @@ try {
           if(fixture.recordReply)return fixture.recordReply(message);
           return {error:'No record fixture'};
         }
+        if(message.type==='stop' && fixture.holdStop) await new Promise(resolve=>{fixture.releaseStop=resolve});
+        if(message.type==='stop' && fixture.stopError)return {error:fixture.stopError};
         if(message.type==='reloadMeetingTab'){
           if(fixture.reloadError)return {error:fixture.reloadError};
           fixture.status.browserHealth.tabs=[];
@@ -97,11 +99,18 @@ try {
   assert.equal(await page.locator('#record-tab').isVisible(),false,'no fallback while capturing');
   const asked=()=>evaluate(()=>fixture.requests.filter(r=>r.type==='recordRequest'&&r.action==='stop').length);
   const askedBefore=await asked();
+  await evaluate(()=>{fixture.holdStop=true});
   await page.locator('#record').click();
   await page.waitForFunction(()=>fixture.requests.some(r=>r.type==='stop'));
+  assert.equal(await page.getByRole('button',{name:'Saving…'}).isDisabled(),true);
+  await evaluate(()=>{fixture.holdStop=false;fixture.releaseStop()});
   assert.equal(await asked(),askedBefore,'a whole-tab stop never asks the app');
   assert.deepEqual(await evaluate(()=>fixture.requests.find(r=>r.type==='stop')),{target:'background',type:'stop',tabId:7,captureId:'capture-A'},'Stop names the tab and capture it displayed');
-  await page.evaluate(()=>{delete fixture.captures;fixture.requests=fixture.requests.filter(r=>r.type==='status')});
+  await page.evaluate(()=>{fixture.stopError='The extension did not answer in time.'});
+  await page.locator('#record').click();
+  await page.getByText('The extension did not answer in time.', {exact:true}).waitFor();
+  await page.evaluate(()=>{delete fixture.captures;delete fixture.stopError;fixture.requests=fixture.requests.filter(r=>r.type==='status')});
+  await page.locator('#record-error').waitFor({state:'hidden'});
   await page.evaluate(()=>{
     fixture.status.browserHealth.tabs=[{tabId:7,state:'reloadRequired'}];
     fixture.captures=[{tabId:3,recording:true,tracks:1},{tabId:7,recording:true,tracks:2}];

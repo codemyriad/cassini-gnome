@@ -3,9 +3,18 @@
 The canonical contract, schemas, shared extension and conformance vectors are
 vendored under [browser-protocol](../browser-protocol/README.md). Its exact Git
 revision is recorded in [PINNED_COMMIT](../browser-protocol/PINNED_COMMIT).
-The current pin, `0ee15022`, ships companion 0.2.45: control reconnects are bounded by a persisted churn budget
+The current pin, `4ac1eece`, ships companion 0.2.49: a remote receiver is captured only after fresh inbound
+audio packets prove it (`packetProof`, 0.2.49, #136, D-1452) and Start/Stop waits are bounded (0.2.48, #134,
+D-1440). 0.2.47 (#130) can start the popup's whole-tab recording as an independent service capture for an app that
+configures `whole-tab-service-v1`; GNOME does not opt in yet, so that Start stays the direct whole-tab capture.
+Before it, `b918596e` shipped companion 0.2.46 with `calls-v2` (#132, #133, D-1441/D-1442): the
+extension hooks built-in meeting sites only (and sites the user enables), and pushes `callStarted`/`callEnded`
+events and `meetings` rows with `hook`, `callId` and `service`. GNOME adopts it in D-1443: thin native hosts, one
+browser service that owns every capture, the shared calls-v2 recording policy, and the Linux PipeWire fallback
+(see [call-lifecycle.md](call-lifecycle.md)).
+Before it, `0ee15022` shipped companion 0.2.45: control reconnects are bounded by a persisted churn budget
 (0.2.45, #126, D-1401) and the MAIN-world WebRTC hook setup tolerates modified prototypes (0.2.44, #125, D-1402).
-It also brings the service lifecycle, start-budget and simple call-signal specifications (#127, #129, #132) and the
+It also brought the service lifecycle, start-budget and simple call-signal specifications (#127, #129, #132) and the
 event-gated Nextcloud Talk silence regression test (#131, D-1387).
 Before it, `a29b6d5f` shipped companion 0.2.43: an open popup mirrors finalized verified call signals
 (#124, D-1363), worker-generated microphone lineage survives the capture filter and PCM gate (#123, D-1362),
@@ -62,22 +71,16 @@ to run the request-derived stdio conformance suite.
 
 ## Browser call lifetime
 
-With D52 multistream capability, a present page with no sources gets a 30-second
-others-gone grace only after remote audio has been heard. A missing inventory row
-means unknown, and a control reconnect with fresh retained PCM does not select
-system sound. A browser-confirmed closed tab keeps the two-second grace.
-Navigation or missing page evidence retains D33's 120-second return deadline;
-its system fallback begins after two seconds when The others is selected. A
-retained browser connection can restore on fresh validated PCM. Call-generation
-changes fence the old recording before admitting another call's samples.
+calls-v2 (D-1443): the companion decides when a call starts and ends; the
+service follows the shared policy (`browser-protocol/conformance/calls`). A
+reload holds the recording for 30 s for the same tab's next call; a hang-up,
+navigation or closed tab stops it. When the browser audio link is lost while
+the call goes on, the recording continues on the computer's sound and the
+service asks the browser once per loss and control connection to resume it in
+the same folder (D52.5). See [call-lifecycle.md](call-lifecycle.md).
 
-See [call-lifecycle.md](call-lifecycle.md) for legacy capability behavior and the
-per-capture reconnect, stop and fallback rules.
-
-The private recording harness proves hang-up with a tab left open, reload,
-worker reconnection, expiry without an active call, and unaffected simultaneous
-meetings. Unit tests advance only the recorded missing timestamp to exercise the
-same deadline branches without wall-clock sleeps.
+The private recording harness (`tests/recording/call-signals.mjs`,
+`app-control.mjs`, `live-folder.mjs`) proves these with the real companion.
 
 
 ## Source I/O retirement
@@ -147,22 +150,24 @@ remain fatal; they are never downgraded into a per-source response.
 
 GNOME follows SPEC-CONTROL "Host and broker lifecycle". One broker serves the
 user across installations: the one listening wins, and a candidate that loses
-the `.lock` election exits without touching it. Clients (the app watcher,
-Settings, setup, the audio proxy, BuildRefresh and the native hosts) only
-connect, or start a broker when none listens. They check one integer
-app↔service protocol, now 3 (`broker_lifecycle.PROTOCOL`), never the broker's
-build identity, and never terminate a compatible broker. A broker speaking
-another protocol is kept; the app reports it as `brokerStale` ("Couldn’t
-connect. The connection service isn’t available right now.") until a
-compatible broker answers.
+the `.lock` election exits without touching it. Clients (the app's one
+pushed link, Settings, setup, BuildRefresh and the thin native hosts) only
+connect, or start a broker when none listens. The app checks one integer
+app↔service protocol, now 3 (`broker_lifecycle.PROTOCOL`), in its link's
+`ready` reply and in `ensure_service`, never the broker's build identity, and
+never terminates a compatible broker. A broker speaking another protocol is
+kept; the app reports it as `brokerStale` ("Couldn’t connect. The connection
+service isn’t available right now.") until a compatible broker answers. The
+thin hosts relay frames and judge nothing (D-1441).
 
 The broker alone ends itself: on SIGTERM/SIGINT, on its idle timeout, and once
 idle after its **own** installation changed. Every 10 s, off the accept loop, it
 compares the build it loaded (status `identity`, diagnostic only) with its own
 `build-info.json` (a Flatpak asks the host for its current deployment, as the
 app's own update check does). An update still being installed is not a change
-yet. Unfinished captures and recording operations defer the exit under the
-same lock as Start. An update to another installation has no bearing on it.
+yet. Unfinished captures, Starts in flight (browser or PipeWire fallback) and
+Record batches defer the exit, decided under the same lock as Start; a Start
+that takes the lock after that decision starts nothing. An update to another installation has no bearing on it.
 
 A broker from before protocol 3 cannot update itself. A newer client asks it,
 only while its status is idle, to close through its own `shutdown` request,
@@ -179,8 +184,7 @@ Native messaging hosts never start or retire a broker (D-1440): the control
 host and the audio host only connect. With no broker listening, the control host
 exits cleanly and the companion reconnects with its own backoff; an independent
 Start or resume is refused. The app starts the broker. A status reply reads each
-capture's last published snapshot when a checkpoint holds the capture lock, and
-an application's lease survives a status timeout.
+capture's last published snapshot when a checkpoint holds the capture lock.
 
 ### Browser loss evidence
 

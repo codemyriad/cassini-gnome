@@ -16,7 +16,6 @@ import time
 import types
 
 import pytest
-from test_browser_resume_policy import peer, policy  # noqa: F401
 
 from cassini_talk.browser_capture import BrowserCapture
 
@@ -239,14 +238,15 @@ def test_an_origin_gnome_picks_is_mapped_from_the_same_wall_reading(monkeypatch)
     assert reads == [wall_ns]
 
 
-def test_a_stand_in_origin_gnome_picks_is_mapped_from_its_own_reading(policy, wall):  # noqa: F811
-    from test_refusal_retries import stand_in
+def test_a_stand_in_origin_gnome_picks_is_mapped_from_its_own_reading(tmp_path, wall):
+    from browser_fixture import Tap
 
-    service, _tasks, _sent, parent = policy
-    browser = peer(service)
+    from cassini_talk.browser_captures import CaptureRegistry
+
+    registry = CaptureRegistry(lambda *_: None, parent=tmp_path, tap_factory=Tap)
     wall.go(0, 250)  # Every wall reading runs 250 ms fast.
     before = time.monotonic_ns()
-    capture = stand_in(service, parent, browser)
+    capture = registry.start_fallback("pipewire")
     try:
         elapsed = capture.elapsed_ms()
         # The origin and its mapping are one reading: the session is as old as

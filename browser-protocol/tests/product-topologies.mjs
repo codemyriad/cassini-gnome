@@ -39,19 +39,23 @@ async function start(page, packets, errors) {
   await page.exposeFunction('recordFailure', message => errors.push(message));
   await page.evaluate(() => {
     window.fixtureStopped = false; window.fixtureReady = false;
-    window.addEventListener('message', async event => {
-      if (event.source !== window || event.data?.channel !== 'cassini-page') return;
+    const channel = new MessageChannel();
+    window.fixturePort = channel.port1;
+    window.dispatchEvent(new MessageEvent('cassini-port',{ports:[channel.port2]}));
+    fixturePort.onmessage = async event => {
       const message = event.data;
       if (message.type === 'packet') {
-        await window.recordPacket(message.packet);
-        window.postMessage({ channel: 'cassini-control', type: 'ack', token: 'fixture', request: message.request }, '*');
+        const packet = message.packet;
+        if(packet.type==='audio') packet.pcm=Array.from(new Uint8Array(packet.pcm));
+        await window.recordPacket(packet);
+        fixturePort.postMessage({ type: 'ack', token: 'fixture', request: message.request });
       } else if (message.type === 'stopped') window.fixtureStopped = true;
       else if (message.type === 'ready') window.fixtureReady = true;
       else if (['error', 'warning'].includes(message.type)) window.recordFailure(message.type);
-    });
+    };
     window.fixtureOrigin = Date.now();
-    window.postMessage({ channel: 'cassini-control', type: 'start', token: 'fixture', captureLocal: false, origin: fixtureOrigin,
-      moduleURL: location.origin + '/capture.js', workletURL: location.origin + '/pcm-worklet.js' }, '*');
+    fixturePort.postMessage({ type: 'start', token: 'fixture', captureLocal: false, origin: fixtureOrigin,
+      moduleURL: location.origin + '/capture.js', workletURL: location.origin + '/pcm-worklet.js' });
   });
   await page.waitForFunction(() => fixtureReady);
   return check => eventValue(changed => {
@@ -59,85 +63,9 @@ async function start(page, packets, errors) {
     return () => received.off('packet', changed);
   }, check, { label: 'recorded samples' });
 }
-async function observePrejoin(page) {
-  await page.evaluate(() => {
-    clearInterval(window.prejoinClock);
-    const generation = window.prejoinGeneration = (window.prejoinGeneration || 0) + 1;
-    window.prejoinSamples = [];
-    window.prejoinClock = setInterval(async () => {
-      const peer = topologyPeer, stats = await peer.getStats();
-      if (generation !== window.prejoinGeneration || peer !== topologyPeer) return;
-      const inbound = [...stats.values()].filter(report => report.type === 'inbound-rtp' && report.kind === 'audio');
-      prejoinSamples.push(inbound.map(report => report.packetsReceived));
-      window.postMessage({channel:'cassini-control',type:'discover'}, '*');
-    }, 1000);
-  });
-  await page.waitForFunction(() => prejoinSamples.length >= 3 && discoveryEvidence.length >= 3);
-  return page.evaluate(() => ({ samples: prejoinSamples, evidence: discoveryEvidence.at(-1) }));
-}
 try {
   browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--allow-loopback-in-peer-connection', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   console.log('Chromium', browser.version());
-  // Connected pre-join topology: receive slots exist, local preview sends RTP,
-  // but no inbound audio report exists until the synthetic Join action below.
-  {
-    const context = await browser.newContext(), page = await context.newPage(), remote = await context.newPage();
-    await page.addInitScript({ path: path.join(root, 'extension/page-hook.js') });
-    await page.addInitScript(() => {
-      window.discoveryEvidence = [];
-      addEventListener('message', event => {
-        if (event.source === window && event.data?.channel === 'cassini-page' && event.data.type === 'discovery')
-          discoveryEvidence.push(event.data);
-      });
-    });
-    await page.goto(address); await remote.goto(address);
-    await connectReceiveSlots(page, remote, [[440], [660], [880]], { prejoin: true });
-    const prejoinPackets = [], prejoinErrors = [];
-    const waitForPackets = await start(page, prejoinPackets, prejoinErrors);
-    const before = await observePrejoin(page);
-    assert.equal(prejoinPackets.length, 0, 'connected empty receive slots open no native track');
-    assert.ok(before.samples.every(sample => sample.length === 0), 'pre-join receives no inbound audio RTP');
-    assert.equal(before.evidence.sourceCount, 3, 'only three receivers; preview sender excluded');
-    assert.equal(before.evidence.heard, false);
-    const joinedAt = await page.evaluate(() => Date.now() - fixtureOrigin);
-    await switchReceiveSlot(remote, 0, [440]);
-    await page.waitForFunction(() => discoveryEvidence.at(-1)?.heard === true);
-    const joined = await page.evaluate(() => discoveryEvidence.at(-1));
-    assert.equal(joined.sourceCount, 3);
-    results.push({ model: 'Pre-join receive slots then inbound RTP', status: 'passed',
-      chromium: browser.version(), prejoin: before, joined, liveProductTest: false });
-    await waitForPackets(() => prejoinPackets.some(packet => packet.type === 'track') &&
-      prejoinPackets.filter(packet => packet.type === 'track').every(track => pcm(prejoinPackets, track.id).length >= 24000));
-    assert.equal(prejoinPackets.filter(packet => packet.type === 'track').length, 1, 'only the packet-proven receiver opens');
-    assert.ok(prejoinPackets.find(packet => packet.type === 'audio').offsetMs >= joinedAt,
-      'first audio starts after joining');
-    console.log('PASS pre-join has no heard evidence; inbound audio sets the latch');
-    // Same document, new pre-join peers after leaving: old evidence must not
-    // auto-record the next lobby. No navigation/reload can reset the page hook.
-    await page.evaluate(async () => {
-      clearInterval(prejoinClock); ++window.prejoinGeneration;
-      topologyPeer.close(); await topologyPreview.audio.close();
-      window.rejoinStarted = performance.now(); discoveryEvidence.length = 0;
-    });
-    await remote.evaluate(async () => { topologyRemote.peer.close(); await topologyRemote.audio.close(); });
-    await connectReceiveSlots(page, remote, [[440], [660], [880]], {prejoin:true});
-    const rejoin = await observePrejoin(page);
-    assert.ok(rejoin.samples.every(sample => sample.length === 0));
-    assert.equal(rejoin.evidence.sourceCount,3);assert.equal(rejoin.evidence.heard,false);
-    const sameDocument = await page.evaluate(() => ({elapsedMs:performance.now()-rejoinStarted,
-      allPositiveUnheard:discoveryEvidence.filter(d=>d.sourceCount>0).every(d=>d.heard===false)}));
-    assert.equal(sameDocument.allPositiveUnheard,true);
-    await switchReceiveSlot(remote,0,[440]);
-    await page.waitForFunction(() => discoveryEvidence.at(-1)?.heard===true);
-    results.push({model:'Same-document leave and new pre-join',status:'passed',
-      chromium:browser.version(),prejoin:rejoin,sameDocument,joined:await page.evaluate(()=>discoveryEvidence.at(-1)),liveProductTest:false});
-    console.log('PASS same-document rejoin stays unheard until fresh inbound evidence');
-    await page.evaluate(() => window.postMessage({ channel:'cassini-control', type:'stop', token:'fixture' }, '*'));
-    await page.waitForFunction(() => fixtureStopped);
-    assert.deepEqual(prejoinErrors, []);
-
-    await context.close();
-  }
   for (const [name, frequencies] of [['Teams mixed receiver', [[440, 880]]], ['Meet three switching slots', [[440], [660], [880]]], ['Zoom PC-free path', null]]) {
     const context = await browser.newContext(), page = await context.newPage(), remote = await context.newPage();
     const packets = [], errors = []; currentPackets = packets;
@@ -185,7 +113,7 @@ try {
       await page.waitForFunction(() => zoomLikeAudio.audio.currentTime > 1);
       assert.equal(packets.length, 0, 'PC-free Web Audio exposes no invented WebRTC source; tab fallback is required');
     }
-    await page.evaluate(() => window.postMessage({ channel: 'cassini-control', type: 'stop', token: 'fixture' }, '*'));
+    await page.evaluate(() => fixturePort.postMessage({ type: 'stop', token: 'fixture' }));
     await page.waitForFunction(() => fixtureStopped);
     assert.deepEqual(errors, []);
     results.push({ model: name, status: 'passed', chromium: browser.version(), liveProductTest: false });

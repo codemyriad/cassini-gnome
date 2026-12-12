@@ -7,9 +7,9 @@ from threading import Event, Thread
 
 from gi.repository import Adw, GLib, Gtk
 
-from . import browser_service, companion, companion_bundle
+from . import companion, companion_bundle
 from .browser_connection import add_text, classify, state_text
-from .browser_health import can_reload, older, reload_tabs, setup_complete
+from .browser_health import older, setup_complete
 from .cairo_shadows import CairoShadows
 from .strings import text
 
@@ -40,7 +40,6 @@ class CompanionSetup(Adw.Dialog):
         self.browser_names = []
         self.connected = False
         self.complete = False
-        self.reload_error = None
         content = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
             spacing=20,
@@ -203,15 +202,6 @@ class CompanionSetup(Adw.Dialog):
         Thread(target=work, name="ct-companion", daemon=True).start()
         return True
 
-    def _snapshot(self):
-        target = browser_service.ensure_service(self.service_path, cancelled=self.cancelled)
-        with browser_service.connect(target, timeout=0.8) as connection, connection.makefile("rwb") as stream:
-            browser_service.send_packet(stream, dict(role="app", action="status"))
-            result = browser_service.read_packet(stream)
-            if result is None or result.get("error"):
-                raise OSError("Browser connection unavailable")
-            return result
-
     def poll(self):
         if self.closed:
             return GLib.SOURCE_REMOVE
@@ -222,8 +212,6 @@ class CompanionSetup(Adw.Dialog):
         elif self._guide_visible and not self._guide_attempted and self.future is None:
             self._guide_attempted = True
             self._submit(companion_bundle.prepare, "guide")
-        elif self.service_path is not None:
-            self._submit(self._snapshot, "status")
         self.render()
         return GLib.SOURCE_CONTINUE
 
@@ -236,9 +224,7 @@ class CompanionSetup(Adw.Dialog):
             return False
         try:
             value = future.result()
-            if action in ("status", "reload") and self.app.browser_connection:
-                self.app.browser_connection.observe(value)
-            elif action == "guide":
+            if action == "guide":
                 self.guide_folder = value
                 self.local_instructions.set_folder(value)
                 self.prepare_error = False
@@ -258,9 +244,7 @@ class CompanionSetup(Adw.Dialog):
             LOG.exception("Companion %s failed", action)
             if action in ("local", "guide"):
                 self.prepare_error = True
-            elif action == "reload":
-                self.reload_error = (*self._reload_target, " ".join(str(error).split())[:500])
-            elif action != "status":
+            else:
                 self.local_error = classify(error)
         self.render()
         if self.add_requested:
@@ -284,7 +268,6 @@ class CompanionSetup(Adw.Dialog):
             self.future is not None,
             self.app.browser_companion_available,
             self.prepare_error,
-            self.reload_error,
             self.prefer_local,
             self.guide_folder,
             companion_bundle.store_listing_public(),
@@ -369,14 +352,12 @@ class CompanionSetup(Adw.Dialog):
         while child := self.health_box.get_first_child():
             self.health_box.remove(child)
         self.health_rows = []
-        live_errors = set()
         for peer in state.get("peers", ()):
             diagnostic = peer["diagnostics"]
             unverified = not peer.get("automaticVerified", False)
             outdated = older(diagnostic.get("extensionVersion"), state.get("bundledVersion"))
             again = diagnostic.get("filesOk") is False or outdated or "multi-stream-v1" not in peer["capabilities"]
-            tabs = reload_tabs(peer)
-            if (unverified or again or tabs) and peer["browser"]:
+            if (unverified or again) and peer["browser"]:
                 self.health_box.append(Gtk.Label(label=peer["browser"], xalign=0, css_classes=["heading"]))
             if unverified:
                 self.health_box.append(
@@ -404,43 +385,7 @@ class CompanionSetup(Adw.Dialog):
                 )
                 repair.connect("clicked", lambda *_: self._add(local=True))
                 self.health_box.append(repair)
-            for tab in tabs:
-                line = Gtk.Box(spacing=12)
-                caption = Gtk.Label(label=text("setup.companion.reloadTab"), wrap=True, xalign=0, hexpand=True)
-                button = Gtk.Button(
-                    label=text("setup.companion.reloadTab.action"),
-                    valign=Gtk.Align.CENTER,
-                    sensitive=can_reload(peer, tab) and self.future is None,
-                )
-                button.connect(
-                    "clicked", lambda *_args, browser=peer["id"], tab_id=tab["tabId"]: self._reload_tab(browser, tab_id)
-                )
-                line.append(caption)
-                line.append(button)
-                self.health_box.append(line)
-                self.health_rows.append((peer["id"], tab["tabId"], caption, button))
-                key = peer["id"], tab["tabId"]
-                live_errors.add(key)
-                if self.reload_error and self.reload_error[:2] == key:
-                    self.health_box.append(
-                        Gtk.Label(label=self.reload_error[2], wrap=True, xalign=0, css_classes=["dim-label"])
-                    )
-        if self.reload_error and self.reload_error[:2] not in live_errors:
-            self.reload_error = None
         self.health_scroller.set_visible(self.health_box.get_first_child() is not None)
-
-    def _reload_tab(self, browser, tab):
-        if self.future is not None or self.closed:
-            return
-        self.reload_error = None
-        self._reload_target = browser, tab
-
-        def reload():
-            target = browser_service.ensure_service(self.service_path, cancelled=self.cancelled)
-            return browser_service.request("reload-tab", path=target, browserId=browser, tabId=tab)
-
-        self._submit(reload, "reload")
-        self.render()
 
     def discard(self):
         self.force_close()

@@ -56,9 +56,9 @@ test('popup record: Start asks the app, which records through its own command', 
     await optIn(app);
     const reply = rpc(app, { type: 'recordRequest', action: 'start', tabId: 2 });
     const ask = await asked(app);
-    assert.deepEqual(Object.keys(ask).sort(), ['action', 'callGeneration', 'pageState', 'requestId', 'tabId', 'title', 'type', 'url']);
+    assert.deepEqual(Object.keys(ask).sort(), ['action', 'callGeneration', 'documentGeneration', 'pageState', 'requestId', 'tabId', 'title', 'type', 'url']);
     assert.equal(ask.action, 'start'); assert.equal(ask.tabId, 2);
-    assert.equal(ask.callGeneration, app.api.callInfo(2).generation);
+    assert.equal(ask.callGeneration, app.api.activeCalls.get(2));
     assert.equal(app.audio.length, 0, 'the extension never starts native capture for the ask itself');
     const pending = await rpc(app, { type: 'status', tabId: 2 });
     assert.deepEqual(plain(pending.recordRequest), { action: 'start', state: 'pending' });
@@ -165,21 +165,15 @@ test('popup record: a disconnected or silent app fails the ask; it is never retr
   } finally { app.close(); }
 });
 
-test('popup record: Start carries browser-owned meeting metadata even when the verified inventory omits the tab', async () => {
+test('popup record: calls-v2 Start needs no opt-in and uses the published callId', async () => {
   const app = await setup();
   try {
     const control = app.api.appControl, port = control.port;
-    port.onMessage.emit({ type: 'configure', capabilities: ['call-signals-v1', 'verified-auto-admission-v1'] });
-    assert.equal(control.verifiedConfigured, true);
-    // The fixture frame was repaired (no document-start observer): D80.3 keeps it out of the verified inventory.
-    assert.deepEqual(plain((await app.api.meetings({ verified: true })).meetings), []);
-    await optIn(app);
+    port.onMessage.emit({type:'configure',capabilities:['calls-v2']});
     const reply = rpc(app, { type: 'recordRequest', action: 'start', tabId: 2 });
     const ask = await asked(app);
-    assert.equal(ask.title, 'Meeting B', 'the browser-owned title, never the page-reported one');
-    assert.equal(ask.url, 'https://meet.example/call');
-    assert.equal(ask.callGeneration, app.api.callInfo(2).generation);
-    assert.equal(ask.pageState, 'present');
+    assert.deepEqual(Object.keys(ask).sort(), ['action','callId','requestId','tabId','type']);
+    assert.equal(ask.callId, app.api.activeCalls.get(2));
     assert.equal(ask.captureId, undefined);
     port.onMessage.emit({ type: 'recordRequestResult', requestId: ask.requestId, ok: true });
     assert.equal((await reply).error, undefined);
@@ -275,15 +269,15 @@ test('popup record: a call change during publication refuses Start instead of mi
     control.snapshot = async options => { await new Promise(resolve => { release = resolve; }); return original(options); };
     control.publish();
     await until(() => release);
-    const before = app.api.callInfo(2).generation;
+    const before = app.api.activeCalls.get(2);
     const entered = waiting(control);
     const reply = rpc(app, { type: 'recordRequest', action: 'start', tabId: 2 });
     await entered;
     // The tab navigates to another call while the ask waits; its sources come back.
     app.tabs.set(2, { id: 2, title: 'Other meeting', url: 'https://meet.example/other' });
-    app.api.callChanged(2, 'https://meet.example/other');
+    app.chrome.webNavigation.onCommitted.emit({tabId:2,frameId:0,documentId:'next',url:'https://meet.example/other'});
     app.pages[0].onMessage.emit({ type: 'discovery', sourceCount: 3 });
-    assert.notEqual(app.api.callInfo(2).generation, before);
+    assert.notEqual(app.api.activeCalls.get(2), before);
     control.snapshot = original;
     const held = release; release = null; held();
     // Whichever comes first: a refusal (correct) or an ask naming a capture (the regression).
@@ -302,7 +296,7 @@ test('popup record: a Stop held behind publication stays bound to its capture an
   try {
     const control = app.api.appControl, port = control.port;
     await optIn(app);
-    const generation = app.api.callInfo(2).generation;
+    const generation = app.api.activeCalls.get(2);
     const startA = { type: 'command', requestId: 'app-a', action: 'start', tabId: 2, mode: 'tracks', independent: true, callGeneration: generation };
     assert.equal((await app.command(startA)).ok, true);
     const captureA = (await rpc(app, { type: 'status', tabId: 2 })).captureId;
@@ -445,5 +439,33 @@ test('popup record: settling a rejected app command and 10 s expiry both notify 
     assert.equal(timers.size, 1);
     app.chrome.tabs.onRemoved.emit(2);
     assert.equal(timers.size, 0, 'closing the tab cancels the expiry timer');
+  } finally { app.close(); }
+});
+
+test('accepted popup Stop stays visible until the app cancels a pending tab lookup', async () => {
+  const app = await setup();
+  let rejectLookup;
+  try {
+    await optIn(app);
+    const lookup = app.chrome.tabs.get;
+    app.chrome.tabs.get = () => {
+      app.chrome.tabs.get = lookup;
+      return new Promise((_, reject) => { rejectLookup = reject; });
+    };
+    const starting = app.command({type:'command', requestId:'start', action:'start', mode:'tracks', tabId:2, independent:true});
+    await until(() => rejectLookup);
+    const reply = rpc(app, {type:'recordRequest', action:'stop', tabId:2});
+    const ask = await asked(app);
+    app.ports[0].onMessage.emit({type:'recordRequestResult', requestId:ask.requestId, ok:true});
+    assert.equal((await reply).recordRequest.state, 'accepted');
+    const stopping = app.command({type:'command', requestId:'stop', action:'stop', tabId:2, independent:true});
+    const status = await rpc(app, {type:'status', tabId:2});
+    assert.equal(status.recordRequest, undefined);
+    assert.ok(status.stopping);
+    rejectLookup(Error('lookup interrupted'));
+    const result = await starting;
+    assert.equal(result.ok, false);
+    assert.equal(result.code, undefined);
+    assert.ok((await stopping).ok);
   } finally { app.close(); }
 });

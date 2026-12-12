@@ -1,14 +1,3 @@
-export function base64(buffer) {
-  const bytes = new Uint8Array(buffer);
-  let text = "";
-  // Convert bounded blocks: per-byte concatenation creates a string node for every
-  // PCM byte. Keep each call below engine argument limits, including large buffers.
-  for (let i = 0; i < bytes.length; i += 8192) {
-    text += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
-  }
-  return btoa(text);
-}
-
 async function bounded(promise, message, schedule = setTimeout, cancel = clearTimeout) {
   let timer;
   try {
@@ -512,7 +501,7 @@ async function captureOnce({ stream, id, label, labelSource, kind, origin, workl
       abort(new Error("A suspended source needs a new audio span."));
       return;
     }
-    const message = { type: "audio", id, sequence: sequence++, offsetMs, pcm: base64(pcm) };
+    const message = { type: "audio", id, sequence: sequence++, offsetMs, pcm };
     waiting.push({ message, frames });
     pump();
   }

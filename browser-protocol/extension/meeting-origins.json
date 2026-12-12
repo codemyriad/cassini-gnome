@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "note": "Built-in meeting sites (calls-v2, D-1441). The extension injects its call hook only into frames whose own URL matches one of these patterns or a site the user enabled. Chrome match-pattern subset: https only; host is exact, *.domain (the domain and its subdomains) or * (any host, allowed only with a path that is not /*); * in the path matches any characters. Updated only by an extension release; never fetched. Zoom Web is deliberately absent: its media is WASM/WebTransport, so a hook cannot see per-participant audio (GNOME records it through the PipeWire fallback).",
+  "sites": [
+    {"id": "nextcloud-talk", "service": "Nextcloud Talk", "matches": ["https://*/call/*", "https://*/index.php/call/*", "https://*/*/index.php/call/*"]},
+    {"id": "google-meet", "service": "Google Meet", "matches": ["https://meet.google.com/*"]},
+    {"id": "microsoft-teams", "service": "Microsoft Teams", "matches": ["https://teams.microsoft.com/*", "https://teams.live.com/*", "https://teams.cloud.microsoft/*"]},
+    {"id": "jitsi-meet", "service": "Jitsi Meet", "matches": ["https://meet.jit.si/*", "https://8x8.vc/*"]},
+    {"id": "whereby", "service": "Whereby", "matches": ["https://whereby.com/*", "https://*.whereby.com/*"]},
+    {"id": "webex", "service": "Webex", "matches": ["https://*.webex.com/*"]}
+  ]
+}

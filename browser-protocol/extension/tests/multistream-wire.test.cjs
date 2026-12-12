@@ -49,39 +49,6 @@ test('a stale capture stop does not cancel a newer pending start',async()=>{
   assert.equal((await app.command(command('current-stop','stop',{captureId:current}))).ok,true);
  }finally{release?.();app.close()}
 });
-test('a metadata lookup hiccup preserves the active row and marks its count unknown',async()=>{
- const app=await setup();
- try {
-  await app.command(command('start','start'));let rows=await app.api.meetings();assert.equal(rows.meetings[0].sourceCount,3);
-  const get=app.chrome.tabs.get;app.chrome.tabs.get=async id=>{if(id===2)throw Error('generated tab metadata hiccup');return get(id)};
-  rows=await app.api.meetings();assert.equal(rows.meetings.length,1);assert.equal(rows.meetings[0].tabId,2);
-  assert.equal(rows.meetings[0].sourceCount,3);assert.equal(rows.meetings[0].sourceCountKnown,false);
-  app.chrome.tabs.get=get;await app.command(command('stop','stop'));
- }finally{app.close()}
-});
-
-test('call address change retires A, publishes a new generation, and rejects late A commands',async()=>{
- const app=await setup(3,{},['source-outcomes-v1']);
- try {
-  await app.command(command('start-A','start',{keepOnNavigation:true}));
-  const old=app.api.controlStatus().sessions[0],port=app.audio[0];
-  const page=app.pages[0],post=page.postMessage;let release;
-  page.postMessage=function(message){if(message.type==='stop')release=()=>this.onMessage.emit({type:'stopped'});else post.call(this,message)};
-  app.chrome.tabs.onUpdated.emit(2,{url:'https://meet.example/call-B'});
-  await until(()=>release);assert.equal(app.api.controlStatus().sessions[0].stopping,true);
-  const refused=await packet(app,{type:'audio',id:'old-span',sequence:0,offsetMs:0,pcm:'AAA='},1);
-  assert.equal(refused.scope,'source');assert.ok(!port.sent.some(p=>p.type==='audio'));
-  const lateSource=await packet(app,{type:'sources',discoveredSources:[{sourceTrackId:'late-A',kind:'remote',failed:true}]},2);
-  assert.equal(lateSource.code,'callChanged');assert.deepEqual(Array.from(app.api.controlStatus().sessions[0].failedSources),[]);
-  release();await until(()=>port.closed);
-  const stop=port.sent.find(p=>p.type==='stop');assert.equal(stop.reason,'callEnded');assert.equal(stop.captureId,old.captureId);
-  app.tabs.get(2).url='https://meet.example/call-B';app.pages[0].onMessage.emit({type:'discovery',sourceCount:1,heard:true});
-  const row=(await app.api.meetings()).meetings[0];assert.notEqual(row.callGeneration,old.callGeneration);
-  assert.equal((await app.command(command('stale-A','start',{callGeneration:old.callGeneration}))).ok,false);
-  assert.equal(app.audio.length,1);
- }finally{app.close()}
-});
-
 test('live source batches retain 257 never-opened sources and Stop waits for their native ACK',async()=>{
  const app=await setup(3,{},['source-outcomes-v1']);let release;
  try{
@@ -174,31 +141,6 @@ test('two frames cannot concurrently forward a 65th native track and refusal rel
  }finally{release?.();app.close()}
 });
 
-for(const order of ['browser-first','hook-first'])test(`SPA generation changes exactly once (${order}), rejects late A evidence, and child changes cannot stop B`,async()=>{
- const app=await setup(3,{},['source-outcomes-v1']);
- const discover=(port,generation,count=1)=>port.onMessage.emit({type:'discovery',sourceCount:count,heard:count>0,documentGeneration:'document',callGeneration:generation});
- try{
-  const page=app.pages[0];discover(page,'A');await app.command(command('start-A','start'));
-  const before=app.api.controlStatus().sessions[0].callGeneration;
-  app.tabs.get(2).url='https://meet.example/B';
-  if(order==='browser-first'){
-   app.chrome.tabs.onUpdated.emit(2,{url:'https://meet.example/B'});
-   const once=app.api.callInfo(2).generation;
-   discover(page,'A');assert.equal([...app.api.frames].find(f=>f.tabId===2&&f.frameId===0).heard,false,'in-flight A cannot vote under B');
-   discover(page,'B');assert.equal((await app.api.meetings()).meetings[0].callGeneration,once);
-  }else{discover(page,'B');const once=(await app.api.meetings()).meetings[0].callGeneration;await until(()=>app.audio[0].closed);app.chrome.tabs.onUpdated.emit(2,{url:'https://meet.example/B'});assert.equal((await app.api.meetings()).meetings[0].callGeneration,once)}
-  const observed=(await app.api.meetings()).meetings[0];assert.equal(observed.heard,true);assert.equal(observed.sourceCount,1);
-  await until(()=>app.audio[0].closed);
-  discover(page,'B');const generation=(await app.api.meetings()).meetings[0].callGeneration;assert.notEqual(generation,before);
-  await app.command(command('start-B','start',{callGeneration:generation}));
-  discover(page,'B');assert.equal(app.audio[1].closed,false,'a late matching hook notification cannot stop B');
-  assert.equal(app.api.controlStatus().sessions[0].callGeneration,generation);
-  const child=app.frame(2,1,1);discover(child,'child-A');discover(child,'child-B');
-  assert.equal(app.audio[1].closed,false);assert.equal(app.api.controlStatus().sessions[0].callGeneration,generation);
-  await app.command(command('stop-B','stop'));
- }finally{app.close()}
-});
-
 test('a recovered transient retry does not send a false interrupted problem at Stop',async()=>{
  const app=await setup(3,{},['source-outcomes-v1']);
  try{
@@ -262,41 +204,6 @@ test('a refused in-flight source update cannot prevent the final native Stop',as
   assert.equal(port.sent.some(p=>p.type==='stop'),true);assert.equal(port.closed,true);
  }finally{release?.();app.close()}
 });
-
-for(const order of ['browser-first','hook-first'])test(`idle SPA boundary and early B Start stay fenced once (${order})`,async()=>{
- const app=await setup(3,{},['source-outcomes-v1']);
- const discover=generation=>app.pages[0].onMessage.emit({type:'discovery',sourceCount:1,heard:true,documentGeneration:'doc',callGeneration:generation});
- try{
-  discover('A');await app.api.meetings();app.tabs.get(2).url='https://meet.example/B';
-  if(order==='browser-first')app.chrome.tabs.onUpdated.emit(2,{url:'https://meet.example/B'});else discover('B');
-  const generation=app.api.callInfo(2).generation;
-  if(order==='browser-first'){
-   assert.equal((await app.command(command('before-inventory','start',{callGeneration:generation}))).ok,false);
-   assert.equal(app.audio.length,0);discover('B');
-  }
-  assert.equal((await app.command(command('start-B','start',{callGeneration:generation}))).ok,true);
-  if(order==='browser-first')discover('B');else app.chrome.tabs.onUpdated.emit(2,{url:'https://meet.example/B'});
-  assert.equal(app.api.callInfo(2).generation,generation);assert.equal(app.audio[0].closed,false);
-  const row=(await app.api.meetings()).meetings[0];assert.equal(row.heard,true);assert.equal(row.sourceCount,1);
-  await app.command(command('stop-B','stop'));
- }finally{app.close()}
-});
-
-test('B to C rotates while A Stop is draining, without a second Stop or stale B evidence',async()=>{
- const app=await setup(3,{},['source-outcomes-v1']);let release;
- const page=app.pages[0],discover=generation=>page.onMessage.emit({type:'discovery',sourceCount:1,heard:true,documentGeneration:'doc',callGeneration:generation});
- try{
-  discover('A');await app.command(command('start-A','start'));const post=page.postMessage;
-  page.postMessage=function(p){if(p.type==='stop'){this.sent.push(p);release=()=>this.onMessage.emit({type:'stopped'})}else post.call(this,p)};
-  app.tabs.get(2).url='https://meet.example/B';app.chrome.tabs.onUpdated.emit(2,{url:'https://meet.example/B'});discover('B');await until(()=>release);
-  const B=app.api.callInfo(2).generation;
-  app.tabs.get(2).url='https://meet.example/C';discover('C');const C=app.api.callInfo(2).generation;assert.notEqual(C,B);
-  app.chrome.tabs.onUpdated.emit(2,{url:'https://meet.example/C'});discover('B');assert.equal(app.api.callInfo(2).generation,C);
-  const row=(await app.api.meetings()).meetings[0];assert.equal(row.sourceCount,1);assert.equal(row.heard,true);
-  assert.equal(page.sent.filter(p=>p.type==='stop').length,1);release();await until(()=>app.audio[0].closed);
- }finally{release?.();app.close()}
-});
-
 
 test('whole-tab warnings preserve a source-specific readiness error until that source recovers',async()=>{
  const app=await setup(3,{},['source-outcomes-v1']);
@@ -384,25 +291,25 @@ test('the background stamps each span with its frame\'s main document and replac
  try{
   await app.command(command('start','start',{keepOnNavigation:true}));const main=app.pages[0];
   assert.equal((await sendFrom(main,track('unknown',{documentGeneration:'spoofed'}),0)).error,undefined);
-  assert.equal('documentGeneration' in declared('unknown'),false,'no generation is known yet, and the page value is dropped');
-  main.onMessage.emit({type:'discovery',sourceCount:3,documentGeneration:'doc-main',callGeneration:'0'});
+  assert.equal(declared('unknown').documentGeneration,'document-2-0','no generation is known yet, and the page value is dropped');
+  main.onMessage.emit({type:'discovery',sourceCount:3,documentGeneration:'document-2-0',callGeneration:'0'});
   await sendFrom(main,track('main',{documentGeneration:'spoofed'}),1);
-  assert.equal(declared('main').documentGeneration,'doc-main');
+  assert.equal(declared('main').documentGeneration,'document-2-0');
   assert.deepEqual([declared('main').clockMethod,declared('main').clockUncertaintyMs],['roundTrip',9],'clock facts pass through');
   const sub=app.frame(2,1,7);await until(()=>sub.sent.some(m=>m.type==='start'));
   sub.onMessage.emit({type:'discovery',sourceCount:1,documentGeneration:'doc-iframe',callGeneration:'0'});
   await sendFrom(sub,track('sub',{documentGeneration:'doc-iframe'}),2);
-  assert.equal(declared('sub').documentGeneration,'doc-main','a subframe span carries its main document');
+  assert.equal(declared('sub').documentGeneration,'document-2-0','a subframe span carries its main document');
   // R78: a late span of the departing document still names that document.
   app.chrome.tabs.onUpdated.emit(2,{status:'loading'});
   await sendFrom(main,track('late'),3);await sendFrom(sub,track('late-sub'),4);
-  assert.deepEqual([declared('late').documentGeneration,declared('late-sub').documentGeneration],['doc-main','doc-main']);
+  assert.deepEqual([declared('late').documentGeneration,declared('late-sub').documentGeneration],['document-2-0','document-2-0']);
   await app.command(command('stop','stop'));
  }finally{app.close()}
  const tab=await setup(3,{},['source-outcomes-v1']);let opened=false;
  const offscreen=packet=>new Promise(resolve=>tab.chrome.runtime.onMessage.emit({target:'background',type:'packet',packet},{id:'extension',url:'chrome-extension://extension/offscreen.html'},resolve));
  try{
-  tab.pages[0].onMessage.emit({type:'discovery',sourceCount:3,documentGeneration:'doc-main',callGeneration:'0'});
+  tab.pages[0].onMessage.emit({type:'discovery',sourceCount:3,documentGeneration:'document-2-0',callGeneration:'0'});
   tab.chrome.tabCapture.getMediaStreamId=async()=>'granted';tab.chrome.offscreen.createDocument=async()=>{opened=true};
   tab.chrome.offscreen.closeDocument=async()=>{opened=false};tab.chrome.runtime.getContexts=async()=>opened?[{}]:[];
   tab.chrome.runtime.sendMessage=async()=>({});
@@ -425,43 +332,25 @@ test('a departing subframe keeps naming the main document it was discovered unde
   try{
    await app.command(command('start','start',{keepOnNavigation:true}));const main=app.pages[0];
    const sub=app.frame(2,1,7);await until(()=>sub.sent.some(m=>m.type==='start'));
-   const report=()=>main.onMessage.emit({type:'discovery',sourceCount:3,documentGeneration:'doc-1',callGeneration:'0'});
+   const report=()=>main.onMessage.emit({type:'discovery',sourceCount:3,documentGeneration:'document-2-0',callGeneration:'0'});
    if(!early)report();
    sub.onMessage.emit({type:'discovery',sourceCount:1,documentGeneration:'doc-iframe',callGeneration:'0'});
    if(early)report();
    await sendFrom(sub,track('sub-early'),1);
-   assert.equal(declared('sub-early').documentGeneration,'doc-1',`early=${early}`);
+   assert.equal(declared('sub-early').documentGeneration,'document-2-0',`early=${early}`);
    // The main document navigates: the next one reports before the old ports close.
    main.onMessage.emit({type:'pageState',state:'navigating'});
-   const next=app.frame(2,3,0);
+   const next=app.frame(2,3,0,"doc-2");
    next.onMessage.emit({type:'discovery',sourceCount:3,documentGeneration:'doc-2',callGeneration:'0'});
    main.onDisconnect.emit();
    await until(()=>app.api.status().documentGeneration==='doc-2');
    // The old subframe's queued discovery and late span still arrive.
    sub.onMessage.emit({type:'discovery',sourceCount:1,documentGeneration:'doc-iframe',callGeneration:'0'});
    await sendFrom(sub,track('sub-late'),2);await sendFrom(next,track('next'),3);
-   assert.deepEqual([declared('sub-late').documentGeneration,declared('next').documentGeneration],['doc-1','doc-2'],`early=${early}`);
+   assert.deepEqual([declared('sub-late').documentGeneration,declared('next').documentGeneration],['document-2-0','doc-2'],`early=${early}`);
   }finally{app.close()}
  }
 });
-
-test('a generation status reports is the generation its spans carry, counted in UTF-8 bytes',async()=>{
- const app=await setup(3,{},['source-outcomes-v1']);
- try{
-  await app.command(command('start','start',{keepOnNavigation:true}));
-  // 150 characters, 300 UTF-8 bytes: too long for documentGeneration everywhere.
-  app.pages[0].onMessage.emit({type:'discovery',sourceCount:3,documentGeneration:'\u00e9'.repeat(150),callGeneration:'0'});
-  assert.equal((await packet(app,{type:'track',id:'wide',kind:'remote',sampleRate:48000,channels:1},1)).error,undefined);
-  const track=app.audio[0].sent.find(p=>p.type==='track'&&p.id==='wide');
-  assert.equal(app.api.status().documentGeneration,track.documentGeneration);
-  assert.equal(track.documentGeneration,undefined);
-  app.pages[0].onMessage.emit({type:'discovery',sourceCount:3,documentGeneration:'\u00e9'.repeat(100),callGeneration:'0'});
-  await packet(app,{type:'track',id:'fits',kind:'remote',sampleRate:48000,channels:1},2);
-  assert.equal(app.audio[0].sent.find(p=>p.type==='track'&&p.id==='fits').documentGeneration,'\u00e9'.repeat(100));
-  assert.equal(app.api.status().documentGeneration,'\u00e9'.repeat(100));
- }finally{app.close()}
-});
-
 
 test('DOM provenance reaches source records and tracks; reserved provenance is refused',async()=>{
  const app=await setup(3,{},['source-outcomes-v1']);

@@ -2,8 +2,7 @@
 """D-1406: an incompatible browser service is a status (brokerStale), logged once, never replaced."""
 
 import logging
-import threading
-from concurrent.futures import Future
+from types import SimpleNamespace
 
 import pytest
 
@@ -42,42 +41,50 @@ def test_a_setup_failure_keeps_its_retry_over_broker_stale():
     assert connection.snapshot()["phase"] == "failed"
 
 
-def watch():
+def run_watch(monkeypatch, outcomes):
+    """Drive BrowserWatch's real reconnect loop through `outcomes`: an exception
+    is a failed link, anything else one that a compatible service accepted."""
     pytest.importorskip("gi")
     from cassini_talk import browser_watch
 
     instance = object.__new__(browser_watch.BrowserWatch)
-    instance.closed, instance.lock, instance.lease, instance.future = threading.Event(), threading.Lock(), None, None
-    instance._profiles = instance._delivered_profiles = None
+    remaining = list(outcomes)
+    done = []  # The watch closes during the backoff after the last outcome.
+    instance.closed = SimpleNamespace(is_set=lambda: bool(done), wait=lambda _s: remaining or done.append(True))
     instance.calls = []
-    instance.unanswered = lambda at: instance.calls.append(("unanswered", at))
-    instance.absent = lambda at: instance.calls.append(("absent", at))
-    instance.incompatible = lambda at: instance.calls.append(("incompatible", at))
-    instance.changed = lambda value, at: instance.calls.append(("changed", at))
+    instance.absent = lambda: instance.calls.append("absent")
+    instance.incompatible = lambda: instance.calls.append("incompatible")
+    instance._failure = None
+    instance.snapshot = {}
+
+    def follow():
+        outcome = remaining.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        instance._answered()
+        instance.calls.append("followed")
+
+    instance._follow = follow
+    monkeypatch.setattr(browser_watch.GLib, "idle_add", lambda callback, *args: callback(*args))
+    instance._run()
     return browser_watch, instance
 
 
-def deliver(instance, at, value=None, error=None):
-    future = Future()
-    future.set_result((at, value, error))
-    instance.future = future
-    instance._received(future)
-
-
-def test_watch_logs_a_missing_refused_or_incompatible_service_once_per_change(caplog):
-    browser_watch, instance = watch()
-    with caplog.at_level(logging.DEBUG, logger=browser_watch.LOG.name):
-        for at in range(10):
-            deliver(instance, float(at), error=ConnectionRefusedError("refused"))
-        for at in range(10, 20):
-            deliver(instance, float(at), error=BrokerIncompatible(4))
-        for at in range(20, 30):
-            deliver(instance, float(at), error=OSError("Browser inventory unavailable"))
-        deliver(instance, 30.0, value=dict(statuses=[]))
-        deliver(instance, 31.0, error=FileNotFoundError("gone"))
+def test_watch_logs_a_missing_refused_or_incompatible_service_once_per_change(monkeypatch, caplog):
+    outcomes = [
+        *(ConnectionRefusedError("refused") for _ in range(10)),
+        *(BrokerIncompatible(4) for _ in range(10)),
+        *(OSError("Application browser connection unavailable") for _ in range(10)),
+        None,
+        FileNotFoundError("gone"),
+    ]
+    with caplog.at_level(logging.DEBUG, logger="cassini_talk.browser_watch"):
+        browser_watch, instance = run_watch(monkeypatch, outcomes)
     logged = [r for r in caplog.records if r.name == browser_watch.LOG.name and r.levelno > logging.DEBUG]
     assert len(logged) == 5, [r.getMessage() for r in logged]
-    assert sum(r.exc_info is not None for r in logged) == 1, "One traceback, not one per poll"
-    assert instance.calls[:10] == [("absent", float(at)) for at in range(10)]
-    assert instance.calls[10:12] == [("incompatible", 10.0), ("unanswered", 10.0)]
-    assert ("changed", 30.0) in instance.calls and instance.calls[-1] == ("absent", 31.0)
+    assert sum(r.exc_info is not None for r in logged) == 1, "One traceback, not one per reconnect"
+    assert instance.calls[:10] == ["absent"] * 10
+    assert instance.calls[10:30] == ["absent", "incompatible"] * 10, "An incompatible service is brokerStale"
+    assert instance.calls[30:40] == ["absent"] * 10
+    assert "followed" in instance.calls and instance.calls[-1] == "absent"
+    assert "incompatible" not in instance.calls[40:]

@@ -23,7 +23,6 @@ import pytest
 
 from cassini_talk import browser_service
 from cassini_talk.broker_lifecycle import PROTOCOL, BrokerIncompatible
-from cassini_talk.browser_audio_proxy import BrowserAudioProxy
 
 ROOT = Path(__file__).resolve().parents[1]
 BOUND = 8
@@ -94,7 +93,13 @@ def close_broker(path):
             os.waitpid(status["identity"]["pid"], os.WNOHANG)
 
 
-def test_running_broker_is_reused_and_audio_ready_carries_its_identity(private):
+def stop_broker(service, thread):
+    service.close()
+    thread.join(BOUND)
+    assert not thread.is_alive(), "The test broker did not exit"
+
+
+def test_running_broker_is_reused_and_the_app_link_reports_its_protocol(private):
     try:
         browser_service.ensure_service(private)
         first = browser_service.request(path=private)
@@ -103,8 +108,9 @@ def test_running_broker_is_reused_and_audio_ready_carries_its_identity(private):
         assert first["identity"]["startedAt"] <= time.time_ns() // 1_000_000
         browser_service.ensure_service(private)
         assert browser_service.request(path=private)["identity"] == first["identity"]
-        with contextlib.closing(BrowserAudioProxy(path=private)) as proxy:
-            assert proxy.identity == first["identity"]
+        with browser_service.connect(private) as link, link.makefile("rwb") as stream:
+            browser_service.send_packet(stream, dict(role="application", active=False, generation=1))
+            assert browser_service.read_packet(stream) == dict(ready=True, protocol=PROTOCOL)
     finally:
         close_broker(private)
 
@@ -203,9 +209,7 @@ def test_a_recording_protocol_2_broker_is_kept_and_reported_incompatible(private
 @pytest.mark.parametrize("protocol", [3, 4])
 def test_a_protocol_3_broker_of_another_build_is_kept_and_refuses_shutdown(private, monkeypatch, protocol):
     """D-1406 rules 2 and 3: neither another build nor another protocol lets a client end it."""
-    from broker_fixture import stop_broker
-
-    service = browser_service.BrowserService(private.with_suffix(".json"), notifier=lambda *_: None)
+    service = browser_service.BrowserService(private.with_suffix(".json"))
     service.identity.update(version="other", buildId="f" * 64, moduleRoot="/another/installation")
     path, ready = private, threading.Event()
     if protocol != PROTOCOL:
@@ -227,88 +231,56 @@ def test_a_protocol_3_broker_of_another_build_is_kept_and_refuses_shutdown(priva
         assert thread.is_alive() and not service.closed.is_set()
         assert browser_service.request(path=path)["identity"]["buildId"] == "f" * 64
     finally:
-        stop_broker(service, thread, path)
+        stop_broker(service, thread)
 
 
 def test_sigterm_finalizes_capture_and_removes_the_socket(private):
-    control = stream = None
+    from browser_fixture import Audio, Companion, start_packet
+
+    companion = audio = None
     try:
         browser_service.ensure_service(private)
         identity = browser_service.request(path=private)["identity"]
-        control = browser_service.connect(private)
-        stream = control.makefile("rwb")
-        browser_service.send_packet(stream, dict(role="extension"))
-        hello = dict(type="hello", version=1, capabilities=["independent-sessions-v1", "call-signals-v1"])
-        browser_service.send_packet(stream, hello)
-        assert browser_service.read_packet(stream)["type"] == "configure"
-        browser_service.send_packet(
-            stream,
-            dict(
-                type="meetings",
-                meetings=[
-                    dict(
-                        tabId=2,
-                        title="Synthetic manual writer",
-                        url="https://fixture.invalid/manual",
-                        sourceCount=1,
-                        pageState="present",
-                    )
-                ],
-            ),
-        )
-        browser_service.send_packet(stream, dict(type="status", recording=False))
-        # A second configure reply is an ordered barrier after the inventory.
-        browser_service.send_packet(stream, hello)
-        assert browser_service.read_packet(stream)["type"] == "configure"
+        companion = Companion(private, answer=False)
+        companion.meeting(2, title="Synthetic manual writer")
+        meeting = f"{browser_service.request(path=private)['meetings'][0]['id']}"
         with ThreadPoolExecutor(1) as executor:
-            asking = executor.submit(browser_service.request, "start-all", path=private, microphone=False)
-            command = browser_service.read_packet(stream)
+            asking = executor.submit(browser_service.request, "start", path=private, id=meeting)
+            deadline = time.monotonic() + BOUND
+            while not companion.commands and time.monotonic() < deadline:
+                time.sleep(0.01)
+            command = companion.commands[0]
             assert command["action"] == "start"
-            browser_service.send_packet(
-                stream, dict(type="result", requestId=command["requestId"], ok=True, status=dict(recording=False))
-            )
-            assert asking.result(BOUND)["attempted"] == 1
-        proxy = BrowserAudioProxy(path=private)
+            audio = Audio(private, start_packet("generated", request_id=command["requestId"], microphone=False))
+            companion.send(dict(type="result", requestId=command["requestId"], ok=True))
+            assert "error" not in asking.result(BOUND)
+        directory = Path(audio.started["path"])
+        audio.send(dict(type="track", id="wire", kind="remote", label="Generated", sampleRate=48000, channels=1))
+        audio.send(dict(type="audio", id="wire", sequence=0, offsetMs=0, pcm=base64.b64encode(bytes(960)).decode()))
+        descriptor = os.pidfd_open(identity["pid"])
         try:
-            result = proxy.handle(
-                dict(
-                    type="start",
-                    version=1,
-                    independent=True,
-                    captureId="generated",
-                    requestId=command["requestId"],
-                    timelineOriginMs=time.time_ns() // 1_000_000,
-                    microphone=False,
-                )
-            )
-            directory = Path(result["path"])
-            proxy.handle(dict(type="track", id="wire", kind="remote", label="Generated", sampleRate=48000, channels=1))
-            proxy.handle(
-                dict(type="audio", id="wire", sequence=0, offsetMs=0, pcm=base64.b64encode(bytes(960)).decode())
-            )
-            descriptor = os.pidfd_open(identity["pid"])
-            try:
-                signal.pidfd_send_signal(descriptor, signal.SIGTERM)
-                readable(descriptor)
-            finally:
-                os.close(descriptor)
-            with contextlib.suppress(ChildProcessError):
-                os.waitpid(identity["pid"], 0)
-            assert not private.exists()
-            saved = json.loads((directory / "session.json").read_text())
-            assert saved["problem"] == "Recording service closed" and saved["tracks"][0]["frames"] == 480
+            signal.pidfd_send_signal(descriptor, signal.SIGTERM)
+            readable(descriptor)
         finally:
-            proxy.close()
+            os.close(descriptor)
+        with contextlib.suppress(ChildProcessError):
+            os.waitpid(identity["pid"], 0)
+        assert not private.exists()
+        saved = json.loads((directory / "session.json").read_text())
+        assert saved["problem"] == "Recording service closed" and saved["tracks"][0]["frames"] == 480
     finally:
-        if stream is not None:
-            stream.close()
-        if control is not None:
-            control.close()
+        for link in (audio, companion):
+            if link is not None:
+                link.close()
         close_broker(private)
 
 
 @pytest.mark.parametrize("protocol", [None, 2, 3, 4])
-def test_audio_proxy_uses_any_compatible_broker_and_refuses_another_protocol(private, protocol):
+def test_the_app_link_uses_any_compatible_broker_and_refuses_another_protocol(private, protocol):
+    """The app's one link (BrowserWatch) checks one integer protocol, never the build (D-1406)."""
+    pytest.importorskip("gi")
+    from cassini_talk.browser_watch import BrowserWatch
+
     ready = threading.Event()
     errors = []
     identity = dict(app="cassini-talk", version="older", buildId="older", moduleRoot="/older")
@@ -321,25 +293,30 @@ def test_audio_proxy_uses_any_compatible_broker_and_refuses_another_protocol(pri
                 ready.set()
                 connection, _ = server.accept()
                 with connection, connection.makefile("rwb") as stream:
-                    assert browser_service.read_packet(stream) == dict(role="audio")
+                    assert browser_service.read_packet(stream)["role"] == "application"
                     packet = dict(ready=True, identity=identity)
                     if protocol is not None:
                         packet["protocol"] = protocol
                     browser_service.send_packet(stream, packet)
-                    assert stream.read() == b""
+                    if protocol == PROTOCOL:
+                        return  # A compatible link: it ends when the service leaves.
+                    assert stream.read() == b"", "An incompatible service is left alone"
         except Exception as error:
             errors.append(error)
 
     thread = threading.Thread(target=serve, daemon=True)
     thread.start()
     assert ready.wait(BOUND)
+    watch = object.__new__(BrowserWatch)
+    watch.path, watch.closed, watch.lock = private, threading.Event(), threading.Lock()
+    watch.connection, watch.active, watch.generation = None, True, 1
     try:
         if protocol == PROTOCOL:
-            with contextlib.closing(BrowserAudioProxy(path=private)) as proxy:
-                assert proxy.identity == identity
+            watch._follow()  # Accepted; returns once the service closes the link.
         else:
-            with pytest.raises(BrokerIncompatible):
-                BrowserAudioProxy(path=private)
+            with pytest.raises(BrokerIncompatible) as raised:
+                watch._follow()
+            assert raised.value.protocol == protocol
     finally:
         thread.join(BOUND)
     assert not thread.is_alive() and not errors, errors
@@ -409,8 +386,6 @@ def self_updating(private, monkeypatch, changed):
     the busy answer of every self-update decision serve() takes (under the
     lock, right before it would close). Tests wait on these instead of sleeping.
     """
-    from broker_fixture import stop_broker
-
     from cassini_talk import broker_identity
 
     checks, decisions = queue.Queue(), queue.Queue()
@@ -421,23 +396,24 @@ def self_updating(private, monkeypatch, changed):
         return result
 
     monkeypatch.setattr(broker_identity, "installation_changed", check)
-    service = browser_service.BrowserService(private.with_suffix(".json"), notifier=lambda *_: None)
-    busy = service._busy_locked
+    service = browser_service.BrowserService(private.with_suffix(".json"))
+    busy = service.busy
+    ready = threading.Event()
+    thread = threading.Thread(target=service.serve, args=(private, ready), kwargs=dict(self_check=0.01), daemon=True)
 
     def deciding():
         result = busy()
-        decisions.put(result)
+        if threading.current_thread() is thread:  # serve()'s decision, not a status reply
+            decisions.put(result)
         return result
 
-    service._busy_locked = deciding
-    ready = threading.Event()
-    thread = threading.Thread(target=service.serve, args=(private, ready), kwargs=dict(self_check=0.01), daemon=True)
+    service.busy = deciding
     thread.start()
     assert ready.wait(BOUND)
     try:
         yield service, thread, checks, decisions
     finally:
-        stop_broker(service, thread, private)
+        stop_broker(service, thread)
 
 
 def test_the_broker_exits_once_idle_after_its_own_installation_changed(private, monkeypatch):
@@ -450,11 +426,15 @@ def test_the_broker_exits_once_idle_after_its_own_installation_changed(private, 
         thread.join(BOUND)
         assert not thread.is_alive() and service.closed.is_set() and not private.exists()
         assert decisions.get_nowait() is False, "It closed through the idle decision"
-        with pytest.raises(ValueError, match="cancelled"):
-            service.start_all()
+        # A Start that takes the lock after that decision starts nothing.
+        service.registry.start_fallback = lambda *_a, **_k: pytest.fail("Started a recording while closing")
+        with pytest.raises(ValueError, match="closing"):
+            service._start_browser(("browser", 2), False, None)
+        service._start_fallback()
+        assert not service.pending_starts and not service._fallback_starts
 
 
-@pytest.mark.parametrize("activity", ["capture", "group", "pending", "scheduled", "stopping"])
+@pytest.mark.parametrize("activity", ["capture", "group", "pending", "fallback"])
 def test_the_self_update_waits_for_inflight_recording_operations(private, monkeypatch, activity):
     from types import SimpleNamespace as Capture
 
@@ -464,13 +444,11 @@ def test_the_self_update_waits_for_inflight_recording_operations(private, monkey
             if activity == "capture":
                 service.captures["opening"] = Capture(finished=False, directory=None)
             elif activity == "group":
-                service._record_groups["generated"] = threading.Event()
+                service.groups["generated"] = dict(cancelled=False)
             elif activity == "pending":
-                service._pending_calls["generated"] = object()
-            elif activity == "scheduled":
-                service._scheduled_calls.add("generated")
+                service.pending_starts[("browser", 2)] = dict(automatic=True, cancelled=False)
             else:
-                service._stopping_all.set()
+                service._fallback_starts += 1
         changed.set()
         # Barrier: serve() noticed the change and took its shutdown decision
         # while the in-flight state was present, and chose to stay up.
@@ -478,9 +456,8 @@ def test_the_self_update_waits_for_inflight_recording_operations(private, monkey
         assert thread.is_alive() and not service.closed.is_set()
         with service.lock:
             service.captures.clear()
-            service._record_groups.clear()
-            service._pending_calls.clear()
-            service._scheduled_calls.clear()
-            service._stopping_all.clear()
+            service.groups.clear()
+            service.pending_starts.clear()
+            service._fallback_starts = 0
         thread.join(BOUND)
         assert not thread.is_alive() and service.closed.is_set()

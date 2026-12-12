@@ -63,6 +63,8 @@ class Header(html.parser.HTMLParser):
             self.inside += 1
         if self.inside and tag == 'img':
             self.images.append(attrs)
+        if tag in ('img', 'input'):
+            return  # Void elements cannot own text following them.
         if self.inside and tag == 'h1':
             self.current, self.h1 = 'h1', ''
         if attrs.get('id') or attrs.get('class'):
@@ -209,6 +211,9 @@ class SharedCopy(unittest.TestCase):
 
     def test_subtitle_is_the_catalog_name_for_the_companion(self):
         self.assertEqual(self.header.text['subtitle'], CATALOG['settings.tab.browserCompanion']['en'])
+
+    def test_detect_site_label_matches_the_catalog(self):
+        self.assertEqual(self.header.text['detect-site-label'].strip(), CATALOG['companion.detectCallsOnSite']['en'])
 
     def test_privacy_promise_is_the_companion_line_verbatim(self):
         entry = CATALOG['companion.privacy']

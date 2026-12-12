@@ -1,9 +1,10 @@
-// Real Chromium + native messaging + WebRTC. No microphone, network service,
+// Real Chromium + native messaging + the browser service + WebRTC. No microphone, network service,
 // page hooks, audio packets, or native protocol are mocked.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawn} from 'node:child_process';
+import {createWriteStream} from 'node:fs';
 import {createServer} from 'node:http';
-import {mkdtemp, mkdir, readFile, writeFile, chmod, rm} from 'node:fs/promises';
+import {access, mkdtemp, mkdir, readFile, writeFile, chmod, rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -18,7 +19,7 @@ const profile = await mkdtemp(path.join(os.tmpdir(), 'cassini-chromium-'));
 const fixture = await readFile(path.join(root, 'tests/recording/fixture.html'));
 const server = createServer((req,res) => {res.setHeader('Content-Type','text/html');res.end(fixture);});
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-let context;
+let context, service;
 const evidence = {scenarios: [], errors: [], console: []};
 const sessions = new Set();
 function wav(buffer, finalized) {
@@ -71,23 +72,39 @@ try {
   const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   worker.on('console',msg=>evidence.console.push({source:'worker',text:msg.text()}));
   const id=new URL(worker.url()).host;
-  const shim=path.join(profile,'host.py');
-  await writeFile(shim,`#!/usr/bin/python3\nimport importlib.util, sys, os\nopen(${JSON.stringify(path.join(artifacts,"host.pid"))},"w").write(str(os.getpid()))\nsys.stderr=open(${JSON.stringify(path.join(artifacts,'host.log'))},'a',buffering=1)\nspec=importlib.util.spec_from_file_location('host',${JSON.stringify(path.join(root,'browser-extension/native_host.py'))})\nmodule=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(module)\nraise SystemExit(module.main(directory=${JSON.stringify(artifacts)},open_completed=False))\n`);
-  await chmod(shim,0o700);
+  // Every capture is a service capture (D-1443): the real browser service, with both
+  // thin hosts relaying to it. The audio relay records its pid for the stall below.
   await mkdir(path.join(profile,'NativeMessagingHosts'), {recursive:true});
-  await writeFile(path.join(profile,'NativeMessagingHosts/io.codemyriad.cassini.json'),JSON.stringify({
-    name:'io.codemyriad.cassini',description:'Cassini integration test',path:shim,type:'stdio',allowed_origins:[`chrome-extension://${id}/`]
-  }));
+  for (const [name, body] of [
+    ['io.codemyriad.cassini', `import os\nopen(${JSON.stringify(path.join(artifacts,"host.pid"))},"w").write(str(os.getpid()))\nsys.stderr=open(${JSON.stringify(path.join(artifacts,'host.log'))},'a',buffering=1)\nfrom cassini_talk.browser_host import main\n`],
+    ['io.codemyriad.cassini.control', `sys.stderr=open(${JSON.stringify(path.join(artifacts,'control-host.log'))},'a',buffering=1)\nfrom cassini_talk.browser_control_host import main\n`],
+  ]) {
+    const shim=path.join(profile,name+'.py');
+    await writeFile(shim,`#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root+'/src')})\n${body}raise SystemExit(main())\n`);
+    await chmod(shim,0o700);
+    await writeFile(path.join(profile,'NativeMessagingHosts',name+'.json'),JSON.stringify({
+      name,description:'Cassini integration test',path:shim,type:'stdio',allowed_origins:[`chrome-extension://${id}/`]
+    }));
+  }
+  const socket=execFileSync('/usr/bin/python3',['-I','-c',`import sys\nsys.path.insert(0,${JSON.stringify(root+'/src')})\nfrom cassini_talk.browser_wire import service_path\nprint(service_path())`],{encoding:'utf8'}).trim();
+  service=spawn('/usr/bin/python3',['-c',`import sys\nsys.path.insert(0,${JSON.stringify(root+'/src')})\nsys.argv=['browser_service','--serve',${JSON.stringify(socket)}]\nfrom cassini_talk.browser_service import main\nmain()\n`],
+    {env:{...process.env,CASSINI_LIBRARY_DIR:artifacts},stdio:['ignore','ignore','pipe']});
+  service.stderr.pipe(createWriteStream(path.join(artifacts,'service.log')));
+  await poll(()=>access(socket).then(()=>true,()=>false),'the browser service listens');
   if (process.env.CASSINI_TALK_ONLY) {
     await (await import('./talk.mjs')).run({context,worker,id,artifacts,poll});
   } else {
   const meeting=await context.newPage(), remote=await context.newPage();
+  // The companion (calls-v2) hooks built-in meeting sites only: the meeting tab
+  // is the local fixture served on a Jitsi URL; the far end is an ordinary page.
+  const site='https://meet.jit.si';
+  await context.route(site+'/**',route=>route.fulfill({status:200,contentType:'text/html',body:fixture}));
   // 'processed' Me opens the fake capture device: a permission grant, not --use-fake-ui-for-media-stream.
-  await context.grantPermissions(['microphone'],{origin:`http://127.0.0.1:${server.address().port}`});
-  for(const page of [meeting,remote]) {
+  await context.grantPermissions(['microphone'],{origin:site});
+  for(const [page,url] of [[meeting,site+'/cassini-browser-test'],[remote,`http://127.0.0.1:${server.address().port}/`]]) {
     page.on('pageerror',e=>evidence.errors.push(e.message));
     page.on('console',msg=>evidence.console.push({source:'page',text:msg.text()}));
-    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.goto(url);
     await page.click('#join');
   }
   // A page-processed microphone: hook revision 4 (0.2.43) records Me only with microphone provenance.
@@ -106,7 +123,20 @@ try {
   const popup=await context.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
   await meeting.bringToFront();
+  const meetingTab=await worker.evaluate(async url=>(await chrome.tabs.query({})).find(t=>t.url===url).id,meeting.url());
   async function command(type, mode) {
+    if(type==='start' && mode==='tracks') {
+      // popup-record-v1: the popup's Record asks the service, which sends its own Start.
+      // A woken worker reconnects its control link and negotiates calls-v2 first
+      // (appUnavailable, then unsupported), and the service refuses a second
+      // recording of the tab until the last one is saved (busy).
+      const asked=await poll(async()=>{
+        const answer=await popup.evaluate(tabId=>chrome.runtime.sendMessage({target:'background',type:'recordRequest',action:'start',tabId}),meetingTab);
+        return ['appUnavailable','unsupported','busy'].includes(answer.code) ? null : answer;
+      },'the service accepts the popup Record');
+      if(asked.error) throw new Error(asked.error);
+      return poll(async()=>{const state=await command('status');return state.recording&&state.path&&state;},'the service starts the recording');
+    }
     const result=await popup.evaluate(({type,mode})=>chrome.runtime.sendMessage({target:'background',type,mode}),{type,mode});
     if(result.error) {console.error(await worker.evaluate(()=>chrome.tabs.query({active:true,currentWindow:true})));throw new Error(result.error);}
     if(result.path) sessions.add(result.path);
@@ -228,14 +258,15 @@ try {
   // Repeated start, then navigation: retain playable partial files with an explicit interruption state.
   const again=await command('start','tracks');
   await poll(async()=> (await snapshot(again.path)).tracks.some(t=>t.audio.bytes.length>48000*2),'audio before navigation');
-  await meeting.goto(`http://127.0.0.1:${server.address().port}/?navigated`);
+  await meeting.goto(site+'/cassini-browser-test?navigated');
   const interrupted=await poll(async()=>{
     const state=await command('status');
     return !state.recording && state;
   },'navigation finalizes interrupted recording',10000);
   assert.equal(interrupted.recording,false);
   const partial=await snapshot(interrupted.path,true);
-  assert.equal(partial.manifest.state,'interrupted');
+  // calls-v2: navigating away ends the call, and the recording keeps what it has.
+  assert.ok(['interrupted','completed'].includes(partial.manifest.state),partial.manifest.state);
   assert.ok(partial.tracks.some(t=>t.frames>10000));
   evidence.scenarios.push({name:'navigation-preserves-partial',path:interrupted.path});
   console.log('PASS navigation preserves interrupted audio');
@@ -290,5 +321,5 @@ try {
   throw error;
 } finally {
   await writeFile(path.join(artifacts,'results.json'),JSON.stringify(evidence,null,2));
-  await context?.close();server.close();await rm(profile,{recursive:true,force:true});
+  await context?.close();server.close();service?.kill();await rm(profile,{recursive:true,force:true});
 }

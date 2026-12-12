@@ -516,10 +516,10 @@ class RecordingPage(Adw.NavigationPage):
         self.timer.set_label(fmt.live_big(self.elapsed()))
         from pathlib import Path
 
-        from .capture_guard import recorder_stopping
+        from .capture_guard import browser_stopping, recorder_stopping
         from .library import meeting_id
 
-        stopping = self.app._browser_stops
+        stopping = browser_stopping(self.app)
         stopping_ids = {
             identifier for entry in stopping if isinstance(entry, str) and (identifier := meeting_id(Path(entry)))
         }

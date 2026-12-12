@@ -16,7 +16,7 @@ async function twoMeetings() {
 test('independent capability starts two tabs, routes packets and stops only one', async () => {
   const app = await twoMeetings();
   try {
-    assert.deepEqual(Array.from(app.ports[0].sent[0].capabilities), ['independent-sessions-v1', 'call-evidence-v1', 'page-state-v1', 'multi-stream-v1', 'resume-capture-v1', 'heartbeat-v1', 'tab-readiness-v1', 'sender-me-v1', 'popup-record-v1', 'call-signals-v1', 'verified-auto-admission-v1']);
+    assert.deepEqual(Array.from(app.ports[0].sent[0].capabilities), ['independent-sessions-v1', 'calls-v2', 'whole-tab-service-v1', 'page-state-v1', 'multi-stream-v1', 'resume-capture-v1', 'heartbeat-v1', 'tab-readiness-v1', 'sender-me-v1', 'popup-record-v1']);
     assert.equal((await app.command(command('one','start',2,{captureLocal:false,microphone:true}))).ok,true);
     const second = await app.command(command('two','start',3,{captureLocal:true,microphone:false}));
     assert.equal(second.ok,true);assert.equal(app.audio.length,2);
@@ -220,56 +220,142 @@ test('explicit Stop during startup finalizes instead of requesting native fallba
   } finally { release?.(); app.close(); }
 });
 
-test('call evidence reaches control snapshots without restricting manual Record',async()=>{
-  const app=await setup();
+test('a frozen connect expires and the same tab can stop and restart with an unresponsive subframe', async () => {
+  const app = await setup();
   try {
-    let row=(await app.api.meetings()).meetings[0];
-    assert.equal(row.sourceCount,3);assert.equal(row.heard,false);
-    const before=app.ports[0].sent.length;
-    app.pages[0].onMessage.emit({type:'discovery',sourceCount:3,heard:true});
-    await until(()=>app.ports[0].sent.slice(before).some(m=>m.type==='meetings'&&m.meetings.some(row=>row.heard===true)));
-    assert.equal((await app.api.meetings()).meetings[0].heard,true);
-    const idle=app.frame(2,0);idle.onMessage.emit({type:'discovery',sourceCount:0,heard:true});
-    app.pages[0].onMessage.emit({type:'discovery',sourceCount:3,heard:'true'});
-    assert.equal((await app.api.meetings()).meetings[0].heard,false,'idle frame cannot lend evidence to another document');
-    assert.equal((await app.command(command('manual-prejoin','start',2))).ok,true,'manual Record does not require heard');
-    await app.command(command('stop-prejoin','stop',2));
+    app.frame(2, 1, 7);
+    let deadline, frozen = true;
+    const probes = [];
+    app.api.relayTimers.later = (fn, ms) => (deadline = {fn, ms});
+    app.api.relayTimers.cancel = timer => { if (deadline === timer) deadline = null; };
+    app.chrome.tabs.sendMessage = (id, message, target) => {
+      probes.push([id, message.type, target?.frameId]);
+      if (frozen || target?.frameId !== 0) return new Promise(() => {});
+      return Promise.resolve({connected:true});
+    };
+    const first = app.command(command('frozen', 'start', 2));
+    await until(() => deadline);
+    assert.equal(deadline.ms, 2500);
+    deadline.fn();
+    const result = await first;
+    assert.equal(result.code, 'pageUnreachable');
+    assert.equal(deadline, null);
+    assert.equal(app.audio.length, 0);
+
+    frozen = false;
+    const [stop, restart] = await Promise.all([
+      app.command(command('stop', 'stop', 2)), app.command(command('retry', 'start', 2))
+    ]);
+    assert.ok(stop.ok && restart.ok);
+    assert.deepEqual(probes, [[2, 'cassini-connect', 0], [2, 'cassini-connect', 0]]);
+    assert.equal(app.audio.length, 1);
+    assert.ok((await app.command(command('finish', 'stop', 2))).ok);
+  } finally { app.close(); }
+});
+
+for (const independent of [true, false]) {
+  for (const phase of ['lookup', 'storage', 'badge']) {
+    test(`Stop releases a stalled ${phase} through the ${independent ? 'per-tab' : 'legacy'} command queue`, async () => {
+      const app = await setup();
+      let entered = false, release, deadline, badge = '';
+      const gate = new Promise(resolve => { release = resolve; });
+      const hold = async () => { entered = true; await gate; };
+      const get = app.chrome.tabs.get, set = app.chrome.storage.session.set;
+      app.chrome.tabs.get = async id => { if (phase === 'lookup') await hold(); return get(id); };
+      app.chrome.storage.session.set = async value => {
+        if (phase === 'storage' && value.cassiniActive) await hold();
+        return set(value);
+      };
+      app.chrome.action.setBadgeBackgroundColor = async () => { if (phase === 'badge') await hold(); };
+      app.chrome.action.setBadgeText = async value => { badge = value.text; };
+      app.api.sessionTimers.later = (fn, ms) => (deadline = {fn, ms});
+      app.api.sessionTimers.cancel = () => { deadline = null; };
+      const send = (id, action, extra) => app.command(command(id, action, 2, {independent, ...extra}));
+      try {
+        const starting = send('one', 'start');
+        await until(() => entered);
+        const captureId = app.audio[0]?.sent[0].captureId;
+        const stopping = send('stop', 'stop', {captureId});
+        await until(() => deadline?.ms === 15000);
+        deadline.fn();
+        const [start, stop] = await Promise.all([starting, stopping]);
+        assert.equal(start.ok, false);
+        assert.equal(start.code, undefined);
+        assert.equal(stop.ok, true);
+        assert.equal(app.audio.length, phase === 'lookup' ? 0 : 1);
+        if (app.audio.length) {
+          const packet = app.audio[0].sent.find(packet => packet.type === 'stop');
+          assert.ok(packet);
+          assert.equal(packet.failureReason, undefined);
+          assert.equal(app.audio[0].closed, true);
+        }
+        release();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(badge, '');
+        assert.equal((await app.chrome.storage.session.get()).cassiniActive, undefined);
+        assert.equal((await send('retry', 'start')).ok, true);
+        assert.equal((await send('finish', 'stop')).ok, true);
+      } finally { release(); app.close(); }
+    });
+  }
+}
+
+test('a queued legacy Stop for a resumed capture still bounds lookup and succeeds', async () => {
+  const app = await setup();
+  let deadline;
+  app.api.sessionTimers.later = (fn, ms) => (deadline = {fn, ms});
+  app.api.sessionTimers.cancel = () => { deadline = null; };
+  app.chrome.tabs.get = () => new Promise(() => {});
+  try {
+    const starting = app.command(command('one', 'start', 2, {callGeneration:'call-2', resumeCapture:{captureId:'resume', timelineOriginMs:10}}));
+    const stopping = app.command(command('two', 'stop', 2, {independent:false, captureId:'resume'}));
+    await until(() => deadline?.ms === 15000);
+    deadline.fn();
+    assert.equal((await starting).ok, false);
+    assert.equal((await stopping).ok, true);
+    assert.equal(app.audio.length, 0);
+  } finally { app.close(); }
+});
+
+test('a queued independent Stop cancels Start even after a busy legacy Stop', async () => {
+  const app = await twoMeetings();
+  try {
+    assert.ok((await app.command(command('other', 'start', 3))).ok);
+    const starting = app.command(command('one', 'start', 2));
+    const legacy = app.command(command('legacy', 'stop', 2, {independent:false}));
+    const stopping = app.command(command('cancel', 'stop', 2));
     app.pages[0].onDisconnect.emit();
-    assert.equal((await app.api.meetings()).meetings.length,0,'idle evidence does not keep a candidate listed');
-  } finally {app.close();}
+    const result = await starting;
+    assert.equal(result.ok, false);
+    assert.equal(result.code, undefined);
+    assert.equal((await legacy).code, 'busy');
+    assert.ok((await stopping).ok);
+    assert.equal(app.audio.length, 1);
+    assert.ok((await app.command(command('finish', 'stop', 3))).ok);
+  } finally { app.close(); }
 });
 
-
-test('tab loading and removal clear each frame count and heard together',async()=>{
-  const app=await setup();
+test('Stop after control reconnect waits for the old lookup to release its slot', async () => {
+  const app = await setup();
+  const lookup = app.chrome.tabs.get;
+  let entered = false, deadline;
+  app.chrome.tabs.get = id => {
+    app.chrome.tabs.get = lookup;
+    entered = true;
+    return new Promise(() => {});
+  };
+  app.api.sessionTimers.later = (fn, ms) => (deadline = {fn, ms});
+  app.api.sessionTimers.cancel = () => {};
   try {
-    const frame=[...app.api.frames][0];
-    app.pages[0].onMessage.emit({type:'discovery',sourceCount:3,heard:true});
-    assert.equal(frame.heard,true);
-    app.chrome.tabs.onUpdated.emit(2,{status:'loading'});
-    assert.equal(frame.sourceCount,0);assert.equal(frame.heard,false);
-    app.pages[0].onMessage.emit({type:'discovery',sourceCount:3,heard:true});
-    app.chrome.tabs.onRemoved.emit(2);
-    assert.equal(frame.sourceCount,0);assert.equal(frame.heard,false);
-  } finally {app.close();}
-});
-
-
-const autoStartCases=JSON.parse(fs.readFileSync(path.join(contract,'conformance/control/auto-start-vectors.json')));
-for(const vector of autoStartCases)test('desktop manual vector: '+vector.name,async()=>{
-  const app=await setup(vector.meeting.sourceCount);
-  try {
-    const expectedCapabilities=vector.capabilities.includes('call-evidence-v1')
-      ?app.ports[0].sent.find(packet=>packet.type==='hello').capabilities:['independent-sessions-v1'];
-    assert.ok(vector.capabilities.every(cap => expectedCapabilities.includes(cap)), 'vectors use a real compatible transport hello');
-    app.pages[0].onMessage.emit({type:'discovery',sourceCount:vector.meeting.sourceCount,heard:vector.meeting.heard});
-    const result=await app.command(command('vector-manual','start',vector.meeting.tabId));
-    // D52.5: `recordings` live in the app's registry, which the extension never
-    // sees. A seeded same-call system/lost recording makes the app's Record all
-    // skip the row (expect.manual false), but an explicit Start that does reach
-    // the extension is still accepted for a tab with sources (R67 after Stop).
-    const wireManual=vector.recordings?vector.meeting.sourceCount>0:vector.expect.manual;
-    assert.equal(result.ok,wireManual,vector.name);
-    if(result.ok)await app.command(command('vector-stop','stop',vector.meeting.tabId));
-  } finally {app.close();}
+    app.ports[0].onMessage.emit(command('old', 'start', 2));
+    await until(() => entered);
+    const port = await app.reconnect();
+    const stopping = app.command(command('cancel', 'stop', 2));
+    await until(() => deadline?.ms === 15000);
+    assert.ok(!port.sent.some(m => m.requestId === 'cancel'));
+    deadline.fn();
+    assert.ok((await stopping).ok);
+    assert.ok((await app.command(command('retry', 'start', 2))).ok);
+    assert.ok((await app.command(command('finish', 'stop', 2))).ok);
+  } finally { app.close(); }
 });

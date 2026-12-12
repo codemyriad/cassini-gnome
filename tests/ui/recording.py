@@ -417,7 +417,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # Activate a saved notice while the other meeting is still recording.
     saved_path = str(saved_row.meeting.directory)
     stopped_id = "stopped-" + saved_row.meeting.directory.name
-    for cause in ("verificationLost", "pageGone", "callEnded", "tabClosed"):
+    for cause in ("pageGone", "callEnded", "tabClosed"):
         snapshot = dict(recordings=[dict(path=saved_path, stopCause=cause)])
         app.observe_browser_recordings(snapshot, {saved_path})
         app.observe_browser_recordings(snapshot, set())
@@ -427,7 +427,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert notice["title"] == text("recording.stopped.title")
         lines = [cause_line, text("recording.stopped.saved")]
         buttons = []
-        if cause in ("verificationLost", "pageGone"):
+        if cause == "pageGone":
             lines.append(text("recording.stopped.resume"))
             buttons.append(dict(label=text("common.record"), action="app.resume-browser-recording"))
         buttons.append(dict(label=text("common.show"), action="app.show-recording", target=saved_path))
@@ -435,7 +435,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert notice["buttons"] == buttons
         assert notice["default-action"] == "app.show-recording"
         assert notice["default-action-target"] == saved_path
-    assert sum(item["id"] == stopped_id for item in services.history) == 4
+    assert sum(item["id"] == stopped_id for item in services.history) == 3
     app.activate_action("show-recording", GLib.Variant("s", notice["default-action-target"]))
     until(lambda: window.meeting_page and window.meeting_page.meeting.directory == saved_row.meeting.directory)
     app._browser_seen_saved = {saved_path}
@@ -449,7 +449,7 @@ with tempfile.TemporaryDirectory() as tmp:
     app.send_notification("after-undo", Gio.Notification.new("After Undo"))
     until(lambda: "after-undo" in services.notifications)
     assert stopped_id not in services.notifications
-    assert sum(item["id"] == stopped_id for item in services.history) == 4
+    assert sum(item["id"] == stopped_id for item in services.history) == 3
     app.withdraw_notification("after-undo")
     window.back_to_library()
     window._fixture_activity = {}
@@ -818,6 +818,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert window.live_stop.get_label() == text("states.badge.saving")
         if output := os.environ.get("CASSINI_SCREENSHOT_OUT"):
             save_window_shot(Path(output).with_name("library-saving.png"))
+        # The service then pushes the published capture gone: nothing records or saves any more.
+        app._browser_snapshot = dict(statuses=[])
+        app._prune_browser_stopped(app._browser_snapshot)
+        assert not app._browser_stopped
+        window._activity_source.snapshot, window._activity_source.paths = {}, {}
         # Pre-scan browser Stop (before LibraryScanner discovers the folder) still shows disabled Saving…:
         window._source_snapshot = LibrarySnapshot(
             meetings=saved_fixtures, directories=tuple(m.directory for m in saved_fixtures)

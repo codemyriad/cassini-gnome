@@ -92,7 +92,7 @@ try {
     };
     window.capturing = [];
     for (const [id, tone] of [['tone', true], ['silent', false]]) {
-      const send = async packet => { if (packet.type === 'audio') await window.recordAudio(id, packet.pcm); };
+      const send = async packet => { if (packet.type === 'audio') await window.recordAudio(id, Array.from(new Uint8Array(packet.pcm))); };
       window.capturing.push(await capture({ stream: await input(tone), id, label: id, kind: 'local', origin: Date.now(),
         workletURL: location.origin + '/pcm-worklet.js', send, fail: message => window.recordFailure(id, String(message)),
         warn: message => window.recordRetry(id, String(message)) }));

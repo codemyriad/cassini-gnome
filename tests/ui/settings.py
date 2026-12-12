@@ -120,6 +120,12 @@ with tempfile.TemporaryDirectory() as temporary:
     app.activate()
     window = app.get_active_window()
     until(lambda: not window._pending)
+    # The app's one pushed link follows this private service instead of the default one.
+    from cassini_talk.browser_watch import BrowserWatch
+
+    if app.browser_watch is not None:
+        app.browser_watch.close()
+    app.browser_watch = BrowserWatch(app._browser_changed, path=path, absent=app._browser_absent)
     from cassini_talk.library import library_root
     from cassini_talk.settings_dialog import SettingsDialog, path_caption
 

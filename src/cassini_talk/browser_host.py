@@ -1,105 +1,106 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Linux native messaging host for the shared browser recording protocol."""
+"""Thin native messaging host: a frame relay between Chrome and the browser service.
 
-import logging
+Standard library only, never a cassini_talk import: any host build works with
+any app build (D-1441). It never starts, stops or judges the service. It sends
+one JSON line naming its role, then relays frames unchanged in both directions
+at once: each native messaging frame from Chrome becomes one line on the
+service socket, and each line back one frame (Chrome's JSON never contains a
+raw newline). The extension keeps several audio packets in flight per source,
+so acknowledgements are windowed, never one round trip per chunk.
+"""
+
+import contextlib
+import json
 import os
-import subprocess
+import socket
+import struct
 import sys
 import threading
 from pathlib import Path
 
-from .recording_session import BrowserHost, ProtocolError, read_message, write_message
+FLATPAK_IDS = ("io.codemyriad.CassiniTalk", "io.codemyriad.CassiniTalk.Devel")
+NOT_RUNNING = {"type": "error", "code": "state", "scope": "command", "message": "Cassini is not running."}
 
-LOG = logging.getLogger(__name__)
+
+def service_path():
+    """browser_wire.service_path(), repeated here so the host imports nothing."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    parent = Path(runtime) if runtime else Path("/tmp") / f"cassini-{os.getuid()}"
+    if runtime and os.environ.get("FLATPAK_ID") in FLATPAK_IDS:
+        parent = parent / "app" / os.environ["FLATPAK_ID"]
+    return parent / "cassini" / "browser-v2.sock"
 
 
-def main(
-    directory=None,
-    open_completed=True,
-    *,
-    app_path=None,
-    input_stream=None,
-    output_stream=None,
-    launcher=None,
-    broker_closed=None,
-):
-    incoming = sys.stdin.buffer if input_stream is None else input_stream
-    outgoing = sys.stdout.buffer if output_stream is None else output_stream
-    launcher = subprocess.Popen if launcher is None else launcher
-    # The broker closed this capture's transport. Exiting closes the native
-    # port, so the extension tears its session down now (D52.5 needs the tab
-    # released before it asks to resume), not at its next packet.
-    broker_closed = (lambda: os._exit(0)) if broker_closed is None else broker_closed
-    host = BrowserHost(directory)
-    logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
-    # Held while a message is relayed and answered: the broker's EOF never
-    # cuts a reply in half, and the extension sees the reply first.
-    relaying = threading.Lock()
-    finished = [False]
+def _read_exact(fd, size):
+    data = b""
+    while len(data) < size and (chunk := os.read(fd, size - len(data))):
+        data += chunk
+    return data
 
-    def closed():
-        with relaying:
-            if not finished[0]:
-                broker_closed()
 
+def _write_all(fd, data):
+    while data:
+        data = data[os.write(fd, data) :]
+
+
+def _from_chrome(incoming, connection, done):
     try:
-        independent = False
-        while (message := read_message(incoming)) is not None:
-            with relaying:
-                kind = message.get("type")
-                if (
-                    kind in ("start", "resume")
-                    and message.get("independent") is True
-                    and not independent
-                    and host.session is None
-                ):
-                    from .browser_audio_proxy import BrowserAudioProxy
+        while len(header := _read_exact(incoming, 4)) == 4:
+            (size,) = struct.unpack("=I", header)
+            payload = _read_exact(incoming, size)
+            if len(payload) != size:
+                break
+            connection.sendall(payload + b"\n")
+    except OSError:
+        pass
+    finally:
+        done.set()
 
-                    try:
-                        # D52.3c: a resume joins a capture the broker owns. A
-                        # start is the app's own command, through its running
-                        # broker: a native host never starts or retires one
-                        # (D-1440), so no broker is no target for either.
-                        proxy = BrowserAudioProxy(spawn=False)
-                    except OSError:
-                        if kind != "resume":
-                            raise
-                        write_message(
-                            outgoing,
-                            dict(type="error", code="state", scope="command", message="Target is no longer active."),
-                        )
-                        finished[0] = True
-                        return 0
-                    host = proxy
-                    independent = True
-                    host.watch(closed)
-                result = host.handle(message)
-                if result["type"] == "stopped" and open_completed and not independent:
-                    try:
-                        launcher(
-                            [str(app_path or "cassini-talk"), str(Path(result["path"]) / "session.json")],
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL,
-                            start_new_session=True,
-                        )
-                    except OSError as error:
-                        LOG.warning("Recording saved at %s, but the app could not start: %s", result["path"], error)
-                write_message(outgoing, result)
-        with relaying:
-            finished[0] = True
-        host.close()
+
+def _to_chrome(stream, outgoing, done):
+    try:
+        while (line := stream.readline()).endswith(b"\n"):
+            _write_all(outgoing, struct.pack("=I", len(line) - 1) + line[:-1])
+    except OSError:
+        pass
+    finally:
+        done.set()
+
+
+def relay(role, *, path=None, stdin=None, stdout=None, refuse=None):
+    """Relay until either side closes (Chrome reads nothing after closing its
+    port). With no service, answer `refuse` (if any)
+    to Chrome's first frame, so its request fails at once instead of hanging.
+    CASSINI_CONTROL_SOCKET (conformance) names a test endpoint that takes the
+    frames without the role line."""
+    incoming = sys.stdin.fileno() if stdin is None else stdin
+    outgoing = sys.stdout.fileno() if stdout is None else stdout
+    override = os.environ.get("CASSINI_CONTROL_SOCKET")
+    connection = socket.socket(socket.AF_UNIX)
+    try:
+        connection.connect(str(path or override or service_path()))
+    except (FileNotFoundError, ConnectionRefusedError):
+        connection.close()
+        if refuse is not None and len(header := _read_exact(incoming, 4)) == 4:
+            _read_exact(incoming, struct.unpack("=I", header)[0])
+            data = json.dumps(refuse).encode()
+            _write_all(outgoing, struct.pack("=I", len(data)) + data)
         return 0
-    except Exception as error:
-        with relaying:
-            finished[0] = True
-        code = error.code if isinstance(error, ProtocolError) else "io" if isinstance(error, OSError) else "state"
-        try:
-            host.close(str(error), problem_kind="io" if code == "io" else "capture")
-        except Exception as cleanup_error:
-            LOG.error("Failed to finalize partial recording: %s", cleanup_error)
-        LOG.warning("Recording host %s error: %s", code, error)
-        write_message(outgoing, {"type": "error", "code": code, "message": str(error)})
-        return 1
+    with connection, connection.makefile("rb") as stream:
+        if not override:
+            connection.sendall(json.dumps(role).encode() + b"\n")
+        done = threading.Event()
+        for target, args in ((_from_chrome, (incoming, connection)), (_to_chrome, (stream, outgoing))):
+            threading.Thread(target=target, args=(*args, done), daemon=True).start()
+        done.wait()
+        with contextlib.suppress(OSError):
+            connection.shutdown(socket.SHUT_RDWR)
+    return 0
+
+
+def main(**_ignored):
+    return relay({"role": "audio"}, refuse=NOT_RUNNING)
 
 
 if __name__ == "__main__":

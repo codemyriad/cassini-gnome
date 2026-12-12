@@ -30,7 +30,6 @@ def capture_saving_only(app):
     """True when every active capture is already stopping/saving and none still records."""
     from pathlib import Path
 
-    from .capture_activity import advance_capture_snapshot, retired_captures, standing_broker_caches
     from .library import meeting_id
 
     if getattr(app, "_record_start_future", None):
@@ -38,35 +37,28 @@ def capture_saving_only(app):
     recorders = [r for r in native_recorders(app) if recorder_busy(r)]
     if any(not recorder_stopping(r) for r in recorders):
         return False
-    browser_stops = getattr(app, "_browser_stops", ())
-    saving = bool(recorders) or bool(browser_stops)
+    browser_stops = browser_stopping(app)
+    saving = bool(recorders) or bool(getattr(app, "_browser_stops", ()))
     stop_all_browser = None in browser_stops
     stopping_ids = {
         identifier for entry in browser_stops if isinstance(entry, str) and (identifier := meeting_id(Path(entry)))
     }
-    app_stands, sources = standing_broker_caches(app)
-    retired = retired_captures(app) | stopping_ids
-    snapshots = [app, *app.get_windows()] if app_stands else []
-    for target in snapshots:
-        for status in advance_capture_snapshot(app, getattr(target, "_browser_snapshot", {})).get("statuses", []):
-            if not browser_capture_busy(status):
-                continue
-            path = status.get("path")
-            identifier = meeting_id(Path(path)) if isinstance(path, str) else None
-            if status.get("stopping") or stop_all_browser or (identifier and identifier in retired):
-                saving = True
-            else:
-                return False
-    phases = getattr(app, "_browser_capture_phases", {})
-    for source in sources:
-        for identifier, state in (getattr(source, "snapshot", None) or {}).items():
-            if phases.get(identifier) == "finished":
-                continue
-            if state == "saving" or phases.get(identifier) == "stopping" or stop_all_browser or identifier in retired:
-                saving = True
-            elif state == "recording":
-                return False
+    for status in getattr(app, "_browser_snapshot", {}).get("statuses", []):
+        if not browser_capture_busy(status):
+            continue
+        path = status.get("path")
+        identifier = meeting_id(Path(path)) if isinstance(path, str) else None
+        if status.get("stopping") or stop_all_browser or (identifier and identifier in stopping_ids):
+            saving = True
+        else:
+            return False
     return saving
+
+
+def browser_stopping(app):
+    """Folders (None: all) whose Stop is in flight, or whose Stop returned
+    before the service pushed them stopping or gone. Both show as saving."""
+    return set(getattr(app, "_browser_stops", ())) | set(getattr(app, "_browser_stopped", ()))
 
 
 def browser_capture_busy(status):
@@ -85,30 +77,15 @@ def native_recorders(target):
 def capture_targets(app):
     from types import SimpleNamespace
 
-    from .capture_activity import advance_capture_snapshot, standing_broker_caches
-
-    # Promote terminal facts before a Library observer can close, and project
-    # every cache against the same knowledge for Quit and the panel indicator.
-    advance_capture_snapshot(app, getattr(app, "_browser_snapshot", {}))
     native = [
         SimpleNamespace(recorder=recorder, open_result=False)
         for recorder in native_recorders(app)
         if recorder_busy(recorder)
     ]
-    # Only broker replies that stand count: each cache expires on its own
-    # (broker_silent) and the newest reply among them wins.
-    app_stands, sources = standing_broker_caches(app)
-    snapshots = [app, *app.get_windows()] if app_stands else []
     browser = bool(getattr(app, "_record_start_future", None)) or any(
-        browser_capture_busy(s)
-        for target in snapshots
-        for s in advance_capture_snapshot(app, getattr(target, "_browser_snapshot", {})).get("statuses", [])
+        browser_capture_busy(s) for s in getattr(app, "_browser_snapshot", {}).get("statuses", [])
     )
-    phases = app._browser_capture_phases
-    browser = browser or any(
-        any(phases.get(identifier) != "finished" for identifier in (source.snapshot or {})) for source in sources
-    )
-    return native, bool(browser)
+    return native, browser
 
 
 def refresh_capture_background(app):
@@ -495,7 +472,6 @@ def finish_close(app, windows, *, background=False):
 
 
 def stop_browser_captures(directory=None, *, cancel_groups=(), quitting=False, generation=0, reason="user"):
-    import time
     from pathlib import Path
 
     from . import browser_service
@@ -515,50 +491,17 @@ def stop_browser_captures(directory=None, *, cancel_groups=(), quitting=False, g
                 LOG.warning("Could not save browser recording end details", exc_info=True)
         return paths
 
-    state = browser_service.request()
-    if state.get("protocol", 0) >= 2:
-        result = browser_service.request(
-            "stop-all",
-            directory=str(directory) if directory is not None else None,
-            cancelGroups=list(cancel_groups),
-            quitting=quitting,
-            generation=generation,
-            reason=reason,
-        )
-        if any(s.get("recording") and matches(s.get("path")) for s in result.get("statuses", [])):
-            raise ValueError("The browser has not confirmed the recording stopped")
-        return save_end(result.get("stoppedPaths", []))
-    statuses = [s for s in state.get("statuses", []) if s.get("recording") and matches(s.get("path"))]
-    paths = [s["path"] for s in statuses]
-    identifiers = {s["id"] for s in statuses if isinstance(s.get("id"), str)}
-    identifiers.update(
-        m["id"]
-        for m in state.get("meetings", [])
-        if m.get("recording") and (directory is None or matches(m.get("path")))
+    result = browser_service.request(
+        "stop-all",
+        directory=str(directory) if directory is not None else None,
+        cancelGroups=list(cancel_groups),
+        quitting=quitting,
+        generation=generation,
+        reason=reason,
     )
-    for identifier in identifiers:
-        deadline = time.monotonic() + 5
-        while True:
-            try:
-                browser_service.request("stop", id=identifier)
-                break
-            except ValueError as error:
-                # A concurrent stop may already have finished, or may still
-                # be saving. Check the controller rather than aborting Quit.
-                current = browser_service.request()
-                active = [s for s in current.get("statuses", []) if s.get("recording") and s.get("id") == identifier]
-                if not active:
-                    break
-                busy = str(error) == "A recording command is still being processed" or any(
-                    m.get("busy") and m.get("id") == identifier for m in current.get("meetings", [])
-                )
-                if time.monotonic() >= deadline or not busy:
-                    raise
-                time.sleep(0.05)
-    after = browser_service.request()
-    if any(s.get("recording") and matches(s.get("path")) for s in after.get("statuses", [])):
+    if any(s.get("recording") and matches(s.get("path")) for s in result.get("statuses", [])):
         raise ValueError("The browser has not confirmed the recording stopped")
-    return save_end(paths)
+    return save_end(result.get("stoppedPaths", []))
 
 
 def _auto_write(app):

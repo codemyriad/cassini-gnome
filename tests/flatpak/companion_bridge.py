@@ -230,9 +230,10 @@ def worker(application, private, report):
         # running one and exits quietly otherwise (D-1440).
         status()
         control = launch("io.codemyriad.cassini.control")
-        hello = dict(type="hello", version=1, capabilities=["independent-sessions-v1", "call-signals-v1"])
+        hello = dict(type="hello", version=1, capabilities=["independent-sessions-v1", "calls-v2"])
         send(control, hello)
-        assert receive(control)["type"] == "configure"
+        assert receive(control) == dict(type="configure", capabilities=["calls-v2"])
+        send(control, dict(type="configured", capabilities=["calls-v2"]))
         send(control, dict(type="status", recording=False, tabId=None))
         send(control, dict(type="meetings", meetings=[]))
         until(lambda: status()["connectedBrowsers"] == 1)
@@ -243,16 +244,15 @@ def worker(application, private, report):
                 title=f"Private bridge {index}",
                 url=f"https://fixture.invalid/bridge/{index}",
                 sourceCount=1,
-                pageState="present",
-                callGeneration=f"bridge-call-{index}",
+                hook="ready",
+                callId=f"bridge-call-{index}",
             )
             meetings.append(row)
             send(control, dict(type="meetings", meetings=meetings))
-            send(control, hello)
-            assert receive(control)["type"] == "configure"
-            send(control, dict(type="configured", capabilities=["call-signals-v1"]))
+            until(lambda row=row: any(meeting["url"] == row["url"] for meeting in status()["meetings"]))
             selected = next(meeting for meeting in status()["meetings"] if meeting["url"] == row["url"])
-            only = dict(id=selected["id"], callGeneration=row["callGeneration"])
+            assert selected["callGeneration"] == row["callId"]
+            only = dict(id=selected["id"], callGeneration=row["callId"])
             with ThreadPoolExecutor(1) as pool:
                 asking = pool.submit(
                     inside,
@@ -263,28 +263,31 @@ def worker(application, private, report):
                 )
                 command = receive(control)
                 assert command["type"] == "command" and command["action"] == "start"
+                assert command["callGeneration"] == row["callId"]
+                # As the companion does: open the native audio link for this
+                # request, and only then answer the command.
+                audio = launch("io.codemyriad.cassini")
+                send(
+                    audio,
+                    dict(
+                        type="start",
+                        version=1,
+                        independent=True,
+                        captureId=f"bridge-{index}",
+                        requestId=command["requestId"],
+                        callGeneration=row["callId"],
+                        timelineOriginMs=int(time.time() * 1000),
+                        microphone=False,
+                        title=f"Private bridge {index}",
+                    ),
+                )
+                reply = receive(audio)
+                assert reply["type"] == "started", reply
                 send(
                     control, dict(type="result", requestId=command["requestId"], ok=True, status=dict(recording=False))
                 )
                 result = asking.result(20)
                 assert result["attempted"] == 1 and not result["failures"]
-            audio = launch("io.codemyriad.cassini")
-            send(
-                audio,
-                dict(
-                    type="start",
-                    version=1,
-                    independent=True,
-                    captureId=f"bridge-{index}",
-                    requestId=command["requestId"],
-                    callGeneration=row["callGeneration"],
-                    timelineOriginMs=int(time.time() * 1000),
-                    microphone=False,
-                    title=f"Private bridge {index}",
-                ),
-            )
-            reply = receive(audio)
-            assert reply["type"] == "started", reply
             directory = Path(reply["path"])
             assert directory.parent == private / "Musica/Cassini/.cassini/sessions"
             directories.append(directory)

@@ -10,12 +10,7 @@
   const prototype = original.prototype;
   const constructor = Object.getOwnPropertyDescriptor(prototype, "constructor");
   if (!constructor?.configurable || typeof constructor.value !== "function") return;
-  // Revision 2 excludes display-share audio from Me and gates sender mute on the render clock.
-  // Revision 3 (0.2.28) follows microphone and display lineage through WebAudio, here and in the
-  // document-start collector, so automatic recording works on pages that process the microphone.
-  // The relay refuses an older hook still alive in a page opened before an update (reload required).
-  // Revision 4 (0.2.43) requires microphone provenance for a Me source.
-  const hookRevision = 4;
+  const hookRevision = 5;
   const peers = new Set(), closedPeers = new WeakSet();
   // Capture before wrapping: hook reads must never register peers recursively.
   const methods = Object.create(null);
@@ -24,7 +19,28 @@
     if (!property?.writable || typeof property.value !== "function") return;
     methods[name] = property.value;
   }
+  // Keep the installed descriptors so an opt-out can restore the page's APIs.
+  // Leave any method the site subsequently replaced in the site's hands.
+  const wrappers = [];
+  function saveMethods(owner, names) {
+    if (!owner) return;
+    for (const name of names) wrappers.push({owner, name, original:Object.getOwnPropertyDescriptor(owner,name)});
+  }
+  saveMethods(window, ["RTCPeerConnection","webkitRTCPeerConnection"]);
+  saveMethods(prototype, [...Object.keys(methods), "constructor", "addIceCandidate"]);
+  saveMethods(globalThis, ["MediaStreamAudioSourceNode","MediaElementAudioSourceNode","MediaStreamAudioDestinationNode",
+    "MediaStreamTrackAudioSourceNode","MediaStreamTrackProcessor","MediaStreamTrackGenerator"]);
+  saveMethods((globalThis.AudioContext || globalThis.webkitAudioContext)?.prototype,
+    ["createMediaStreamSource","createMediaElementSource","createMediaStreamDestination","createMediaStreamTrackSource"]);
+  saveMethods(globalThis.AudioNode?.prototype, ["connect","disconnect"]);
+  saveMethods(globalThis.Worker?.prototype, ["postMessage"]);
+  saveMethods(navigator.mediaDevices, ["getUserMedia","getDisplayMedia"]);
+  saveMethods(globalThis.MediaStream?.prototype, ["clone"]);
+  saveMethods(globalThis.RTCRtpSender?.prototype, ["replaceTrack","setParameters"]);
+  saveMethods(globalThis.MediaStreamTrack?.prototype, ["clone"]);
+  let detached = false;
   const getTransceivers = pc => Reflect.apply(methods.getTransceivers, pc, []);
+  const receiverStats = globalThis.RTCRtpReceiver?.prototype.getStats;
   const getSenders = pc => Reflect.apply(methods.getSenders, pc, []);
   const closed = pc => closedPeers.has(pc) || pc.signalingState === "closed" || pc.connectionState === "closed";
   function retirePeer(pc) {
@@ -35,43 +51,14 @@
     }
     peers.delete(pc);
   }
-  const peerGenerations = new WeakMap();
   const knownLocalTracks = new WeakSet();
   const knownDisplayTracks = new WeakSet();
   const localGroups = new WeakMap(); // sender -> its Me source identity, across capture restarts
   const knownReceiverRoots = new WeakSet();
   const sourceRoots = new WeakMap();
   const sourceKeys = new WeakMap();
-  const receiverGenerations = new WeakMap(), trackGenerations = new WeakMap();
-  const nativeRead = globalThis.__cassiniCallEvidenceV1?.read;
-  const nativeIdentity = nativeRead?.();
-  const documentGeneration = nativeIdentity?.documentGeneration || globalThis.crypto?.randomUUID?.() || "doc-" + Math.random().toString(36).slice(2);
-  let nextSource = 0, callGeneration = 0, lastCallGeneration = -1;
-  let callAddress = window.location?.href?.split("#", 1)[0];
-  function refreshCall() {
-    if (nativeRead) {
-      const value = nativeRead();
-      if (value) {
-        const generation = Number(value.hookGeneration);
-        if (generation !== callGeneration) { callGeneration = generation; resetEvidence(); }
-        return;
-      }
-    }
-    const next = window.location?.href?.split("#", 1)[0];
-    if (next !== callAddress) { callAddress = next; callGeneration++; resetEvidence();  }
-  }
-  function receiverGeneration(receiver, pc) {
-    let value = receiverGenerations.get(receiver);
-    if (!value || value.track !== receiver.track) {
-      const generation = peerGenerations.get(pc);
-      value = { track: receiver.track, generation };
-      receiverGenerations.set(receiver, value);
-      trackGenerations.set(sourceRoot(receiver.track), generation);
-    }
-    return value.generation;
-  }
   function sourceKey(root) {
-    if (!sourceKeys.has(root)) sourceKeys.set(root, documentGeneration + ":source:" + (++nextSource));
+    if (!sourceKeys.has(root)) sourceKeys.set(root, crypto.randomUUID());
     return sourceKeys.get(root);
   }
   const sourceRoot = track => sourceRoots.get(track) || track;
@@ -91,7 +78,6 @@
       const receiver = slot.receiver;
       if (!receiver?.track) continue;
       knownReceiverRoots.add(sourceRoot(receiver.track));
-      receiverGeneration(receiver, pc);
     }
   }
   // Talk's participant videos carry the receiver's actual track objects, even
@@ -472,23 +458,47 @@
       return track;
     };
   }
-  const remember = (pc, created = false) => {
-    refreshCall();
-    if (closed(pc)) { retirePeer(pc); return; }
-    if (peers.has(pc) || peerGenerations.has(pc)) return;
+  let callId = null, closeTimer = null, lastCount = -1, lastCall = null;
+  let channel = null;
+  const connected = pc => pc.connectionState === "connected" && !closed(pc);
+  const observedTracks = new WeakSet();
+  function discover(force = false) {
+    if (detached) return;
+    const tracks = new Set();
+    for (const pc of peers) {
+      if (closed(pc)) { retirePeer(pc); continue; }
+      if (!connected(pc)) continue;
+      for (const slot of getTransceivers(pc)) {
+        const track = slot.receiver?.track;
+        if (!["recvonly", "sendrecv"].includes(slot.currentDirection) || track?.kind !== "audio" || track.readyState !== "live") continue;
+        tracks.add(track);
+        if (!observedTracks.has(track)) {
+          observedTracks.add(track);
+          track.addEventListener?.("ended", () => discover(), {once:true});
+        }
+      }
+    }
+    if (!callId && tracks.size) callId = crypto.randomUUID();
+    if (peers.size && closeTimer !== null) { clearTimeout(closeTimer); closeTimer = null; }
+    if (callId && !peers.size && closeTimer === null) closeTimer = setTimeout(() => {
+      closeTimer = null;
+      if (!peers.size) { callId = null; discover(); }
+    }, 2000);
+    const sourceCount = Math.min(64, tracks.size);
+    if (force || sourceCount !== lastCount || callId !== lastCall) {
+      lastCount = sourceCount; lastCall = callId;
+      channel?.postMessage({type:"discovery", sourceCount, callId});
+    }
+  }
+  function remember(pc) {
+    if (detached || closed(pc) || peers.has(pc)) return;
     peers.add(pc);
-    if (!samplingTimer) samplingTimer = setInterval(sampleEvidence, 1000);
-    // Read-only observation cannot prove an unknown peer belongs to a later
-    // in-page call. A new constructor or fresh applied remote description can.
-    peerGenerations.set(pc, created || callGeneration === 0 ? callGeneration : null);
-    pc.addEventListener("connectionstatechange", () => {
-      if (closed(pc)) retirePeer(pc);
-      discover();
-    });
-    pc.addEventListener("iceconnectionstatechange", () => discover());
-  };
+    for (const event of ["connectionstatechange", "track", "signalingstatechange"])
+      pc.addEventListener(event, () => discover());
+    discover();
+  }
   window.RTCPeerConnection = new Proxy(original, {
-    construct(target, args, newTarget) { const pc = Reflect.construct(target, args, newTarget); remember(pc, true); return pc; }
+    construct(target, args, newTarget) { const pc = Reflect.construct(target, args, newTarget); remember(pc); return pc; }
   });
   Object.defineProperty(prototype, "constructor", {value:window.RTCPeerConnection, writable:true, configurable:true});
   if (window.webkitRTCPeerConnection === original) window.webkitRTCPeerConnection = window.RTCPeerConnection;
@@ -499,148 +509,91 @@
     return value;
   };
   // Recovery for connections created by a cached constructor or before the extension loaded.
-  for (const name of ["getStats", "getReceivers", "getSenders", "getTransceivers", "createOffer", "createAnswer", "setLocalDescription", "setRemoteDescription", "addTrack", "addTransceiver"]) {
-    const method = methods[name];
+  if (typeof prototype.addIceCandidate === "function") methods.addIceCandidate = prototype.addIceCandidate;
+  for (const [name, method] of Object.entries(methods)) {
+    if (name === "close") continue;
     prototype[name] = function (...args) {
+      const result = Reflect.apply(method, this, args);
       remember(this);
-      const generation = callGeneration;
-      const value = Reflect.apply(method, this, args);
-      if (name === "setRemoteDescription" && typeof value?.then === "function") {
-        value.then(() => {
-          refreshCall();
-          // A new call may reuse the same peer/receiver, but an old delayed
-          // negotiation and read-only stats cannot carry A's sources into B.
-          if (closed(this) || generation !== callGeneration || peerGenerations.get(this) === generation) return;
-          peerGenerations.set(this, generation);
-          for (const { receiver } of getTransceivers(this)) {
-            receiverGenerations.delete(receiver);
-            previousStats.delete(receiver);
-            packetProof.delete(receiver);
+      if (name === "setRemoteDescription" || name === "setLocalDescription")
+        result?.then(() => {
+          if (name === "setRemoteDescription") {
+            const evidence = active?.receiverEvidence.get(this);
+            if (evidence) {
+              const retained = new Map();
+              for (const slot of getTransceivers(this)) {
+                const receiver = slot.receiver;
+                const entry = evidence.get(receiver);
+                if (entry?.proven && entry.track === receiver.track &&
+                    active.tracks.has(entry.track) && receiving(this, slot))
+                  retained.set(receiver, entry);
+              }
+              // A pending stats read can only update its old, discarded baseline.
+              active.receiverEvidence.set(this, retained);
+            }
           }
           discover();
-        }, () => {}).catch(() => {});
-      }
-      return value;
+        }, () => {});
+      return result;
     };
   }
-  // --- Discovery & RTP evidence sampling ---
-  // Discovery is independent of capture: no AudioContext, cloned stream or PCM
-  // is created until an explicit recording command arrives.
-  let lastSourceCount = -1, lastHeard = null, latched = false, zeroSince = null, orphanedSince = null;
-  let previousStats = new WeakMap(), packetProof = new WeakMap(), sampling = false;
-  const evidenceTicks = [], owners = new Set();
-  const connected = pc => !closed(pc) &&
-    (pc.connectionState === "connected" || ["connected", "completed"].includes(pc.iceConnectionState));
-  function discoverySources() {
-    const sources = new Set(), receivers = new Map();
-    for (const pc of peers) {
-      if (closed(pc)) { retirePeer(pc); continue; }
-      rememberReceivers(pc);
-      if (!connected(pc)) continue;
-      for (const transceiver of getTransceivers(pc)) {
-        const track = transceiver.receiver?.track;
-        if (["recvonly", "sendrecv"].includes(transceiver.currentDirection) && track?.kind === "audio" && track.readyState === "live") {
-          if (receiverGeneration(transceiver.receiver, pc) !== callGeneration) continue;
-          sources.add(track);
-          receivers.set(transceiver.receiver, pc);
-        }
-      }
-    }
-    return { sourceCount: Math.min(64, sources.size), receivers };
+  function receiving(pc, slot) {
+    const track = slot.receiver?.track;
+    return connected(pc) && ["recvonly", "sendrecv"].includes(slot.currentDirection) &&
+      track?.kind === "audio" && track.readyState === "live";
   }
-  function resetEvidence() {
-    latched = false;
-    orphanedSince = null;
-    owners.clear();
-    evidenceTicks.length = 0;
-    previousStats = new WeakMap();
-    packetProof = new WeakMap();
-  }
-  function discover(force = false) {
-    refreshCall();
-    const { sourceCount, receivers } = discoverySources();
-    const now = performance.now();
-    if (sourceCount > 0) zeroSince = null;
-    else if (zeroSince === null) zeroSince = now;
-    else if (now - zeroSince >= 10000) resetEvidence();
-    if (latched) {
-      // Expiry is authoritative even if an owner reconnects before this snapshot.
-      if (orphanedSince !== null && now - orphanedSince >= 5000) resetEvidence();
-      else if ([...owners].some(connected)) orphanedSince = null;
-      else if (orphanedSince === null) orphanedSince = now;
-    }
-    // Retain a short handoff opportunity, but never lend an old peer's latch
-    // to new pre-join receivers that have not supplied their own packet vote.
-    const heard = latched && [...receivers.values()].some(pc => owners.has(pc));
-    if (force || sourceCount !== lastSourceCount || heard !== lastHeard || callGeneration !== lastCallGeneration) {
-      lastSourceCount = sourceCount;
-      lastHeard = heard;
-      lastCallGeneration = callGeneration;
-      window.postMessage({ channel: "cassini-page", type: "discovery", sourceCount, heard, documentGeneration, callGeneration: String(callGeneration) }, "*");
-    }
-    return sourceCount;
-  }
-  // Forced snapshots cannot vote. Poll receivers even while latched so a new
-  // peer may prove a real handoff before the old owners' grace expires.
-  async function sampleEvidence() {
-    const sourceCount = discover();
-    if (!peers.size && !latched && typeof clearInterval === "function") {
-      clearInterval(samplingTimer); samplingTimer = null;
-      resetEvidence(); return;
-    }
-    const tick = { at: performance.now(), voters: new Set() };
-    evidenceTicks.push(tick);
-    if (evidenceTicks.length > 3) evidenceTicks.shift();
-    if (sampling || !sourceCount) return;
-    sampling = true;
+  async function sampleReceiver(receiver, evidence) {
     try {
-      const { receivers } = discoverySources();
-      const reports = await Promise.all([...receivers].map(([receiver, pc]) => new Promise(resolve => {
-        const timer = setTimeout(() => resolve([receiver, pc, null]), 750);
-        Promise.resolve().then(() => receiver.getStats()).then(
-          stats => { clearTimeout(timer); resolve([receiver, pc, stats]); },
-          () => { clearTimeout(timer); resolve([receiver, pc, null]); }
-        );
-      })));
-      if (!evidenceTicks.includes(tick) || performance.now() - tick.at >= 1000) return;
-      // Refresh grace/zero resets before consuming asynchronous reports.
-      discover();
-      if (!evidenceTicks.includes(tick)) return;
-      const current = discoverySources();
-      for (const [receiver, pc, stats] of reports) {
-        if (current.receivers.get(receiver) !== pc || typeof stats?.forEach !== "function") continue;
-        const previous = previousStats.get(receiver) || new Map();
-        stats.forEach(report => {
-          if (report?.type !== "inbound-rtp" || (report.kind ?? report.mediaType) !== "audio" ||
-              typeof report.id !== "string" || !Number.isSafeInteger(report.packetsReceived) || report.packetsReceived < 0) return;
-          const count = report.packetsReceived;
-          if (previous.has(report.id) && count > previous.get(report.id)) {
-            packetProof.set(receiver, { pc, track: receiver.track });
-            if (count - previous.get(report.id) >= 10) tick.voters.add(pc);
-          }
-          previous.set(report.id, count);
-
-        });
-        // Missing reports keep their last baseline; first appearance never votes.
-        previousStats.set(receiver, previous);
-      }
-      const liveVoters = t => [...t.voters].filter(connected);
-      if (!latched && evidenceTicks.filter(t => liveVoters(t).length).length >= 2) {
-        latched = true;
-        for (const t of evidenceTicks) for (const pc of liveVoters(t)) owners.add(pc);
-      } else if (latched) {
-        for (const pc of tick.voters) owners.add(pc);
-      }
-      discover();
-    } finally { sampling = false; }
+      const stats = await Reflect.apply(receiverStats, receiver, []);
+      const counts = new Map();
+      stats.forEach(report => {
+        if (report.type !== "inbound-rtp" || report.kind !== "audio" ||
+            typeof report.id !== "string" || !Number.isSafeInteger(report.packetsReceived) || report.packetsReceived < 0) return;
+        if (report.packetsReceived > evidence.counts.get(report.id)) evidence.proven = true;
+        counts.set(report.id, report.packetsReceived);
+      });
+      evidence.counts = counts;
+    } catch { /* Retry this receiver on the next recording scan. */ }
   }
-  let samplingTimer;
-  // --- Capture session control ---
-  let active = null, waitingHandshake = null;
-  const emit = (token, value) => window.postMessage({ channel: "cassini-page", token, ...value }, "*");
-  window.addEventListener("message", async event => {
-    if (event.isTrusted !== true || event.source !== window || event.data?.channel !== "cassini-control") return;
+  let active = null, waitingHandshake = null, replacement = null;
+  const emit = (token, value) => channel?.postMessage({token, ...value},
+    value.packet?.type === "audio" ? [value.packet.pcm] : []);
+  function bindChannel(event) {
+    const port = event.ports?.[0];
+    if (!port) return;
+    event.stopImmediatePropagation();
+    if (active) {
+      replacement?.close();
+      replacement = port;
+      port.onmessage = ({data}) => {
+        if (data.type !== "handshake" || data.protocol !== 1 || typeof data.instanceId !== "string") return;
+        waitingHandshake = data.instanceId;
+        port.postMessage({type:"hookDraining",protocol:1,revision:hookRevision,instanceId:data.instanceId});
+      };
+      return;
+    }
+    channel?.close();
+    channel = port;
+    port.onmessage = receive;
+    discover(true);
+  }
+  window.addEventListener("cassini-port", bindChannel, true);
+  async function receive(event) {
     const message = event.data;
+    if (message.type === "detach" && !active) {
+      detached = true;
+      clearTimeout(closeTimer);
+      peers.clear();
+      window.removeEventListener("cassini-port", bindChannel, true);
+      for (const {owner,name,original,installed} of wrappers) {
+        if (!installed || Object.getOwnPropertyDescriptor(owner,name)?.value !== installed) continue;
+        if (original) Object.defineProperty(owner,name,original);
+        else delete owner[name];
+      }
+      delete globalThis.__cassiniPageHook;
+      channel.close();
+      return;
+    }
     if (message.type === "handshake") {
       if (message.protocol === 1 && typeof message.instanceId === "string" && message.instanceId.length > 0 && message.instanceId.length <= 128) {
         // A replacement relay cannot start a new capture until the departing
@@ -659,15 +612,10 @@
       return;
     }
     if (message.type === "start" && !active) {
-      refreshCall();
-      const state = { token: message.token, callGeneration, sourceOutcomes: message.sourceOutcomes === true, pending: new Map(), sourceUpdates: new Set(), announcedSources: new Set(), tracks: new Map(), recordsByTrack: new WeakMap(), warnings: new Map(), refusedTracks: new WeakSet(), sources: new Map(), spanIds: new Set(), localGroups: new Set(), senderGroups: new Map(), groupTracks: new Map(), next: 0, stopping: false, scanning: false };
+      const state = { token: message.token, sourceOutcomes: message.sourceOutcomes === true, pending: new Map(), sourceUpdates: new Set(), announcedSources: new Set(), tracks: new Map(), recordsByTrack: new WeakMap(), warnings: new Map(), refusedTracks: new WeakSet(), sources: new Map(), spanIds: new Set(), localGroups: new Set(), senderGroups: new Map(), groupTracks: new Map(), next: 0, stopping: false, scanning: false };
+      state.receiverEvidence = new WeakMap();
       active = state;
       const send = packet => new Promise((resolve, reject) => {
-        refreshCall();
-        if (state.callGeneration !== callGeneration && packet.type !== "trackEnd") {
-          const error = Object.assign(new Error("This audio belongs to a different call."), { code: "callChanged" });
-          discover(true); reject(error); return;
-        }
         const request = ++state.next;
         const timer = setTimeout(() => { state.pending.delete(request); reject(new Error("Cassini did not confirm receiving audio.")); }, 10000);
         state.pending.set(request, { resolve: () => { if (packet.type === "track") state.spanIds.add(packet.id); resolve(); }, reject, timer });
@@ -712,11 +660,26 @@
           if (state.stopping || state.scanning) return;
           state.scanning = true;
           try {
-            refreshCall();
-            if (state.callGeneration !== callGeneration) {
-              await Promise.allSettled([...state.tracks.values()].map(recorder => recorder.stop("callChanged")));
-              state.tracks.clear(); discover(true); return;
+            // A cumulative count can predate Record, resume or renegotiation. Compare
+            // consecutive samples of the same inbound report, then retain proof through silence.
+            const samples = [];
+            for (const pc of peers) {
+              const previous = state.receiverEvidence.get(pc);
+              const current = new Map();
+              state.receiverEvidence.set(pc, current);
+              if (!connected(pc)) continue;
+              for (const slot of getTransceivers(pc)) {
+                if (!receiving(pc, slot)) continue;
+                const { receiver } = slot;
+                let evidence = previous?.get(receiver);
+                if (evidence?.track !== receiver.track)
+                  evidence = { track: receiver.track, counts: new Map(), proven: false };
+                current.set(receiver, evidence);
+                if (!evidence.proven) samples.push(sampleReceiver(receiver, evidence));
+              }
             }
+            await Promise.all(samples);
+            if (state.stopping) return;
             const sources = new Map(), roots = new Set(), localSenders = [];
             for (const pc of peers) {
               const slots = getTransceivers(pc);
@@ -724,9 +687,8 @@
               if (closed(pc)) { retirePeer(pc); continue; }
               for (const transceiver of slots) {
                 const receiver = transceiver.receiver;
-                const proof = receiver && packetProof.get(receiver);
-                if (connected(pc) && ["recvonly", "sendrecv"].includes(transceiver.currentDirection) && receiver?.track &&
-                    proof?.pc === pc && proof.track === receiver.track && receiverGeneration(receiver, pc) === callGeneration) {
+                const evidence = state.receiverEvidence.get(pc)?.get(receiver);
+                if (evidence?.proven && evidence.track === receiver.track && receiving(pc, transceiver)) {
                   sources.set(receiver.track, { kind: "remote", root: receiver });
                 }
               }
@@ -737,7 +699,7 @@
                 }
                 knownLocalTracks.add(sender.track);
                 knownLocalTracks.add(sourceRoot(sender.track));
-                if (message.captureLocal === false || peerGenerations.get(pc) !== callGeneration) continue;
+                if (message.captureLocal === false) continue;
                 localSenders.push({ sender, pc });
               }
             }
@@ -804,9 +766,7 @@
               if (media.srcObject instanceof MediaStream) {
                 for (const track of media.srcObject.getAudioTracks()) {
                   // A removed sender or display-share preview must not reappear as standalone page media.
-                  if (!roots.has(sourceRoot(track)) && !knownReceiverRoots.has(sourceRoot(track)) && !knownLocalTracks.has(sourceRoot(track)) && !isDisplayTrack(track) && !audioReach(track)?.preview &&
-                      (!trackGenerations.has(sourceRoot(track)) || trackGenerations.get(sourceRoot(track)) === callGeneration)) {
-                    trackGenerations.set(sourceRoot(track), callGeneration);
+                  if (!roots.has(sourceRoot(track)) && !knownReceiverRoots.has(sourceRoot(track)) && !knownLocalTracks.has(sourceRoot(track)) && !isDisplayTrack(track) && !audioReach(track)?.preview) {
                     sources.set(track, { kind: "media", root: sourceRoot(track) });
                     roots.add(sourceRoot(track));
                   }
@@ -882,11 +842,23 @@
       await context?.close();
       emit(state.token, { type: "stopped" });
       active = null;
+      if (replacement) {
+        channel.close();
+        channel = replacement;
+        replacement = null;
+        channel.onmessage = receive;
+        discover(true);
+      }
       if (waitingHandshake) {
         emit(null, {type:"hookReady", protocol:1, revision:hookRevision, instanceId:waitingHandshake});
         waitingHandshake = null;
       }
     }
-  });
+  }
+  for (const entry of wrappers) {
+    const value = Object.getOwnPropertyDescriptor(entry.owner,entry.name)?.value;
+    if (value !== entry.original?.value) entry.installed = value;
+  }
   globalThis.__cassiniPageHook = {protocol:1, revision:hookRevision};
+  window.dispatchEvent(new Event("cassini-hook-installed"));
 });

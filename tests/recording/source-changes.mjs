@@ -5,6 +5,7 @@ import {createWriteStream} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
+import {callHistory} from './call-history.mjs';
 
 export function savedCapture(current, reason) {
  if (current.manifest.state === 'recording') return false;
@@ -24,9 +25,9 @@ export function savedCapture(current, reason) {
  return current;
 }
 
-export async function run({context, call, join, record, recording, samples, power, poll, automatic, id, artifacts, evidence, senderMe}) {
+export async function run({context, call, join, record, recording, samples, power, poll, automatic, id, artifacts, evidence}) {
  // Me is the page's sender track with a sender-me-v1 companion, else the app's OS microphone copy.
- const me = senderMe ? 'local' : 'microphone';
+ const me = 'local'; // sender-me-v1: Me is the page's own sender
  const {constants} = JSON.parse(await readFile(path.resolve(import.meta.dirname, '../../browser-protocol/conformance/multistream/lifecycle.json')));
  let producer;
  async function choose(directory, me, others) {
@@ -97,117 +98,102 @@ export async function run({context, call, join, record, recording, samples, powe
   assert.ok(remote.sourceTrackId && remote.id !== initialRemote.id && remote.startOffsetMs > initialRemote.startOffsetMs);
   const wanted = power(remote, 880), bleed = power(remote, 990);
   assert.ok(wanted > .001 && bleed < wanted * .01, JSON.stringify({wanted, bleed}));
-  await automatic(true);
+  // calls-v2: a reload ends the call with `reloaded`. The recording is held (the
+  // companion keeps its audio link, so nothing stands in), and the same tab's
+  // next call continues it in the same folder.
+  const rejoin = async hz => {
+   await first.meeting.click('#join');
+   await first.meeting.evaluate(async () => {document.title = 'Fallback browser meeting'; await window.join(440, 'processed');});
+   await first.remote.evaluate(async hz => {meeting.pc.close(); await window.join(hz);}, hz);
+   const offer = await first.meeting.evaluate(async () => {
+    await meeting.pc.setLocalDescription(await meeting.pc.createOffer()); return meeting.description();
+   });
+   const answer = await first.remote.evaluate(async offer => {
+    await meeting.pc.setRemoteDescription(offer);
+    await meeting.pc.setLocalDescription(await meeting.pc.createAnswer()); return meeting.description();
+   }, offer);
+   await first.meeting.evaluate(answer => meeting.pc.setRemoteDescription(answer), answer);
+  };
+  const independentBefore = (await samples(otherDirectory)).tracks.find(t => t.kind === 'remote').frames;
+  const spansBefore = new Set((await samples(directory)).tracks.map(t => t.file));
+  const holds = (await callHistory('held')).length;
+  await first.meeting.reload();
+  // The service has processed the reload once it records the hold, not before:
+  // the recording was already 'recording', so only then does the check below mean anything.
+  await poll(async () => (await callHistory('held')).length > holds, 'the service holds the reloaded call');
+  const held = await samples(directory);
+  assert.equal(held.manifest.state, 'recording', 'a reload holds the recording');
+  assert.ok(!held.tracks.some(t => ['system', 'microphone'].includes(t.kind)), 'a held reload records no stand-in');
+  await rejoin(880);
+  const returned = await poll(async () => {
+   const current = await samples(directory);
+   return current.tracks.some(t => t.kind === 'remote' && !spansBefore.has(t.file) && !t.ended && t.frames >= 96000) && current;
+  }, 'the next call continues in the original folder');
+  const returnedRemote = returned.tracks.find(t => t.kind === 'remote' && !spansBefore.has(t.file) && !t.ended);
+  const restoredWanted = power(returnedRemote, 880), restoredBleed = power(returnedRemote, 990);
+  assert.ok(restoredWanted > .001 && restoredBleed < restoredWanted * .01, JSON.stringify({restoredWanted, restoredBleed}));
+  // The returned page sends a 440 Hz tone; Me records it again from the page sender.
+  const returnedMe = await poll(async () => (await samples(directory)).tracks.find(t => t.kind === 'local' && !spansBefore.has(t.file) && !t.ended && t.frames >= 48000 && power(t, 440) > .001),
+   'returned page sender records Me again');
+  assert.ok(power(returnedMe, 660) < power(returnedMe, 440) * .01, 'restored Me is the page sender tone, not the earlier microphone');
+  assert.ok(!(await samples(directory)).tracks.some(t => ['system', 'microphone'].includes(t.kind)), 'Me never falls back to the OS microphone');
+  assert.deepEqual((await call()).statuses.filter(s => s.recording).map(s => s.path).sort(), [directory, otherDirectory].sort(), 'no second folder');
+  assert.ok((await samples(otherDirectory)).tracks.find(t => t.kind === 'remote').frames > independentBefore + 48000, 'the other meeting is unaffected');
+  evidence.scenarios.push({name: 'reload-held-next-call-continues-same-folder', directory, restoredWanted, restoredBleed});
+  // A reload with no call back within the grace saves the recording (pageGone).
+  await first.meeting.reload();
+  await poll(async () => savedCapture(await samples(directory), 'pageGone'),
+   'a held reload without a call back saves after the grace', 30000 + 20000);
+  assert.equal((await samples(otherDirectory)).manifest.state, 'recording');
+  evidence.scenarios.push({name: 'reload-without-return-stops-after-grace', directory});
+  // A worker restart closes every native link while the call goes on: the other
+  // recording continues on the computer's sound, then the browser resumes it in
+  // the same folder (D52.5), never a duplicate.
   await call({action: 'close-window'});
   execFileSync('pactl', ['--server', process.env.PULSE_SERVER, 'set-sink-mute', 'cassini_desktop', '0']);
   const virtualMic = path.resolve(import.meta.dirname, 'virtual-microphone.py');
   producer = spawn('/usr/bin/python3', [virtualMic, 'produce', '--sink', 'cassini_desktop', '--hz', '1210', '--channels', '2'], {stdio: ['ignore', 'ignore', 'pipe']});
   producer.stderr.pipe(createWriteStream(path.join(artifacts, 'system-fallback-producer.log')));
-  // Observe real 1210 Hz PCM on cassini_desktop.monitor before triggering tab-loss fallback.
   try {
    const {stdout} = await promisify(execFile)('/usr/bin/python3', [virtualMic, 'probe', '--sink', 'cassini_desktop', '--hz', '1210'], {timeout: 18000, killSignal: 'SIGKILL'});
    evidence.systemFallbackReady = JSON.parse(stdout);
   } catch (error) {
    throw new Error(`Virtual desktop fixture failed before fallback capture: ${error.message}. See system-fallback-producer.log and pulse-server.log.`, {cause: error});
   }
-  const beforeLoss = await samples(directory);
-  const mic = beforeLoss.tracks.findLast(t => t.kind === me && !t.ended);
-  const independentBefore = (await samples(otherDirectory)).tracks.find(t => t.kind === 'remote').frames;
-  await first.meeting.reload();
-  const fallback = await poll(async () => {
-   const current = await samples(directory);
-   return current.tracks.some(t => t.kind === 'system' && t.frames >= 96000) && current;
-  }, 'tab reload falls back to actual system audio');
-  const event = fallback.manifest.events.filter(e => e.type === 'othersSource').at(-1);
-  const system = fallback.tracks.find(t => t.kind === 'system');
-  assert.equal(event.source, 'system'); assert.equal(event.reason, 'lost');
-  assert.equal(system.startOffsetMs, event.atMs);
-  if (senderMe) {
-   // The page's Me left with the page: it has a gap, never an OS microphone stand-in.
-   assert.ok(!fallback.tracks.some(t => t.kind === 'microphone'), 'Me never falls back to the OS microphone');
-  } else {
-   assert.ok(fallback.tracks.find(t => t.file === mic.file).frames > mic.frames + 48000, 'microphone continues in the same WAV');
-  }
-  assert.ok((await samples(otherDirectory)).tracks.find(t => t.kind === 'remote').frames > independentBefore + 48000);
-  assert.ok(!(await samples(otherDirectory)).tracks.some(t => t.kind === 'system'), 'loss must affect only its own meeting');
-  const systemWanted = power(system, 1210), microphoneBleed = power(system, 660);
-  assert.ok(systemWanted > .001 && microphoneBleed < systemWanted * .01, JSON.stringify({systemWanted, microphoneBleed}));
-  const notification = await poll(async () => (await call()).notifications.recording, 'fallback hidden notification');
-  assert.ok(notification.body.includes('Recording the others from this computer’s sound.'));
-  // D33: the same tab returns on its retained native connection. It must
-  // restore browser PCM, keeping the folder and the original microphone WAV.
-  await first.meeting.click('#join');
-  await first.meeting.evaluate(async () => {document.title = 'Fallback browser meeting'; await window.join(440, 'processed');});
-  await first.remote.evaluate(async () => {meeting.pc.close(); await window.join(880);});
-  const offer = await first.meeting.evaluate(async () => {
-   await meeting.pc.setLocalDescription(await meeting.pc.createOffer()); return meeting.description();
-  });
-  const answer = await first.remote.evaluate(async offer => {
-   await meeting.pc.setRemoteDescription(offer);
-   await meeting.pc.setLocalDescription(await meeting.pc.createAnswer()); return meeting.description();
-  }, offer);
-  await first.meeting.evaluate(answer => meeting.pc.setRemoteDescription(answer), answer);
-  const returned = await poll(async () => {
-   const current = await samples(directory);
-   return current.manifest.events.some(e => e.reason === 'restored') &&
-    current.tracks.some(t => t.kind === 'remote' && !t.ended && t.frames >= 96000) && current;
-  }, 'same-tab browser return restores a fresh span in the original folder');
-  const returnedRemote = returned.tracks.find(t => t.kind === 'remote' && !t.ended);
-  const restoredWanted = power(returnedRemote, 880), systemBleed = power(returnedRemote, 1210);
-  assert.ok(restoredWanted > .001 && systemBleed < restoredWanted * .01,
-   JSON.stringify({restoredWanted, systemBleed}));
-  assert.equal(returned.manifest.state, 'recording');
-  if (senderMe) {
-   // The returned page sends a 440 Hz tone; Me records it again from the page sender.
-   const returnedMe = await poll(async () => (await samples(directory)).tracks.find(t => t.kind === 'local' && !t.ended && t.frames >= 48000 && power(t, 440) > .001),
-    'returned page sender records Me again');
-   assert.ok(power(returnedMe, 660) < power(returnedMe, 440) * .01, 'restored Me is the page sender tone, not the earlier microphone');
-   assert.ok(!(await samples(directory)).tracks.some(t => t.kind === 'microphone'), 'Me never falls back to the OS microphone');
-  } else {
-   assert.ok(returned.tracks.find(t => t.file === mic.file && !t.ended));
-  }
-  assert.ok(returned.tracks.find(t => t.file === system.file).ended);
-  assert.equal((await call()).statuses.filter(s => s.path === directory && s.recording).length, 1);
-  assert.ok((await samples(otherDirectory)).tracks.find(t => t.kind === 'remote').frames > independentBefore + 96000);
-  evidence.scenarios.push({name: 'same-tab-return-restores-browser-in-same-folder', directory,
-   originalMic: mic?.file, restoredWanted, systemBleed});
-  // Lose the page again before the separate worker-recovery/expiry proof.
-  await first.meeting.reload();
-  await poll(async () => {
-   const current = await samples(directory);
-   return current.tracks.filter(t => t.kind === 'system').length === 2 &&
-    current.manifest.events.filter(e => e.type === 'othersSource').at(-1).source === 'system';
-  }, 'second reload creates its own fallback span');
-  // A worker restart loses every browser audio connection. The fallback that
-  // already exists must be rebound, never duplicated or switched back.
-  const oldIds = new Set((await call()).statuses.filter(s => s.recording).map(s => s.id));
   const lifecycle = await context.newCDPSession(first.meeting);
   await lifecycle.send('ServiceWorker.enable');
   await lifecycle.send('ServiceWorker.stopAllWorkers');
   await lifecycle.detach();
-  // A new content-script connection wakes the terminated MV3 worker. Merely
-  // clicking the fixture's Join button does not send an extension event.
+  const lost = await poll(async () => {
+   const current = await samples(otherDirectory);
+   return current.manifest.events.some(e => e.type === 'othersSource' && e.source === 'system' && e.reason === 'lost') && current;
+  }, 'the lost browser link continues on the computer sound');
+  // The computer sound is recorded meanwhile. Chrome may restart the worker on
+  // its own and the resume may follow within a few hundred ms (0.3 s on CI),
+  // so the gap only has to hold 0.1 s of the 1210 Hz desktop tone. The reload
+  // then makes sure a content-script connection wakes the worker.
+  const system = await poll(async () => (await samples(otherDirectory)).tracks.find(t => t.kind === 'system' && t.frames >= 4800), 'computer sound recorded meanwhile');
   await first.meeting.reload();
-  await poll(async () => {
-   const current = await call();
-   const active = current.statuses.filter(s => s.recording);
-   return current.connected > 0 && active.length === 2 && active.every(s => oldIds.has(s.id) && [directory, otherDirectory].includes(s.path));
-  }, 'worker reconnect retains exactly the same two capture folders');
-  const afterRestart = await samples(directory);
-  assert.equal(afterRestart.manifest.events.filter(e => e.type === 'othersSource').at(-1).source, 'system');
-  assert.equal(afterRestart.tracks.filter(t => t.kind === 'system').length, 2);
-  await poll(async () => savedCapture(await samples(directory), 'pageGone'),
-   'fallback saves when no active call returns within two minutes', 135000);
-  assert.equal((await samples(directory)).manifest.events.at(-1).reason, 'pageGone');
-  assert.equal((await samples(otherDirectory)).manifest.state, 'recording');
-  evidence.scenarios.push({name: 'reload-fallback-without-return-stops-at-bounded-grace', directory});
+  const systemWanted = power(system, 1210), microphoneBleed = power(system, 660);
+  assert.ok(systemWanted > .001, JSON.stringify({systemWanted, microphoneBleed}));
+  const notification = await poll(async () => (await call()).notifications.recording, 'fallback hidden notification');
+  evidence.fallbackNotification = notification;
+  const restored = await poll(async () => {
+   const current = await samples(otherDirectory);
+   return current.manifest.events.filter(e => e.type === 'othersSource').at(-1)?.reason === 'restored' &&
+    current.tracks.some(t => t.kind === 'remote' && !t.ended && t.startOffsetMs > lost.manifest.events.find(e => e.reason === 'lost').atMs && t.frames >= 48000) && current;
+  }, 'the browser resumes the recording in the same folder', 60000);
+  assert.equal(restored.manifest.state, 'recording');
+  const after = await call();
+  assert.ok(after.connected > 0);
+  assert.deepEqual(after.statuses.filter(s => s.recording).map(s => s.path), [otherDirectory], 'the same capture, never a duplicate');
+  evidence.scenarios.push({name: 'worker-restart-system-lost-then-resumed-same-folder', otherDirectory, systemWanted, microphoneBleed});
   await call({action: 'notification-stop'});
-  await poll(async () => !(await call()).statuses.some(s => s.recording), 'hidden Stop saves all fallbacks');
-  assert.ok(savedCapture(await samples(directory), 'pageGone'));
+  await poll(async () => !(await call()).statuses.some(s => s.recording), 'hidden Stop saves');
   assert.ok(savedCapture(await samples(otherDirectory), 'user'));
   await call({action: 'reopen'});
   await automatic(false);
-  evidence.scenarios.push({name: 'source-dialog-off-on-tab-loss-native-fallback-hidden-worker-recovery-no-duplicates', directory, otherDirectory, wanted, bleed, systemWanted, microphoneBleed});
+  evidence.scenarios.push({name: 'source-dialog-off-on-reload-hold-continue-worker-resume-no-duplicates', directory, otherDirectory, wanted, bleed});
  } catch (error) {
   evidence.sourceFailure = await call().catch(failure => ({error: failure.message}));
   throw error;

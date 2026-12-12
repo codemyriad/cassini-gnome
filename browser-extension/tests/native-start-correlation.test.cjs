@@ -11,7 +11,7 @@ for(const vector of vectors.cases)test('native Start request binding: '+vector.n
  const app=await setup();let release,entered=false,held=true;
  const get=app.chrome.tabs.get,gate=new Promise(resolve=>release=resolve);
  app.chrome.tabs.get=async id=>{if(held&&id===2){held=false;entered=true;await gate}return get(id)};
- app.api.callInfo(2).generation='call-A';
+ app.pages[0].onMessage.emit({type:'discovery',sourceCount:1,callId:'call-A'});
  try{
   const pending=app.command(vector.commands[0]);
   await until(()=>entered);

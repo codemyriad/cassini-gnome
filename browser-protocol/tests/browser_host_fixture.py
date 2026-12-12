@@ -24,7 +24,7 @@ arguments = [a for a in sys.argv[1:] if not a.startswith(('chrome-extension://',
 root = pathlib.Path(arguments[0] if arguments else os.environ['CASSINI_LIBRARY_DIR'])
 manifest = None
 directory = None
-audio = {}
+writers = {}
 started_at = None
 features = set()
 capture_id = None
@@ -38,14 +38,6 @@ def reply(value):
     sys.stdout.buffer.flush()
 
 def checkpoint():
-    for track in manifest['tracks']:
-        pcm = audio[track['id']]
-        track['frames'] = len(pcm) // (track['channels'] * 2)
-        with wave.open(str(directory / track['file']), 'wb') as writer:
-            writer.setnchannels(track['channels'])
-            writer.setsampwidth(2)
-            writer.setframerate(track['sampleRate'])
-            writer.writeframes(pcm)
     if 'source-outcomes-v1' in features:
         manifest['captureOutcome'] = source_summary()
     temporary = directory / 'session.tmp'
@@ -113,7 +105,7 @@ def finish(problem=None, reason=None):
     for track in manifest['tracks']:
         track['ended'] = True
         if track.get('startOffsetMs') is not None:
-            track['endOffsetMs'] = track['startOffsetMs'] + len(audio[track['id']]) / (track['sampleRate'] * track['channels'] * 2) * 1000
+            track['endOffsetMs'] = track['startOffsetMs'] + track['frames'] / track['sampleRate'] * 1000
     events = manifest.setdefault('events', [])
     if not any(event.get('type') == 'end' for event in events):
         at = max([0, (time.monotonic() - started_at) * 1000] +
@@ -188,7 +180,12 @@ try:
             seen.setdefault(track.get('sourceTrackId') or track['id'], dict(kind=track['kind'], label=label, **({'labelSource': label_source} if request.get('labelSource') is not None else {})))
             received[track['id']] = 0
             manifest['tracks'].append(track)
-            audio[track['id']] = bytearray()
+            # Keep each WAV readable at every acknowledgement without rewriting earlier PCM.
+            stream = (directory / track['file']).open('wb', buffering=0)
+            writer = wave.open(stream, 'wb')
+            writer.setparams((track['channels'], 2, track['sampleRate'], 0, 'NONE', 'not compressed'))
+            writer.writeframes(b'')
+            writers[track['id']] = (writer, stream)
             checkpoint()
             reply(dict(type='ack'))
         elif kind == 'audio':
@@ -199,7 +196,7 @@ try:
                 if (root / ('fail-audio-' + request['id'])).exists():
                     track['problemKind'] = 'io'; checkpoint()
                     refused('io', 'Generated per-source ENOSPC', request['id']); continue
-                end = track.get('startOffsetMs', request['offsetMs']) + len(audio[track['id']]) / (track['sampleRate'] * track['channels'] * 2) * 1000
+                end = track.get('startOffsetMs', request['offsetMs']) + track['frames'] / track['sampleRate'] * 1000
                 if request['offsetMs'] - end > 60000:
                     refused('chunk', 'New span required after suspension', request['id']); continue
             if 'source-outcomes-v1' in features and track.get('sourceTrackId'):
@@ -209,12 +206,13 @@ try:
                              and max(request['offsetMs'], t['startOffsetMs']) < min(finish_at, t['endOffsetMs'])]
                 if conflicts:
                     refused('source', 'Overlapping stored source spans', request['id']); continue
-            pcm = audio[track['id']]
+            writer, _ = writers[track['id']]
             track.setdefault('startOffsetMs', request['offsetMs'])
-            delta = round((request['offsetMs'] - track['startOffsetMs']) * track['sampleRate'] / 1000) - len(pcm) // (track['channels'] * 2)
+            delta = round((request['offsetMs'] - track['startOffsetMs']) * track['sampleRate'] / 1000) - track['frames']
             if delta > track['sampleRate'] // 50:
-                before = len(pcm) // (track['channels'] * 2)
-                pcm.extend(b'\0' * (delta * track['channels'] * 2))
+                before = track['frames']
+                writer.writeframesraw(b'\0' * (delta * track['channels'] * 2))
+                track['frames'] += delta
                 track['gapFrames'] = track.get('gapFrames', 0) + delta
                 if delta >= track['sampleRate']:
                     long_gaps.add(track['id'])
@@ -224,7 +222,8 @@ try:
                 elif track['gaps'][-1]['kind'] != 'overflow':
                     track['gaps'].append(dict(atMs=track['startOffsetMs'] + before * 1000 / track['sampleRate'], kind='overflow'))
             data = base64.b64decode(request['pcm'])
-            pcm.extend(data)
+            writer.writeframes(data)
+            track['frames'] = writer.getnframes()
             received[track['id']] += len(data) // (track['channels'] * 2)
             checkpoint()
             reply(dict(type='ack'))
@@ -236,7 +235,7 @@ try:
             track['droppedFrames'] = track.get('droppedFrames', 0) + request['droppedFrames']
             if request['reason'] == 'failed': track.setdefault('problemKind', 'capture')
             if track.get('startOffsetMs') is not None:
-                track['endOffsetMs'] = track['startOffsetMs'] + len(audio[track['id']]) / (track['sampleRate'] * track['channels'] * 2) * 1000
+                track['endOffsetMs'] = track['startOffsetMs'] + track['frames'] / track['sampleRate'] * 1000
             checkpoint(); reply(dict(type='ack'))
         elif kind == 'stop':
             if 'source-outcomes-v1' in features:
@@ -256,3 +255,6 @@ try:
 finally:
     if manifest and manifest['state'] == 'recording':
         finish('Browser disconnected. Audio recorded so far was saved.')
+    for writer, stream in writers.values():
+        writer.close()
+        stream.close()

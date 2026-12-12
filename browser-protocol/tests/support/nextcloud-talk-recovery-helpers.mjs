@@ -4,6 +4,9 @@
 
 export const ALLOWLISTED_PHASES = new Set([
   'init',
+  'continuedRecording',
+  'remoteSilence',
+  'reconnect',
   'passive',
   'verified',
   'sustainedSilence',
@@ -33,6 +36,11 @@ export const ALLOWLISTED_FAILURE_CODES = new Set([
 
 export const ALLOWLISTED_WAIT_KEYS = new Set([
   'rtc_topology_ready',
+  'sustained_remote_silence',
+  'continued_remote_audio',
+  'active_snapshot',
+  'reconnect',
+  'leave_ends_call',
   'inventory_ready',
   'configured_ack',
   'record_requests_ack',

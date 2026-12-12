@@ -38,6 +38,23 @@ class _ObservedPool(ThreadPoolExecutor):
         return super().shutdown(wait=wait, cancel_futures=cancel_futures)
 
 
+class _ObservedThread:
+    """BrowserWatch's link thread: join() is the drain's barrier."""
+
+    def __init__(self, directory: Path, name: str):
+        self.wait_entered, self.release, self.done = threading.Event(), threading.Event(), threading.Event()
+        self.target = directory / name
+
+    def join(self, timeout=None):
+        self.wait_entered.set()
+        if self.release.wait(timeout):
+            self.target.write_text("ok", encoding="utf-8")
+            self.done.set()
+
+    def is_alive(self):
+        return not self.done.is_set()
+
+
 def _gated_writer(directory: Path, name: str):
     entered = threading.Event()
     release = threading.Event()
@@ -109,14 +126,9 @@ def test_drain_app_workers_waits_for_each_worker_barrier_individually():
             close=lambda: conn_closed.append(True),
         )
 
-        watch_pool, watch_pool_release, watch_pool_done = spawn_pool("browser-watch-pool.txt")
-        watch_future, watch_future_release, watch_future_done = spawn_future("browser-watch-future.txt")
+        watch_thread = _ObservedThread(root, "browser-watch-thread.txt")
         watch_closed = []
-        watch = SimpleNamespace(
-            executor=watch_pool,
-            future=watch_future,
-            close=lambda: watch_closed.append(True),
-        )
+        watch = SimpleNamespace(thread=watch_thread, close=lambda: watch_closed.append(True))
 
         monitor_pool, monitor_release, monitor_done = spawn_pool("monitor.txt")
         activity_pool, activity_release, activity_done = spawn_pool("activity.txt")
@@ -194,9 +206,8 @@ def test_drain_app_workers_waits_for_each_worker_barrier_individually():
             (settings_pool.wait_entered, settings_future.wait_entered, settings_pool_release, settings_pool_done),
             (settings_future.wait_entered, conn_future.wait_entered, settings_future_release, settings_future_done),
             (conn_future.wait_entered, health_future.wait_entered, conn_release, conn_done),
-            (health_future.wait_entered, watch_pool.wait_entered, health_release, health_done),
-            (watch_pool.wait_entered, watch_future.wait_entered, watch_pool_release, watch_pool_done),
-            (watch_future.wait_entered, monitor_pool.wait_entered, watch_future_release, watch_future_done),
+            (health_future.wait_entered, watch_thread.wait_entered, health_release, health_done),
+            (watch_thread.wait_entered, monitor_pool.wait_entered, watch_thread.release, watch_thread.done),
             (monitor_pool.wait_entered, activity_pool.wait_entered, monitor_release, monitor_done),
             (activity_pool.wait_entered, search_pool.wait_entered, activity_release, activity_done),
         ]
@@ -254,8 +265,7 @@ def test_drain_app_workers_waits_for_each_worker_barrier_individually():
                 settings_future_release,
                 conn_release,
                 health_release,
-                watch_pool_release,
-                watch_future_release,
+                watch_thread.release,
                 monitor_release,
                 activity_release,
                 search_release,

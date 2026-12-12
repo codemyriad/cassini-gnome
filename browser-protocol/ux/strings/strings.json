@@ -794,7 +794,9 @@
    "en": "Speaker {n}",
    "platforms": [
     "gnome",
-    "mac"
+    "mac",
+    "ios",
+    "android"
    ],
    "role": "label",
    "boards": [
@@ -5662,10 +5664,12 @@
   },
   {
    "id": "models.remove",
-   "en": "Remove",
+   "en": "Remove…",
    "platforms": [
     "gnome",
-    "mac"
+    "mac",
+    "ios",
+    "android"
    ],
    "role": "button",
    "boards": [
@@ -5673,23 +5677,23 @@
     "Settings-mac"
    ],
    "milestone": "UX8b",
-   "note": "Neutral grey button on a downloaded model that is not bundled. No confirmation (HARMONY 7). Removing the speech model in use falls back to Whistle.",
+   "note": "D117 (D-1343): low-prominence trigger for removing a downloaded, non-bundled model (speech or speakers). Desktop: flat, borderless button in dim text colour at the trailing end of the row (never filled, suggested or destructive-red). Phones: a secondary row action (swipe action or context/overflow menu item), never a filled red button. It never deletes on its own: it opens HARMONY §7 confirmation 6 (confirm.removeModel.*). Removing the speech model in use falls back to Whistle (models.*.removedFallback) only where Whistle is supported; where it is unavailable (Android x86_64 D75.2, A10 iPad D85) no Whistle fallback or line: capability-aware selection or the model-download-required state.",
    "status": "drawn",
    "l10n": {
     "it": {
-     "text": "Rimuovi"
+     "text": "Rimuovi…"
     },
     "fr": {
-     "text": "Supprimer"
+     "text": "Supprimer…"
     },
     "es": {
-     "text": "Quitar"
+     "text": "Quitar…"
     },
     "pt-BR": {
-     "text": "Remover"
+     "text": "Remover…"
     },
     "pt-PT": {
-     "text": "Remover"
+     "text": "Remover…"
     }
    }
   },
@@ -13218,6 +13222,209 @@
     },
     "pt-PT": {
      "text": "Gravação guardada: {title}"
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.title",
+   "en": "Recording stopped",
+   "role": "notification",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Notification title; the body joins one cause line, recording.stopped.saved and, when the call may still be going on, recording.stopped.resume. Buttons: common.record (only with resume) and common.show.",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Registrazione interrotta"
+    },
+    "fr": {
+     "text": "Enregistrement arrêté"
+    },
+    "es": {
+     "text": "Grabación detenida"
+    },
+    "pt-BR": {
+     "text": "Gravação interrompida"
+    },
+    "pt-PT": {
+     "text": "Gravação interrompida"
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.verificationLost",
+   "en": "Cassini stopped recording because it could not confirm for 2 minutes that you were still in the call. The call may still be going on.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Cause: the verified call proof lapsed and did not return within the 120 s privacy deadline (end reason pageGone). Cassini does not know whether the call ended.",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Cassini ha interrotto la registrazione perché per 2 minuti non ha potuto confermare che fossi ancora nella chiamata. La chiamata potrebbe essere ancora in corso."
+    },
+    "fr": {
+     "text": "Cassini a arrêté l’enregistrement car il n’a pas pu confirmer pendant 2 minutes que vous étiez toujours dans l’appel. L’appel est peut-être toujours en cours."
+    },
+    "es": {
+     "text": "Cassini detuvo la grabación porque durante 2 minutos no pudo confirmar que seguías en la llamada. Es posible que la llamada siga en curso."
+    },
+    "pt-BR": {
+     "text": "O Cassini parou de gravar porque não conseguiu confirmar por 2 minutos que você ainda estava na chamada. A chamada pode ainda estar em andamento."
+    },
+    "pt-PT": {
+     "text": "O Cassini parou de gravar porque durante 2 minutos não conseguiu confirmar que ainda estava na chamada. A chamada pode ainda estar a decorrer."
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.pageGone",
+   "en": "Cassini stopped recording because the meeting page did not come back for 2 minutes. The call may still be going on.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Cause: the meeting page or its browser connection stayed away past the 120 s deadline (end reason pageGone, no verified call proof). Cassini does not know whether the call ended.",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Cassini ha interrotto la registrazione perché la pagina della riunione non è tornata disponibile per 2 minuti. La chiamata potrebbe essere ancora in corso."
+    },
+    "fr": {
+     "text": "Cassini a arrêté l’enregistrement car la page de la réunion n’est pas réapparue pendant 2 minutes. L’appel est peut-être toujours en cours."
+    },
+    "es": {
+     "text": "Cassini detuvo la grabación porque la página de la reunión no volvió durante 2 minutos. Es posible que la llamada siga en curso."
+    },
+    "pt-BR": {
+     "text": "O Cassini parou de gravar porque a página da reunião não voltou por 2 minutos. A chamada pode ainda estar em andamento."
+    },
+    "pt-PT": {
+     "text": "O Cassini parou de gravar porque a página da reunião não voltou durante 2 minutos. A chamada pode ainda estar a decorrer."
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.callEnded",
+   "en": "Cassini stopped recording because the call ended.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Cause: the meeting reported the call ended (end reason callEnded).",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Cassini ha interrotto la registrazione perché la chiamata è terminata."
+    },
+    "fr": {
+     "text": "Cassini a arrêté l’enregistrement car l’appel est terminé."
+    },
+    "es": {
+     "text": "Cassini detuvo la grabación porque la llamada terminó."
+    },
+    "pt-BR": {
+     "text": "O Cassini parou de gravar porque a chamada terminou."
+    },
+    "pt-PT": {
+     "text": "O Cassini parou de gravar porque a chamada terminou."
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.tabClosed",
+   "en": "Cassini stopped recording because the meeting tab was closed.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Cause: the meeting tab reported closing (end reason tabClosed).",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Cassini ha interrotto la registrazione perché la scheda della riunione è stata chiusa."
+    },
+    "fr": {
+     "text": "Cassini a arrêté l’enregistrement car l’onglet de la réunion a été fermé."
+    },
+    "es": {
+     "text": "Cassini detuvo la grabación porque se cerró la pestaña de la reunión."
+    },
+    "pt-BR": {
+     "text": "O Cassini parou de gravar porque a aba da reunião foi fechada."
+    },
+    "pt-PT": {
+     "text": "O Cassini parou de gravar porque o separador da reunião foi fechado."
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.saved",
+   "en": "Everything recorded up to then is saved.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Always follows the cause line: the partial recording is in the Library.",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Tutto ciò che è stato registrato fino a quel momento è salvato."
+    },
+    "fr": {
+     "text": "Tout ce qui a été enregistré jusque-là est sauvegardé."
+    },
+    "es": {
+     "text": "Todo lo grabado hasta ese momento está guardado."
+    },
+    "pt-BR": {
+     "text": "Tudo o que foi gravado até então está salvo."
+    },
+    "pt-PT": {
+     "text": "Tudo o que foi gravado até então está guardado."
+    }
+   }
+  },
+  {
+   "id": "recording.stopped.resume",
+   "en": "If you are still in the call, press Record to keep recording. It starts a new recording.",
+   "role": "line",
+   "note": "D-1364: desktop notification after Cassini stopped an automatic browser recording on its own. Only when Cassini cannot tell whether the call ended (verificationLost, pageGone). Record (common.record) starts a new recording by hand and never stops one already running.",
+   "platforms": [
+    "gnome"
+   ],
+   "boards": [],
+   "milestone": "D-1364",
+   "status": "pending",
+   "l10n": {
+    "it": {
+     "text": "Se sei ancora nella chiamata, premi Registra per continuare a registrare. Verrà avviata una nuova registrazione."
+    },
+    "fr": {
+     "text": "Si vous êtes toujours dans l’appel, appuyez sur Enregistrer pour continuer. Un nouvel enregistrement commencera."
+    },
+    "es": {
+     "text": "Si sigues en la llamada, pulsa Grabar para seguir grabando. Se iniciará una grabación nueva."
+    },
+    "pt-BR": {
+     "text": "Se você ainda estiver na chamada, clique em Gravar para continuar gravando. Uma nova gravação será iniciada."
+    },
+    "pt-PT": {
+     "text": "Se ainda estiver na chamada, clique em Gravar para continuar a gravar. Será iniciada uma nova gravação."
     }
    }
   },
@@ -25636,6 +25843,8 @@
    "id": "transcribing.transcriptSoFar",
    "en": "Transcript so far",
    "platforms": [
+    "gnome",
+    "mac",
     "ios",
     "android"
    ],
@@ -25645,7 +25854,7 @@
     "Transcribing-Android"
    ],
    "milestone": "WP5 (L-45)",
-   "note": "L-45: section heading above live draft turns on iOS and Android while transcribing.",
+   "note": "L-45: section heading above live draft turns on iOS and Android while transcribing. D-1283 / D118 (D-1367): all four apps use it above live recognised turns and speaker headers during recording (and on the transcribing page until the first published words).",
    "status": "drawn",
    "l10n": {
     "it": {
@@ -28569,6 +28778,108 @@
     "pt-PT": {
      "text": "Esvaziar o Lixo",
      "mac": "Eliminar tudo"
+    }
+   }
+  },
+  {
+   "id": "confirm.removeModel.title",
+   "en": "Remove {model}?",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "dialog-title",
+   "boards": [],
+   "milestone": "Model removal (D117, D-1343)",
+   "note": "D117 (D-1343): HARMONY §7 confirmation 6, opened by models.remove for a downloaded speech or speakers model. Secondary common.cancel (Esc and Return), primary confirm.removeModel.primary (destructive, not the default button).",
+   "status": "draft",
+   "placeholders": {
+    "model": "the model name as in its row, for example Parakeet Ultra"
+   },
+   "l10n": {
+    "it": {
+     "text": "Rimuovere {model}?"
+    },
+    "fr": {
+     "text": "Supprimer {model} ?"
+    },
+    "es": {
+     "text": "¿Quitar {model}?"
+    },
+    "pt-BR": {
+     "text": "Remover {model}?"
+    },
+    "pt-PT": {
+     "text": "Remover {model}?"
+    }
+   }
+  },
+  {
+   "id": "confirm.removeModel.body",
+   "en": "Its files ({size}) are deleted. You can download it again later.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "dialog-body",
+   "boards": [],
+   "milestone": "Model removal (D117, D-1343)",
+   "note": "D117 (D-1343): HARMONY §7 confirmation 6 body. {size} is computed from the manifest (HARMONY §12), never typed by hand. Files are deleted only after the primary is pressed.",
+   "status": "draft",
+   "placeholders": {
+    "size": "the installed size from the manifest, for example 640 MB"
+   },
+   "l10n": {
+    "it": {
+     "text": "I suoi file ({size}) vengono eliminati. Potrai scaricarlo di nuovo in seguito."
+    },
+    "fr": {
+     "text": "Ses fichiers ({size}) sont supprimés. Vous pourrez le télécharger à nouveau plus tard."
+    },
+    "es": {
+     "text": "Sus archivos ({size}) se eliminan. Puedes volver a descargarlo más tarde."
+    },
+    "pt-BR": {
+     "text": "Os arquivos ({size}) serão excluídos. Você pode baixá-lo de novo depois."
+    },
+    "pt-PT": {
+     "text": "Os ficheiros ({size}) são eliminados. Pode transferi-lo novamente mais tarde."
+    }
+   }
+  },
+  {
+   "id": "confirm.removeModel.primary",
+   "en": "Remove",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "Model removal (D117, D-1343)",
+   "note": "D117 (D-1343): HARMONY §7 confirmation 6 destructive primary. Not the default button: Return is Cancel. The only control that deletes a downloaded model's files.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Rimuovi"
+    },
+    "fr": {
+     "text": "Supprimer"
+    },
+    "es": {
+     "text": "Quitar"
+    },
+    "pt-BR": {
+     "text": "Remover"
+    },
+    "pt-PT": {
+     "text": "Remover"
     }
    }
   },
@@ -38340,6 +38651,1180 @@
     },
     "pt-PT": {
      "text": "Ocultar barra lateral"
+    }
+   }
+  },
+  {
+   "id": "moments.markDuringRecording",
+   "en": "Mark a moment",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289; supersedes D53.1 for marked moments). Button shown during recording across all four apps (above bottom controls on phones; in the recording pane on desktop) to mark the current timestamp.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Segna un momento"
+    },
+    "fr": {
+     "text": "Marquer un moment"
+    },
+    "es": {
+     "text": "Marcar un momento"
+    },
+    "pt-BR": {
+     "text": "Marcar um momento"
+    },
+    "pt-PT": {
+     "text": "Marcar um momento"
+    }
+   }
+  },
+  {
+   "id": "moments.markThisMoment",
+   "en": "Mark this moment",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289, L-56). Player bar right-side bookmark button tooltip/a11y label (symmetric with the left-side speed chip) and transcript turn context menu action across all four apps.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Segna questo momento"
+    },
+    "fr": {
+     "text": "Marquer ce moment"
+    },
+    "es": {
+     "text": "Marcar este momento"
+    },
+    "pt-BR": {
+     "text": "Marcar este momento"
+    },
+    "pt-PT": {
+     "text": "Marcar este momento"
+    }
+   }
+  },
+  {
+   "id": "moments.card.heading",
+   "en": "{count} marked moments",
+   "placeholders": {
+    "count": "number of marked moments in this meeting (integer >= 1)"
+   },
+   "plural": {
+    "one": "{count} marked moment",
+    "other": "{count} marked moments"
+   },
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "heading",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289). Heading of the collapsible marked moments card above the transcript on all four apps (hidden when count is 0).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "{count} momenti segnati",
+     "plural": {
+      "one": "{count} momento segnato",
+      "many": "{count} momenti segnati",
+      "other": "{count} momenti segnati"
+     }
+    },
+    "fr": {
+     "text": "{count} moments marqués",
+     "plural": {
+      "one": "{count} moment marqué",
+      "many": "{count} moments marqués",
+      "other": "{count} moments marqués"
+     }
+    },
+    "es": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    },
+    "pt-BR": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    },
+    "pt-PT": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    }
+   }
+  },
+  {
+   "id": "moments.remove",
+   "en": "Remove marked moment",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289). Remove action and accessible label for deleting a marked moment from the collapsible card above the transcript.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Rimuovi momento segnato"
+    },
+    "fr": {
+     "text": "Supprimer le moment marqué"
+    },
+    "es": {
+     "text": "Quitar momento marcado"
+    },
+    "pt-BR": {
+     "text": "Remover momento marcado"
+    },
+    "pt-PT": {
+     "text": "Remover momento marcado"
+    }
+   }
+  },
+  {
+   "id": "moments.card.toggle.a11y",
+   "en": "Show or hide marked moments",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "a11y",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289). Accessible label for the collapse/expand toggle on the marked moments card above the transcript.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Mostra o nascondi i momenti segnati"
+    },
+    "fr": {
+     "text": "Afficher ou masquer les moments marqués"
+    },
+    "es": {
+     "text": "Mostrar u ocultar los momentos marcados"
+    },
+    "pt-BR": {
+     "text": "Mostrar ou ocultar momentos marcados"
+    },
+    "pt-PT": {
+     "text": "Mostrar ou ocultar momentos marcados"
+    }
+   }
+  },
+  {
+   "id": "moments.seek.a11y",
+   "en": "Jump to marked moment at {position}",
+   "placeholders": {
+    "position": "formatted playback timestamp of the marked moment (sample: 04:12)"
+   },
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "a11y",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289). Accessible label for tapping or clicking a row inside the marked moments card to seek playback to atMs.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Vai al momento segnato a {position}"
+    },
+    "fr": {
+     "text": "Aller au moment marqué à {position}"
+    },
+    "es": {
+     "text": "Ir al momento marcado en {position}"
+    },
+    "pt-BR": {
+     "text": "Ir para o momento marcado em {position}"
+    },
+    "pt-PT": {
+     "text": "Ir para o momento marcado aos {position}"
+    }
+   }
+  },
+  {
+   "id": "moments.rowCount.a11y",
+   "en": "{count} marked moments",
+   "placeholders": {
+    "count": "number of marked moments on this Library row (integer >= 1)"
+   },
+   "plural": {
+    "one": "{count} marked moment",
+    "other": "{count} marked moments"
+   },
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "a11y",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289, L-76). Accessible label for the plain grey marked-moments count on a Library row (bookmark icon + number visually).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "{count} momenti segnati",
+     "plural": {
+      "one": "{count} momento segnato",
+      "many": "{count} momenti segnati",
+      "other": "{count} momenti segnati"
+     }
+    },
+    "fr": {
+     "text": "{count} moments marqués",
+     "plural": {
+      "one": "{count} moment marqué",
+      "many": "{count} moments marqués",
+      "other": "{count} moments marqués"
+     }
+    },
+    "es": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    },
+    "pt-BR": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    },
+    "pt-PT": {
+     "text": "{count} momentos marcados",
+     "plural": {
+      "one": "{count} momento marcado",
+      "many": "{count} momentos marcados",
+      "other": "{count} momentos marcados"
+     }
+    }
+   }
+  },
+  {
+   "id": "moments.markedAt.a11y",
+   "en": "Marked moment at {position}",
+   "placeholders": {
+    "position": "formatted recording or playback timestamp just marked (sample: 04:12)"
+   },
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "a11y",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289). Screen-reader announcement after marking a moment during recording or playback.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Momento segnato a {position}"
+    },
+    "fr": {
+     "text": "Moment marqué à {position}"
+    },
+    "es": {
+     "text": "Momento marcado en {position}"
+    },
+    "pt-BR": {
+     "text": "Momento marcado em {position}"
+    },
+    "pt-PT": {
+     "text": "Momento marcado aos {position}"
+    }
+   }
+  },
+  {
+   "id": "moments.shortcut.label",
+   "en": "Mark a moment",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "shortcut",
+   "boards": [],
+   "milestone": "Marked moments (D116, D-1289)",
+   "note": "D116 (D-1289, HARMONY §8). Desktop keyboard shortcut label (Ctrl+Shift+M on GNOME, ⇧⌘M on macOS) for marking a moment during recording or playback.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Segna un momento"
+    },
+    "fr": {
+     "text": "Marquer un moment"
+    },
+    "es": {
+     "text": "Marcar un momento"
+    },
+    "pt-BR": {
+     "text": "Marcar um momento"
+    },
+    "pt-PT": {
+     "text": "Marcar um momento"
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.name",
+   "en": "Cohere Transcribe 2 Nano",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Bold model row title for the optional Cohere Transcribe 2 Nano (Q4_K_M) model shown alongside Whistle and Parakeet Ultra. Proper product name, never translated.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "fr": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "es": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "pt-BR": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "pt-PT": {
+     "text": "Cohere Transcribe 2 Nano"
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.description",
+   "en": "Compact (~335 MB), uses less memory, tighter word timing. 14 languages (adds Arabic, Greek, Japanese, Korean, Vietnamese and Chinese; fewer European languages than Parakeet Ultra).",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "description",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Desktop model row description explaining tradeoffs vs Parakeet Ultra (compact download/disk, lower RAM, tighter 10 ms word timing, 6 non-European languages, 9 European languages vs Parakeet Ultra's 25). Pending Chris copy review.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Compatto (~335 MB), usa meno memoria, sincronizzazione delle parole più precisa. 14 lingue (aggiunge arabo, greco, giapponese, coreano, vietnamita e cinese; meno lingue europee rispetto a Parakeet Ultra)."
+    },
+    "fr": {
+     "text": "Compact (~335 Mo), utilise moins de mémoire, synchronisation des mots plus précise. 14 langues (ajoute l’arabe, le grec, le japonais, le coréen, le vietnamien et le chinois ; moins de langues européennes que Parakeet Ultra)."
+    },
+    "es": {
+     "text": "Compacto (~335 MB), usa menos memoria y ajusta mejor el tiempo de cada palabra. 14 idiomas (añade árabe, griego, japonés, coreano, vietnamita y chino; menos idiomas europeos que Parakeet Ultra)."
+    },
+    "pt-BR": {
+     "text": "Compacto (~335 MB), usa menos memória e tem marcação de palavras mais precisa. 14 idiomas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês; menos idiomas europeus do que o Parakeet Ultra)."
+    },
+    "pt-PT": {
+     "text": "Compacto (~335 MB), usa menos memória e tem temporização de palavras mais precisa. 14 línguas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês; menos línguas europeias do que o Parakeet Ultra)."
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.description.short",
+   "en": "Compact, lower memory, tighter word timing. 14 languages (adds Arabic, Greek, Japanese, Korean, Vietnamese and Chinese).",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "description",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Compact model description across desktop and mobile pickers, paired with models.cohereNano.tradeoffNote where space allows. Pending Chris copy review.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Compatto, meno memoria, sincronizzazione delle parole più precisa. 14 lingue (aggiunge arabo, greco, giapponese, coreano, vietnamita e cinese)."
+    },
+    "fr": {
+     "text": "Compact, moins de mémoire, synchronisation des mots plus précise. 14 langues (ajoute l’arabe, le grec, le japonais, le coréen, le vietnamien et le chinois)."
+    },
+    "es": {
+     "text": "Compacto, menos memoria y mejor tiempo de palabra. 14 idiomas (añade árabe, griego, japonés, coreano, vietnamita y chino)."
+    },
+    "pt-BR": {
+     "text": "Compacto, menos memória e marcação de palavras mais precisa. 14 idiomas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês)."
+    },
+    "pt-PT": {
+     "text": "Compacto, menos memória e temporização de palavras mais precisa. 14 línguas (adiciona árabe, grego, japonês, coreano, vietnamita e chinês)."
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.tradeoffNote",
+   "en": "Compared with Parakeet Ultra: smaller download, less RAM, tighter word timing and 6 non-European languages, but 9 European languages instead of 25.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "note",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Explicit side-by-side tradeoffs line shown under the speech model picker or detail popover so users can choose between Parakeet Ultra and Cohere Transcribe 2 Nano. Pending Chris copy review.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Rispetto a Parakeet Ultra: download più piccolo, meno RAM, sincronizzazione delle parole più precisa e 6 lingue extraeuropee, ma 9 lingue europee invece di 25."
+    },
+    "fr": {
+     "text": "Par rapport à Parakeet Ultra : téléchargement plus léger, moins de RAM, synchronisation des mots plus précise et 6 langues non européennes, mais 9 langues européennes au lieu de 25."
+    },
+    "es": {
+     "text": "Frente a Parakeet Ultra: descarga más pequeña, menos RAM, tiempo de palabra más preciso y 6 idiomas no europeos, pero 9 idiomas europeos en lugar de 25."
+    },
+    "pt-BR": {
+     "text": "Em comparação com o Parakeet Ultra: download menor, menos RAM, marcação de palavras mais precisa e 6 idiomas não europeus, mas 9 idiomas europeus em vez de 25."
+    },
+    "pt-PT": {
+     "text": "Em comparação com o Parakeet Ultra: transferência mais pequena, menos RAM, temporização de palavras mais precisa e 6 línguas não europeias, mas 9 línguas europeias em vez de 25."
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.removedFallback",
+   "en": "Cohere Transcribe 2 Nano was removed. New meetings use Whistle.",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Info line under the speech group after Remove of Cohere Transcribe 2 Nano while it was in use (mirrors models.parakeetUltra.removedFallback).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Cohere Transcribe 2 Nano è stato rimosso. Le nuove riunioni usano Whistle."
+    },
+    "fr": {
+     "text": "Cohere Transcribe 2 Nano a été supprimé. Les nouvelles réunions utilisent Whistle."
+    },
+    "es": {
+     "text": "Se quitó Cohere Transcribe 2 Nano. Las reuniones nuevas usan Whistle."
+    },
+    "pt-BR": {
+     "text": "O Cohere Transcribe 2 Nano foi removido. As novas reuniões usam o Whistle."
+    },
+    "pt-PT": {
+     "text": "O Cohere Transcribe 2 Nano foi removido. As novas reuniões usam o Whistle."
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.invalidFallback",
+   "en": "Cohere Transcribe 2 Nano needs to be downloaded again. New meetings use Whistle until then.",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Info line under the speech group when installed Cohere Transcribe 2 Nano files fail their integrity check before use (mirrors models.parakeetUltra.invalidFallback).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Cohere Transcribe 2 Nano va scaricato di nuovo. Fino ad allora le nuove riunioni usano Whistle."
+    },
+    "fr": {
+     "text": "Cohere Transcribe 2 Nano doit être téléchargé à nouveau. D’ici là, les nouvelles réunions utilisent Whistle."
+    },
+    "es": {
+     "text": "Hay que volver a descargar Cohere Transcribe 2 Nano. Hasta entonces, las reuniones nuevas usan Whistle."
+    },
+    "pt-BR": {
+     "text": "O Cohere Transcribe 2 Nano precisa ser baixado de novo. Até lá, as novas reuniões usam o Whistle."
+    },
+    "pt-PT": {
+     "text": "O Cohere Transcribe 2 Nano tem de ser transferido novamente. Até lá, as novas reuniões usam o Whistle."
+    }
+   }
+  },
+  {
+   "id": "models.cohereNano.nowDefault",
+   "en": "New meetings now use Cohere Transcribe 2 Nano.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "line",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Shown once when the user selects Cohere Transcribe 2 Nano as the model for new meetings (mirrors models.parakeetUltra.nowDefault).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Le nuove riunioni ora usano Cohere Transcribe 2 Nano."
+    },
+    "fr": {
+     "text": "Les nouvelles réunions utilisent désormais Cohere Transcribe 2 Nano."
+    },
+    "es": {
+     "text": "Las reuniones nuevas ahora usan Cohere Transcribe 2 Nano."
+    },
+    "pt-BR": {
+     "text": "As novas reuniões agora usam o Cohere Transcribe 2 Nano."
+    },
+    "pt-PT": {
+     "text": "As novas reuniões passam a usar o Cohere Transcribe 2 Nano."
+    }
+   }
+  },
+  {
+   "id": "details.model.cohereNano",
+   "en": "Cohere Transcribe 2 Nano",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "model-name",
+   "boards": [],
+   "milestone": "D-1287",
+   "note": "D-1287 POC. Proper product name for the saved Cohere Transcribe 2 Nano model tag in Recording details (mirrors details.model.parakeet).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "fr": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "es": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "pt-BR": {
+     "text": "Cohere Transcribe 2 Nano"
+    },
+    "pt-PT": {
+     "text": "Cohere Transcribe 2 Nano"
+    }
+   }
+  },
+  {
+   "id": "live.speaker.you",
+   "en": "You",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D118 (D-1367)",
+   "note": "D118 (D-1367): Desktop Tier 1 zero-ML live speaker header in 'Transcript so far' for the local microphone track during recording.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Tu"
+    },
+    "fr": {
+     "text": "Vous"
+    },
+    "es": {
+     "text": "Tú"
+    },
+    "pt-BR": {
+     "text": "Você"
+    },
+    "pt-PT": {
+     "text": "Eu"
+    }
+   }
+  },
+  {
+   "id": "live.speaker.others",
+   "en": "Others",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D118 (D-1367)",
+   "note": "D118 (D-1367): Desktop Tier 1 zero-ML live speaker header in 'Transcript so far' for unseparated remote/system audio during recording.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Altri"
+    },
+    "fr": {
+     "text": "Autres"
+    },
+    "es": {
+     "text": "Otros"
+    },
+    "pt-BR": {
+     "text": "Outros"
+    },
+    "pt-PT": {
+     "text": "Outros"
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.name",
+   "en": "Semantic search",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D-1395",
+   "note": "Settings model download row title on desktop and phones. The same title is used for either model tier.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Ricerca semantica"
+    },
+    "fr": {
+     "text": "Recherche sémantique"
+    },
+    "es": {
+     "text": "Búsqueda semántica"
+    },
+    "pt-BR": {
+     "text": "Busca semântica"
+    },
+    "pt-PT": {
+     "text": "Pesquisa semântica"
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.description.short",
+   "en": "Find passages by meaning, on your device.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "description",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Trova passaggi per significato, sul tuo dispositivo."
+    },
+    "fr": {
+     "text": "Trouvez des passages par leur sens, sur votre appareil."
+    },
+    "es": {
+     "text": "Encuentra pasajes por su significado, en tu dispositivo."
+    },
+    "pt-BR": {
+     "text": "Encontre trechos pelo significado, no seu dispositivo."
+    },
+    "pt-PT": {
+     "text": "Encontre excertos pelo significado, no seu dispositivo."
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.downloadFailed",
+   "en": "Couldn’t download the search model. Search by words still works.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Impossibile scaricare il modello di ricerca. La ricerca per parole continua a funzionare."
+    },
+    "fr": {
+     "text": "Impossible de télécharger le modèle de recherche. La recherche par mots fonctionne toujours."
+    },
+    "es": {
+     "text": "No se pudo descargar el modelo de búsqueda. La búsqueda por palabras sigue funcionando."
+    },
+    "pt-BR": {
+     "text": "Não foi possível baixar o modelo de busca. A busca por palavras continua funcionando."
+    },
+    "pt-PT": {
+     "text": "Não foi possível transferir o modelo de pesquisa. A pesquisa por palavras continua a funcionar."
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.downloadTimedOut",
+   "en": "The download timed out. Try again. Search by words still works.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Il tempo per il download è scaduto. Riprova. La ricerca per parole continua a funzionare."
+    },
+    "fr": {
+     "text": "Le téléchargement a expiré. Réessayez. La recherche par mots fonctionne toujours."
+    },
+    "es": {
+     "text": "Se agotó el tiempo de descarga. Inténtalo de nuevo. La búsqueda por palabras sigue funcionando."
+    },
+    "pt-BR": {
+     "text": "O tempo de download acabou. Tente novamente. A busca por palavras continua funcionando."
+    },
+    "pt-PT": {
+     "text": "O tempo de transferência terminou. Tente novamente. A pesquisa por palavras continua a funcionar."
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.downloadOffline",
+   "en": "No connection. Connect to the internet and try again. Search by words still works.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Nessuna connessione. Connettiti a internet e riprova. La ricerca per parole continua a funzionare."
+    },
+    "fr": {
+     "text": "Aucune connexion. Connectez-vous à internet et réessayez. La recherche par mots fonctionne toujours."
+    },
+    "es": {
+     "text": "Sin conexión. Conéctate a internet e inténtalo de nuevo. La búsqueda por palabras sigue funcionando."
+    },
+    "pt-BR": {
+     "text": "Sem conexão. Conecte-se à internet e tente novamente. A busca por palavras continua funcionando."
+    },
+    "pt-PT": {
+     "text": "Sem ligação. Ligue-se à internet e tente novamente. A pesquisa por palavras continua a funcionar."
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.downloadNoSpace",
+   "en": "There isn’t enough free space to download the search model. Free some space and try again.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Non c’è abbastanza spazio libero per scaricare il modello di ricerca. Libera spazio e riprova."
+    },
+    "fr": {
+     "text": "Il n’y a pas assez d’espace libre pour télécharger le modèle de recherche. Libérez de l’espace et réessayez."
+    },
+    "es": {
+     "text": "No hay suficiente espacio libre para descargar el modelo de búsqueda. Libera espacio e inténtalo de nuevo."
+    },
+    "pt-BR": {
+     "text": "Não há espaço livre suficiente para baixar o modelo de busca. Libere espaço e tente novamente."
+    },
+    "pt-PT": {
+     "text": "Não há espaço livre suficiente para transferir o modelo de pesquisa. Liberte espaço e tente novamente."
+    }
+   }
+  },
+  {
+   "id": "models.semanticSearch.removeFailed",
+   "en": "Couldn’t remove the search model. Try again.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "D-1397",
+   "note": "Optional semantic search model row. Search by words remains available without the model. Copy review requested.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Impossibile rimuovere il modello di ricerca. Riprova."
+    },
+    "fr": {
+     "text": "Impossible de supprimer le modèle de recherche. Réessayez."
+    },
+    "es": {
+     "text": "No se pudo quitar el modelo de búsqueda. Inténtalo de nuevo."
+    },
+    "pt-BR": {
+     "text": "Não foi possível remover o modelo de busca. Tente novamente."
+    },
+    "pt-PT": {
+     "text": "Não foi possível remover o modelo de pesquisa. Tente novamente."
+    }
+   }
+  },
+  {
+   "id": "common.resume",
+   "en": "Resume",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): shared cross-app Resume action (promoted from phone.row.resume). Shown instead of Transcribe (common.writeDown) when transcript.status is none and partial words or a valid recognition cache exist.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Riprendi"
+    },
+    "fr": {
+     "text": "Reprendre"
+    },
+    "es": {
+     "text": "Reanudar"
+    },
+    "pt-BR": {
+     "text": "Retomar"
+    },
+    "pt-PT": {
+     "text": "Retomar"
+    }
+   }
+  },
+  {
+   "id": "transcribing.stat.speakersChecked",
+   "en": "Speakers checked",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): step-aware metric label in the transcribing details popover/sheet during Step 4 (Speakers & matching), replacing frozen Audio done. Pairs with transcribing.stat.audioDoneValue ('{done} of {total}').",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Voci analizzate"
+    },
+    "fr": {
+     "text": "Intervenants analysés"
+    },
+    "es": {
+     "text": "Hablantes analizados"
+    },
+    "pt-BR": {
+     "text": "Locutores analisados"
+    },
+    "pt-PT": {
+     "text": "Oradores analisados"
+    }
+   }
+  },
+  {
+   "id": "transcribing.stopped.line",
+   "en": "Transcription stopped. Progress so far was kept.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "body",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): quiet inline status line shown alongside Resume (common.resume) when transcript.status is none and partial words or a valid recognition cache exist. Never show 'Not transcribed' above kept words.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Trascrizione fermata. I progressi fin qui sono stati conservati."
+    },
+    "fr": {
+     "text": "Transcription arrêtée. La progression jusqu’ici a été gardée."
+    },
+    "es": {
+     "text": "Transcripción detenida. Se ha conservado el progreso hasta ahora."
+    },
+    "pt-BR": {
+     "text": "Transcrição parada. O progresso até agora foi mantido."
+    },
+    "pt-PT": {
+     "text": "Transcrição parada. O progresso até agora foi mantido."
+    }
+   }
+  },
+  {
+   "id": "transcribing.resuming",
+   "en": "Resuming",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "heading",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): status-line prefix and details popover/sheet title while a transcription job starts with retained words or a warm recognition cache, instead of resetting to Transcribing.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Ripresa in corso"
+    },
+    "fr": {
+     "text": "Reprise"
+    },
+    "es": {
+     "text": "Reanudando"
+    },
+    "pt-BR": {
+     "text": "Retomando"
+    },
+    "pt-PT": {
+     "text": "A retomar"
+    }
+   }
+  },
+  {
+   "id": "states.badge.resuming",
+   "en": "Resuming · {n} min",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "badge",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "placeholders": {
+    "n": "etaMinutes (integer >= 1 while resuming a warm-cache or partial-words transcription job)"
+   },
+   "plural": {
+    "one": "Resuming · 1 min",
+    "other": "Resuming · {n} min"
+   },
+   "note": "D121 (D-1408): compact positive-ETA badge text when a transcription job starts with retained words or a warm recognition cache, mirroring states.badge.transcribing.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Ripresa in corso · {n} min",
+     "plural": {
+      "one": "Ripresa in corso · 1 min",
+      "many": "Ripresa in corso · {n} min",
+      "other": "Ripresa in corso · {n} min"
+     }
+    },
+    "fr": {
+     "text": "Reprise · {n} min",
+     "plural": {
+      "one": "Reprise · {n} min",
+      "many": "Reprise · {n} min",
+      "other": "Reprise · {n} min"
+     }
+    },
+    "es": {
+     "text": "Reanudando · {n} min",
+     "plural": {
+      "one": "Reanudando · 1 min",
+      "many": "Reanudando · {n} min",
+      "other": "Reanudando · {n} min"
+     }
+    },
+    "pt-BR": {
+     "text": "Retomando · {n} min",
+     "plural": {
+      "one": "Retomando · {n} min",
+      "many": "Retomando · {n} min",
+      "other": "Retomando · {n} min"
+     }
+    },
+    "pt-PT": {
+     "text": "A retomar · {n} min",
+     "plural": {
+      "one": "A retomar · {n} min",
+      "many": "A retomar · {n} min",
+      "other": "A retomar · {n} min"
+     }
+    }
+   }
+  },
+  {
+   "id": "states.badge.resuming.underMinute",
+   "en": "Resuming, less than a minute left",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "badge",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): under-minute status-line and badge text when a transcription job starts with retained words or a warm recognition cache, mirroring states.badge.transcribing.underMinute so sub-minute tail finalization never flips back to Transcribing.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Ripresa in corso, meno di un minuto"
+    },
+    "fr": {
+     "text": "Reprise, moins d’une minute"
+    },
+    "es": {
+     "text": "Reanudando, queda menos de un minuto"
+    },
+    "pt-BR": {
+     "text": "Retomando, falta menos de um minuto"
+    },
+    "pt-PT": {
+     "text": "A retomar, falta menos de um minuto"
+    }
+   }
+  },
+  {
+   "id": "states.badge.resuming.noEta",
+   "en": "Resuming…",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "badge",
+   "boards": [],
+   "milestone": "D121 (D-1408)",
+   "note": "D121 (D-1408): neutral spinner badge text when a transcription job starts with retained words or a warm recognition cache and has no ETA yet.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Ripresa in corso…"
+    },
+    "fr": {
+     "text": "Reprise en cours…"
+    },
+    "es": {
+     "text": "Reanudando…"
+    },
+    "pt-BR": {
+     "text": "Retomando…"
+    },
+    "pt-PT": {
+     "text": "A retomar…"
+    }
+   }
+  },
+  {
+   "id": "companion.detectCallsOnSite",
+   "en": "Detect calls on this site",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "toggle",
+   "boards": [],
+   "milestone": "calls-v2 (D-1442)",
+   "note": "Coordinator (D-1442, SPEC-CONTROL calls-v2). Browser Companion popup checkbox enabling per-host WebRTC call detection on the current tab's scheme and host (no subdomains).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Rileva le chiamate su questo sito"
+    },
+    "fr": {
+     "text": "Détecter les appels sur ce site"
+    },
+    "es": {
+     "text": "Detectar llamadas en este sitio"
+    },
+    "pt-BR": {
+     "text": "Detectar chamadas neste site"
+    },
+    "pt-PT": {
+     "text": "Detetar chamadas neste site"
     }
    }
   }

@@ -170,5 +170,31 @@
       }
     },
     "expectReloadWarning": false
+  },
+  {
+    "name": "calls-v2-incompatible-hook",
+    "status": {
+      "type": "status",
+      "recording": false,
+      "tabId": 2,
+      "path": null,
+      "message": "Saved on this computer.",
+      "browserHealth": {
+        "worker": "ready",
+        "nativeControl": "connected",
+        "extensionVersion": "0.2.46",
+        "extensionInstance": "extension-load-1",
+        "state": "unavailable",
+        "tabs": [
+          {
+            "tabId": 2,
+            "state": "unavailable",
+            "hookSeen": false,
+            "relayAlive": true
+          }
+        ]
+      }
+    },
+    "expectReloadWarning": false
   }
 ]

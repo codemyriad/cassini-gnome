@@ -39,6 +39,8 @@ function showActionError(message) {
 }
 function render(result, tab) {
   lastResult = result; lastTab = tab;
+  element("detect-site-label").hidden = !result.site || result.builtin;
+  element("detect-site").checked = result.siteEnabled === true;
   const current = result.browserHealth?.tabs?.find(item => item.tabId === tab?.id);
   const capture = result.tabId === tab?.id && (result.recording === true || result.starting === true);
   if (tab?.id !== reloadedTabId || current || capture) reloadedTabId = null;
@@ -159,11 +161,18 @@ element('record').addEventListener('click', async () => {
   if (actionPending || recordTarget === null) return;
   if (directStop) {
     const target = directStop;
-    actionPending = true; ++requestGeneration; recordTarget = null; showRecordError('');
+    actionPending = true; ++requestGeneration; recordError = null; showRecordError('');
+    const confirmed = lastResult;
+    render({...confirmed, stopping: true}, lastTab);
+    lastResult = confirmed;
     try {
-      const result = await boundedReply(chrome.runtime.sendMessage({target: 'background', type: 'stop', tabId: target.tabId, ...(target.captureId ? {captureId: target.captureId} : {})}), 15000);
+      const result = await boundedReply(chrome.runtime.sendMessage({target: 'background', type: 'stop', tabId: target.tabId, ...(target.captureId ? {captureId: target.captureId} : {})}), 45000);
       if (!result || result.error) throw new Error(result?.error || 'The recording could not be stopped.');
-    } catch (error) { showRecordError(error.message); }
+    } catch (error) {
+      recordError = {tabId: target.tabId, action: 'stop'};
+      render(confirmed, lastTab);
+      showRecordError(error.message);
+    }
     finally { actionPending = false; refreshQueued = true; drainRefresh(); }
     return;
   }
@@ -193,6 +202,17 @@ element('record').addEventListener('click', async () => {
     refreshQueued = true;
     drainRefresh();
   }
+});
+element('detect-site').addEventListener('change', async event => {
+  const checkbox = event.currentTarget;
+  checkbox.disabled = true;
+  try {
+    const result = await boundedReply(chrome.runtime.sendMessage({target:'background',type:'detectSite',
+      tabId:lastTab.id,site:lastResult.site,enabled:checkbox.checked}));
+    if (result?.error) throw new Error(result.error);
+    openCheckDone = false;
+  } catch (error) { checkbox.checked = !checkbox.checked; showActionError(error.message); }
+  finally { checkbox.disabled = false; void refresh(); }
 });
 element('copy').addEventListener('click', async () => {
   try {

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codemyriad.io/cassini/control-lifecycle.schema.json",
+  "title": "Cassini host and broker lifecycle test interface (D-1405)",
+  "description": "Test-only lines exchanged by conformance/control/lifecycle.py and a host launcher. Production IPC is the platform's own mechanism; the launcher adapts it to these lines.",
+  "oneOf": [
+    {"$ref": "#/$defs/status"},
+    {"$ref": "#/$defs/clientResult"},
+    {"$ref": "#/$defs/start"}
+  ],
+  "$defs": {
+    "status": {
+      "description": "The single stdout line of `LAUNCHER status` while a service answers (nothing while none does; the command never starts, stops or replaces anything). `instance` is opaque and changes on every service start; `pid` lets the runner clean up after a failed case.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "protocol", "identity", "instance", "pid"],
+      "properties": {
+        "type": {"const": "service-status"},
+        "protocol": {"type": "integer", "minimum": 1},
+        "identity": {"type": "string", "minLength": 1, "maxLength": 64},
+        "instance": {"type": "string", "minLength": 1, "maxLength": 64},
+        "pid": {"type": "integer", "minimum": 1}
+      }
+    },
+    "clientResult": {
+      "description": "The single stdout line of `LAUNCHER client KIND`. connected: a compatible service answered (started by the client if none was running). incompatible: the running service speaks another protocol; the client shows status and leaves it running. held: the service-start budget refused the start (temporary unavailability); `holdMs` (required with `held`) is how long until a start can be admitted. unavailable: a start was attempted and the service did not come up.",
+      "type": "object", "additionalProperties": false, "required": ["outcome"],
+      "properties": {
+        "outcome": {"enum": ["connected", "incompatible", "held", "unavailable"]},
+        "protocol": {"type": "integer", "minimum": 1},
+        "holdMs": {"type": "integer", "minimum": 0}
+      },
+      "if": {"properties": {"outcome": {"const": "held"}}},
+      "then": {"required": ["holdMs"]}
+    },
+    "start": {
+      "description": "A line `LAUNCHER service` appends to CASSINI_LIFECYCLE_DIR/starts.ndjson. `start`: its first action, before the single-instance election and before any startup failure. `admitted`: after winning the election and being admitted by the service-start budget, before initialization; a lost election or a refused start writes none.",
+      "type": "object", "additionalProperties": false, "required": ["type", "identity", "pid"],
+      "properties": {
+        "type": {"enum": ["start", "admitted"]},
+        "identity": {"type": "string", "minLength": 1, "maxLength": 64},
+        "pid": {"type": "integer", "minimum": 1}
+      }
+    }
+  }
+}

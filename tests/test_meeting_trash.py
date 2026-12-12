@@ -236,7 +236,14 @@ def test_move_waits_for_closed_writers_off_the_ui_thread_and_undo_restores(tmp_p
         moved.set()
         return tmp_path, "5d0c3a7e-0000-4000-8000-0000000000e1"
 
+    forgotten = []
+
+    def forget_history(directory):
+        assert moved.is_set(), "the history went before the meeting moved"
+        forgotten.append((Path(directory), threading.current_thread() is threading.main_thread()))
+
     monkeypatch.setattr(module, "trash_meeting", trash_meeting)
+    monkeypatch.setattr(module, "forget_history", forget_history)
     monkeypatch.setattr(storage, "restore", lambda root, entry: restored.append((root, entry)))
     try:
         controller.request(meeting, window)
@@ -248,6 +255,8 @@ def test_move_waits_for_closed_writers_off_the_ui_thread_and_undo_restores(tmp_p
         assert moved.wait(2), "a failed-but-finished writer prevented the move"
         drain(controller, lambda: not controller.operations)
         assert controller.hides(meeting.directory) and not holds
+        # The call history's lock and rewrite stay off the GTK main loop.
+        assert forgotten == [(meeting.directory, False)]
         toasts[0].emit("button-clicked")
         drain(controller, lambda: restored and not controller.operations)
         assert restored == [(tmp_path, "5d0c3a7e-0000-4000-8000-0000000000e1")]
@@ -328,5 +337,35 @@ def test_open_trash_with_an_unchanged_list_is_idle_and_mutations_notify_once(tmp
             drain(controller, lambda: True)
         assert len(loads) == 2, "one mutation reloads the view exactly once"
         assert len(rescans) == 1 and len(rendered) == 2 and not holds
+    finally:
+        controller.executor.shutdown(wait=True)
+
+
+def test_a_discarded_recording_forgets_its_history_on_the_worker(tmp_path, monkeypatch):
+    """The automatic discard moves the folder and purges its call history off
+    the GTK main loop, before its completion runs there."""
+    directory = tmp_path / "Recording-12345678-1234-4234-8234-123456789abd"
+    meeting = SimpleNamespace(directory=directory, lifecycle="saved")
+    holds, discarded, order = [], [], []
+    app = SimpleNamespace(
+        hold=lambda: holds.append(True),
+        release=lambda: holds.pop(),
+        transcriber=None,
+        discard_meeting_paths=lambda path: (discarded.append(path), order.append("completed")),
+    )
+    controller = controller_for(app)
+    scanner = SimpleNamespace(scan=lambda: SimpleNamespace(meetings=[meeting]))
+    monkeypatch.setattr("cassini_talk.library.LibraryCollectionScanner", lambda: scanner)
+    monkeypatch.setattr(module, "trash_meeting", lambda m, **_: (order.append("moved"), (tmp_path, "e1"))[1])
+
+    def forget_history(path):
+        order.append(("forgot", Path(path), threading.current_thread() is threading.main_thread()))
+
+    monkeypatch.setattr(module, "forget_history", forget_history)
+    try:
+        controller.discard_recording(directory)
+        drain(controller, lambda: discarded)
+        assert order == ["moved", ("forgot", directory.absolute(), False), "completed"]
+        assert controller.hides(directory) and not holds
     finally:
         controller.executor.shutdown(wait=True)

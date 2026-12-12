@@ -52,6 +52,74 @@ class Policy:
         return []
 
 
+class WholeTabPolicy:
+    """D-1417: a whole-tab capture (mode "tab") follows its tab, never a call."""
+    def __init__(self):
+        self.closed = None
+        self.stopped = False
+
+    def step(self, value):
+        if self.stopped:
+            return []
+        now = value['atMs']
+        if value.get('pageState') == 'closed' and self.closed is None:
+            self.closed = now
+        if self.closed is not None:
+            if now - self.closed < 2000:
+                return []
+            self.stopped = True
+            return ['stop:tabClosed']
+        if value.get('transportAlive', True) is False:
+            self.stopped = True
+            return ['stop:error']
+        return []
+
+
+def admit_whole_tab(case):
+    """D-1417 broker admission of an independent start that answers no host ask."""
+    start = case['start']
+    admitted = (case['configured'] and start.get('independent') is True and start.get('mode') == 'tab'
+                and 'requestId' not in start and start.get('microphone') is False and start.get('captureLocal') is False)
+    result = {'result': 'admit' if admitted else 'refuse'}
+    if admitted and case['pendingAsk']:
+        result['pendingAsk'] = 'kept'
+    return result
+
+
+def accept_whole_tab_track(kind):
+    return 'accept' if kind == 'tab' else 'refuse'
+
+
+def check_whole_tab_admission(admit=admit_whole_tab, accept=accept_whole_tab_track):
+    value = json.loads((ROOT / 'conformance/control/whole-tab-lifecycle-vectors.json').read_text())
+    names = set()
+    for case in value['admission']:
+        assert case['name'] not in names
+        names.add(case['name'])
+        assert admit(case) == case['expect'], case['name']
+        print('PASS D-1417 whole-tab admission:', case['name'])
+    assert [row['kind'] for row in value['trackKinds']].count('tab') == 1
+    for row in value['trackKinds']:
+        assert accept(row['kind']) == row['expect'], row
+    print('PASS D-1417 whole-tab track kinds')
+
+
+def check_whole_tab(policy=WholeTabPolicy):
+    value = json.loads((ROOT / 'conformance/control/whole-tab-lifecycle-vectors.json').read_text())
+    assert value['version'] == 1 and value['mode'] == 'tab'
+    names = set()
+    for case in value['cases']:
+        assert case['name'] not in names
+        names.add(case['name'])
+        state = policy()
+        previous = -1
+        for step in case['steps']:
+            assert step['atMs'] >= previous
+            previous = step['atMs']
+            assert state.step(step) == step['expect'], (case['name'], step)
+        print('PASS D-1417 whole-tab lifecycle:', case['name'])
+
+
 class WirePolicy:
     """One tab's effective evidence before passing it to the lifecycle oracle."""
     def __init__(self, tab):
@@ -121,6 +189,8 @@ def check():
             assert policy.step(step) == step['expect'], (case['name'], step)
         print('PASS D33 lifecycle:', case['name'])
     check_wire()
+    check_whole_tab()
+    check_whole_tab_admission()
 
 
 if __name__ == '__main__':

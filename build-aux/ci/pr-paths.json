@@ -31,7 +31,7 @@
       "build-aux/product-name.py",
       "build-aux/whistle-cache.sh",
       "build-aux/sherpa-cache.sh",
-      "tests/broker_fixture.py",
+      "tests/browser_fixture.py",
       "tests/conformance/opus/**",
       "tests/conftest.py",
       "tests/dc/dc-quiet-jfk-v1-control.wav",

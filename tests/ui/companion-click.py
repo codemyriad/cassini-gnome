@@ -248,8 +248,8 @@ with tempfile.TemporaryDirectory() as temporary, ExitStack() as guards:
             (companion, "installed_browsers"),
             (companion, "register"),
             (companion_bundle, "prepare"),
-            (BrowserWatch, "_read"),
-            (CompanionSetup, "_snapshot"),
+            (BrowserWatch, "_follow"),
+            (BrowserWatch, "_send_state"),
             (CompanionSetup, "_launch_add"),
             (SettingsDialog, "_call"),
             (library, "reading_turns"),
@@ -297,21 +297,21 @@ with tempfile.TemporaryDirectory() as temporary, ExitStack() as guards:
                 connection.future is None
                 and connection.health_future is None
                 and not connection.force
-                and (watch is None or (watch.future is None and watch._delivered_profiles is not None))
+                and (watch is None or watch._profiles is not None)
             )
 
         until(
             lambda: (
                 not window._pending
                 and app.browser_watch is not None
-                and app.browser_watch.lease is not None
+                and app.browser_watch.connection is not None
                 and setup_finished()
                 and app.browser_connection.snapshot()["phase"] == "waiting"
             )
         )
         assert isinstance(window._activity_source, BrowserActivity)
         activity_sources.append(window._activity_source)
-        assert app.browser_watch.lease is not None
+        assert app.browser_watch.connection is not None
         assert (
             len(list((Path(os.environ["XDG_CONFIG_HOME"]) / "google-chrome/NativeMessagingHosts").glob("*.json"))) == 2
         )

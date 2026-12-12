@@ -117,7 +117,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     Gtk.Settings.get_default().props.gtk_font_name = "Cantarell 11"
     Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
     service = BrowserService(tmp / "browser.json")
-    service.browsers = _NotifyingBrowsers()
+    service.peers = _NotifyingBrowsers()
     ready = threading.Event()
     path = tmp / "broker/browser.sock"
     thread = threading.Thread(target=service.serve, args=(path, ready), daemon=True)
@@ -155,7 +155,14 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     app = CassiniApplication("com.gocassini.CompanionTest", "test", "development")
     # Actual launch starts registration, with only private configs/executables.
     # Browser transport is supplied by the real private service below.
-    app._start_browser_watch = lambda: None
+    from cassini_talk.browser_watch import BrowserWatch
+
+    def private_watch():
+        # The app's one pushed link, to the private service below (never the default one).
+        if app.browser_watch is None:
+            app.browser_watch = BrowserWatch(app._browser_changed, path=path, absent=app._browser_absent)
+
+    app._start_browser_watch = private_watch
     os.environ.pop("CASSINI_SCREENSHOT_ISOLATED")
     with patch.dict(os.environ, {"CASSINI_ISOLATED_AUDIO": "1"}):
         app.register(None)
@@ -308,7 +315,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     # The native host's socket connection alone is not an extension handshake.
     with connect(path) as connection, connection.makefile("rwb") as stream:
         send_packet(stream, dict(role="extension", browserName="Chrome"))
-        until(lambda: len(service.browsers) == 1)
+        until(lambda: len(service.peers) == 1)
         assert request(path=path)["browsers"] == 1
         dialog.poll()
         until(lambda: dialog.future is None)

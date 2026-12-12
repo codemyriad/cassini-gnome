@@ -61,14 +61,14 @@ for (const phase of ['discovery', 'inventory']) test('app control: lifecycle sta
     const started = await app.command({ type:'command', requestId:'record', action:'start', tabId:2, mode:'tracks', independent:true, keepOnNavigation:true });
     assert.equal(started.ok,true); await app.api.appControl.publishing;
     const gate = new Promise(resolve => { release=resolve; }); let entered=false;
-    const target = phase === 'discovery' ? app.api.appControl : app.chrome.tabs;
-    const key = phase === 'discovery' ? 'connected' : 'get', lookup = target[key];
+    const target = app.api.appControl;
+    const key = phase === 'discovery' ? 'connected' : 'snapshot', lookup = target[key];
     target[key] = async (...args) => { entered=true; await gate; return lookup.apply(target,args); };
     app.ports.at(-1).disconnect();
     app.chrome.alarms.onAlarm.emit({name:'cassini-app-control'});
     await until(()=>entered);
     const port = app.ports.at(-1);
-    app.chrome.tabs.onUpdated.emit(2,{status:'loading'});
+    app.chrome.webNavigation.onCommitted.emit({tabId:2,frameId:0,documentId:'new',url:app.tabs.get(2).url});
     assert.deepEqual(port.sent.map(packet=>packet.type),['hello'],'reconnect must not send status before initial meetings');
     release(); await until(()=>port.sent.some(packet=>packet.type==='status'));
     await app.api.appControl.publishing;

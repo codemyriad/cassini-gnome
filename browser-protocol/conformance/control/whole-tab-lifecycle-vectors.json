@@ -1,0 +1,487 @@
+{
+  "version": 1,
+  "mode": "tab",
+  "note": "D-1417 whole-tab service capture (a session whose mode is \"tab\"). Milliseconds on a monotonic per-session clock; every case starts in a live whole-tab capture. Row fields mean what they mean in call-lifecycle-vectors.json and multistream/lifecycle.json (pageState null: no row and no status; rowPresent/sourceCountKnown false: unknown inventory; controlAlive false: no control connection; transportAlive false: the audio transport closed). Call rules never apply: no callEnded, no OTHERS_GONE_GRACE, no computer-sound fallback, no restore, no pageGone deadline, no askResume. Only a closed tab (2 s, sticky) and a closed transport end it; the extension itself ends it on Stop, tab close and navigation to another address. callsV2 (calls-v2 connections only): the call event (callStarted/callEnded with its reason) or snapshot callId (null: the row names no call) the app received at that step; none of them ever stops a whole-tab capture.",
+  "cases": [
+    {
+      "name": "non-webrtc-page-keeps-recording",
+      "note": "The reported bug: a video page never has sources. D33 would stop it at 2 s as callEnded.",
+      "steps": [
+        {
+          "atMs": 0,
+          "pageState": "present",
+          "sourceCount": 0,
+          "heard": false,
+          "expect": []
+        },
+        {
+          "atMs": 2000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 10000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 30000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 121000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        }
+      ]
+    },
+    {
+      "name": "heard-call-then-zero-sources-is-not-call-ended",
+      "note": "Whole-tab on a call page: the call ending does not end a tab recording (D52 would stop at 30 s).",
+      "steps": [
+        {
+          "atMs": 0,
+          "pageState": "present",
+          "sourceCount": 2,
+          "heard": true,
+          "expect": []
+        },
+        {
+          "atMs": 1000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 31000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 60000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        }
+      ]
+    },
+    {
+      "name": "reload-never-falls-back-or-expires",
+      "note": "A same-address reload keeps the tab capture; no computer sound and no pageGone deadline.",
+      "steps": [
+        {
+          "atMs": 0,
+          "pageState": "navigating",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 2000,
+          "pageState": "navigating",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 3000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 60000,
+          "pageState": "present",
+          "sourceCount": 2,
+          "heard": true,
+          "expect": []
+        },
+        {
+          "atMs": 120000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 200000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        }
+      ]
+    },
+    {
+      "name": "absent-control-and-unknown-inventory-change-nothing",
+      "steps": [
+        {
+          "atMs": 0,
+          "pageState": "present",
+          "sourceCount": null,
+          "rowPresent": false,
+          "expect": []
+        },
+        {
+          "atMs": 2000,
+          "pageState": null,
+          "sourceCount": 0,
+          "controlAlive": false,
+          "expect": []
+        },
+        {
+          "atMs": 121000,
+          "pageState": null,
+          "sourceCount": 0,
+          "controlAlive": false,
+          "expect": []
+        },
+        {
+          "atMs": 122000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        }
+      ]
+    },
+    {
+      "name": "closed-tab-stops-as-tab-closed",
+      "steps": [
+        {
+          "atMs": 0,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 5000,
+          "pageState": "closed",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 6999,
+          "pageState": "closed",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 7000,
+          "pageState": "closed",
+          "sourceCount": 0,
+          "expect": [
+            "stop:tabClosed"
+          ]
+        },
+        {
+          "atMs": 8000,
+          "pageState": "closed",
+          "sourceCount": 0,
+          "expect": []
+        }
+      ]
+    },
+    {
+      "name": "closed-evidence-is-not-undone-by-a-late-page-message",
+      "steps": [
+        {
+          "atMs": 0,
+          "pageState": "closed",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 1000,
+          "pageState": "present",
+          "sourceCount": 3,
+          "heard": true,
+          "expect": []
+        },
+        {
+          "atMs": 2000,
+          "pageState": "present",
+          "sourceCount": 3,
+          "expect": [
+            "stop:tabClosed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "closed-transport-ends-without-fallback",
+      "note": "Nothing to restore or resume: the app finalizes as error instead of starting computer sound.",
+      "steps": [
+        {
+          "atMs": 0,
+          "pageState": "present",
+          "sourceCount": 0,
+          "expect": []
+        },
+        {
+          "atMs": 4000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "transportAlive": false,
+          "expect": [
+            "stop:error"
+          ]
+        },
+        {
+          "atMs": 10000,
+          "pageState": "present",
+          "sourceCount": 2,
+          "heard": true,
+          "expect": []
+        }
+      ]
+    },
+    {
+      "name": "calls-v2-signals-change-nothing",
+      "note": "On a calls-v2 connection: call events and snapshot reconciliation (another call, no call, a reload hold) never stop a whole-tab capture, and it is never a false start.",
+      "steps": [
+        {
+          "atMs": 0,
+          "pageState": "present",
+          "sourceCount": 1,
+          "heard": true,
+          "callsV2": {
+            "event": "callStarted",
+            "callId": "call-1"
+          },
+          "expect": []
+        },
+        {
+          "atMs": 5000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "heard": false,
+          "callsV2": {
+            "event": "callEnded",
+            "callId": "call-1",
+            "reason": "peersClosed"
+          },
+          "expect": []
+        },
+        {
+          "atMs": 6000,
+          "pageState": "navigating",
+          "sourceCount": 0,
+          "callsV2": {
+            "event": "callEnded",
+            "callId": "call-1",
+            "reason": "reloaded"
+          },
+          "expect": []
+        },
+        {
+          "atMs": 7000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "callsV2": {
+            "snapshotCallId": null
+          },
+          "expect": []
+        },
+        {
+          "atMs": 40000,
+          "pageState": "present",
+          "sourceCount": 1,
+          "heard": true,
+          "callsV2": {
+            "snapshotCallId": "call-2"
+          },
+          "expect": []
+        },
+        {
+          "atMs": 61000,
+          "pageState": "present",
+          "sourceCount": 0,
+          "heard": false,
+          "callsV2": {
+            "event": "callEnded",
+            "callId": "call-2",
+            "reason": "peersClosed"
+          },
+          "expect": []
+        }
+      ]
+    }
+  ],
+  "admissionNote": "Broker admission for an independent native start that answers no host ask (SPEC-CONTROL \"Whole-tab service capture\"). configured: the control connection configured whole-tab-service-v1. pendingAsk: a host Start ask for the same tab is pending. start: the start's admission fields (type start, version 1, captureId and timelineOriginMs are implied). expect: admit or refuse; pendingAsk (when present) is the pending ask after admission: kept means it was neither claimed, answered nor retired. trackKinds: the track kinds an admitted whole-tab start accepts on its audio connection.",
+  "admission": [
+    {
+      "name": "popup-whole-tab-admitted",
+      "configured": true,
+      "pendingAsk": false,
+      "start": {
+        "independent": true,
+        "mode": "tab",
+        "microphone": false,
+        "captureLocal": false
+      },
+      "expect": {
+        "result": "admit"
+      }
+    },
+    {
+      "name": "pending-ask-is-never-claimed",
+      "note": "A host ask for the same tab stays pending; only its own requestId can answer it.",
+      "configured": true,
+      "pendingAsk": true,
+      "start": {
+        "independent": true,
+        "mode": "tab",
+        "microphone": false,
+        "captureLocal": false
+      },
+      "expect": {
+        "result": "admit",
+        "pendingAsk": "kept"
+      }
+    },
+    {
+      "name": "not-configured-refused",
+      "note": "Without the opt-in, Native Start request binding applies unchanged (the extension never sends it there).",
+      "configured": false,
+      "pendingAsk": false,
+      "start": {
+        "independent": true,
+        "mode": "tab",
+        "microphone": false,
+        "captureLocal": false
+      },
+      "expect": {
+        "result": "refuse"
+      }
+    },
+    {
+      "name": "microphone-refused",
+      "configured": true,
+      "pendingAsk": false,
+      "start": {
+        "independent": true,
+        "mode": "tab",
+        "microphone": true,
+        "captureLocal": false
+      },
+      "expect": {
+        "result": "refuse"
+      }
+    },
+    {
+      "name": "microphone-absent-refused",
+      "configured": true,
+      "pendingAsk": false,
+      "start": {
+        "independent": true,
+        "mode": "tab",
+        "captureLocal": false
+      },
+      "expect": {
+        "result": "refuse"
+      }
+    },
+    {
+      "name": "capture-local-refused",
+      "configured": true,
+      "pendingAsk": false,
+      "start": {
+        "independent": true,
+        "mode": "tab",
+        "microphone": false,
+        "captureLocal": true
+      },
+      "expect": {
+        "result": "refuse"
+      }
+    },
+    {
+      "name": "capture-local-absent-refused",
+      "configured": true,
+      "pendingAsk": false,
+      "start": {
+        "independent": true,
+        "mode": "tab",
+        "microphone": false
+      },
+      "expect": {
+        "result": "refuse"
+      }
+    },
+    {
+      "name": "request-id-on-a-tab-start-refused",
+      "note": "A whole-tab start never answers a host ask, even one that is pending.",
+      "configured": true,
+      "pendingAsk": true,
+      "start": {
+        "independent": true,
+        "mode": "tab",
+        "microphone": false,
+        "captureLocal": false,
+        "requestId": "ask-1"
+      },
+      "expect": {
+        "result": "refuse"
+      }
+    },
+    {
+      "name": "tracks-without-request-id-refused",
+      "configured": true,
+      "pendingAsk": false,
+      "start": {
+        "independent": true,
+        "mode": "tracks",
+        "microphone": false,
+        "captureLocal": false
+      },
+      "expect": {
+        "result": "refuse"
+      }
+    },
+    {
+      "name": "mode-absent-without-request-id-refused",
+      "configured": true,
+      "pendingAsk": false,
+      "start": {
+        "independent": true,
+        "microphone": false,
+        "captureLocal": false
+      },
+      "expect": {
+        "result": "refuse"
+      }
+    }
+  ],
+  "trackKinds": [
+    {
+      "kind": "tab",
+      "expect": "accept"
+    },
+    {
+      "kind": "microphone",
+      "expect": "refuse"
+    },
+    {
+      "kind": "local",
+      "expect": "refuse"
+    },
+    {
+      "kind": "remote",
+      "expect": "refuse"
+    },
+    {
+      "kind": "media",
+      "expect": "refuse"
+    },
+    {
+      "kind": "application",
+      "expect": "refuse"
+    },
+    {
+      "kind": "system",
+      "expect": "refuse"
+    }
+  ]
+}

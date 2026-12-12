@@ -190,7 +190,7 @@ try {
       const send = async packet => {
         const at = session();
         if (packet.type === 'audio') {
-          const bytes = atob(packet.pcm).length;
+          const bytes = packet.pcm.byteLength;
           push({ kind: 'chunk', src, ctx, seq: packet.sequence, offsetMs: packet.offsetMs, frames: bytes / 2, at, ...stat(context) });
         } else push({ kind: 'packet', src, ctx, at, packet });
       };

@@ -6,11 +6,10 @@ import logging
 import signal
 import socket
 import threading
-from concurrent.futures import Future
 
 import pytest
 
-from cassini_talk import broker_lifecycle, broker_logging, browser_service
+from cassini_talk import broker_lifecycle, broker_logging, browser_service, browser_wire
 
 
 def no_wait(*_, **__):
@@ -32,7 +31,7 @@ def test_a_status_timeout_keeps_the_broker_instead_of_waiting_for_its_lock(guard
         raise TimeoutError("timed out")
 
     monkeypatch.setattr(broker_lifecycle, "inspect", inspect)
-    monkeypatch.setattr(browser_service, "request", no_signal)
+    monkeypatch.setattr(browser_wire, "request", no_signal)
     assert broker_lifecycle.incumbent(object(), tmp_path / "b.sock") == {}
 
 
@@ -60,10 +59,10 @@ def test_ensure_service_returns_a_listening_broker_that_is_too_busy_to_answer(gu
 
         thread = threading.Thread(target=serve, daemon=True)
         thread.start()
-        real_connect = browser_service.connect
+        real_connect = browser_wire.connect
         # The status read times out like the 0.5 s production bound, sooner.
-        monkeypatch.setattr(browser_service, "connect", lambda target, **_: real_connect(target, timeout=0.05))
-        monkeypatch.setattr(browser_service, "request", no_signal)
+        monkeypatch.setattr(browser_wire, "connect", lambda target, **_: real_connect(target, timeout=0.05))
+        monkeypatch.setattr(browser_wire, "request", no_signal)
         monkeypatch.setattr(broker_logging, "launch", lambda *_, **__: pytest.fail("No replacement broker"))
         try:
             assert browser_service.ensure_service(path) == path
@@ -73,20 +72,13 @@ def test_ensure_service_returns_a_listening_broker_that_is_too_busy_to_answer(gu
     assert len(accepted) == 1
 
 
-def test_a_poll_that_timed_out_is_a_warning_and_an_unanswered_poll(caplog):
-    pytest.importorskip("gi")
-    from cassini_talk import browser_watch
+def test_a_link_that_timed_out_is_a_warning_and_reconnects(monkeypatch, caplog):
+    from test_broker_stale import run_watch
 
-    watch = object.__new__(browser_watch.BrowserWatch)
-    watch.closed, watch.lock, watch.lease, watch.future = threading.Event(), threading.Lock(), None, object()
-    watch._profiles = watch._delivered_profiles = None
-    unanswered = []
-    watch.unanswered, watch.absent = unanswered.append, None
-    future = Future()
-    future.set_result((7.0, None, TimeoutError("The older browser service has not finished closing")))
-    with caplog.at_level(logging.WARNING, logger=browser_watch.LOG.name):
-        watch._received(future)
-    assert unanswered == [7.0] and watch.future is None
+    timeout = TimeoutError("The older browser service has not finished closing")
+    with caplog.at_level(logging.WARNING, logger="cassini_talk.browser_watch"):
+        browser_watch, instance = run_watch(monkeypatch, [timeout, None])
+    assert instance.calls == ["absent", "followed", "absent"], "Retried, not a crash"
     [record] = [r for r in caplog.records if r.name == browser_watch.LOG.name]
     assert record.levelno == logging.WARNING and record.exc_info is None
     assert "not finished closing" in record.getMessage()
