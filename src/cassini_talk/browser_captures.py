@@ -47,6 +47,22 @@ class CaptureRegistry:
         with self.lock:
             return next((c for c in self.captures.values() if getattr(c, "key", None) == key and not c.finished), None)
 
+    def for_serial(self, serial, *, live=False):
+        """The capture policy recording `serial` opened (with live, only an
+        unfinished one), if any. Serials are unique: never another recording
+        of the same tab, such as one still saving."""
+        if serial is None:
+            return None
+        with self.lock:
+            return next(
+                (
+                    c
+                    for c in reversed(self.captures.values())
+                    if getattr(c, "policy_serial", None) == serial and not (live and c.finished)
+                ),
+                None,
+            )
+
     def by_directory(self, directory):
         with self.lock:
             return next(

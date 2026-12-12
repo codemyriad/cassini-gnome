@@ -181,13 +181,27 @@ def test_automatic_recording_is_off_until_the_user_turns_it_on(service):
 def test_a_refused_start_is_visible_and_not_retried(service):
     automatic(service)
     companion = Companion(service.path, answer=lambda _command: dict(ok=False, error="Tab capture refused"))
+    key = ("browser-1", 4)
     try:
         companion.call_started(4, "call-1")
         wait_for(lambda: ("startFailed", "rejected") in events(service), message="startFailed")
         meeting = wait_for(lambda: status(service)["meetings"][0])
         assert meeting["error"] == "Tab capture refused" and not meeting["recording"]
-        companion.meeting(4, call="call-1")
-        assert len(companion.commands) == 1
+        # The same call again, in snapshots and an event: none starts it again.
+        companion.meeting(4, call="call-1", title="Again")
+        companion.send(dict(type="callStarted", tabId=4, callId="call-1"))
+        companion.meeting(4, call="call-1", title="Processed")
+        wait_for(lambda: status(service)["meetings"][0]["title"] == "Processed", message="the snapshots processed")
+        # A Start is queued in the same lock hold as the packet that decided it:
+        # once those are processed and nothing is queued, every Start has asked.
+        wait_for(lambda: not service._queues and not service.pending_starts, message="no Start in flight")
+        assert [c["action"] for c in companion.commands] == ["start"]
+        assert events(service).count(("startFailed", "rejected")) == 1
+        assert service.policy.recording(key) is None
+        # A new call in the tab is tried.
+        companion.call_started(4, "call-2")
+        wait_for(lambda: len(companion.commands) == 2, message="the new call's Start")
+        assert companion.commands[1]["callGeneration"] == "call-2"
     finally:
         companion.close()
 
@@ -375,6 +389,151 @@ def test_stop_all_cancels_a_start_decided_but_not_yet_submitted(service, monkeyp
         assert not [c for c in companion.commands if c["action"] == "start"]
     finally:
         release.set()
+        companion.close()
+
+
+def test_a_hang_up_stops_its_own_recording_not_the_tabs_previous_one_still_saving(service, monkeypatch):
+    """Recording A of a tab is still publishing when call B starts in that tab.
+    B's hang-up stops B by its capture id, never A; and a Stop naming A's
+    recording leaves B, which the policy keeps following."""
+    from concurrent.futures import Future
+
+    from cassini_talk import library_publication
+
+    held = []
+
+    def submit(session, *, cancel=None):
+        held.append(future := Future())
+        return future
+
+    monkeypatch.setattr(library_publication, "root_for", lambda directory: Path(directory).parent)
+    monkeypatch.setattr(library_publication, "submit_stopped", submit)
+    automatic(service)
+    companion = Companion(service.path)
+    key = ("browser-1", 4)
+    try:
+        companion.call_started(4, "call-1")
+        first = companion.started(4)
+        first.remote(loud=True, ms=1200)
+        wait_for(lambda: service.policy.recordings[key].remote_speech, message="remote speech")
+        a = service.registry.get(first.capture_id)
+        companion.call_ended(4, "call-1", "peersClosed")
+        wait_for(lambda: held, message="A publishing")
+        wait_for(lambda: 4 not in companion.audio, message="A's audio link closed")
+        companion.call_started(4, "call-2")
+        second = companion.started(4)
+        b = service.registry.get(second.capture_id)
+        wait_for(lambda: recording(service, 4), message="B recording")
+        assert a.stopping and not a.finished and service.registry.for_key(key) is a, "A is still saving"
+        b_serial = service.policy.serial(key)
+        assert b.policy_serial == b_serial
+        # A Stop naming the saving recording A: B records on, still followed.
+        assert "error" not in request("stop", path=service.path, id=f"capture:{first.capture_id}")
+        assert not b.stopping and service.policy.serial(key) == b_serial
+        assert not [c for c in companion.commands if c.get("captureId") == second.capture_id]
+        companion.call_ended(4, "call-2", "peersClosed")
+        stop = wait_for(lambda: next((c for c in companion.commands if c.get("captureId") == second.capture_id), None))
+        assert stop["action"] == "stop" and stop["reason"] == "callEnded"
+        wait_for(lambda: b.stopping or b.finished, message="B stopped")
+        assert service.policy.recording(key) is None
+        wait_for(lambda: not recording(service, 4), message="nothing recording in the tab")
+        assert sum(c.get("captureId") == first.capture_id for c in companion.commands) == 2  # its own, and A's Stop
+    finally:
+        for future in held:
+            if not future.done():
+                future.set_result(None)
+        companion.close()
+
+
+def test_a_start_whose_answer_is_lost_with_the_control_link_stays_followed(service):
+    """The browser admits a Start, then its control link drops before the
+    answer: the recording runs on, followed by the policy, and the ended-call
+    snapshot after the reconnect stops it."""
+    automatic(service)
+    links = []
+
+    def answer(packet):
+        links.append(Audio(service.path, start_packet("capture-unanswered", request_id=packet["requestId"])))
+        companion.close()  # The control link drops before the browser answers.
+        return dict(ok=True)
+
+    companion = Companion(service.path, answer=answer)
+    key = ("browser-1", 4)
+    try:
+        companion.call_started(4, "call-1")
+        wait_for(lambda: not status(service)["browsers"], message="the control link gone")
+        outcome = wait_for(
+            lambda: next((e for e in events(service) if e[0] in ("recordingStarted", "startFailed")), None),
+            message="the Start's outcome",
+        )
+        assert outcome == ("recordingStarted", None)
+        capture = service.registry.get("capture-unanswered")
+        assert not capture.finished and service.policy.recording(key)["callId"] == "call-1"
+        again = Companion(service.path)
+        try:
+            again.meeting(4)  # The call ended while the link was down.
+            stop = wait_for(lambda: next((c for c in again.commands if c["action"] == "stop"), None))
+            assert stop["captureId"] == "capture-unanswered" and stop["reason"] == "callEnded"
+            wait_for(lambda: capture.finished, message="the recording stopped")
+            assert service.policy.recording(key) is None and not service.registry.live()
+        finally:
+            again.close()
+    finally:
+        companion.close()
+        for link in links:
+            link.close()
+
+
+def test_a_reload_continuation_resumes_lost_audio_in_the_returning_call(service):
+    """Reload, then the call returns with a new id: the recording continues in
+    it, so a later audio loss is asked to resume, and resumes, in that call."""
+
+    def answer(packet):
+        if "resumeCapture" in packet:
+            return dict(ok=True)  # the browser opens its own native resume below
+        start = start_packet(f"capture-{packet['tabId']}", request_id=packet["requestId"])
+        start["callGeneration"] = packet["callGeneration"]
+        companion.audio[packet["tabId"]] = Audio(service.path, start)
+        return dict(ok=True)
+
+    automatic(service)
+    companion = Companion(service.path, capabilities=("calls-v2", "sender-me-v1", "resume-capture-v1"), answer=answer)
+    try:
+        companion.call_started(4, "call-1")
+        audio = companion.started(4)
+        audio.remote(loud=True, ms=300)
+        row = wait_for(lambda: recording(service, 4))
+        capture = service.registry.get(audio.capture_id)
+        companion.call_ended(4, "call-1", "reloaded")
+        wait_for(lambda: ("held", "reloaded") in events(service), message="hold")
+        companion.call_started(4, "call-1b")
+        wait_for(lambda: ("continued", None) in events(service), message="continue")
+        wait_for(lambda: capture.call_generation == "call-1b", message="the returning call adopted")
+        audio.close()
+        wait_for(lambda: capture.browser_lost, message="system/lost")
+        companion.send(dict(type="status", recording=False))
+        ask = wait_for(lambda: next((c for c in companion.commands if "resumeCapture" in c), None))
+        assert ask["callGeneration"] == "call-1b" and ask["resumeCapture"]["captureId"] == audio.capture_id
+        resumed = Audio(
+            service.path,
+            dict(
+                type="resume",
+                version=1,
+                independent=True,
+                captureId=audio.capture_id,
+                timelineOriginMs=capture.origin_ms,
+                callGeneration="call-1b",
+                features=["source-outcomes-v1", "resume-capture-v1"],
+                requestId=ask["requestId"],
+                title="Meeting",
+            ),
+        )
+        assert resumed.started["resumed"] is True and resumed.started["path"] == row["path"]
+        resumed.remote("them-again", loud=True, ms=300)
+        wait_for(lambda: not capture.browser_lost, message="browser/restored")
+        assert [c["action"] for c in companion.commands if "resumeCapture" not in c] == ["start"]
+        resumed.close()
+    finally:
         companion.close()
 
 

@@ -94,3 +94,37 @@ def test_ending_an_earlier_recording_leaves_the_tabs_next_one():
     assert policy.serial(2) == second.serial and policy.recording(2)["callId"] == "b"
     policy.ended(40, 2, second.serial)
     assert policy.recording(2) is None
+
+
+def test_an_automatic_start_that_failed_is_not_retried_for_the_same_call():
+    policy = CallPolicy()
+    (start,) = policy.call_started(0, 2, "a")
+    assert policy.start_failed(5, 2, start.serial) == [] and policy.recording(2) is None
+    assert policy.meetings(10, {2: "a"}) == [] and policy.call_started(20, 2, "a") == []
+    # A new call is tried; a disconnect (remember=False) does not hold its call back.
+    (start,) = policy.call_started(30, 2, "b")
+    policy.start_failed(35, 2, start.serial, remember=False)
+    assert policy.meetings(40, {2: "b"})[0].action == "start"
+    # The user's Record is the explicit retry.
+    policy.start_failed(45, 2, policy.serial(2))
+    assert policy.user_record(50, 2, "b")[0].action == "start"
+
+
+def test_a_failed_fallback_start_waits_for_the_browser_to_release_its_streams():
+    policy = CallPolicy()
+    policy.pipewire(0, True, True)
+    (start,) = policy.advance(call_policy.FALLBACK_START_MS)
+    assert start.key == PIPEWIRE
+    policy.start_failed(2500, PIPEWIRE, start.serial)
+    assert policy.next_due() is None and policy.advance(100000) == []
+    policy.pipewire(100001, False, False)
+    policy.pipewire(100002, True, True)
+    assert policy.next_due() == 100002 + call_policy.FALLBACK_START_MS
+
+
+def test_a_continuation_names_the_recording_it_continues():
+    policy = CallPolicy()
+    (start,) = policy.call_started(0, 2, "a")
+    policy.call_ended(10, 2, "a", "reloaded")
+    (cont,) = policy.call_started(20, 2, "a2")
+    assert cont.action == "continue" and cont.call_id == "a2" and cont.serial == start.serial

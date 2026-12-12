@@ -170,6 +170,25 @@ class CallPolicy:
 
         return self._run(now, step)
 
+    def start_failed(self, now, key, serial=None, *, remember=True):
+        """A Start that recorded nothing. Like ended(); with remember, an
+        automatic one is not tried again for the same call: a later snapshot
+        or callStarted of that call starts nothing until the user's Record or
+        a new call (the fallback: until the browser releases both streams)."""
+
+        def step():
+            rec = self.recordings.get(key)
+            if rec is None or serial is not None and rec.serial != serial:
+                return
+            del self.recordings[key]
+            if remember and rec.automatic:
+                if key == PIPEWIRE:
+                    self.fallback_blocked = True
+                elif rec.call_id is not None:
+                    self.suppressed.add((key, rec.call_id))
+
+        return self._run(now, step)
+
     def advance(self, now):
         """Fire every timer due at or before now."""
         return self._run(now, lambda: None)
@@ -230,7 +249,7 @@ class CallPolicy:
         rec = self.recordings.get(tab)
         if rec and rec.hold_until is not None:
             rec.call_id, rec.hold_until = call_id, None
-            self._act(now, "continue", tab, call_id=call_id)
+            self._act(now, "continue", tab, call_id=call_id, serial=rec.serial)
             return
         if rec and rec.call_id is None:
             rec.call_id = call_id  # a manual recording adopts the tab's next call

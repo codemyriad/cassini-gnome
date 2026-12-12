@@ -1025,6 +1025,18 @@ class BrowserCapture:
                 callGeneration=self.call_generation,
             )
 
+    def adopt_call(self, generation):
+        """calls-v2 reload continuation: the tab's returning call is this
+        recording's call now, so a resume ask and its native resume name it
+        (D52.5). A finished or stopping recording keeps the call it had."""
+        if not isinstance(generation, str) or not 0 < len(generation.encode("utf-8")) <= 200:
+            return False
+        with self.lock:
+            if self.finished or self.stopping or self.stop_requested.is_set():
+                return False
+            self.call_generation = generation
+            return True
+
     def mark_resume_ask(self, request_id):
         """R82 1b: this recording asked the browser to resume it (one entry per ask).
         Under the broker's lock: it takes only the asks' leaf lock (#230)."""
