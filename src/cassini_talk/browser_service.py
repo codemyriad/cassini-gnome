@@ -231,6 +231,9 @@ class BrowserService:
         self.closed = threading.Event()
         self.pipewire = None
         self._changed_flag = threading.Event()
+        # Held while a snapshot is built and sent: an app sees its states in the
+        # order they were taken, its first one included (never an older after a newer).
+        self._push_lock = threading.Lock()
         self._timers = threading.Condition(self.lock)
         self._serve_failures = {}
         self._listener = None
@@ -681,22 +684,34 @@ class BrowserService:
         peer, tab = self._peer_for(key)
         if peer is not None and key != PIPEWIRE:
             fields = dict(independent=True, reason=reason if reason != "superseded" else "user")
-            if capture is not None and capture.capture_id is not None and capture.route == "browser":
-                fields["captureId"] = capture.capture_id
-                send = True
-            else:
-                # A tab-wide stop: only while no other browser recording of this
-                # tab still runs, which it would end instead.
-                send = not any(
-                    c is not capture
-                    and getattr(c, "route", "browser") == "browser"
-                    and not getattr(c, "stopping", False)
-                    and getattr(c, "key", None) == key
-                    for c in self.registry.live()
-                )
-            if send:
-                with contextlib.suppress(OSError, ValueError):
-                    peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **fields))
+            # Decided and queued in one hold of the lock that a Start's ask also
+            # takes: a tab-wide Stop precedes that Start, or sees it pending.
+            with self.lock:
+                if capture is not None and capture.capture_id is not None and capture.route == "browser":
+                    fields["captureId"] = capture.capture_id
+                    send = True
+                elif capture is not None and _stop_sent(capture):
+                    # Stopped already, its Stop with it: a repeat (a second
+                    # stop-all of its folder, say) ends no other recording of the tab.
+                    send = False
+                else:
+                    # A tab-wide stop: only while no other recording of this tab
+                    # still runs or awaits the browser's admission, which it
+                    # would end or cancel instead.
+                    own = serial if capture is None else getattr(capture, "policy_serial", None)
+                    pending = self.pending_starts.get(key)
+                    send = not (
+                        pending is not None and not pending["cancelled"] and (own is None or pending["serial"] != own)
+                    ) and not any(
+                        c is not capture
+                        and getattr(c, "route", "browser") == "browser"
+                        and not getattr(c, "stopping", False)
+                        and getattr(c, "key", None) == key
+                        for c in self.registry.live()
+                    )
+                if send:
+                    with contextlib.suppress(OSError, ValueError):
+                        peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **fields))
         if capture is not None:
             try:
                 capture.stop(reason=_end_reason(reason), user_stopped=reason == "user")
@@ -1328,17 +1343,18 @@ class BrowserService:
                 return
             self.closed.wait(PUSH_SETTLE_S)
             self._changed_flag.clear()
-            with self.lock:
-                applications = list(self.applications.values())
-            if not applications:
-                continue
-            try:
-                snapshot = self.snapshot()
-            except Exception:
-                LOG.exception("Could not build the state for the app")
-                continue
-            for application in applications:
-                self._push(application, snapshot)
+            with self._push_lock:
+                with self.lock:
+                    applications = list(self.applications.values())
+                if not applications:
+                    continue
+                try:
+                    snapshot = self.snapshot()
+                except Exception:
+                    LOG.exception("Could not build the state for the app")
+                    continue
+                for application in applications:
+                    self._push(application, snapshot)
 
     @staticmethod
     def _push(application, snapshot):
@@ -1381,7 +1397,9 @@ class BrowserService:
             self.applications[key] = application
         try:
             self._sync_auto()
-            self._push(application, self.snapshot())
+            with self._push_lock:
+                # Taken and sent in turn with the worker's: a Stop's newer state never precedes it.
+                self._push(application, self.snapshot())
             while (packet := read_packet(stream)) is not None:
                 revision = packet.get("generation", 0)
                 if type(packet.get("active")) is bool and type(revision) is int and revision >= application.generation:
@@ -1609,6 +1627,16 @@ class BrowserService:
                     self.close()
                     self.registry.close()
                     self.workers.shutdown(wait=False, cancel_futures=True)
+
+
+def _stop_sent(capture):
+    """Whether `capture` was stopped already (it is saving, or saved)."""
+    requested = getattr(capture, "stop_requested", None)
+    return bool(
+        getattr(capture, "finished", False)
+        or getattr(capture, "stopping", False)
+        or (requested is not None and requested.is_set())
+    )
 
 
 def _meeting_uuid(capture):

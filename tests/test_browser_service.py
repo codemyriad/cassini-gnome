@@ -1094,6 +1094,60 @@ def test_a_rejected_record_is_resumed_into_the_same_folder_in_its_call(service, 
         companion.close()
 
 
+def test_stopping_a_saving_fallback_again_never_cancels_the_next_calls_start(service):
+    """The browser refuses the user's Record, so it records the computer's
+    sound (a recording without a browser capture). The user stops it; while it
+    is still saving, the tab's next call starts automatically and its Start
+    awaits the browser's admission. A second Stop of the saving recording (a
+    repeated stop-all of its folder) must send the browser nothing: a tab-wide
+    Stop would cancel the next call's Start, losing its recording."""
+    asked, release = threading.Event(), threading.Event()
+    gate = dict(companion=None)
+
+    def answer(packet):
+        if packet.get("callGeneration") != "call-2":
+            return dict(ok=False, error="Tab capture refused")
+        asked.set()
+        assert release.wait(BOUND), "the test never released call 2's Start"
+        start = start_packet("capture-call-2", request_id=packet["requestId"])
+        gate["companion"].audio[packet["tabId"]] = Audio(service.path, start)
+        return dict(ok=True)
+
+    companion = gate["companion"] = Companion(service.path, answer=answer)
+    key = ("browser-1", 4)
+    finishes = []
+    try:
+        companion.meeting(4)  # Not joined yet: no call.
+        meeting = wait_for(lambda: status(service)["meetings"])[0]["id"]
+        request("start", path=service.path, id=meeting)
+        first = wait_for(lambda: service.registry.for_key(key), message="the computer's sound recording")
+        assert first.route == "system"
+        path = str(first.host.session.directory)
+        # Its saving is held: it stays live, saving, until the test lets it finish.
+        first._finish_stop = lambda: finishes.append(type(first)._finish_stop.__get__(first))
+        request("stop-all", path=service.path, directory=path)
+        wait_for(lambda: finishes, message="the first recording saving")
+        assert first in service.registry.live() and first.stopping
+        automatic(service)
+        companion.call_started(4, "call-2")
+        assert asked.wait(BOUND)
+        commands = [c for c in companion.commands if c["type"] == "command"]
+        start = next(c for c in commands if c.get("callGeneration") == "call-2")
+        request("stop-all", path=service.path, directory=path)
+        release.set()
+        second = wait_for(lambda: service.registry.get("capture-call-2"), message="call 2's recording")
+        commands = [c for c in companion.commands if c["type"] == "command"]
+        after = [c for c in commands[commands.index(start) + 1 :] if c["action"] == "stop"]
+        assert after == [], "a repeated Stop of the saving recording reached the browser"
+        assert not second.finished and service.policy.recording(key)["callId"] == "call-2"
+        assert recording(service, 4)["path"] != path
+    finally:
+        release.set()
+        for finish in finishes:
+            finish()
+        companion.close()
+
+
 def test_a_resume_for_an_unknown_recording_is_refused_and_opens_nothing(service):
     refused = Audio(
         service.path,
@@ -1179,6 +1233,98 @@ def test_the_app_link_receives_state_diffs_and_gates_automatic_recording(tmp_pat
     finally:
         browser.close()
         worker.join(10)
+
+
+def test_an_app_attaching_across_a_stop_never_sees_the_recording_again(tmp_path):
+    """The app attaches while a recording runs; its first state is taken, then
+    the recording is stopped before that state is sent. The push worker's
+    newer state (stopped) must not reach the app before the older one: the app
+    trusts push order, so the row would return to Recording and stay there
+    once nothing live pushes again."""
+    from browser_fixture import close_private, serve_private
+
+    browser, worker = serve_private(tmp_path)
+    companion = Companion(browser.path)
+    original = browser.snapshot
+    armed, taken, release = threading.Event(), threading.Event(), threading.Event()
+    pushes, sent = [], threading.Condition()
+    push = browser._push
+
+    def gated():
+        snapshot = original()
+        if armed.is_set() and threading.current_thread().name == "ct-brw-conn" and not taken.is_set():
+            taken.set()  # The app's first state, taken while the recording runs.
+            assert release.wait(BOUND), "the test never released the app's first state"
+        return snapshot
+
+    def recorded(application, snapshot):
+        push(application, snapshot)
+        with sent:
+            pushes.append((threading.current_thread().name, snapshot))
+            sent.notify_all()
+
+    def live(snapshot, path):
+        return any(s.get("recording") and s.get("path") == path for s in snapshot["statuses"])
+
+    class Watched:
+        """The push lock, noting a pusher that waits for it."""
+
+        def __init__(self):
+            self.lock, self.contended = threading.Lock(), threading.Event()
+
+        def __enter__(self):
+            if not self.lock.acquire(blocking=False):
+                self.contended.set()
+                self.lock.acquire()
+
+        def __exit__(self, *_):
+            self.lock.release()
+
+    watched = Watched()
+    browser._push_lock = watched
+    browser.snapshot, browser._push = gated, recorded
+    try:
+        companion.meeting(4)
+        meeting = wait_for(lambda: status(browser)["meetings"])[0]["id"]
+        request("start", path=browser.path, id=meeting)
+        companion.started(4)
+        row = wait_for(lambda: recording(browser, 4))
+        armed.set()
+        with connect(browser.path, timeout=BOUND) as connection, connection.makefile("rwb") as stream:
+            send_packet(stream, dict(role="application", active=True, generation=1))
+            assert read_packet(stream) == dict(ready=True, protocol=PROTOCOL)
+            assert taken.wait(BOUND)
+            request("stop-all", path=browser.path, directory=row["path"])
+            # The worker has pushed the stopped state, or waits for the app's first one.
+            wait_for(
+                lambda: (
+                    watched.contended.is_set()
+                    or any(n == "ct-brw-push" and not live(s, row["path"]) for n, s in pushes)
+                ),
+                message="the worker pushing the stop",
+            )
+            release.set()
+            with sent:
+                assert sent.wait_for(
+                    lambda: (
+                        any(n == "ct-brw-conn" for n, _ in pushes)
+                        and any(n == "ct-brw-push" and not live(s, row["path"]) for n, s in pushes)
+                    ),
+                    BOUND,
+                )
+            browser.close()  # The app's link ends: everything sent is read below.
+            seen = {}
+            states = []
+            while (packet := read_packet(stream)) is not None:
+                seen.update(packet["changed"])
+                states.append(live(seen, row["path"]))
+        assert states and states[0] is True, "the app's first state is the one taken while recording"
+        assert not states[-1], "the stopped recording came back as Recording"
+        assert states == sorted(states, reverse=True), "the app saw the recording again after its stop"
+    finally:
+        release.set()
+        companion.close()
+        close_private(browser, worker)
 
 
 def test_the_pipewire_fallback_records_a_browser_call_without_the_companion(service, monkeypatch):
