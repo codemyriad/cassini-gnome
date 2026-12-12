@@ -416,6 +416,11 @@ class BrowserService:
         if self._capture_of(key, pending["serial"], live=True) is not None:
             return None
         peer, tab = pending["peer"], pending["tab"]
+        if self._whole_tab_holds(key, peer, tab):
+            # The popup's whole-tab recording holds the tab (D-1409): not this
+            # Start's, and a Stop without its captureId would end it. The browser
+            # refuses a Start beside it (busy), and the revoked ask admits nothing.
+            return None
         published = peer.sessions.get(tab, {}).get("captureId")
         if (
             isinstance(published, str)
@@ -424,6 +429,20 @@ class BrowserService:
         ):
             return dict(_RETIRE, captureId=published)
         return dict(_RETIRE)
+
+    def _whole_tab_holds(self, key, peer, tab):
+        """Under the lock: whether the popup's whole-tab recording (mode "tab",
+        outside the policy) holds tab, as the browser published it or as a live
+        capture bound to key. A policy Start always asks for mode "tracks": that
+        recording is never one of its own."""
+        if peer.sessions.get(tab, {}).get("mode") == "tab":
+            return True
+        return any(
+            getattr(c, "whole_tab", False) is True
+            and getattr(c, "policy_serial", None) is None
+            and getattr(c, "key", None) == key
+            for c in self.registry.live()
+        )
 
     def _run_queue(self, key):
         """Run key's jobs one after another until its queue is empty."""
@@ -550,9 +569,13 @@ class BrowserService:
             if result is None:
                 if peer.closed:
                     raise ValueError("The browser disconnected")
-                # The Start may still finish in the browser: retire it before any retry.
-                with contextlib.suppress(OSError, ValueError):
-                    peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **_RETIRE))
+                # The Start may still finish in the browser: retire it before any
+                # retry, never the tab's other recording (the popup's whole tab).
+                with self.lock:
+                    stop = self._retirement_stop(key, pending)
+                if stop is not None:
+                    with contextlib.suppress(OSError, ValueError):
+                        peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **stop))
                 raise TimeoutError("The browser did not finish the recording command")
             if result.get("ok") is not True:
                 rejected = StartRejected(str(result.get("error", "The browser refused to record"))[:500], result)
@@ -719,14 +742,20 @@ class BrowserService:
                     # would end or cancel instead.
                     own = serial if capture is None else getattr(capture, "policy_serial", None)
                     pending = self.pending_starts.get(key)
-                    send = not (
-                        pending is not None and not pending["cancelled"] and (own is None or pending["serial"] != own)
-                    ) and not any(
-                        c is not capture
-                        and getattr(c, "route", "browser") == "browser"
-                        and not getattr(c, "stopping", False)
-                        and getattr(c, "key", None) == key
-                        for c in self.registry.live()
+                    send = (
+                        not (
+                            pending is not None
+                            and not pending["cancelled"]
+                            and (own is None or pending["serial"] != own)
+                        )
+                        and not self._whole_tab_holds(key, peer, tab)
+                        and not any(
+                            c is not capture
+                            and getattr(c, "route", "browser") == "browser"
+                            and not getattr(c, "stopping", False)
+                            and getattr(c, "key", None) == key
+                            for c in self.registry.live()
+                        )
                     )
                 if send:
                     with contextlib.suppress(OSError, ValueError):

@@ -11,6 +11,7 @@ import base64
 import json
 import math
 import struct
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -315,3 +316,82 @@ def test_configured_echo_is_validated(values, calls_v2, whole_tab):
     peer = BrowserPeer(None, None)
     peer.configured(dict(type="configured", capabilities=values))
     assert (peer.calls_v2, peer.whole_tab) == (calls_v2, whole_tab)
+
+
+class HeldBusy:
+    """The extension's busy refusal of an automatic Start, held until released
+    (an event gate, D88): the Start is still awaiting the browser meanwhile."""
+
+    def __init__(self):
+        self.asked, self.release = threading.Event(), threading.Event()
+
+    def __call__(self, packet):
+        self.asked.set()
+        assert self.release.wait(BOUND), "the test never released the Start"
+        return busy(packet)
+
+
+def _app_stop_last(service, companion, capture, row):
+    """The app's own Stop of the whole-tab recording: the peer writes commands in
+    order, so any Stop the service sent before it has reached the companion too."""
+    request("stop", path=service.path, id=row["id"])
+    wait_for(lambda: capture.finished, message="the whole-tab recording saved")
+    wait_for(lambda: any(s.get("captureId") == capture.capture_id for s in stops(companion)))
+    return stops(companion)
+
+
+def test_a_cancelled_automatic_start_never_stops_the_whole_tab_recording(service):
+    """An automatic Start asked while the popup's whole tab records waits for the
+    browser's busy; the call ends meanwhile. Retiring that Start must not send a
+    Stop without captureId, which the extension applies to the whole-tab session."""
+    request("configure", path=service.path, autoRecord=True)
+    gate = HeldBusy()
+    companion = Companion(service.path, capabilities=WHOLE_TAB, answer=gate)
+    key = ("browser-1", TAB)
+    try:
+        companion.meeting(TAB, sources=0, title="A video")
+        audio, capture = whole_tab(service, companion, "tab-held")
+        declare_tab(audio)
+        row = wait_for(lambda: next((s for s in status(service)["statuses"] if s.get("tabId") == TAB), None))
+
+        companion.call_started(TAB, "call-1")
+        assert gate.asked.wait(BOUND), "the policy asked the browser for an automatic Start"
+        assert service.pending_starts[key]["previous_capture"] == "tab-held"
+        companion.call_ended(TAB, "call-1")
+        wait_for(lambda: service.policy.recording(key) is None, message="the call's recording stopped")
+        gate.release.set()  # the browser's busy arrives after callEnded
+        wait_for(lambda: key not in service._queues and key not in service.pending_starts)
+        synced(service, companion, "tab-held", "after-call")
+
+        assert not capture.finished and not capture.stopping and not capture.browser_lost
+        (stop,) = _app_stop_last(service, companion, capture, row)
+        assert stop["captureId"] == "tab-held"
+        assert not [t for t in Tap.instances if t.kind in ("system", "microphone")]
+    finally:
+        gate.release.set()
+        companion.close()
+
+
+def test_a_timed_out_automatic_start_never_stops_the_whole_tab_recording(service):
+    """The browser never answers the automatic Start: its timeout cleanup retires
+    it without ending the whole-tab recording that holds the tab."""
+    service.command_timeout = 0.05  # no answer ever comes; nothing measures elapsed time
+    request("configure", path=service.path, autoRecord=True)
+    companion = Companion(service.path, capabilities=WHOLE_TAB, answer=False)
+    key = ("browser-1", TAB)
+    try:
+        companion.meeting(TAB, sources=0, title="A video")
+        audio, capture = whole_tab(service, companion, "tab-timeout")
+        declare_tab(audio)
+        row = wait_for(lambda: next((s for s in status(service)["statuses"] if s.get("tabId") == TAB), None))
+
+        companion.call_started(TAB, "call-1")
+        wait_for(lambda: any(c.get("action") == "start" for c in companion.commands), message="the automatic Start")
+        wait_for(lambda: any(e["event"] == "startFailed" for e in history(service)), message="the Start timed out")
+        wait_for(lambda: key not in service._queues and key not in service.pending_starts)
+
+        assert not capture.finished and not capture.stopping and not capture.browser_lost
+        (stop,) = _app_stop_last(service, companion, capture, row)
+        assert stop["captureId"] == "tab-timeout"
+    finally:
+        companion.close()
