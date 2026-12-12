@@ -404,7 +404,15 @@ class BrowserService:
             cancelled = serial is not None and serial in self._cancelled
             if not closing and not cancelled:
                 pending = dict(
-                    automatic=automatic, cancelled=False, serial=serial, request_id=None, peer=None, tab=None
+                    automatic=automatic,
+                    cancelled=False,
+                    serial=serial,
+                    request_id=None,
+                    peer=None,
+                    tab=None,
+                    # The recording it opened finished before its answer: this
+                    # Start's outcome, not that "finished", ends it in the policy.
+                    ended=False,
                 )
                 self.pending_starts[key] = pending
         if closing:
@@ -496,6 +504,18 @@ class BrowserService:
             with self.lock:
                 if self.pending_starts.get(key) is pending:
                     del self.pending_starts[key]
+                actions = []
+                if (
+                    pending["ended"]
+                    and self.policy.serial(key) == serial
+                    and self._capture_of(key, serial, live=True) is None
+                ):
+                    # What it opened finished before the browser answered, and
+                    # the answer did not end it (a refusal did, remembered):
+                    # it recorded nothing worth retrying for the same call.
+                    actions = self.policy.start_failed(self._now(), key, serial)
+                submission = self._enqueue(actions)
+            self._launch(submission)
             self._changed()
 
     def _start_rejected_fallback(self, key, peer, tab, rejected, serial=None):
@@ -622,7 +642,15 @@ class BrowserService:
                 # Only the policy recording this capture belongs to, never the key's next one.
                 tracked = key is not None and serial is not None and self.policy.serial(key) == serial
                 current = self._capture_of(key, serial, live=True) if tracked else None
-                actions = self.policy.ended(self._now(), key, serial) if tracked and current is None else []
+                pending = self.pending_starts.get(key)
+                actions = []
+                if tracked and current is None and pending is not None and pending["serial"] == serial:
+                    # Its Start still waits for the browser's answer: that outcome
+                    # ends it in the policy, so a refusal is remembered for the
+                    # call instead of finding nothing to remember (_start_browser).
+                    pending["ended"] = True
+                elif tracked and current is None:
+                    actions = self.policy.ended(self._now(), key, serial)
                 submission = self._enqueue(actions)
             if getattr(capture, "policy_reason", None) is None:
                 # Ended outside the policy: the popup, the tab, an error, the disk.

@@ -206,6 +206,52 @@ def test_a_refused_start_is_visible_and_not_retried(service):
         companion.close()
 
 
+@pytest.mark.parametrize("answer", ["refused", "ok"])
+def test_a_start_whose_native_start_failed_is_not_retried(service, monkeypatch, answer):
+    """The native Start creates its session and then fails, so the recording
+    finishes before the browser answers its Start: that answer (a refusal, or
+    an ok for what already ended) must still be remembered for the call, not
+    find nothing left to remember."""
+    from cassini_talk.browser_capture import BrowserCapture
+
+    original = BrowserCapture.start
+
+    def failing(self, message, **fields):
+        original(self, message, **fields)
+        raise OSError("Could not prepare the recording storage")
+
+    monkeypatch.setattr(BrowserCapture, "start", failing)
+    automatic(service)
+    key = ("browser-1", 4)
+    opened = []
+
+    def reply(packet):
+        audio = Audio(service.path, start_packet("capture-1", request_id=packet["requestId"]))
+        opened.append(audio.started)
+        audio.close()
+        # Its "finished" is handled (it is outside the policy, so it is in the
+        # history) before the browser's refusal arrives.
+        wait_for(lambda: any(e[0] == "recordingStopped" for e in events(service)), message="the native failure")
+        return dict(ok=True) if answer == "ok" else dict(ok=False, error="Tab capture refused")
+
+    outcome = ("recordingStarted", None) if answer == "ok" else ("startFailed", "rejected")
+    companion = Companion(service.path, answer=reply)
+    try:
+        companion.call_started(4, "call-1")
+        wait_for(lambda: outcome in events(service), message="the Start's outcome")
+        assert opened[0]["type"] == "error"
+        # The same call again, in unchanged snapshots: none starts it again.
+        companion.meeting(4, call="call-1", title="Again")
+        companion.meeting(4, call="call-1", title="Processed")
+        wait_for(lambda: status(service)["meetings"][0]["title"] == "Processed", message="the snapshots processed")
+        wait_for(lambda: not service._queues and not service.pending_starts, message="no Start in flight")
+        assert [c["action"] for c in companion.commands] == ["start"]
+        assert service.policy.recording(key) is None
+        assert (key, "call-1") in service.policy.suppressed
+    finally:
+        companion.close()
+
+
 class GatedStarts:
     """A companion answer that holds the Starts of some calls until released,
     then answers them ok (opening their audio with the host ask) or refused."""
