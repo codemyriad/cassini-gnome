@@ -425,6 +425,9 @@ class BrowserService:
                     request_id=None,
                     peer=None,
                     tab=None,
+                    # The tab's recording the browser had published when this
+                    # Start was asked: a popup Stop naming it is not this Start's.
+                    previous_capture=None,
                     # The recording it opened finished before its answer: this
                     # Start's outcome, not that "finished", ends it in the policy.
                     ended=False,
@@ -452,7 +455,12 @@ class BrowserService:
                 # A stop decided under this lock: before, nothing is asked; after, it revokes the ask.
                 if pending["cancelled"]:
                     raise StartCancelled("Recording start was cancelled")
-                pending.update(request_id=request_id, peer=peer, tab=tab)
+                pending.update(
+                    request_id=request_id,
+                    peer=peer,
+                    tab=tab,
+                    previous_capture=peer.sessions.get(tab, {}).get("captureId"),
+                )
                 self.registry.expect(request_id, key, automatic, serial)
             try:
                 result = peer.command("start", tab, timeout=self.command_timeout, request_id=request_id, **fields)
@@ -872,24 +880,57 @@ class BrowserService:
     def _popup_stop_target(self, peer, packet):
         """Under the lock, as the ask arrives: what a popup Stop names (popup-record-v1).
         ("capture", c): its running recording, by captureId; ("serial", n): the
-        policy recording whose Start was pending (no captureId); ("done", None):
-        that recording is already stopping; None: stale or no Stop."""
+        policy recording whose browser Start is still starting (no captureId,
+        or one the browser published before its native audio opened);
+        ("done", None): that recording is already stopping or its Start was
+        cancelled; None: stale or no Stop."""
         tab = packet.get("tabId")
         if packet.get("action") != "stop" or type(tab) is not int:
             return None
         key = peer.key(tab)
         if "captureId" not in packet:
-            # The extension builds the ask from the state it already published
-            # here, so the Start it saw pending is the one the policy follows now.
-            serial = self.policy.serial(key)
-            return None if serial is None else ("serial", serial)
+            # The browser's Start had not reached the tab yet: it is ours only
+            # if it is the Start this service is still waiting for.
+            return self._pending_start_target(peer, tab, key)
         capture_id = packet.get("captureId")
-        capture = self.registry.get(capture_id) if isinstance(capture_id, str) else None
-        if capture is None or capture.finished or getattr(capture, "key", None) != key:
+        if not isinstance(capture_id, str):
+            return None
+        capture = self.registry.get(capture_id)
+        if capture is None:
+            # Announced by the browser ("Preparing browser capture…") but its
+            # audio has not opened here yet: the Start it belongs to, if that
+            # is the one still pending and the browser published this capture
+            # for it (not the tab's previous recording).
+            pending = self.pending_starts.get(key)
+            if (
+                pending is None
+                or peer.sessions.get(tab, {}).get("captureId") != capture_id
+                or capture_id == pending["previous_capture"]
+            ):
+                return None
+            return self._pending_start_target(peer, tab, key)
+        if capture.finished or getattr(capture, "key", None) != key:
             return None  # Ended, or never this tab's: a later recording of the tab is not its target.
         if capture.stopping or capture.stop_requested.is_set():
             return ("done", None)
         return ("capture", capture)
+
+    def _pending_start_target(self, peer, tab, key):
+        """Under the lock: the popup Stop's target when it names the browser
+        Start still starting in tab. Only this service's pending Start for the
+        key, asked of this peer, and only when the browser holds no other
+        Start for the tab (one abandoned for an earlier call, say, that the
+        popup may be showing): never the policy's next recording."""
+        pending = self.pending_starts.get(key)
+        if (
+            pending is None
+            or pending["peer"] is not peer
+            or pending["tab"] != tab
+            or pending["serial"] is None
+            or peer.starts_in_flight(tab) - {pending["request_id"]}
+        ):
+            return None
+        return ("done", None) if pending["cancelled"] else ("serial", pending["serial"])
 
     def _record_request(self, peer, packet, target=None):
         """The popup's Record or Stop (popup-record-v1): answered at once, then done."""

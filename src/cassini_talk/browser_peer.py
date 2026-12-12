@@ -23,6 +23,7 @@ SENDER_ME = "sender-me-v1"
 MAX_TAB = 9007199254740991
 # A peer that stops reading must not hold the writer or the commands behind it.
 OUTBOUND_LIMIT = 64
+UNANSWERED_LIMIT = 64  # a browser that never answers its Starts does not grow this without bound
 HOOK_STATES = ("ready", "pending", "unavailable")
 
 
@@ -101,6 +102,9 @@ class BrowserPeer:
         self.rows = {}
         self.sessions = {}
         self.pending = {}
+        # requestId -> tab of the Starts this side stopped waiting for (timed out
+        # or abandoned) that the browser has not answered: it may still hold them.
+        self.unanswered = {}
         self.error = None
         self.closed = False
         self._serial = itertools.count(1)
@@ -145,6 +149,7 @@ class BrowserPeer:
         self.sessions = session_rows(packet)
 
     def result(self, packet):
+        self.unanswered.pop(packet.get("requestId"), None)
         pending = self.pending.get(packet.get("requestId"))
         if pending is not None:
             pending.result = packet
@@ -165,12 +170,22 @@ class BrowserPeer:
             return pending.result
         finally:
             self.pending.pop(request, None)
+            if action == "start" and pending.result is None and not self.closed:
+                self.unanswered[request] = tab
+                while len(self.unanswered) > UNANSWERED_LIMIT:
+                    del self.unanswered[next(iter(self.unanswered))]
 
     def abandon(self, request_id):
         """Stop waiting for a command's result: its command() returns None now."""
         pending = self.pending.get(request_id)
         if pending is not None:
             pending.event.set()
+
+    def starts_in_flight(self, tab):
+        """The requestIds of the Starts the browser may still be carrying out
+        in tab: awaited here, or no longer awaited but never answered."""
+        waiting = {r for r, p in list(self.pending.items()) if p.action == "start" and p.tab == tab}
+        return waiting | {r for r, t in list(self.unanswered.items()) if t == tab}
 
     def busy_tabs(self):
         return sorted({p.tab for p in list(self.pending.values())} | set(self.sessions))

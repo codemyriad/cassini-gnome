@@ -699,6 +699,92 @@ def test_a_delayed_popup_stop_never_stops_the_tabs_next_recording(service, monke
         companion.close()
 
 
+@pytest.mark.parametrize("named", ["by its announced capture", "before the browser announced it"])
+def test_a_popup_stop_while_the_browser_capture_is_starting_stops_it(service, named):
+    """The popup shows "Preparing browser capture…" and offers Stop: the
+    browser has announced the recording's capture (or not even that yet), but
+    its audio has not opened here. The Stop is that Start's: it is accepted,
+    the browser is told to stop it, nothing records, and the call is not
+    recorded automatically again."""
+    asked, release = threading.Event(), threading.Event()
+
+    def answer(packet):
+        if named == "by its announced capture":
+            session = dict(tabId=4, recording=True, captureId="capture-early")
+            companion.send(dict(type="status", recording=True, sessions=[session]))
+        asked.set()
+        assert release.wait(BOUND), "the test never released the Start"
+        return dict(ok=False, error="Recording could not start.")
+
+    automatic(service)
+    companion = Companion(service.path, answer=answer)
+    key = ("browser-1", 4)
+    stop = dict(type="recordRequest", requestId="popup-stop", action="stop", tabId=4)
+    if named == "by its announced capture":
+        stop["captureId"] = "capture-early"
+    try:
+        companion.call_started(4, "call-1")
+        assert asked.wait(BOUND)
+        assert service.registry.get("capture-early") is None  # Its audio has not opened here.
+        companion.send(stop)  # After the status above on the same link: handled after it.
+        reply = wait_for(lambda: next((c for c in companion.commands if c.get("requestId") == "popup-stop"), None))
+        assert reply == dict(type="recordRequestResult", requestId="popup-stop", ok=True)
+        retire = wait_for(lambda: next((c for c in companion.commands if c.get("action") == "stop"), None))
+        assert retire["tabId"] == 4 and retire["reason"] == "user"
+        assert (key, "call-1") in service.policy.suppressed
+        release.set()
+        wait_for(lambda: not service._queues and not service.pending_starts, message="the Start retired")
+        assert service.policy.recording(key) is None and recording(service, 4) is None
+        assert len([c for c in companion.commands if c.get("action") == "start"]) == 1
+    finally:
+        release.set()
+        companion.close()
+
+
+def test_a_popup_stop_for_an_abandoned_start_never_stops_the_next_calls_start(service):
+    """Call 1 ends while its Start is still in the browser: the service
+    retires it and stops waiting. Call 2 starts and its Start is asked. The
+    popup's Stop for call 1's Start (no capture yet, so no captureId) arrives
+    now: the browser may still hold call 1's Start, so the Stop is refused,
+    and call 2's Start goes on, its call not suppressed."""
+    asked = {"call-1": threading.Event(), "call-2": threading.Event()}
+    release = threading.Event()
+
+    def answer(packet):
+        asked[packet["callGeneration"]].set()
+        assert release.wait(BOUND), "the test never released the Start"
+        return dict(ok=False, error="Recording could not start.")
+
+    automatic(service)
+    companion = Companion(service.path, answer=answer)
+    key = ("browser-1", 4)
+    try:
+        companion.call_started(4, "call-1")
+        assert asked["call-1"].wait(BOUND)
+        first = next(c for c in companion.commands if c.get("action") == "start")
+        companion.call_ended(4, "call-1", "peersClosed")
+        wait_for(
+            lambda: first["requestId"] in next(iter(service.peers.values())).unanswered, message="call 1 abandoned"
+        )
+        companion.call_started(4, "call-2")
+        assert asked["call-2"].wait(BOUND)
+        second = next(c for c in companion.commands if c.get("callGeneration") == "call-2")
+        assert service.pending_starts[key]["request_id"] == second["requestId"]
+        companion.send(dict(type="recordRequest", requestId="popup-stop", action="stop", tabId=4))
+        reply = wait_for(lambda: next((c for c in companion.commands if c.get("requestId") == "popup-stop"), None))
+        assert reply["ok"] is False and reply["code"] == "gone"
+        pending = service.pending_starts[key]
+        assert pending["request_id"] == second["requestId"] and not pending["cancelled"]
+        assert (key, "call-2") not in service.policy.suppressed
+        assert service.policy.recording(key)["callId"] == "call-2"
+        # Nothing was told to stop since call 2's Start was asked.
+        after = companion.commands[companion.commands.index(second) + 1 :]
+        assert not [c for c in after if c.get("action") == "stop"]
+    finally:
+        release.set()
+        companion.close()
+
+
 @pytest.mark.parametrize("joined", ["while recording", "while starting"])
 def test_a_record_before_joining_resumes_lost_audio_in_the_call_it_adopted(service, joined):
     """Record before joining: the Start names no call and the browser records
