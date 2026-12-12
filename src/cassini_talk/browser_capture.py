@@ -167,6 +167,7 @@ class BrowserCapture:
         # it, its route, why the policy stopped it, and the user's or a false
         # start's Discard.
         self.key = None
+        self.policy_serial = None  # the policy recording that started it (CallPolicy serial)
         self.automatic = False
         self.route = "browser"
         self.policy_reason = None

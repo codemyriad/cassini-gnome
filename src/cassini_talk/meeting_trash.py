@@ -87,7 +87,8 @@ def _stored_prefix(path):
 
 
 def forget_history(directory):
-    """A deleted or discarded recording's call transitions go with it (D-1441)."""
+    """Worker only (a cross-process lock and a file rewrite): a deleted or
+    discarded recording's call transitions go with it (D-1441)."""
     from . import call_history
     from .library import meeting_id
 
@@ -237,7 +238,9 @@ class MeetingTrash:
             for future in waits:
                 with contextlib.suppress(Exception):
                     future.result()  # Drain finished/failed writers; their own UI reports the error.
-            return trash_meeting(meeting, queue=queue)
+            moved = trash_meeting(meeting, queue=queue)
+            forget_history(meeting.directory)
+            return moved
 
         future = self.executor.submit(work)
         future.add_done_callback(lambda f: GLib.idle_add(self._moved, operation, f))
@@ -261,7 +264,9 @@ class MeetingTrash:
                 meetings = LibraryCollectionScanner().scan().meetings
                 meeting = next((m for m in meetings if Path(m.directory).absolute() == directory), None)
                 if meeting is not None and meeting.lifecycle == "saved":
-                    return trash_meeting(meeting, queue=queue)
+                    moved = trash_meeting(meeting, queue=queue)
+                    forget_history(directory)
+                    return moved
                 time.sleep(delay)
             raise OSError("The discarded recording was not saved in time")
 
@@ -270,7 +275,6 @@ class MeetingTrash:
                 future.result()
                 self.hidden[directory] = time.monotonic()
                 self.app.discard_meeting_paths(directory)
-                forget_history(directory)
             except Exception as error:
                 LOG.warning("Could not move a discarded recording to the Trash: %s", error)
                 self.hidden.pop(directory, None)
@@ -342,7 +346,6 @@ class MeetingTrash:
         operation.phase = "done"
         self.hidden[directory] = time.monotonic()
         self.app.discard_meeting_paths(directory)
-        forget_history(directory)
         if operation.undo:
             self._restore_for_undo(operation)
         else:

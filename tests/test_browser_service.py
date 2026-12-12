@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 
 import pytest
-from browser_fixture import Audio, Companion, Tap, history, start_packet, status, wait_for
+from browser_fixture import BOUND, Audio, Companion, Tap, history, start_packet, status, wait_for
 
 from cassini_talk.broker_lifecycle import PROTOCOL
 from cassini_talk.browser_service import connect, read_packet, request, send_packet
@@ -189,6 +189,136 @@ def test_a_refused_start_is_visible_and_not_retried(service):
         companion.meeting(4, call="call-1")
         assert len(companion.commands) == 1
     finally:
+        companion.close()
+
+
+class GatedStarts:
+    """A companion answer that holds the Starts of some calls until released,
+    then answers them ok (opening their audio with the host ask) or refused."""
+
+    def __init__(self, service, *held):
+        self.service, self.companion = service, None
+        self.asked = {call: threading.Event() for call in held}
+        self.release = {call: threading.Event() for call in held}
+        self.outcome, self.late = {}, {}
+
+    def __call__(self, packet):
+        call = packet.get("callGeneration")
+        if call in self.asked and self.outcome.get(call) == "admitted":
+            # The browser opened the recording, then holds its answer.
+            self._open(packet, call)
+            self.asked[call].set()
+            assert self.release[call].wait(BOUND), "the test never released this Start"
+            return dict(ok=True)
+        if call in self.asked:
+            self.asked[call].set()
+            assert self.release[call].wait(BOUND), "the test never released this Start"
+            if self.outcome.get(call) == "refused":
+                return dict(ok=False, error="Tab capture refused")
+        self._open(packet, call)
+        return dict(ok=True)
+
+    def _open(self, packet, call):
+        start = start_packet(f"capture-{call}", request_id=packet["requestId"])
+        audio = Audio(self.service.path, start)
+        if audio.started.get("type") == "error":
+            self.late[call] = audio.started
+            audio.close()
+        else:
+            self.companion.audio[packet["tabId"]] = audio
+
+
+@pytest.mark.parametrize("answer", ["abandoned", "late"])
+def test_a_failed_start_never_ends_the_tabs_next_recording(service, monkeypatch, answer):
+    """Start A waits; A's call ends and call B starts; then A fails. A's cleanup
+    must leave B's recording, which B's own callEnded then stops."""
+    if answer == "late":
+        # The browser answers the cancelled Start only after B is followed.
+        monkeypatch.setattr("cassini_talk.browser_peer.BrowserPeer.abandon", lambda self, request_id: None)
+    automatic(service)
+    gate = GatedStarts(service, "call-1")
+    gate.outcome["call-1"] = "refused"
+    companion = gate.companion = Companion(service.path, answer=gate)
+    key = ("browser-1", 4)
+    try:
+        companion.call_started(4, "call-1")
+        assert gate.asked["call-1"].wait(BOUND)
+        companion.call_ended(4, "call-1", "peersClosed")
+        companion.call_started(4, "call-2")
+        wait_for(lambda: (service.policy.recording(key) or {}).get("callId") == "call-2", message="B followed")
+        gate.release["call-1"].set()
+        audio = companion.started(4)
+        assert audio.capture_id == "capture-call-2"
+        row = wait_for(lambda: recording(service, 4))
+        assert service.policy.recording(key)["callId"] == "call-2", "A's failure ended B"
+        companion.call_ended(4, "call-2", "peersClosed")
+        stop = wait_for(lambda: next((c for c in companion.commands if c.get("captureId") == audio.capture_id), None))
+        assert stop["action"] == "stop" and stop["reason"] == "callEnded"
+        saved(service, row["path"])
+        assert service.policy.recording(key) is None and not recording(service)
+        assert ("startFailed", "cancelled") in events(service)
+    finally:
+        gate.release["call-1"].set()
+        companion.close()
+
+
+@pytest.mark.parametrize("quitting", [True, False])
+def test_stop_all_stops_a_start_the_browser_admitted_but_has_not_answered(service, quitting):
+    """A Start whose recording opened before Stop/Quit reached it: the stop
+    queued behind it stops that recording before Stop/Quit is acknowledged."""
+    automatic(service)
+    gate = GatedStarts(service, "call-1")
+    gate.outcome["call-1"] = "admitted"
+    companion = gate.companion = Companion(service.path, answer=gate)
+    try:
+        companion.call_started(4, "call-1")
+        assert gate.asked["call-1"].wait(BOUND)
+        capture = wait_for(lambda: service.registry.get("capture-call-1"), message="the admitted capture")
+        result = request("stop-all", path=service.path, quitting=quitting, generation=1)
+        assert "error" not in result and capture.finished
+        assert result["stoppedPaths"] == [str(capture.host.session.directory)]
+        assert not [s for s in result["statuses"] if s.get("phase") in ("starting", "recording")]
+        assert capture.end_reason == ("appQuit" if quitting else "user")
+    finally:
+        gate.release["call-1"].set()
+        companion.close()
+
+
+@pytest.mark.parametrize("quitting", [True, False])
+def test_stop_all_cancels_a_start_awaiting_admission(service, monkeypatch, quitting):
+    """Stop and Quit reach an automatic Start the browser has not admitted yet:
+    it is retired, its ask revoked, and the browser's late Start opens nothing."""
+    if quitting:
+        # Even when the browser keeps the cancelled Start's answer until after Quit.
+        monkeypatch.setattr("cassini_talk.browser_peer.BrowserPeer.abandon", lambda self, request_id: None)
+    automatic(service)
+    gate = GatedStarts(service, "call-1")
+    companion = gate.companion = Companion(service.path, answer=gate)
+    try:
+        companion.call_started(4, "call-1")
+        assert gate.asked["call-1"].wait(BOUND)
+        wait_for(lambda: any(s.get("phase") == "starting" for s in status(service)["statuses"]), message="starting")
+        done = {}
+
+        def stop():
+            done["result"] = request("stop-all", path=service.path, quitting=quitting, generation=1)
+
+        stopping = threading.Thread(target=stop, daemon=True)
+        stopping.start()
+        retire = wait_for(lambda: next((c for c in companion.commands if c["action"] == "stop"), None))
+        assert retire["tabId"] == 4 and "captureId" not in retire
+        # The browser now admits the Start it was asked for: too late.
+        gate.release["call-1"].set()
+        stopping.join(BOUND)
+        result = done["result"]
+        assert "error" not in result and result["stoppedPaths"] == []
+        assert not [s for s in result["statuses"] if s.get("phase") in ("starting", "recording")]
+        late = wait_for(lambda: gate.late.get("call-1"), message="the browser's late Start")
+        assert late["type"] == "error", "the revoked ask admitted a late Start"
+        assert not service.registry.live() and not service.pending_starts and not service._queues
+        assert service.policy.recording(("browser-1", 4)) is None
+    finally:
+        gate.release["call-1"].set()
         companion.close()
 
 

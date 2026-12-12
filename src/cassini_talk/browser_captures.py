@@ -29,7 +29,7 @@ class CaptureRegistry:
         self.parent, self.tap_factory = parent, tap_factory
         self.lock = threading.RLock()
         self.captures = {}  # captureId -> BrowserCapture
-        self.asks = {}  # host command requestId -> (key, automatic)
+        self.asks = {}  # host command requestId -> (key, automatic, policy serial)
         self.closing = threading.Event()
 
     # -- lookup --------------------------------------------------------------
@@ -59,14 +59,16 @@ class CaptureRegistry:
 
     # -- starts --------------------------------------------------------------
 
-    def expect(self, request_id, key, automatic):
+    def expect(self, request_id, key, automatic, serial=None):
         """The service asked the companion to start `key`: its native Start echoes request_id."""
         with self.lock:
-            self.asks[request_id] = (key, automatic)
+            self.asks[request_id] = (key, automatic, serial)
             while len(self.asks) > 64:
                 del self.asks[next(iter(self.asks))]
 
     def forget_ask(self, request_id):
+        """Revoke an ask. Admission takes the ask and registers its capture under
+        one lock: afterwards the capture is in `captures`, or never will be."""
         with self.lock:
             self.asks.pop(request_id, None)
 
@@ -84,22 +86,28 @@ class CaptureRegistry:
                 capture.key = ("capture", capture.capture_id)
             return capture.key
 
-    def _new(self, capture_id, key, automatic, route):
+    def _new(self, capture_id, key, automatic, route, *, serial=None, admit=None):
+        """A registered capture. With admit, the (captureId, key, automatic,
+        serial) it returns under the registry lock (a native Start's ask) name it."""
         from .browser_capture import BrowserCapture
 
         capture = BrowserCapture(self.changed, parent=self.parent, tap_factory=self.tap_factory)
-        capture.key, capture.automatic, capture.route = key, automatic, route
         with self.lock:
             if self.closing.is_set():
                 raise ProtocolError("state", "Recording start was cancelled")
+            if admit is not None:
+                capture_id, key, automatic, serial = admit()
             if capture_id in self.captures:
                 raise ProtocolError("state", "A capture with this identity already exists")
+            capture.key, capture.automatic, capture.route = key, automatic, route
+            capture.policy_serial = serial
             self.captures[capture_id] = capture
         return capture
 
     def _admit(self, packet):
-        """(key, automatic) of a native Start: the service's own ask, which it
-        echoes, or the popup's "Record the whole tab"."""
+        """(captureId, key, automatic, serial) of a native Start: the service's own ask,
+        which it echoes, or the popup's "Record the whole tab". Called under
+        the registry lock (_new), so a revoked ask admits nothing."""
         if packet.get("type") != "start":
             raise ProtocolError("state", "Expected a recording start")
         if packet.get("independent") is not True:
@@ -115,13 +123,12 @@ class CaptureRegistry:
                 microphone=False,
                 mode="tab",
             )
-            return None, False
+            return packet["captureId"], None, False, None
         if not isinstance(packet.get("captureId"), str) or not packet["captureId"]:
             raise ProtocolError("state", "Invalid independent capture identity")
-        with self.lock:
-            ask = self.asks.pop(packet.get("requestId"), None) if "requestId" in packet else None
+        ask = self.asks.pop(packet.get("requestId"), None) if "requestId" in packet else None
         if ask is not None:
-            return ask
+            return (packet["captureId"], *ask)
         raise StartCancelled("Independent native Start requires its exact host requestId")
 
     def _resume(self, packet):
@@ -147,12 +154,14 @@ class CaptureRegistry:
             target.refuse_resume(packet, str(error), request_id=packet.get("requestId"))
             raise
 
-    def start_fallback(self, key, *, automatic=True, route="pipewire", refusals=(), title="", native_me=True):
+    def start_fallback(
+        self, key, *, automatic=True, route="pipewire", refusals=(), title="", native_me=True, serial=None
+    ):
         """The computer's sound as The others (and the microphone as Me): the
         Linux fallback for a browser call the companion cannot hook, and a
         Record the companion rejected (D58: `refusals` holds its refusal)."""
         capture_id = str(uuid4())
-        capture = self._new(capture_id, key, automatic, route)
+        capture = self._new(capture_id, key, automatic, route, serial=serial)
         capture.browser_lost = True
         clock = SessionClock()
         try:
@@ -189,8 +198,7 @@ class CaptureRegistry:
                         capture, result = self._resume(packet)
                     elif capture is None:
                         whole_tab = packet.get("independent") is not True
-                        key, automatic = self._admit(packet)
-                        capture = self._new(packet["captureId"], key, automatic, "browser")
+                        capture = self._new(None, None, False, "browser", admit=lambda: self._admit(packet))
                         # Me comes from the page sender when the companion records it.
                         result = capture.start(packet, native_me=packet.get("captureLocal") is not True)
                     else:

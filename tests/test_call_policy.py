@@ -81,3 +81,16 @@ def test_an_externally_ended_recording_frees_its_tab():
     policy.ended(5, 2)
     assert policy.recording(2) is None
     assert policy.call_started(10, 2, "a")[0].action == "start"
+
+
+def test_ending_an_earlier_recording_leaves_the_tabs_next_one():
+    """A late failure of one recording names its serial: it never ends the next."""
+    policy = CallPolicy()
+    (first,) = policy.call_started(0, 2, "a")
+    stop = policy.call_ended(10, 2, "a", "peersClosed")[0]
+    (second,) = policy.call_started(20, 2, "b")
+    assert stop.serial == first.serial != second.serial
+    assert policy.ended(30, 2, first.serial) == []
+    assert policy.serial(2) == second.serial and policy.recording(2)["callId"] == "b"
+    policy.ended(40, 2, second.serial)
+    assert policy.recording(2) is None

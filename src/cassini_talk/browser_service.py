@@ -50,7 +50,7 @@ from .browser_wire import (  # noqa: F401  (re-exported: the app's client helper
     service_path,
 )
 from .call_history import CallHistory
-from .call_policy import PIPEWIRE, CallPolicy
+from .call_policy import PIPEWIRE, Action, CallPolicy
 from .refusals import StartCancelled
 
 LOG = logging.getLogger(__name__)
@@ -122,6 +122,13 @@ def _peer_credentials(connection):
     return struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
 
 
+class _Job:
+    """One _execute call's actions for one key, run after that key's earlier jobs."""
+
+    def __init__(self, actions):
+        self.actions, self.done, self.error = actions, threading.Event(), None
+
+
 class Application:
     """One app's persistent link: whether it lets automatic recording run, and its feed."""
 
@@ -168,7 +175,11 @@ class BrowserService:
         self.paused_pids = {}
         self.registry = CaptureRegistry(self._capture_event, parent=capture_parent, tap_factory=tap_factory)
         self.policy = CallPolicy(auto=False, linux=sys.platform.startswith("linux") if linux is None else linux)
-        self.pending_starts = {}  # policy key -> {"automatic": bool, "cancelled": bool}
+        # policy key -> the Start awaiting the browser: {"automatic", "cancelled",
+        # "serial", "request_id", "peer", "tab"}. One per key: a key's actions run in order.
+        self.pending_starts = {}
+        self._queues = {}  # policy key -> its _Jobs, the first one running; present while its runner lives
+        self._cancelled = set()  # policy serials whose queued Start a stop cancelled before it ran
         self._fallback_starts = 0  # PipeWire fallback Starts in flight (busy)
         self.groups = {}  # Record batch id -> {"cancelled": bool}
         self.recordings = []  # the latest saved recordings, newest first
@@ -257,21 +268,84 @@ class BrowserService:
         tab = None if key in (None, PIPEWIRE) else key
         self.history.record(event, tab=tab, **fields)
 
-    def _execute(self, actions, *, wait=False):
-        """Carry out policy actions: each key's in order, keys in parallel. With
-        wait, block until done and re-raise a failed Start (the user's Record)."""
+    def _execute(self, actions, *, wait=False, deadline=None):
+        """Carry out policy actions: each key's in order, across calls too (one
+        runner per key), keys in parallel. A stop first cancels its own
+        recording's Start, queued or awaiting the browser. With wait, block
+        until done (or the monotonic deadline: False) and re-raise a failed
+        Start (the user's Record)."""
         with self._timers:
             self._timers.notify_all()  # the policy's next timer may have moved
         if not actions:
-            return
+            return True
         batches = {}
         for action in actions:
             batches.setdefault(action.key, []).append(action)
-        futures = [self.workers.submit(self._carry_out, key, batch) for key, batch in batches.items()]
+        jobs, retire, runners = [], [], []
+        with self.lock:
+            for key, batch in batches.items():
+                job = _Job(batch)
+                jobs.append(job)
+                queue = self._queues.setdefault(key, [])
+                queue.append(job)
+                if len(queue) == 1:
+                    runners.append(key)
+                for action in batch:
+                    if action.action == "stop" and action.serial is not None:
+                        retire += self._cancel_start(key, action.serial)
+        for peer, tab, request_id in retire:
+            # The browser may still be starting it: retire that Start now, and
+            # stop waiting for its answer (its ask is revoked: it opens nothing).
+            with contextlib.suppress(OSError, ValueError):
+                peer.send(dict(type="command", requestId=peer.request_id(), action="stop", tabId=tab, **_RETIRE))
+            peer.abandon(request_id)
+        for key in runners:
+            threading.Thread(target=self._run_queue, args=(key,), daemon=True, name="ct-brw-key").start()
         self._changed()
         if wait:
-            for future in futures:
-                future.result()
+            for job in jobs:
+                if not job.done.wait(None if deadline is None else max(0.0, deadline - time.monotonic())):
+                    return False
+                if job.error is not None:
+                    raise job.error
+        return True
+
+    def _cancel_start(self, key, serial):
+        """Under the lock: a stop for policy recording `serial` cancels its Start
+        if that has not recorded yet. A queued Start will not run; one awaiting
+        the browser loses its admission ask, so a late native Start opens
+        nothing. Returns the (peer, tab, requestId) of the browser Start to retire."""
+        if any(a.action == "start" and a.serial == serial for job in self._queues.get(key, ()) for a in job.actions):
+            self._cancelled.add(serial)
+        pending = self.pending_starts.get(key)
+        if pending is None or pending["serial"] != serial or pending["cancelled"]:
+            return []
+        pending["cancelled"] = True
+        if pending["request_id"] is not None:
+            self.registry.forget_ask(pending["request_id"])
+        return [(pending["peer"], pending["tab"], pending["request_id"])] if pending["peer"] is not None else []
+
+    def _run_queue(self, key):
+        """Run key's jobs one after another until its queue is empty."""
+        while True:
+            with self.lock:
+                job = self._queues[key][0]
+            try:
+                self._carry_out(key, job.actions)
+            except BaseException as error:  # noqa: BLE001 - the waiter re-raises it
+                job.error = error
+            with self.lock:
+                queue = self._queues[key]
+                queue.pop(0)
+                for action in job.actions:
+                    if action.action == "start":
+                        self._cancelled.discard(action.serial)
+                if not queue:
+                    del self._queues[key]
+            job.done.set()
+            self._changed()
+            if not queue:
+                return
 
     def _carry_out(self, key, actions):
         last = None
@@ -279,10 +353,10 @@ class BrowserService:
             route = action.route
             if action.action == "start":
                 if route == PIPEWIRE:
-                    self._start_fallback()
+                    self._start_fallback(action.serial)
                 else:
                     try:
-                        self._start_browser(key, action.automatic, action.call_id)
+                        self._start_browser(key, action.automatic, action.call_id, action.serial)
                     except (OSError, ValueError, TimeoutError):
                         if not action.automatic:
                             raise  # The user's Record shows why (its start banner).
@@ -296,16 +370,23 @@ class BrowserService:
                 self._record("continued", key)
             self._changed()
 
-    def _start_browser(self, key, automatic, call_id):
+    def _start_browser(self, key, automatic, call_id, serial=None):
         peer, tab = self._peer_for(key)
         with self.lock:
             # A service closing for its update (D-1406) decided under this lock
             # that nothing was starting: it starts nothing after that.
             closing = self.closed.is_set()
-            if not closing:
-                self.pending_starts[key] = dict(automatic=automatic, cancelled=False)
+            cancelled = serial is not None and serial in self._cancelled
+            if not closing and not cancelled:
+                pending = dict(
+                    automatic=automatic, cancelled=False, serial=serial, request_id=None, peer=None, tab=None
+                )
+                self.pending_starts[key] = pending
         if closing:
             raise ValueError("The browser service is closing")
+        if cancelled:
+            # Its stop came while it waited behind this key's earlier actions.
+            raise StartCancelled("Recording start was cancelled")
         try:
             if peer is None:
                 raise ValueError("The browser disconnected")
@@ -319,11 +400,21 @@ class BrowserService:
             if call_id is not None:
                 fields["callGeneration"] = call_id
             request_id = peer.request_id()
-            self.registry.expect(request_id, key, automatic)
+            with self.lock:
+                # A stop decided under this lock: before, nothing is asked; after, it revokes the ask.
+                if pending["cancelled"]:
+                    raise StartCancelled("Recording start was cancelled")
+                pending.update(request_id=request_id, peer=peer, tab=tab)
+                self.registry.expect(request_id, key, automatic, serial)
             try:
                 result = peer.command("start", tab, timeout=self.command_timeout, request_id=request_id, **fields)
             finally:
                 self.registry.forget_ask(request_id)
+            with self.lock:
+                cancelled = pending["cancelled"]
+            if cancelled and (result is None or result.get("ok") is not True):
+                # Retired already; a refusal of a cancelled Start is no reason to fall back.
+                raise StartCancelled("Recording start was cancelled")
             if result is None:
                 if peer.closed:
                     raise ValueError("The browser disconnected")
@@ -336,14 +427,9 @@ class BrowserService:
                 if automatic or rejected.refusal.get("detail") == "busy":
                     # D58 #11: busy may be this tab already recording; never record it twice.
                     raise StartRefused(str(rejected), [rejected.refusal])
-                self._start_rejected_fallback(key, peer, tab, rejected)
-                with self.lock:
-                    cancelled = self.pending_starts.get(key, {}).get("cancelled")
-                if cancelled:
-                    self._stop(key, "user")
+                self._start_rejected_fallback(key, peer, tab, rejected, serial)
                 return
-            with self.lock:
-                cancelled = self.pending_starts.get(key, {}).get("cancelled")
+            # Cancelled meanwhile: the stop queued behind this Start stops what it opened.
             self._record(
                 "recordingStarted",
                 key,
@@ -351,23 +437,24 @@ class BrowserService:
                 automatic=automatic,
                 recording=_meeting_uuid(self.registry.for_key(key)),
             )
-            if cancelled:
-                self._stop(key, "user")
         except (OSError, ValueError, TimeoutError) as error:
             LOG.warning("Browser recording did not start: %s", error)
             with self.lock:
-                actions = self.policy.ended(self._now(), key)
-                if peer is not None:
+                # Only this recording: the policy may already follow the key's next one.
+                actions = self.policy.ended(self._now(), key, serial)
+                if peer is not None and not pending["cancelled"]:
                     peer.error = str(error)[:500]
-            self._record("startFailed", key, reason=_failure_reason(error))
+                reason = "cancelled" if pending["cancelled"] else _failure_reason(error)
+            self._record("startFailed", key, reason=reason)
             self._execute(actions)
             raise
         finally:
             with self.lock:
-                self.pending_starts.pop(key, None)
+                if self.pending_starts.get(key) is pending:
+                    del self.pending_starts[key]
             self._changed()
 
-    def _start_rejected_fallback(self, key, peer, tab, rejected):
+    def _start_rejected_fallback(self, key, peer, tab, rejected, serial=None):
         """D58: the companion rejected the user's Record; The others come from the computer's sound."""
         from .refusals import NothingOpened
 
@@ -380,6 +467,7 @@ class BrowserService:
                 title=peer.rows.get(tab, {}).get("title", ""),
                 # Me comes from the page sender when the companion records it; it will not now.
                 native_me=SENDER_ME not in peer.capabilities,
+                serial=serial,
             )
         except (NothingOpened, StartCancelled):
             raise  # It lists the browser refusal first, or none: a Stop.
@@ -389,19 +477,19 @@ class BrowserService:
         self._record("fallbackStarted", key, route="system", reason="startRejected")
         self._record("recordingStarted", key, route="system", automatic=False, recording=_meeting_uuid(capture))
 
-    def _start_fallback(self):
+    def _start_fallback(self, serial=None):
         with self.lock:
-            if self.closed.is_set():
-                return  # Closing for its update (D-1406): it starts nothing.
+            if self.closed.is_set() or serial is not None and serial in self._cancelled:
+                return  # Closing for its update (D-1406), or already stopped: it starts nothing.
             self._fallback_starts += 1
         try:
-            capture = self.registry.start_fallback(PIPEWIRE, automatic=True)
+            capture = self.registry.start_fallback(PIPEWIRE, automatic=True, serial=serial)
             self._record("fallbackStarted", PIPEWIRE, route=PIPEWIRE)
             self._record("recordingStarted", PIPEWIRE, route=PIPEWIRE, automatic=True, recording=_meeting_uuid(capture))
         except Exception as error:
             LOG.warning("The browser fallback recording did not start: %s", error)
             with self.lock:
-                actions = self.policy.ended(self._now(), PIPEWIRE)
+                actions = self.policy.ended(self._now(), PIPEWIRE, serial)
             self._record("startFailed", PIPEWIRE, route=PIPEWIRE, reason=_failure_reason(error))
             self._execute(actions)
         finally:
@@ -409,11 +497,9 @@ class BrowserService:
                 self._fallback_starts -= 1
 
     def _stop(self, key, reason):
-        """Stop key's recording (or its pending Start). Returns the capture it stopped."""
+        """Stop key's recording. Returns the capture it stopped. A policy stop
+        cancelled its Start when it was queued (_cancel_start) and runs after it."""
         capture = self.registry.for_key(key)
-        with self.lock:
-            if key in self.pending_starts:
-                self.pending_starts[key]["cancelled"] = True
         self._record("recordingStopped", key, reason=reason, recording=_meeting_uuid(capture))
         if capture is not None:
             capture.policy_reason = reason
@@ -462,10 +548,12 @@ class BrowserService:
         elif event == "sources":
             self._ask_resumes()  # a committed loss (system/lost) may be resumable
         elif event == "finished":
+            serial = getattr(capture, "policy_serial", None)
             with self.lock:
-                tracked = key is not None and self.policy.recording(key) is not None
-                current = self.registry.for_key(key) if key is not None else None
-                actions = self.policy.ended(self._now(), key) if tracked and current is None else []
+                # Only the policy recording this capture belongs to, never the key's next one.
+                tracked = key is not None and serial is not None and self.policy.serial(key) == serial
+                current = self.registry.for_key(key) if tracked else None
+                actions = self.policy.ended(self._now(), key, serial) if tracked and current is None else []
             if getattr(capture, "policy_reason", None) is None:
                 # Ended outside the policy: the popup, the tab, an error, the disk.
                 self._record(
@@ -723,34 +811,66 @@ class BrowserService:
         )
 
     def stop_all(self, directory=None, *, cancel_groups=(), quitting_pid=None, quitting_generation=0, reason="user"):
+        """Stop recordings: one folder's, or (directory None) every one, including
+        Starts still queued or awaiting the browser's admission. Acknowledged
+        only once none of them can still begin recording."""
+        quitting = quitting_pid is not None
         with self.lock:
             for group in cancel_groups if isinstance(cancel_groups, list) else ():
                 if group in self.groups:
                     self.groups[group]["cancelled"] = True
-            if quitting_pid is not None:
+            if quitting:
                 self.paused_pids[quitting_pid] = max(self.paused_pids.get(quitting_pid, -1), quitting_generation)
         self._sync_auto()
-        captures = [
-            c for c in self.registry.live() if directory is None or (c.directory and str(c.directory) == directory)
-        ]
-        stopped = []
+        deadline = time.monotonic() + STOP_TIMEOUT
+        live = {id(c) for c in self.registry.live()}
+        serials = set()  # the policy recordings this stops, a Start's capture among them
+        if directory is None:
+            with self.lock:
+                now = self._now()
+                actions = []
+                for key in list(self.policy.recordings):
+                    if quitting:
+                        # Quit ends the recording as it is: no suppression, no false-start Discard.
+                        serial = self.policy.serial(key)
+                        actions += self.policy.ended(now, key, serial)
+                        actions.append(Action(now, "stop", key, reason="appQuit", serial=serial))
+                    else:
+                        actions += self.policy.user_stop(now, key)
+                serials = {a.serial for a in actions if a.action == "stop" and a.serial is not None}
+            # Runs after each key's queued and pending Starts, which the stops cancelled first.
+            drained = self._execute(actions, wait=True, deadline=deadline)
+            captures = self.registry.live()
+        else:
+            drained = True
+            captures = [c for c in self.registry.live() if c.directory and str(c.directory) == directory]
 
         def one(capture):
             key = self.registry.key_of(capture)
-            if quitting_pid is not None:
+            if quitting:
+                serial = getattr(capture, "policy_serial", None)
                 with self.lock:
-                    self.policy.ended(self._now(), key)
+                    actions = self.policy.ended(self._now(), key, serial) if serial is not None else []
+                self._execute(actions)
                 self._stop(key, "appQuit")
             else:
                 self.user_stop(key, reason=reason)
-            if capture.directory is not None:
-                stopped.append(str(capture.directory))
 
         threads = [threading.Thread(target=one, args=(c,), daemon=True, name="ct-brw-stop") for c in captures]
         for thread in threads:
             thread.start()
         for thread in threads:
-            thread.join(STOP_TIMEOUT)
+            thread.join(max(0.0, deadline - time.monotonic()))
+        if not drained:
+            # A Start this Stop cancelled has not answered: it could still open a recording.
+            raise TimeoutError("The browser has not confirmed the recording stopped")
+        # What was live, and what a cancelled Start opened before the stop behind it ran.
+        stopped = [
+            str(c.directory)
+            for c in self.registry.values()
+            if c.directory is not None
+            and (c in captures or directory is None and (id(c) in live or getattr(c, "policy_serial", None) in serials))
+        ]
         return dict(self.snapshot(), stoppedPaths=stopped)
 
     def discard(self, directory):
@@ -798,6 +918,7 @@ class BrowserService:
             return bool(
                 self.registry.live()
                 or self.pending_starts
+                or self._queues
                 or self._fallback_starts
                 or self.groups
                 or any(p.pending or p.sessions for p in self.peers.values())
@@ -826,7 +947,13 @@ class BrowserService:
                         route=getattr(capture, "route", "browser"),
                     )
                 )
-            for key, pending in self.pending_starts.items():
+            # A Start awaiting the browser, or decided and queued behind its key's earlier actions.
+            starting = {key: pending["automatic"] for key, pending in self.pending_starts.items()}
+            for key, jobs in self._queues.items():
+                for action in (a for job in jobs for a in job.actions if a.action == "start"):
+                    if action.serial not in self._cancelled:
+                        starting.setdefault(key, action.automatic)
+            for key, automatic in starting.items():
                 if self.registry.for_key(key) is None and (identifier := self._meeting_id(key)):
                     statuses.append(
                         dict(
@@ -837,7 +964,7 @@ class BrowserService:
                             stopping=False,
                             phase="starting",
                             path=None,
-                            automatic=pending["automatic"],
+                            automatic=automatic,
                         )
                     )
             by_id = {s["id"]: s for s in statuses}
@@ -851,7 +978,9 @@ class BrowserService:
                         callGeneration=row.get("callId"),
                         recording=bool(status.get("recording")),
                         path=status.get("path"),
-                        busy=tab in peer.busy_tabs() or peer.key(tab) in self.pending_starts,
+                        busy=tab in peer.busy_tabs()
+                        or peer.key(tab) in self.pending_starts
+                        or peer.key(tab) in starting,
                         browserRecording=bool(peer.sessions),
                         error=peer.error,
                     )

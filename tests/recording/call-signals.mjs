@@ -13,6 +13,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {promisify} from 'node:util';
 import {chromium} from 'playwright';
+import {callHistory} from './call-history.mjs';
 assert.equal(process.env.CASSINI_ISOLATED_AUDIO, '1', 'Use the private recording harness');
 assert.ok(!process.env.WAYLAND_DISPLAY);
 assert.match(process.env.PULSE_SERVER || '', /^unix:\/tmp\/cassini-audio-/);
@@ -118,25 +119,26 @@ try {
  await automatic(true);
 
  // 1. A meeting site playing audio without a call, and a real call on a page that
- // is no meeting site: neither is a call, so neither records.
+ // is no meeting site: neither is a call, so neither records. The companion's
+ // producer is event-driven (a connected peer receiving live audio; no timer
+ // starts a call), so once both fixtures confirm they are running, a call
+ // started later in another tab is a barrier: the control link is ordered, so
+ // any call these two announced is in the service's history before it.
+ const callsBefore = (await callHistory('callStarted')).length;
  const passive = await context.newPage();
  await passive.goto(site + 'passive-playback');
- await passive.evaluate(async () => {
+ const playing = await passive.evaluate(async () => {
   document.title = 'Passive playback';
   const audio = new AudioContext(); await audio.resume();
   const oscillator = audio.createOscillator(); oscillator.connect(audio.destination); oscillator.start();
+  return audio.state;
  });
+ assert.equal(playing, 'running', 'the passive page plays audio');
  const outside = await open(local + '?not-a-meeting-site', 'Call outside meeting sites');
  await connect(outside.meeting, outside.remote, 880);
- await outside.meeting.waitForFunction(() => meeting.pc.connectionState === 'connected');
+ await outside.meeting.waitForFunction(() => meeting.pc.connectionState === 'connected' &&
+  meeting.pc.getReceivers().some(receiver => receiver.track?.kind === 'audio' && receiver.track.readyState === 'live'));
  const passiveRow = await until(async () => (await row('Passive playback'))?.hook === 'ready' && await row('Passive playback'), 'the meeting site is hooked');
- await new Promise(resolve => setTimeout(resolve, 3000));
- let state = await call();
- assert.equal(passiveRow.callGeneration, null, 'playback is not a call');
- assert.ok(!state.meetings.some(m => m.title === 'Call outside meeting sites'), 'no hook outside meeting sites');
- assert.ok(!state.statuses.some(s => s.recording || s.starting), 'nothing records without a call');
- evidence.scenarios.push({name: 'passive meeting site and non-meeting call never record'});
- await passive.close(); await outside.meeting.close(); await outside.remote.close();
 
  // 2. A reload ends the call with `reloaded`: the recording is held, and the same
  // tab's next call continues it in the same folder.
@@ -144,6 +146,15 @@ try {
  await connect(first.meeting, first.remote, 880);
  const started = await until(async () => (await call()).statuses.find(s => s.recording && s.automatic && s.title === 'Reload continues' && s.path), 'callStarted records automatically');
  const directory = started.path;
+ let state = await call();
+ assert.equal((await callHistory('callStarted')).length, callsBefore + 1, 'only the meeting-site call announced a call');
+ assert.equal(state.meetings.find(m => m.title === 'Passive playback').callGeneration, null, 'playback is not a call');
+ assert.equal(passiveRow.callGeneration, null, 'playback is not a call');
+ assert.ok(!state.meetings.some(m => m.title === 'Call outside meeting sites'), 'no hook outside meeting sites');
+ assert.deepEqual(state.statuses.filter(s => s.recording || s.starting).map(s => s.path), [directory], 'nothing else records without a call');
+ evidence.scenarios.push({name: 'passive meeting site and non-meeting call never record'});
+ await passive.close(); await outside.meeting.close(); await outside.remote.close();
+
  await until(async () => await frames(directory) >= 48000, 'a second of remote audio');
  await first.meeting.reload();
  await first.meeting.evaluate(() => {document.title = 'Reload continues';});

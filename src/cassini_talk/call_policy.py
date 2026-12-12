@@ -12,7 +12,7 @@ packets and energy are not inputs: only call signals and the user end a
 recording.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 RELOAD_GRACE_MS = 30000
 FALLBACK_START_MS = 2000
@@ -31,6 +31,10 @@ class Action:
     automatic: bool = False
     call_id: str | None = None
     reason: str | None = None
+    # Which recording a start or stop belongs to (the policy's own serial; not
+    # in the vectors). The service's cleanup names it, so a late failure of one
+    # recording never ends the next one on the same key.
+    serial: int | None = field(default=None, compare=False)
 
     @property
     def route(self):
@@ -60,6 +64,7 @@ class _Recording:
     remote_speech: bool = False
     local_speech: bool = False
     hold_until: int | None = None
+    serial: int = 0
 
 
 class CallPolicy:
@@ -74,6 +79,7 @@ class CallPolicy:
         self.fallback_blocked = False  # a user Stop/Discard until the browser releases both streams
         self.calls_blocked = False  # a fallback Stop also suppresses calls announced meanwhile
         self._actions = []
+        self._serial = 0
 
     # -- inputs ------------------------------------------------------------
 
@@ -153,9 +159,16 @@ class CallPolicy:
 
         return self._run(now, step)
 
-    def ended(self, now, key):
-        """The recording ended outside this policy (an error, the popup, a failed start)."""
-        return self._run(now, lambda: self.recordings.pop(key, None))
+    def ended(self, now, key, serial=None):
+        """The recording ended outside this policy (an error, the popup, a failed start).
+        With serial, only if key still holds that recording, not a later one."""
+
+        def step():
+            rec = self.recordings.get(key)
+            if rec is not None and (serial is None or rec.serial == serial):
+                del self.recordings[key]
+
+        return self._run(now, step)
 
     def advance(self, now):
         """Fire every timer due at or before now."""
@@ -178,6 +191,11 @@ class CallPolicy:
         rec = self.recordings.get(key)
         return None if rec is None else dict(callId=rec.call_id, automatic=rec.automatic, since=rec.since)
 
+    def serial(self, key):
+        """The serial of key's recording, or None."""
+        rec = self.recordings.get(key)
+        return None if rec is None else rec.serial
+
     # -- internals ---------------------------------------------------------
 
     def _run(self, now, step):
@@ -192,12 +210,13 @@ class CallPolicy:
         self._actions.append(Action(at, action, key, **fields))
 
     def _start(self, now, key, call_id, automatic):
-        self.recordings[key] = _Recording(call_id=call_id, since=now, automatic=automatic)
-        self._act(now, "start", key, automatic=automatic, call_id=call_id)
+        self._serial += 1
+        self.recordings[key] = _Recording(call_id=call_id, since=now, automatic=automatic, serial=self._serial)
+        self._act(now, "start", key, automatic=automatic, call_id=call_id, serial=self._serial)
 
     def _stop(self, now, key, reason):
         rec = self.recordings.pop(key)
-        self._act(now, "stop", key, reason=reason)
+        self._act(now, "stop", key, reason=reason, serial=rec.serial)
         false_start = (
             reason not in ("user", "superseded")
             and rec.automatic

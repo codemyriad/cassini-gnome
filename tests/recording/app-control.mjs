@@ -214,13 +214,16 @@ try {
  evidence.scenarios.push({name: 'library-records-two-active-calls-muted-tab-and-sink-independent-mic-stop', directories, powers});
  // calls-v2: turning automatic recording on picks up the call already running
  // that the user never stopped; the two calls the user stopped stay stopped.
+ const startsBeforeAutomatic = (await startsSent()).length;
  await automatic(true);
  const picked = await poll(async () => {
   const active = (await call()).statuses.filter(s => s.recording);
   return active.length === 1 && active[0].automatic && active[0].title === 'Later call stays manual' && active[0];
  }, 'automatic recording picks up the call in progress');
- await new Promise(resolve => setTimeout(resolve, 3000));
+ // Turning it on decides every call at once: a Start for a stopped call would be
+ // 'starting' (queued or awaiting the browser) or already sent by now.
  assert.deepEqual((await call()).statuses.filter(s => s.recording || s.starting).map(s => s.title), ['Later call stays manual'], 'user-stopped calls stay stopped');
+ assert.deepEqual((await startsSent()).slice(startsBeforeAutomatic).map(packet => packet.tabId), [picked.tabId], 'no Start for a user-stopped call');
  const automaticStarts = (await startsSent()).filter(packet => packet.tabId === picked.tabId);
  assert.equal(automaticStarts.length, 1, 'the service sends one automatic Start through the real control relay');
  assert.equal(automaticStarts[0].callGeneration, (await call()).meetings.find(m => m.title === 'Later call stays manual').callGeneration);
@@ -232,8 +235,16 @@ try {
  await call({action: 'shortcut'});
  await poll(async () => !(await call()).statuses.some(s => s.recording), 'actual portal shortcut stops all sessions');
  // The user stopped these calls: they stay stopped while the same calls go on.
- await new Promise(resolve => setTimeout(resolve, 3000));
+ // Retitling them makes the companion send a fresh snapshot of the running
+ // calls; once the service shows the new titles it has decided on them again.
+ const startsAtStop = (await startsSent()).length;
+ for (const pair of pairs) await pair.meeting.evaluate(() => {document.title += ' (still running)';});
+ await poll(async () => {
+  const meetings = (await call()).meetings;
+  return meetings.length === 3 && meetings.every(m => m.title.endsWith(' (still running)') && m.callGeneration);
+ }, 'the service sees the calls still running after the Stop');
  assert.ok(!(await call()).statuses.some(s => s.recording || s.starting), 'a user Stop is not undone by the call still running');
+ assert.equal((await startsSent()).length, startsAtStop, 'no Start after the user Stop');
  await poll(async () => !Object.keys((await call()).notifications).some(key => key.startsWith('automatic-')), 'notifications withdrawn after Stop');
  // Hang up every call; a new call then records automatically while the window is hidden.
  for (const pair of pairs) {await pair.meeting.evaluate(() => meeting.pc.close()); await pair.remote.evaluate(() => meeting.pc.close());}

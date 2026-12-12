@@ -166,6 +166,12 @@ class BrowserPeer:
         finally:
             self.pending.pop(request, None)
 
+    def abandon(self, request_id):
+        """Stop waiting for a command's result: its command() returns None now."""
+        pending = self.pending.get(request_id)
+        if pending is not None:
+            pending.event.set()
+
     def busy_tabs(self):
         return sorted({p.tab for p in list(self.pending.values())} | set(self.sessions))
 

@@ -5,6 +5,7 @@ import {createWriteStream} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
+import {callHistory} from './call-history.mjs';
 
 export function savedCapture(current, reason) {
  if (current.manifest.state === 'recording') return false;
@@ -115,8 +116,11 @@ export async function run({context, call, join, record, recording, samples, powe
   };
   const independentBefore = (await samples(otherDirectory)).tracks.find(t => t.kind === 'remote').frames;
   const spansBefore = new Set((await samples(directory)).tracks.map(t => t.file));
+  const holds = (await callHistory('held')).length;
   await first.meeting.reload();
-  await new Promise(resolve => setTimeout(resolve, 3000));
+  // The service has processed the reload once it records the hold, not before:
+  // the recording was already 'recording', so only then does the check below mean anything.
+  await poll(async () => (await callHistory('held')).length > holds, 'the service holds the reloaded call');
   const held = await samples(directory);
   assert.equal(held.manifest.state, 'recording', 'a reload holds the recording');
   assert.ok(!held.tracks.some(t => ['system', 'microphone'].includes(t.kind)), 'a held reload records no stand-in');
