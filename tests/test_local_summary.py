@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import hashlib
+import io
+import json
+from contextlib import nullcontext
+from unittest.mock import Mock
+
+import pytest
+
+from cassini_talk import local_llm as llm
+from cassini_talk import local_summary as summary
+
+# codemyriad/cassini-ux contract/local-llm-tiers.json
+UX_COMMIT = "60778129f138a148c622dc8569ca57b2a0ff8f00"
+DIGEST = "204a1487e85135e0952884ca73f5dd5aef1299f958868ba00288365ea54fb2b5"
+
+
+def test_catalog_pin():
+    assert hashlib.sha256(llm.CATALOG.read_bytes()).hexdigest() == DIGEST, UX_COMMIT
+
+
+@pytest.mark.parametrize(
+    "ram,disk,vram,tier,kv",
+    [
+        (3.49, 50, 0, None, None),
+        (3.5, 3.5, 0, "low-ram", "q8_0"),
+        (7.5, 6, 0, "balanced", "q8_0"),
+        (10.5, 6, 0, "balanced", "f16"),
+        (13, 30, 7, "balanced", "q8_0"),
+        (1, 30, 10.5, "balanced", "f16"),
+        (1, 12, 12, "near-luna", "q8_0"),
+        (14.5, 12, 0, "near-luna", "q8_0"),
+        (32, 5, 20, "low-ram", "q8_0"),
+        (32, 3, 20, None, None),
+    ],
+)
+def test_select(ram, disk, vram, tier, kv):
+    model = llm.select(llm.Hardware(ram, disk, vram)) or {}
+    assert (model.get("tier"), model.get("kv_cache")) == (tier, kv)
+
+
+def test_probe(monkeypatch, tmp_path):
+    monkeypatch.setattr(llm.Path, "read_text", lambda self: "MemTotal: 99999999 kB\nMemAvailable: 4194304 kB")
+    monkeypatch.setattr(llm.Path, "glob", lambda *args: [])
+    monkeypatch.setattr(llm.subprocess, "check_output", lambda *a, **k: "8192\n6144\n")
+    monkeypatch.setattr(llm.os, "statvfs", lambda path: Mock(f_bavail=2**21, f_frsize=4096))
+    assert llm.probe(tmp_path) == llm.Hardware(4, 8, 8)
+
+
+@pytest.mark.parametrize("ram,budget", [(4, 0), (16, 1024)])
+def test_reasoning_and_cache(ram, budget):
+    model = llm.select(llm.Hardware(ram, 20))
+    args = " ".join(llm.command(dict(model, path="local"), "test.sock"))
+    assert "-ctk q8_0 -ctv q8_0 -fa on" in args
+    backend = llm.Backend("", model)
+    backend.request = Mock(return_value={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})
+    backend.complete("s", "u", 100)
+    payload = backend.request.call_args.args[1]
+    assert payload["temperature"] == 0 and payload["max_tokens"] == 100 + budget
+    assert "repeat_penalty" not in payload
+    if budget:
+        assert "--reasoning on --reasoning-budget 1024 --reasoning-format deepseek" in args
+    else:
+        assert "--reasoning off --reasoning-budget 0" in args
+        assert payload["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+VALID = "# Meeting Summary\n## Overview\nAtlas launches Friday.\n" + "".join(
+    h + "\nNone.\n" for h in summary.HEADINGS[2:]
+)
+TRANSCRIPT = "[10:23] Zoë O’Neil: Atlas launches Friday.\n李: Yes.\nZoë O’Neil: Agreed."
+
+
+def test_verify():
+    assert summary.verify("<think>draft</think><thought>idea</thought>\n```md\n" + VALID + "```", "stop") == (
+        VALID.strip(),
+        [],
+    )
+    for bad in (
+        summary._CASSINI_TEMPLATE,
+        VALID + "- Point 123",
+        VALID + "## Decisions",
+        VALID.replace("Atlas launches Friday.", "None."),
+        VALID.replace("## Overview", "## Decisions"),
+        VALID.replace("None.", "", 1),
+        VALID + "word two three four " * 3,
+    ):
+        assert summary.verify(bad, "stop")[1]
+    assert summary.verify(VALID, "length")[1]
+
+
+class Fake:
+    model = llm.select(llm.Hardware(4, 8))
+    count = staticmethod(len)
+
+    def __init__(self, *responses):
+        self.responses = iter(responses)
+        self.calls = []
+
+    def complete(self, system, user, limit, **options):
+        self.calls.append((system, user, options))
+        return next(self.responses), "stop"
+
+
+def test_two_stages(monkeypatch, tmp_path, capsys):
+    fake = Fake(
+        "Atlas release timeline",
+        VALID,
+        '{"candidates":["Weekly Team Sync","Atlas launch review","Atlas Friday launch schedule"]}',
+    )
+    (tmp_path / (fake.model["id"] + ".gguf")).touch()
+    monkeypatch.setattr(summary.sys, "stdin", io.StringIO(TRANSCRIPT))
+    monkeypatch.setattr(summary.inference_gate, "embedding_slot", nullcontext)
+    monkeypatch.setattr(llm, "probe", lambda path: llm.Hardware(32, 32))
+    monkeypatch.setattr(llm, "server", lambda model: nullcontext(fake))
+    monkeypatch.setattr(summary, "language", lambda text: "en")
+    assert summary.main([str(tmp_path)]) == 0
+    events = list(map(json.loads, capsys.readouterr().out.splitlines()))
+    assert events == [
+        {"draft": "Atlas release timeline"},
+        {"title": "Atlas Friday launch schedule", "summary": VALID.strip(), "tier": "low-ram"},
+    ]
+    draft, (system, user, options), final = fake.calls
+    assert draft[1] == TRANSCRIPT
+    assert "Zoë O’Neil, 李." in system and system.count("Zoë") == 1
+    assert "cancelled" in system and "explicitly agreed" in system and "Template:" in system
+    assert user.endswith(TRANSCRIPT) and not options
+    assert final[1] == VALID.strip() and final[2]["response_format"] == summary.TITLE_SCHEMA
+
+
+def test_repair():
+    fake = Fake(VALID + "A very long repeated statement\n" * 4, VALID)
+    assert summary.summarize(fake, TRANSCRIPT, (), "en") == VALID.strip()
+    assert "repetition loop" in fake.calls[1][1]
+    assert fake.calls[1][2] == {"repeat_penalty": 1.12}
+    fake = Fake(summary._CASSINI_TEMPLATE, "incomplete")
+    with pytest.raises(ValueError):
+        summary.summarize(fake, TRANSCRIPT, (), "en")
+    assert len(fake.calls) == 2 and not fake.calls[1][2]
+    assert "placeholders" in fake.calls[1][1]
+
+
+def test_long_input():
+    text = "Ada: start\n" + "Ada: another word\n" * 50000 + "Ada: wrap up"
+    assert summary.speakers(text) == ("Ada",)
+    result = summary.fit(Fake(), text, 10000)
+    assert len(result) <= 10000 and result.startswith("Ada: start") and result.endswith("wrap up")
+
+
+def test_multilingual_plain_fallback():
+    assert (
+        summary.pick("1. Riunione di aggiornamento\n2. Lancio di Atlas venerdì", (), "it") == "Lancio di Atlas venerdì"
+    )
+    assert summary.pick("会议纪要\n发布计划调整", (), "zh") == "发布计划调整"
+    assert not summary.pick("Weekly Team Sync", (), "en")
+
+
+def test_schema_fallback():
+    fake = Fake()
+    fake.complete = Mock(side_effect=[llm.UnsupportedFormat(), ("1. Weekly team sync\n2. Friday Atlas launch", "stop")])
+    assert summary.title(fake, VALID, (), "en", True) == "Friday Atlas launch"
+    assert fake.complete.call_args.kwargs == {}
+
+
+def test_pressure_releases_server(monkeypatch):
+    process = Mock()
+    process.poll.return_value = None
+    monkeypatch.setattr(llm.subprocess, "Popen", Mock(return_value=process))
+    monkeypatch.setattr(llm.inference_gate, "suspended", lambda: True)
+    monkeypatch.setattr(llm.Backend, "request", Mock(return_value={}))
+    # Drive a watchdog tick deterministically during generation.
+    monitor = Mock()
+
+    def thread(target, daemon):
+        monitor.tick = target
+        return monitor
+
+    monkeypatch.setattr(llm.threading, "Thread", thread)
+    monkeypatch.setattr(llm.threading.Event, "wait", lambda self, timeout: self.is_set())
+    with pytest.raises(BlockingIOError), llm.server(dict(Fake.model, path="local")):
+        monitor.tick()
+        raise ConnectionResetError
+    process.kill.assert_called()
+    process.wait.assert_called_once()

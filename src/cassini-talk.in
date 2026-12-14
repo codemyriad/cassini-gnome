@@ -40,6 +40,12 @@ configure_language(localedir)
 gettext.install("cassini-talk", localedir)
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--summarize-local"]:
+        from cassini_talk.local_summary import main as summarize_local
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
+        sys.exit(summarize_local(sys.argv[2:]))
+
     if sys.argv[1:] == ["--install-search-model"]:
         from cassini_talk.embedding_model import install
         print(install(VERSION))
