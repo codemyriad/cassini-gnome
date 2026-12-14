@@ -79,7 +79,14 @@ def _build_summary_system_prompt(speakers: tuple[str, ...], language_name: str) 
 HEADINGS = [line for line in _CASSINI_TEMPLATE.splitlines() if line.startswith("#")]
 PLACEHOLDERS = {line.casefold() for line in _CASSINI_TEMPLATE.splitlines() if line.startswith(("-", "One "))}
 SPEAKER = re.compile(r"^\s*(?:\[\d{1,2}:\d{2}(?::\d{2})?\]\s*)?([^\W\d_][\w .'’/-]{0,48}?)\s*:\s+\S")
-THOUGHT = re.compile(r"<(?:think|thought)>.*?(?:</(?:think|thought)>|\Z)", re.I | re.S)
+THOUGHT = re.compile(
+    r"<(think|thought)>.*?(?:</\1>|\Z)"
+    r"|\[Start thinking\].*?(?:\[End thinking\]|\Z)"
+    r"|<\|thought\|>.*?(?:<\|/thought\|>|\Z)"
+    r"|<\|content_thinking\|>.*?(?:<\|(?:end_message|content_text)\|>|\Z)",
+    re.I | re.S,
+)
+CONTROL = re.compile(r"<\|(?:message_model|content_text|end_message|content_model_end_sampling)\|>")
 OUTPUT = 2048
 
 
@@ -104,7 +111,7 @@ def language(text):
 
 
 def clean(raw):
-    text = THOUGHT.sub("", raw).strip()
+    text = CONTROL.sub("", THOUGHT.sub("", raw)).strip().replace("\r\n", "\n")
     text = re.sub(r"^```(?:markdown|md|json)?\s*", "", text, flags=re.I)
     return text.removesuffix("```").strip()
 
@@ -129,7 +136,9 @@ def loop(lines):
 
 def verify(raw, finish):
     text = clean(raw)
-    if start := re.search(r"^# Meeting Summary[ \t]*$", text, re.M):
+    if (start := re.search(r"^# Meeting Summary[ \t]*$", text, re.M)) and not re.search(
+        r"^\s*#", text[: start.start()], re.M
+    ):
         text = text[start.start() :]
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     reasons = []

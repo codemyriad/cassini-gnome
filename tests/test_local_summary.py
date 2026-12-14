@@ -182,3 +182,20 @@ def test_pressure_releases_server(monkeypatch):
         raise ConnectionResetError
     process.kill.assert_called()
     process.wait.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "opening,closing",
+    [
+        ("<think>", "</think>"),
+        ("<thought>", "</thought>"),
+        ("[Start thinking]", "[End thinking]"),
+        ("<|thought|>", "<|/thought|>"),
+        ("<|message_model|><|content_thinking|>", "<|content_text|>"),
+    ],
+)
+def test_internal_drafts(opening, closing):
+    hidden = opening + VALID
+    assert summary.clean(hidden) == ""
+    assert summary.verify(hidden + closing + VALID, "stop") == (VALID.strip(), [])
+    assert summary.verify("## Decisions\n" + VALID, "stop")[1]
