@@ -290,6 +290,9 @@ def candidates(raw):
         return (listed or text.splitlines())[:3]
     if isinstance(items, dict):
         items = items.get("candidates")
+    elif isinstance(items, str):
+        # A plain-text title in quotes is also valid JSON.
+        items = [items]
     return [s for s in items[:3] if isinstance(s, str)] if isinstance(items, list) else []
 
 
