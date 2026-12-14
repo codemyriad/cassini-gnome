@@ -38,6 +38,9 @@ class FakeTranscribeAPI:
         self.max_concurrent_runs = 0
         self.on_run = None
 
+    def transcribe_version_commit(self):
+        return b"fcdf11ce+cassini-cjk1"
+
     def transcribe_version(self):
         return b"0.6.0"
 
@@ -593,3 +596,50 @@ def test_auto_mixed_script_alignment_and_reader(tmp_path, monkeypatch, coarse):
         markup = reading_markup(row, word.start_ms, str, active_index=active)
         assert markup.count("background=") == 1
         assert f'<a href="{uri}"><span background=' in markup
+
+
+@pytest.mark.parametrize(
+    ("units", "expected", "needle"),
+    [
+        (["读", "《红", "楼", "梦》"], "读《红楼梦》", "《红楼梦"),
+        (["你", "好", "(北", "京)"], "你好(北京)", "(北京"),
+        (["他", "说", '"你', '好"'], "他说“你好”", "“你好"),
+        (["人", "々", "は"], "人々は", "々は"),
+        (["ｶ", "ﾀ", "ｶ", "ﾅ"], "ｶﾀｶﾅ", "ﾀｶ"),
+        (["カ", "ㇰ", "〇", "〆"], "カㇰ〇〆", "ㇰ〇"),
+        (["北", "京，", "您", "好！"], "北京，您好！", "您好"),
+    ],
+)
+def test_auto_cjk_reader_find_and_subtitles(units, expected, needle):
+    from cassini_talk.export_model import srt, webvtt
+    from cassini_talk.meeting_text import find_transcript_matches, reading_turns
+    from cassini_talk.portable import Word
+    from cassini_talk.transcript import normalize_quote_items, row_text
+
+    items = normalize_quote_items(
+        [dict(speaker="s", startMs=i * 100, endMs=i * 100 + 90, text=t) for i, t in enumerate(units)]
+    )
+    rows = reading_turns([Word("s", w["startMs"], w["endMs"], w["text"], text_is_stored=True) for w in items])
+    assert row_text(rows[0])[0] == rows[0].text == expected
+    assert find_transcript_matches(rows, needle)[0].start_ms == next(
+        w["startMs"] for w in items if w["text"].startswith(needle[0])
+    )
+    value = dict(items=items, speakers=[dict(id="s", name="A")], verbatim=True)
+    assert expected in srt(value)
+    assert expected in webvtt(value)
+
+
+def test_patched_cohere_profile(tmp_path, monkeypatch):
+    pytest.importorskip("numpy")
+
+    from cassini_talk.speech_pipeline import process_tracks
+
+    monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
+    model = cohere.CohereTranscribe(tmp_path / "fake.gguf", verify=False, api=FakeTranscribeAPI())
+    try:
+        result = process_tracks(
+            model, [], None, lambda *a, **kw: None, detector=SimpleNamespace(runtime={}), cohere_final=True
+        )
+        assert result["cohereFinal"]["profile"] == "cohere-vad-final-v1-cjk1"
+    finally:
+        model.close()

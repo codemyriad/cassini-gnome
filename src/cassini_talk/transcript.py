@@ -14,6 +14,7 @@ from __future__ import annotations
 import bisect
 import heapq
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 from .portable import Word
@@ -93,17 +94,21 @@ def display_items(words):
 
 
 # Cohere's automatically aligned Han and kana units have no word spaces.
-_CJK = re.compile(r"[ぁ-ヿ㐀-鿿豈-﫿\U00020000-\U0002FA1F]")
+_CJK = re.compile(
+    r"[\u3005-\u3007\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f"
+    r"\U00020000-\U0002a6df\U0002a700-\U0002ceaf\U0002f800-\U0002fa1f]"
+)
+
+
+def _cjk_edge(chars):
+    for char in chars:
+        if not unicodedata.category(char).startswith("P"):
+            return bool(_CJK.match(char))
+    return False
 
 
 def item_space(left, right):
-    if not left or not right or right[0].isascii() or not _CJK.match(right):
-        return " "
-    # The Nano tokenizer normalizes full-width punctuation to ASCII.
-    tail = left.rstrip("。，、！？；：」』”,.!?;:")
-    if tail and _CJK.match(tail[-1]):
-        return ""
-    return " "
+    return "" if _cjk_edge(right) and _cjk_edge(reversed(left)) else " "
 
 
 def join_display(values, render=None, space=" "):

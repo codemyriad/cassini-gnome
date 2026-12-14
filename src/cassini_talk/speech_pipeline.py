@@ -988,10 +988,11 @@ def process_tracks(
                         emit(event)
     result = dict(language=language, diagnostics=diagnostics, segments=len(plan), vad=detector.runtime)
     if cohere_final:
-        from .cohere_model import FINAL_PROFILE
+        from .cohere_model import CJK_PROFILE, FINAL_PROFILE
 
         result["language"] = evidence.finish()
-        result["cohereFinal"] = dict(profile=FINAL_PROFILE)
+        patched = getattr(model, "auto_cjk", False)
+        result["cohereFinal"] = dict(profile=CJK_PROFILE if patched else FINAL_PROFILE)
     if decided:
         windows = dict(windowMs=fallback.WINDOW * 1000 // RATE, overlapMs=fallback.OVERLAP * 1000 // RATE)
         result["fallback"] = dict(method="vadFreeWindows", **windows, tracks=[decided[o] for o in sorted(decided)])

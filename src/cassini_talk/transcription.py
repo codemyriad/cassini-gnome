@@ -2151,7 +2151,7 @@ class TranscriptionQueue:
             is_cohere_final = (
                 tag == cohere_model.MODEL_TAG
                 and isinstance(final_info, dict)
-                and final_info.get("profile") == cohere_model.FINAL_PROFILE
+                and final_info.get("profile") in (cohere_model.FINAL_PROFILE, cohere_model.CJK_PROFILE)
             )
             if is_cohere_final:
                 publisher.final_language(complete["language"])

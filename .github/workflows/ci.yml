@@ -17,6 +17,23 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && (github.event.action == 'labeled' && format('{0}-label-{1}', github.event.pull_request.number, github.run_id) || github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
 jobs:
+  cohere-tokenizer:
+    name: Cohere automatic alignment
+    if: ${{ github.event.action != 'labeled' || github.event.label.name == 'full-ci' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: handy-computer/transcribe.cpp
+          ref: fcdf11ce393741db1bf7a84c9d3b6d74c6684866
+          path: native
+          persist-credentials: false
+      - name: Test patched tokenizer without model weights
+        run: |
+          git -C native apply "$PWD/build-aux/transcribe-auto-cjk.patch"
+          bash build-aux/check-auto-cjk.sh native
   changes:
     name: Changed areas
     if: ${{ github.event.action != 'labeled' || github.event.label.name == 'full-ci' }}
