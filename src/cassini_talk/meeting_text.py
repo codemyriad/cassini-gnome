@@ -9,7 +9,7 @@ from html import escape
 from .portable import Word
 from .speaker_merges import resolve_merges
 from .tokens import aside_chip_wash, played_word_colours, search_hit_colours, token
-from .transcript import Turn, build_turns, display_items, join_items, visible_turns
+from .transcript import Turn, build_turns, display_items, item_space, join_display, join_items, visible_turns
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,12 +84,13 @@ def find_transcript_matches(turns, query: str, *, layout_turns=None) -> tuple[Tr
             cursor = 0
             texts: list[str] = []
             for idx, val in pieces:
-                if texts:
+                if texts and item_space(texts[-1], val):
+                    texts.append(" ")
                     cursor += 1
                 offsets.append((idx, cursor, cursor + len(val)))
                 texts.append(val)
                 cursor += len(val)
-            joined = " ".join(texts)
+            joined = "".join(texts)
             for hit in pattern.finditer(joined):
                 h_start, h_end = hit.start(), hit.end()
                 spans: list[tuple[tuple[int, int], int, int, int]] = []
@@ -189,7 +190,7 @@ class SpeakerTurn:
 
     @property
     def text(self):
-        return " ".join(value for value in display_items(self.words) if value)
+        return join_display(display_items(self.words))
 
 
 def speaker_turns(words):
@@ -254,11 +255,7 @@ def item_markup(words, position, *, dark=False, values=None):
     """Markup for timed items; *values* is their displayed text (D38.5)."""
     if values is None:
         values = display_items(words)
-    return " ".join(
-        _item_link(word, value, position, f"item:{index}", dark=dark)
-        for index, (word, value) in enumerate(zip(words, values, strict=True))
-        if value
-    )
+    return join_display(values, lambda i: _item_link(words[i], values[i], position, f"item:{i}", dark=dark))
 
 
 def reading_markup(
@@ -316,7 +313,7 @@ def reading_markup(
                 return f'<a href="{target}">{value}</a>' if value else ""
 
             prefix, suffix, separator = hit(prefix), hit(suffix), hit(separator)
-        links = separator.join(link(aside, i) for i, value in enumerate(aside.items) if value)
+        links = join_display(aside.items, lambda i: link(aside, i), separator)
         bg, alpha = aside_chip_wash(dark=dark)
         markup = f'<span size="small" background="{bg}" bgalpha="{alpha}">{prefix}{links}{suffix}</span>'
         plain = (f"({name}: " if opening else "") + aside.text + (")" if closing else "")

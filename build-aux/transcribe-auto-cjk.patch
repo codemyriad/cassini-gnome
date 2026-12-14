@@ -1,0 +1,47 @@
+--- a/src/arch/cohere_v2/text.cpp
++++ b/src/arch/cohere_v2/text.cpp
+@@ -1107,9 +1107,9 @@
+             groups.push_back({ id });
+         }
+     }
+-    for (const auto & g : groups) {
++    auto append_word = [&](std::string value) {
+         CtcWord w;
+-        w.text                 = tokens_to_string(g.data(), g.size());
++        w.text                 = std::move(value);
+         const std::string norm = normalize_ctc_text(w.text, true, language);
+         if (!norm.empty()) {
+             for (int32_t id : encode(norm)) {
+@@ -1122,5 +1122,32 @@
+             }
+         }
+         words.push_back(std::move(w));
++    };
++    for (const auto & g : groups) {
++        std::string value = tokens_to_string(g.data(), g.size());
++        if (language != "auto") {
++            append_word(std::move(value));
++            continue;
++        }
++        // Split decoded groups, never byte-fallback pieces. Keep Latin subwords
++        // together and punctuation attached: align_row skips unlabelled words.
++        size_t begin = 0;
++        bool have_letter = false, previous_cjk = false;
++        for (size_t i = 0; i < value.size();) {
++            const size_t at = i;
++            const uint32_t cp = utf8_next(value.data(), value.size(), i);
++            const char category = major_class(cp);
++            if (category != 'L' && category != 'N') {
++                continue;
++            }
++            const bool cjk = is_cjk_or_kana(cp);
++            if (have_letter && (cjk || previous_cjk)) {
++                append_word(value.substr(begin, at - begin));
++                begin = at;
++            }
++            have_letter = true;
++            previous_cjk = cjk;
++        }
++        append_word(value.substr(begin));
+     }
+ }

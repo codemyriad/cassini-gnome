@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import bisect
 import heapq
+import re
 from dataclasses import dataclass, field
 
 from .portable import Word
@@ -91,8 +92,34 @@ def display_items(words):
     return quote_items(word.text for word in words)
 
 
+# Cohere's automatically aligned Han and kana units have no word spaces.
+_CJK = re.compile(r"[ぁ-ヿ㐀-鿿豈-﫿\U00020000-\U0002FA1F]")
+
+
+def item_space(left, right):
+    if not left or not right or right[0].isascii() or not _CJK.match(right):
+        return " "
+    # The Nano tokenizer normalizes full-width punctuation to ASCII.
+    tail = left.rstrip("。，、！？；：」』”,.!?;:")
+    if tail and _CJK.match(tail[-1]):
+        return ""
+    return " "
+
+
+def join_display(values, render=None, space=" "):
+    parts = []
+    previous = ""
+    for i, value in enumerate(values):
+        if value:
+            if previous and item_space(previous, value):
+                parts.append(space)
+            parts.append(render(i) if render else value)
+            previous = value
+    return "".join(parts)
+
+
 def turn_text(texts):
-    return " ".join(value for value in quote_items(texts) if value)
+    return join_display(quote_items(texts))
 
 
 @dataclass(slots=True)
@@ -130,7 +157,7 @@ class Turn:
 
     @property
     def text(self) -> str:
-        return " ".join(value for value in self.items if value)
+        return join_display(self.items)
 
     def word_at(self, ms: int) -> int:
         """Index of the last word that has started by *ms*, or -1."""
@@ -412,8 +439,10 @@ def join_items(turn: Turn, link, chip) -> tuple[str, list[int]]:
     parts, offsets = [], []
     length = 0
 
+    previous = ""
+
     def append_chips(after):
-        nonlocal length
+        nonlocal length, previous
         for aside in asides.get(after, ()):
             value = chip(aside)
             if value is None:
@@ -422,15 +451,17 @@ def join_items(turn: Turn, link, chip) -> tuple[str, list[int]]:
             if parts:
                 parts.append(" ")
                 length += 1
+            previous = ""
             parts.append(markup)
             length += len(plain.encode())
 
     append_chips(-1)  # A GTK continuation can begin with a folded reply.
     for i, value in enumerate(turn.items):
         if value:
-            if parts:
+            if parts and item_space(previous, value):
                 parts.append(" ")
                 length += 1
+            previous = value
             parts.append(link(turn, i))
             offsets.append(length)
             length += len(value.encode())
@@ -469,7 +500,7 @@ def row_text(turn, speaker_name=lambda speaker: speaker):
 
     def append(value, word=None):
         nonlocal length
-        if parts:
+        if parts and item_space(parts[-1], value):
             parts.append(" ")
             length += 1
         if word is not None:

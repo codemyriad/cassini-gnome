@@ -21,6 +21,7 @@ trap cleanup EXIT
 echo "Building transcribe.cpp @ ${PIN_COMMIT} into ${OUT_DIR}"
 git clone --filter=blob:none --no-checkout "$REPO_URL" "$WORK_DIR/src"
 git -C "$WORK_DIR/src" checkout "$PIN_COMMIT"
+git -C "$WORK_DIR/src" apply "$ROOT/build-aux/transcribe-auto-cjk.patch"
 
 cmake -S "$WORK_DIR/src" -B "$WORK_DIR/build" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \

@@ -535,3 +535,61 @@ def test_cohere_only_installation_gates_parakeet_controls_selection_and_promotio
         models.close()
         if models._thread is not None:
             models._thread.join(2)
+
+
+def test_cohere_cache_hashes_versioned_runtime(tmp_path):
+    from cassini_talk.transcribe_runtime import runtime_identity
+
+    binary = tmp_path / "libtranscribe.so.0.6.0"
+    (tmp_path / "libtranscribe.so").symlink_to(binary.name)
+    for content in (b"original", b"patched"):
+        binary.write_bytes(content)
+        assert runtime_identity(tmp_path) == hashlib.sha256(content).hexdigest()
+
+
+@pytest.mark.parametrize("coarse", [False, True])
+def test_auto_mixed_script_alignment_and_reader(tmp_path, monkeypatch, coarse):
+    np = pytest.importorskip("numpy")
+    from cassini_talk.meeting_text import find_transcript_matches, reading_markup, reading_target, reading_turns
+    from cassini_talk.portable import Word
+    from cassini_talk.speech_pipeline import recognise_segment
+    from cassini_talk.transcript import join_items, row_text
+
+    monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
+    phrase = "北京，您好！"
+    units = (
+        [(250, 1300, phrase)]
+        if coarse
+        else [(250, 420, "北"), (420, 680, "京，"), (720, 880, "您"), (880, 1300, "好！")]
+    )
+    records = [(10, 200, "Hello"), *units, (1350, 1700, "again.")]
+    expected = f"Hello {phrase} again."
+    api = FakeTranscribeAPI(
+        words=[(a, b, text.encode()) for a, b, text in records], full_text=expected.encode(), detected_lang=None
+    )
+    engine = cohere.CohereTranscribe(tmp_path / "fake.gguf", verify=False, api=api)
+    try:
+        _, placed, _, _ = recognise_segment(
+            engine, None, dict(startSample=16000, endSample=48000), samples=np.zeros(32000, dtype=np.float32)
+        )
+    finally:
+        engine.close()
+    assert api.run_calls[0][2] is None
+    words = [Word("speaker", w["startMs"], w["endMs"], w["text"]) for w in placed]
+    assert words == [Word("speaker", a + 1000, b + 1000, text) for a, b, text in records]
+    rows = reading_turns(words)
+    row = rows[0]
+    assert row_text(row)[0] == row.text == expected
+    assert join_items(row, lambda owner, i: owner.items[i], lambda _: None)[1][2] == len(
+        ("Hello " + units[0][2]).encode()
+    ) + int(coarse)
+    assert find_transcript_matches(rows, "您好")[0].start_ms == (1250 if coarse else 1720)
+    for index, word in enumerate(words):
+        uri = f"item:{index}"
+        target, source = reading_target(row, uri)
+        assert (target.start_ms, target.speaker, source) == (word.start_ms, word.speaker, index)
+        active = rows.playback.at(word.start_ms)
+        assert active == index
+        markup = reading_markup(row, word.start_ms, str, active_index=active)
+        assert markup.count("background=") == 1
+        assert f'<a href="{uri}"><span background=' in markup
