@@ -31,6 +31,7 @@ Layout:
 | `src/cassini_talk/portable.py` | the format reader and audio digest; no GTK |
 | `src/cassini_talk/transcript.py` | turns, interjections, search, export; no GTK |
 | `src/cassini_talk/summary.py` | the summary Markdown subset; no GTK |
+| `src/cassini_talk/local_llm.py`, `src/cassini_talk/local_summary.py` | the local summary harness and tier selection ([docs/local-summary.md](docs/local-summary.md)); no GTK |
 | `src/cassini_talk/player.py` | GStreamer playback |
 | `src/cassini_talk/library_window.py`, `src/cassini_talk/meeting_page.py` | the Library and meeting views |
 | `data/` | desktop file, AppStream metadata, GSettings schema, icons, man page |
@@ -92,12 +93,15 @@ msginit -i po/cassini-talk.pot -o po/<code>.po -l <code>
 
    The deb, RPM and Arch build scripts refuse to build when their version differs
    from `meson.build`.
-2. Tag `vX.Y.Z` and push the tag. The release workflow builds the Ubuntu 26.04
-   and Debian testing .debs (`cassini-talk_DEBVER~ubuntu26.04_amd64.deb`,
-   `cassini-talk_DEBVER~debian-testing_amd64.deb`, where DEBVER is the top
+2. Tag `vX.Y.Z` and push the tag. The release workflow rebuilds nothing: it
+   requires a green `CI` run on `main` for the tagged commit and reuses that
+   run's seven verified packages, the Ubuntu 26.04, Debian testing and
+   Ubuntu 24.04 LTS .debs (`cassini-talk_DEBVER~ubuntu26.04_amd64.deb`,
+   `~debian-testing`, `~ubuntu24.04`, where DEBVER is the top
    `debian/changelog` version, for example
    `cassini-talk_0.4.0~ubuntu26.04_amd64.deb`), the Fedora and openSUSE
-   x86_64 RPMs and the Arch package, and attaches them to a GitHub release.
+   x86_64 RPMs and the Arch package. It attaches them with their
+   `SHA256SUMS` to a GitHub release.
    No Flatpak is published (D45.4): CI builds and smoke-tests it as a check,
    and its bundle from `main` is a test package only.
 
@@ -166,7 +170,7 @@ choose), then install it in a fresh container and smoke-test it there with
 
 | Command | Builds |
 |---|---|
-| `make deb` | `cassini-talk_DEBVER~ubuntu26.04_amd64.deb` (DEBVER from `debian/changelog`, such as `0.4.0`), in Ubuntu 26.04 (`build-aux/deb/build.sh debian:testing` for `~debian-testing`) |
+| `make deb` | `cassini-talk_DEBVER~ubuntu26.04_amd64.deb` (DEBVER from `debian/changelog`, such as `0.4.0`), in Ubuntu 26.04 (`build-aux/deb/build.sh debian:testing` for `~debian-testing`, `ubuntu:24.04` for `~ubuntu24.04`) |
 | `make rpm` | `.x86_64.rpm` and `.src.rpm`, in Fedora |
 | `make rpm-opensuse` | `.x86_64.rpm` and `.src.rpm`, in openSUSE Tumbleweed |
 | `make arch` | `.pkg.tar.zst` (x86_64), in Arch Linux |

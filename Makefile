@@ -17,7 +17,7 @@ help:
 	@echo "  make build           configure and build into $(BUILDDIR)"
 	@echo "  make test            meson test (validators, conformance vectors, pytest)"
 	@echo "  make test-recording  end-to-end recording tests (docker, xvfb; see tests/recording)"
-	@echo "  make lint            browser-protocol integrity, ruff check and format check"
+	@echo "  make lint            browser-protocol integrity, brand tokens, ruff check and format check"
 	@echo "  make run [FILE=x]    install into $(PREFIX) and run from there"
 	@echo "  make pot             regenerate po/cassini-talk.pot"
 	@echo "Packages (written to dist/; amd64/x86_64, with the offline writing-down engine):"
