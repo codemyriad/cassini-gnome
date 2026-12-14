@@ -12,7 +12,9 @@ can use the same file for both cache precisions. No weights are downloaded.
 The catalog comes from codemyriad/cassini-ux at
 `60778129f138a148c622dc8569ca57b2a0ff8f00`.
 
-Auto picks the highest eligible installed tier. Use `--tier low-ram`,
+Auto picks the highest eligible installed tier. Only free GPU memory
+reported by `llama-server --list-devices` counts. A CPU-only build or an
+unavailable device list falls back to the free RAM thresholds. Use `--tier low-ram`,
 `--tier balanced`, or `--tier near-luna` to request one eligible tier only.
 Use `--no-draft` to skip the opening title. Each stdout line is a JSON object.
 An optional `draft` precedes the final `summary`, `title` and `tier` object.

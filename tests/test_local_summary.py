@@ -2,7 +2,12 @@
 import hashlib
 import io
 import json
-from contextlib import nullcontext
+import os
+import select
+import signal
+import subprocess
+import sys
+from contextlib import nullcontext, suppress
 from unittest.mock import Mock
 
 import pytest
@@ -41,10 +46,65 @@ def test_select(ram, disk, vram, tier, kv):
 
 def test_probe(monkeypatch, tmp_path):
     monkeypatch.setattr(llm.Path, "read_text", lambda self: "MemTotal: 99999999 kB\nMemAvailable: 4194304 kB")
-    monkeypatch.setattr(llm.Path, "glob", lambda *args: [])
-    monkeypatch.setattr(llm.subprocess, "check_output", lambda *a, **k: "8192\n6144\n")
+    devices = Mock(
+        return_value="Available devices:\n  CUDA0: A (12288 MiB, 8192 MiB free)\n  Vulkan1: B (8192 MiB, 6144 MiB free)\n"
+    )
+    monkeypatch.setattr(llm.subprocess, "check_output", devices)
     monkeypatch.setattr(llm.os, "statvfs", lambda path: Mock(f_bavail=2**21, f_frsize=4096))
     assert llm.probe(tmp_path) == llm.Hardware(4, 8, 8)
+
+    assert devices.call_count == 1
+    assert devices.call_args.args[0] == ["llama-server", "--list-devices"]
+
+
+@pytest.mark.parametrize("listing", ["Available devices:\n", "CPU: host (16384 MiB, 12288 MiB free)", "invalid"])
+def test_cpu_only_server_uses_ram_gate(monkeypatch, tmp_path, listing):
+    monkeypatch.setattr(llm.Path, "read_text", lambda self: "MemAvailable: 9437184 kB")
+    monkeypatch.setattr(llm.os, "statvfs", lambda path: Mock(f_bavail=2**22, f_frsize=4096))
+
+    def output(args, **kwargs):
+        return "12288\n" if args[0] == "nvidia-smi" else listing
+
+    monkeypatch.setattr(llm.subprocess, "check_output", output)
+    model = llm.select(llm.probe(tmp_path))
+    assert model["tier"] == "balanced" and not model["gpu"]
+
+
+def test_server_dies_with_parent(tmp_path):
+    # Run the real server context in a disposable parent. Publish the PID
+    # only after exec succeeds, and isolate any abandoned socket directory.
+    script = """
+import signal, sys
+from cassini_talk import local_llm as llm
+from tempfile import TemporaryDirectory
+llm.TemporaryDirectory = lambda dir: TemporaryDirectory(dir=sys.argv[1])
+llm.command = lambda model, address: [sys.executable, "-c", "import signal; signal.pause()"]
+llm.inference_gate.suspended = lambda: False
+llm.Backend.request = lambda *args: {}
+spawn = llm.subprocess.Popen
+def start(*args, **kwargs):
+    process = spawn(*args, **kwargs)
+    print(process.pid, flush=True)
+    return process
+llm.subprocess.Popen = start
+with llm.server({}):
+    signal.pause()
+"""
+    env = dict(os.environ, PYTHONPATH=str(llm.CATALOG.parent.parent))
+    with subprocess.Popen([sys.executable, "-c", script, str(tmp_path)], env=env, stdout=subprocess.PIPE) as parent:
+        try:
+            assert select.select([parent.stdout], [], [], 10)[0]
+            pid = int(parent.stdout.readline())
+            fd = os.pidfd_open(pid)
+        finally:
+            parent.kill()
+            parent.wait()
+        try:
+            assert select.select([fd], [], [], 10)[0], "server survived SIGKILL of its parent"
+        finally:
+            with suppress(ProcessLookupError):
+                signal.pidfd_send_signal(fd, signal.SIGKILL)
+            os.close(fd)
 
 
 @pytest.mark.parametrize("ram,budget", [(4, 0), (16, 1024)])

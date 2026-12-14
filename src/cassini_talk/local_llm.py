@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Linux hardware selection and private, one-job llama-server transport."""
 
+import ctypes
 import json
 import os
+import re
+import signal
 import socket
 import subprocess
 import threading
@@ -17,6 +20,7 @@ from . import inference_gate
 
 CATALOG = Path(__file__).with_name("local-llm-tiers.json")
 GIB = 1 << 30
+PR_SET_PDEATHSIG = 1
 
 
 @dataclass(frozen=True)
@@ -27,26 +31,25 @@ class Hardware:
 
 
 def free_vram():
-    devices = [0]
-    for device in Path("/sys/class/drm").glob("card[0-9]*/device"):
-        try:
-            total = int((device / "mem_info_vram_total").read_text())
-            used = int((device / "mem_info_vram_used").read_text())
-            if 0 <= used <= total:
-                devices.append((total - used) / GIB)
-        except (OSError, ValueError):
-            continue
+    # Only this binary's offload devices count. A host GPU may be invisible
+    # to the installed build, and separate cards cannot pool their free VRAM.
     try:
         output = subprocess.check_output(
-            ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+            ["llama-server", "--list-devices"],
             text=True,
-            timeout=2,
-            stderr=subprocess.DEVNULL,
+            timeout=5,
+            stderr=subprocess.STDOUT,
         )
-        devices.extend(int(line) / 1024 for line in output.splitlines() if line.strip().isdigit())
-    except (OSError, subprocess.SubprocessError, ValueError):
-        pass
-    return max(devices)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return 0
+    best = 0
+    for line in output.splitlines():
+        match = re.fullmatch(r"\s*(?:CUDA|ROCm|HIP|Vulkan|SYCL|MUSA)\d+: .*\((\d+) MiB, (\d+) MiB free\)\s*", line)
+        if match:
+            total, free = map(int, match.groups())
+            if free <= total:
+                best = max(best, free / 1024)
+    return best
 
 
 def probe(directory):
@@ -174,7 +177,19 @@ def server(model):
     # A private directory prevents other local users from accessing the transcript.
     with TemporaryDirectory(dir="/tmp") as directory:
         address = directory + "/summary.sock"
-        process = subprocess.Popen(command(model, address), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Arm the Linux parent-death signal before exec, while this command
+        # is still single-threaded. SIGKILL bypasses the cleanup below.
+        parent = os.getpid()
+        prctl = ctypes.CDLL(None).prctl
+
+        def bind_to_parent():
+            # Also cover a parent killed between fork and prctl.
+            if prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0) != 0 or os.getppid() != parent:
+                os._exit(1)
+
+        process = subprocess.Popen(
+            command(model, address), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=bind_to_parent
+        )
         done = threading.Event()
         interrupted = threading.Event()
 
