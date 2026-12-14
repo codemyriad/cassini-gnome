@@ -35,6 +35,7 @@ decisions (D-numbers) and the shared string catalog live in
 - [speakers.md](speakers.md): naming and merging speakers (UX16).
 - [SAVED-VOICES.md](SAVED-VOICES.md): saved voices implementation and validation.
 - [voice-preparation.md](voice-preparation.md): preparing voices for older meetings.
+- [local-summary.md](local-summary.md): the local summary harness and tier selection (Wave 0, D122).
 
 ## Library, reading and search
 

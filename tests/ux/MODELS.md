@@ -76,16 +76,15 @@ The input to the VAD passes through the fixed high-pass `silero-input-hpf-butter
 
 The diarization pins and the fixture audio are in `vectors/diarization/` (D24).
 
-## EmbeddingGemma 2 text retrieval (D119)
+## EmbeddingGemma 2 text retrieval (D119, D119.1)
 
 | Catalog id | Consumers | Download / installed | Dist revision |
 |---|---|---|---|
-| `embeddinggemma-2-text-int8` | GNOME, macOS, gocassini | 288,733,465 / 318,909,106 bytes | `89cef0454bc6e723f9f7fc53df0e2c881ba672fd00d8678c02d677f0b1ebee2c` |
-| `embeddinggemma-2-text-q4` | iOS, Android | ~155 / ~175 MB (estimates) | Pending validated dist publication |
+| `embeddinggemma-2-text-int8` | GNOME, macOS, iOS, Android, gocassini | 288,733,465 / 318,909,106 bytes | `89cef0454bc6e723f9f7fc53df0e2c881ba672fd00d8678c02d677f0b1ebee2c` |
 
-Both are Apache-2.0 text ONNX exports from the same EmbeddingGemma 2 family (int8 upstream `onnx-community/embeddinggemma-2-ONNX@daa72c51`). Both require the same SentencePiece BPE `tokenizer.model` and r2 retrieval prompts. Gate mobile publication on exact tokenizer-ID parity, passing the gocassini Gate 1 fp32 probe (minimum cosine 0.9995 using its probe prompt), and successful q4 inference through `MatMulNBits` on the actual pinned iOS and Android ORT builds (including 1.27.1 and 1.23.2 where used). Publish verified file lengths, compressed/decoded hashes and a distinct catalog revision before enabling the asset. Until then mobile serves local lexical search. See [semantic search](SEMANTIC-SEARCH.md).
+Apache-2.0 dynamic-int8 text ONNX export from EmbeddingGemma 2 (`onnx-community/embeddinggemma-2-ONNX@daa72c51`), paired with its SentencePiece BPE `tokenizer.model` and the r2 retrieval prompts. Per **D119.1** (Option A, 11 Dec 2026), all five platforms share this single `int8` bundle; mobile runs at batch size one, serialized with ASR and diarization. See [semantic search](SEMANTIC-SEARCH.md).
 
-### Desktop download
+### Shared download
 
 Install all three seekable Zstandard objects under their decoded filenames in the same directory. The graph references its external weights by filename. The compressed SHA-256 is the 64-character directory name in each URL.
 
@@ -104,6 +103,14 @@ With the desktop tokenizer, all four prompted SentencePiece sequences (BOS and E
 | Desktop `model_quantized.onnx` | 0.999963 | 0.999950 | 0.999958 | 0.999954 |
 | Mobile candidate `model_q4.onnx` | 0.991814 | 0.988315 | 0.990623 | 0.985133 |
 
-The upstream q4 export failed the 0.9995 minimum on every sentence. Mobile publication remains pending a passing candidate and inference on the pinned mobile runtimes. The [D119 vectors](../vectors/semantic-search/) separately check 256d MRL int8 truncation, rounding and cosine using synthetic model outputs.
+On 2026-12-11, all three mobile candidates ran `MatMulNBits` inference on the Linux x86-64 CPU builds of ORT **1.23.2** and **1.27.1**, at batch size one. The pinned tokenizer produced the exact reference IDs for all four texts. The table gives the lowest 768d fp32-reference cosine across those texts on each runtime (Japanese in every case).
+
+| Mobile candidate from the same upstream revision | ORT 1.23.2 | ORT 1.27.1 |
+|---|---:|---:|
+| Upstream `model_q4.onnx` | 0.985133 | 0.985133 |
+| Upstream `model_q4f16.onnx` | 0.985480 | 0.985480 |
+| Local 4-bit export from `model_fp16.onnx` | 0.987370 | 0.987370 |
+
+The local export used ORT 1.23.2's `onnxruntime.quantization.matmul_nbits_quantizer` with `--bits 4 --block_size 16 --op_types_to_quantize MatMul Gather` and default asymmetric quantization. Because all three 4-bit candidates fell below the 0.9995 fp32-parity floor on every text while `model_quantized.onnx` (`int8`) passed (`>= 0.99995`), **D119.1** retires the 4-bit mobile tier and unifies iOS and Android on `embeddinggemma-2-text-int8` (`89cef045…`). The [D119 vectors](../vectors/semantic-search/) separately check 256d MRL int8 truncation, rounding and cosine using synthetic model outputs.
 
 Use `models.semanticSearch.name` for the Settings row, `format.size.download` for its compressed size and the existing model download actions and progress strings.

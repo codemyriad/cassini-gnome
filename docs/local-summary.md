@@ -10,7 +10,19 @@ budgets. Supply trusted GGUF files named after the default model IDs in
 `src/cassini_talk/local-llm-tiers.json`, with the extension `.gguf`. Balanced
 can use the same file for both cache precisions. No weights are downloaded.
 The catalog comes from codemyriad/cassini-ux at
-`60778129f138a148c622dc8569ca57b2a0ff8f00`.
+`60778129f138a148c622dc8569ca57b2a0ff8f00` and is unchanged at `692d5b6`.
+
+## Desktop scope (D122)
+
+Under cassini-ux `D122` (HARMONY §§11–12), only tier selection and this
+model-agnostic harness are binding for GNOME in Wave 0. The app never runs the
+command. There is no summary view, progress state, Settings tier override or
+download. Summary generation and storage wait for a `meeting.schema.json`
+summary field, layouts, shared strings, and weights pinned in `MODELS.md`.
+Progressive titles are deferred on desktop. The `draft` and `title` output
+never change a meeting's `title`, `titleSource`, `automaticTitle` or file name.
+
+## Tiers and output
 
 Auto picks the highest eligible installed tier. Only free GPU memory
 reported by `llama-server --list-devices` counts. A CPU-only build or an

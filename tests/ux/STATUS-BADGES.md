@@ -98,14 +98,14 @@ until the canvas resolves them:
 
 | Question | Current value retained, provisional pending Alex |
 |---|---|
-| Under one minute | `Transcribing, less than a minute left`, with current translations (`states.badge.transcribing.underMinute`) |
-| No valid ETA | `Transcribing…`, with current translations (`states.badge.transcribing.noEta`); D6 R3 fallback remains |
+| Under one minute | `Transcribing, less than a minute left`, with current translations (`states.badge.transcribing.underMinute`); active warm-cache / partial-words resume uses `states.badge.resuming.underMinute` (`D121`) |
+| No valid ETA | `Transcribing…`, with current translations (`states.badge.transcribing.noEta`); D6 R3 fallback remains; active warm-cache / partial-words resume uses `states.badge.resuming.noEta` (`states.badge.resuming` for positive integer minutes, `D121`) |
 | Persisted state and priority | lifecycle remains recording/saving/saved; existing meeting precedence remains recording → saving → transcribing → needsAttention → interrupted → received → none |
 | Importing against an existing meeting | No shared cross-domain priority or persisted importing lifecycle currently exists; none is invented here |
 | Import cancellation/failure | No additional badge label or new transition rule specified here; existing app behavior remains |
 | Phone Imported eligibility (L-10) | Phones keep their existing import flow until L-10 is decided; desktop `Received` → `Imported` has landed in WP7 (L-57) |
 | Search-result placement | Existing placement retained; the Badge purpose mentions search, but result-card drawings omit it |
-| Position/detail placement | Transcribing status line + sheet/popover are decided by L-45; interrupted stopping position stays in `meeting.interruptedAt` outside the badge |
+| Position/detail placement | Transcribing status line + sheet/popover are decided by L-45 and refined by D121 (`D-1408`: stopped partial transcripts with `transcript = none` and retained words or a valid recognition cache show `common.resume` + `transcribing.stopped.line`, without changing persisted `states-vectors.json` v3); interrupted stopping position stays in `meeting.interruptedAt` outside the badge |
 | Selected-row override | No new override rule. Existing per-app behavior is retained until Alex resolves selected-row badge styling |
 
 Importing is decided for an active import-entry card (L-25/L-26). It is tested
