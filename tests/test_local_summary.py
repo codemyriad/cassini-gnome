@@ -44,6 +44,41 @@ def test_select(ram, disk, vram, tier, kv):
     assert (model.get("tier"), model.get("kv_cache")) == (tier, kv)
 
 
+@pytest.mark.parametrize(
+    "ram,vram,requested,tier",
+    [
+        (32, 20, "balanced", "balanced"),
+        (32, 20, "low-ram", "low-ram"),
+        (4, 0, "near-luna", None),
+        (4, 0, "balanced", None),
+        (32, 20, "unknown", None),
+    ],
+)
+def test_requested_tier_is_the_only_candidate(ram, vram, requested, tier):
+    # --tier never falls back to another tier, up or down.
+    model = llm.select(llm.Hardware(ram, 50, vram), tier=requested) or {}
+    assert model.get("tier") == tier
+
+
+def test_auto_picks_the_highest_installed_tier(tmp_path):
+    hw = llm.Hardware(32, 50, 20)
+    assert llm.select(hw, tmp_path) is None
+    (tmp_path / "gemma-4-e2b-it-iq4_xs-q8_0.gguf").touch()
+    assert llm.select(hw, tmp_path)["tier"] == "low-ram"
+    # Balanced reads the shared weights file at either cache precision.
+    shared = tmp_path / "gemma-4-e4b-it-q4_k_m-q8_0.gguf"
+    shared.touch()
+    model = llm.select(hw, tmp_path)
+    assert (model["tier"], model["kv_cache"], model["path"]) == ("balanced", "f16", shared)
+    high = tmp_path / "gemma-4-e4b-it-q4_k_m-f16.gguf"
+    high.touch()
+    assert llm.select(hw, tmp_path)["path"] == high
+    near = tmp_path / "gemma-4-26b-a4b-it-thinking.gguf"
+    near.touch()
+    model = llm.select(hw, tmp_path)
+    assert (model["tier"], model["path"], model["gpu"]) == ("near-luna", near, True)
+
+
 def test_probe(monkeypatch, tmp_path):
     monkeypatch.setattr(llm.Path, "read_text", lambda self: "MemTotal: 99999999 kB\nMemAvailable: 4194304 kB")
     devices = Mock(
@@ -186,6 +221,30 @@ def test_two_stages(monkeypatch, tmp_path, capsys):
     assert "cancelled" in system and "explicitly agreed" in system and "Template:" in system
     assert user.endswith(TRANSCRIPT) and not options
     assert final[1] == VALID.strip() and final[2]["response_format"] == summary.TITLE_SCHEMA
+
+
+@pytest.mark.parametrize(
+    "transcript,installed,failure,code",
+    [
+        ("  \n", True, None, 2),
+        (TRANSCRIPT, False, None, 69),
+        (TRANSCRIPT, True, BlockingIOError, 75),
+        (TRANSCRIPT, True, RuntimeError("llama-server unavailable"), 1),
+    ],
+)
+def test_exit_codes(monkeypatch, tmp_path, capsys, transcript, installed, failure, code):
+    if installed:
+        (tmp_path / (Fake.model["id"] + ".gguf")).touch()
+
+    def server(model):
+        raise failure
+
+    monkeypatch.setattr(summary.sys, "stdin", io.StringIO(transcript))
+    monkeypatch.setattr(summary.inference_gate, "embedding_slot", nullcontext)
+    monkeypatch.setattr(llm, "probe", lambda path: llm.Hardware(4, 8))
+    monkeypatch.setattr(llm, "server", server)
+    assert summary.main([str(tmp_path)]) == code
+    assert capsys.readouterr().out == ""
 
 
 def test_repair():

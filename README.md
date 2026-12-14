@@ -143,6 +143,12 @@ To name someone in a meeting, click their name under the meeting title (or choos
 
 To find something across all of your meetings, click the **Search every meeting** field at the top of the Library or press `Ctrl+F`. Type a phrase to find every matching moment. You can narrow results by **Speaker** (when a meeting has named speakers), by date (**Today**, **Past 7 days**, or **Past 30 days**), with **Starred**, and with **Recorded by me**. Each result shows the words around the match: press **Play from** (followed by the time) to listen right there, or **Open the meeting here** to jump to that point in the full transcript. Filters reset when you close Search. The search index is private, kept in Cassini's cache folder, and never written into your Library.
 
+For local semantic passage search, run `cassini-talk --install-search-model`
+to download the pinned desktop EmbeddingGemma 2 model (289 MB). Native
+installations need the Python SentencePiece binding. Search uses
+the installed tokenizer and CPU runtime offline. Lexical search is available
+while the model downloads and while the local passage cache is being built.
+
 ### Manage your meetings
 
 Right-click a meeting in the Library, or open the meeting menu, to **Star** it, **Rename…** it (or press `F2`), choose **Set date and time…** when Cassini does not know or has the wrong date for a recording (you can also click the date under the meeting title), or **Move to Trash**. Moving a meeting to the Trash can be undone right away. **Trash** in the main menu lists deleted meetings so you can **Restore** them; meetings in the Trash are deleted permanently after 30 days.
@@ -211,9 +217,3 @@ To build Cassini from source, run the tests, or build packages, see [CONTRIBUTIN
 ## License
 
 Cassini for GNOME is free software, licensed under the [GNU General Public License, version 3 or later](COPYING). The conformance vectors in `tests/conformance` are CC0-1.0.
-
-For local semantic passage search, run `cassini-talk --install-search-model`
-to download the pinned desktop EmbeddingGemma 2 model (289 MB). Native
-installations need the Python SentencePiece binding. Search uses
-the installed tokenizer and CPU runtime offline. Lexical search is available
-while the model downloads and while the local passage cache is being built.

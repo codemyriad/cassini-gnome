@@ -38,15 +38,6 @@ class ResumeRefused(ProtocolError):
         super().__init__("state", message)
 
 
-def utf8_length(value):
-    return len(value.encode("utf-8", "surrogatepass"))
-
-
-def generation_value(value):
-    """A browser-generated call/document generation, or None."""
-    return value if isinstance(value, str) and 0 < utf8_length(value) <= 200 else None
-
-
 class Readiness:
     """The browser PCM's freshness, read once under the capture lock: the
     broker's policy decides on it without waiting for that lock (#230)."""
@@ -82,9 +73,6 @@ class BrowserCapture:
         self.call_generation = None
         self.whole_tab = False
         self.signal_owned = False
-        # The tab a control status last bound this capture to, under any peer
-        # (instance-less companions have no call_captures binding).
-        self.call_tab = None
         self.microphone = None
         self.native_taps = {}
         # Each native tap's state, by its track identifier (D58.1: an armed
@@ -107,7 +95,6 @@ class BrowserCapture:
         self._asks = threading.Lock()
         self.me, self.others = True, True
         self.browser_lost = False
-        self.browser_lost_since = None
         # D52 "Return before the fallback commits": a fallback decided but not
         # committed (its device has not admitted a first buffer). The recording
         # keeps its written othersSource meanwhile (SPEC.md); a return cancels it.
@@ -120,15 +107,7 @@ class BrowserCapture:
         # computer sound for that loss (SPEC-CONTROL: keep the computer source
         # if a staged restoration fails), and policy stops asking each tick.
         self.restore_refused = None
-        # The recording tab's documentGeneration, and the last declaration
-        # made while a status still confirmed it (see observe_document).
-        self.document_generation = None
-        self.document_mark = 0
-        # D61: the documentGenerations seen leave. None ever leaves the set.
-        self.departed_documents = set()
         self.audio_connected = False
-        self.lifecycle_capable = False
-        self.multistream_capable = False
         self.tab_closed = False
         self.end_reason = None
         self._stop_problem = None
@@ -353,7 +332,6 @@ class BrowserCapture:
                     self.host.session.manifest["source"] = "gnome"
                 self.me = microphone
                 self.browser_lost = others_source == "system"
-                self.browser_lost_since = time.monotonic() if self.browser_lost else None
                 self.native_me = bool(
                     native_me or self.signal_owned or others_route is not None or message.get("captureLocal") is False
                 )
@@ -822,116 +800,6 @@ class BrowserCapture:
         finally:
             self.lock.release()
 
-    def remote_open(self, *, wait=True):
-        """Whether a browser track that has delivered PCM is still open.
-
-        Its recorder posts frames, silent ones included, until it ends
-        (SPEC.md: declared, not yet ended by trackEnd or stop, has delivered
-        PCM). That holds on a fallback too (D57): a frozen companion keeps an
-        attached transport whose spans stopped, and the watchdog closes it. A
-        navigated or reloaded frame's spans never get trackEnd; document
-        retirement marks them dormant for good, and a closed transport's spans
-        are ended, so neither arms it.
-        wait=False: None while capture.lock is busy (the broker's tick, #230).
-        """
-        if not self.lock.acquire(wait):
-            return None
-        try:
-            return any(
-                track.kind not in ("microphone", "local")
-                and not track.ended
-                and not self.dormant(track)
-                and track.received_at is not None
-                for track in self.streams.tracks.values()
-            )
-        finally:
-            self.lock.release()
-
-    def dormant(self, track):
-        """Whether a span no longer arms the watchdog, evaluated at every check.
-
-        D61: a span that carries a documentGeneration is dormant exactly while
-        that generation has departed; the declaration-order rules of
-        observe_document apply only to spans without one.
-        """
-        if track.document is not None:
-            return track.document in self.departed_documents
-        return track.dormant
-
-    def observe_document(self, generation=None, *, navigating=False, present=False):
-        """Retire a gone document's spans from the stale-PCM watchdog.
-
-        T1, navigating: every current remote span belongs to the document
-        that is going away. The old document keeps running until the next one
-        commits and can still declare spans (an obsolete frame's packets are
-        still forwarded), so a departing window opens: spans declared in it
-        are born dormant. It closes when the tab is present again, which the
-        extension publishes as soon as the next document's frame connects and
-        before that frame is told to start recording, or when a status names
-        a different documentGeneration (a status still on the departing
-        document, closed or otherwise, keeps it open).
-        T2, a new documentGeneration (a reload the app did not see as
-        navigating): only spans declared up to the last status that still
-        confirmed the old generation are retired. A new document's span can
-        reach the broker before the status that names its generation, and it
-        must stay armed. sourceTrackId is opaque (SPEC.md), so a span's own
-        document is never inferred from it.
-        D61: a span that names its documentGeneration needs no window. The
-        old generation departs on T1 and T2, and so does every open span's
-        own (on T2, every one but the new document's): a late span of a gone
-        document stays dormant after the window closes. Only status (and
-        meetings) rows move the current generation, never a track.
-        Returns how many spans were retired.
-        """
-        with self.lock:
-            if self.finished or self.streams is None:
-                return 0
-            generation = generation_value(generation)
-            changed = generation is not None and generation != self.document_generation
-            retired = 0
-            if changed and self.document_generation is not None:
-                retired = self._retire_spans(self.document_mark)
-                retired += self._depart(self.document_generation, keep=generation)
-            if generation is not None:
-                # Any reported generation, the departing one's on navigating
-                # included, is the latest confirmation of what was declared.
-                self.document_generation = generation
-                self.document_mark = self.streams.declared
-            if navigating:
-                retired += self._retire_spans(None)
-                retired += self._depart(self.document_generation)
-                self.streams.departing = True
-            elif present or changed:
-                # The next document is here; the same one never closes it.
-                self.streams.departing = False
-            return retired
-
-    def _retire_spans(self, through):
-        retired = 0
-        for track in self.streams.tracks.values():
-            if (
-                track.kind != "microphone"
-                and track.document is None
-                and not track.ended
-                and not track.dormant
-                and (through is None or track.serial <= through)
-            ):
-                track.dormant = True
-                retired += 1
-        return retired
-
-    def _depart(self, generation, *, keep=None):
-        """D61: `generation` and every open span's own (but `keep`) have departed."""
-        spans = [
-            track
-            for track in self.streams.tracks.values()
-            if track.document is not None and not track.ended and not self.dormant(track)
-        ]
-        if generation is not None:
-            self.departed_documents.add(generation)
-        self.departed_documents.update(track.document for track in spans if track.document != keep)
-        return sum(self.dormant(track) for track in spans)
-
     def retire_transport_spans(self, identifiers):
         """End the open spans a closed audio transport declared.
 
@@ -1258,15 +1126,12 @@ class BrowserCapture:
                                 self._add_native(kind, at, identifier=identifier)
                     self._sync_spectrogram()
                     if lost and not self.browser_lost:
-                        self.browser_lost_since = time.monotonic()
                         self.loss_serial += 1
                     self.me, self.others, self.browser_lost = me, others, lost
                     if not self.native_me and (not me or lost):
                         self.levels[0] = 0.0
                     if self.whole_tab and not others:
                         self.levels[1] = 0.0
-                    if not lost:
-                        self.browser_lost_since = None
                     retiring = {}
                     for kind, (identifier, tap) in removed.items():
                         self.native_taps.pop(kind)
