@@ -79,7 +79,7 @@ The badge is the first matching row, top to bottom:
 
 L-25/L-26 additionally define `Importing…` (neutral, spinner) on an active transient import entry. It is not a new persisted lifecycle. Cross-domain priority against an existing meeting is not drawn: **PROVISIONAL, pending Alex; current value is no shared importing lifecycle or cross-domain rule**. The existing meeting precedence above is unchanged. The independent `entryVectors` array covers the Importing badge without inventing that priority.
 
-Positive ETA uses catalog `states.badge.transcribing`, including one minute (`Transcribing · 1 min`). **PROVISIONAL, pending Alex:** zero minutes retains `Transcribing, less than a minute left`; absent/invalid ETA retains `Transcribing…`. Do not turn those into a new compact label without a decision.
+Positive ETA uses catalog `states.badge.transcribing`, including one minute (`Transcribing · 1 min`). **PROVISIONAL, pending Alex:** zero minutes retains `Transcribing, less than a minute left`; absent/invalid ETA retains `Transcribing…`. Do not turn those into a new compact label without a decision. When a transcription job starts with retained partial words or a warm recognition cache, apps show the matching `Resuming` runtime labels (`states.badge.resuming`, `states.badge.resuming.underMinute`, `states.badge.resuming.noEta` on badges/status fallbacks, and `transcribing.resuming` as the status-line prefix and details heading, `D121`), keeping `Audio done` monotonic rather than resetting to `0:00`. When `transcript = none` and partial words or a valid recognition cache exist, show `Resume` (`common.resume`) with `transcribing.stopped.line` instead of `Transcribe` (`common.writeDown`) or `"Not transcribed"` (`D121`, `COMPONENTS.md` §13).
 
 Every badge is a pill (`22 px` tall, `12 px` weight-600 text, `8 px` horizontal padding, `4 px` glyph-to-label gap across all four platforms; L-54), tabular digits, with its glyph (`transcribing` spinner coloured in `accent`; L-45). Needs attention also has an alert glyph. Tone ids `accent` and `grey`, and the legacy `dot` boolean, are removed from v3 badge output; no compatibility aliases. Current model identifier `needsAttention` is retained (canvas visual name `attention`); code identifiers remain free under section2.
 
@@ -107,7 +107,7 @@ Builds on [`contract/HEAD-START-TRANSCRIPTION.md`](HEAD-START-TRANSCRIPTION.md) 
 - **Speaker headers in `"Transcript so far"` (`transcribing.transcriptSoFar`):**
   - **Desktop (GNOME, macOS):**
     - *Tier 1 (zero ML):* Immediately label known tracks from `session.json` — `"You"` (`live.speaker.you`) for the local microphone, Browser Companion remote participant names when present, and `"Others"` (`live.speaker.others`) for unseparated remote/system audio.
-    - *Tier 2 (mixed audio):* On mixed single-track audio (`system` audio or room-mic calls without per-participant tracks), run resource-guarded streaming Sortformer + opportunistic live CAM++ voiceprint matching when headroom permits.
+    - *Tier 2 (mixed audio, `D121` / `D-1408`):* Run resource-guarded streaming Sortformer (and any diarizer warming or 16 kHz scratch staging) **only** on groups eligible under the shared `D121` `groupTracks` rule ([`contract/TRANSCRIPTION-PARITY.md`](TRANSCRIPTION-PARITY.md) §4.1, `vectors/diarization/`): `system` (`others`), whole-tab (`tab`, `media`, `application`), sole room `microphone` (`me` alone), or a lone unnamed browser `remote` group (`remote_group_count == 1` across the session layout including D56 silent `remote` groups, with no capture-supplied `participantName` or `labelSource: "dom"`). Multi-remote SFU sessions (`>= 2` distinct `remote` groups) and DOM-named `remote` groups skip live streaming diarization and diarizer staging, while opportunistic live CAM++ saved-voice matching on non-`me` groups stays unchanged when headroom permits.
   - **Mobile (iOS, Android):**
     - Run streaming Sortformer (`28 s` rolling windows + `VoiceClipCache`) and opportunistic live CAM++ voiceprint naming once a speaker has `>= 4 s` of clean speech and available memory headroom is `>= 200 MiB` (iOS) / `>= 384 MiB` (Android).
     - Skip live diarization and live CAM++ on iOS `< 3.25 GiB` RAM (`D75.1` floor, Whistle-only), Android API 26–28 (`AacCapture`), and backgrounded mobile capture; run full diarization + CAM++ at Stop.
@@ -329,6 +329,7 @@ Until an app's slice merges, that app keeps D29 (system Trash) unchanged. After 
 | Help (Phase 2 `D100`) | F1 | ⌘? |
 
 - D70 listening shortcuts and `Mark a moment` (`Ctrl+Shift+M` / `⇧⌘M`, `D116`) are disabled while editing text. Escape belongs first to a dialog or popover, then search, then an overlay speaker pane; it stops listening only after those have had it.
+- **Desktop `Space` / focus safety (`L-45`, `D121`):** Opening the `Transcribing` details popover must not auto-focus `Stop and keep progress`, and hiding the transcribing status row must not drop fallback focus onto `Transcribe` or `Resume`, so `Space` remains Play/Pause unless a button is explicitly tabbed to (`COMPONENTS.md` §13).
 - `Ctrl+Shift+M` / `⇧⌘M` (`D116`, `D-1289`) marks the current recording or playback position (1 s dedupe rule); it avoids macOS system `⌘M` (Minimize) and has no conflict with any other shortcut in this table.
 - Close and quit show confirmation 1 while recording.
 - On both platforms, Settings › Recording shows the global shortcut with one "Change…" action. GNOME opens the portal's
@@ -453,7 +454,7 @@ exists, leave the surface out of the UI, or keep the existing behaviour unchange
 
 Not drawn (or deferred to Phase 2):
 - Settings tabs Recording, Library and Browser companion (Phase 2).
-- Summary generation and schema (`L-44` draws Summary/Transcript tabs when a summary exists, but `meeting.schema.json` has no summary field yet; Phase 1 builds the no-summary layout with no tabs).
+- **Local summaries (`L-44`, `D122`).** Only model selection and the model-agnostic harness are binding for desktop in Wave 0. Keep the Phase 1 layout without tabs. Defer summary generation and storage, the summary view and tabs, progress and no-fit states, and the Settings tier override and memory warning until the summary field in `meeting.schema.json`, layouts and shared strings are defined. See §12 for download and title requirements.
 - ~~Phase 2 desktop menu additions~~ **defined in `D100`** (`L-23`, `D-1000`, built as capacity allows per `D98` §4):
   in-app Trash / Recently Deleted (section 7.1, confirmations 4 and 5), Help (section 10, offline, below), Mac
   `Saved Voices…` (`savedVoices.menuItem`). Catalog ids are `draft` (milestone `Phase 2 menu (D-1000)`); look and copy
@@ -481,5 +482,7 @@ Not drawn (or deferred to Phase 2):
 - Whistle is bundled in both apps with identical pinned weights and engine (D5). Every process that loads the
   engine sets `NEEDLE_TELEMETRY=0` and `DO_NOT_TRACK=1` (and `ORT_DISABLE_TELEMETRY=1` for ONNX Runtime). The same
   audio must produce identical words in both apps.
+- **Local models (`D122`).** Use the selection rules and harness in [`LOCAL-LLM-TIERS.md`](LOCAL-LLM-TIERS.md). Choose the highest [catalog tier](local-llm-tiers.json) that fits available memory and disk. If none fits, stay transcript-only with no cloud or BYOK fallback. When local summaries are built (§11), keep generation off until [`MODELS.md`](MODELS.md) pins the selected weights published on `dist.gocassini.com`. Catalog entries alone never authorize downloads.
+- **Desktop titles (`D38.4`, `D122`).** Defer both [progressive title stages](../PARITY.md#local-summaries-and-titles) until the desktop schema defines how to preserve generated titles alongside user and meeting-window titles. Neither stage may change `title`, `titleSource`, `automaticTitle` or the file name. Clearing a user title restores the automatic title, then the received file name stem, then `library.untitled` in order of availability. Keep the [Library v2 projection](library-v2/MAPPING.md#manifest-members-and-tags-projection-not-stored-state), including the localized fallback at first publish.
 - Size copy is computed from the manifest; it is never typed by hand.
 

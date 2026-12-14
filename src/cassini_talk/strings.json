@@ -39797,6 +39797,36 @@
      "text": "A retomar…"
     }
    }
+  },
+  {
+   "id": "companion.detectCallsOnSite",
+   "en": "Detect calls on this site",
+   "platforms": [
+    "gnome",
+    "mac"
+   ],
+   "role": "toggle",
+   "boards": [],
+   "milestone": "calls-v2 (D-1442)",
+   "note": "Coordinator (D-1442, SPEC-CONTROL calls-v2). Browser Companion popup checkbox enabling per-host WebRTC call detection on the current tab's scheme and host (no subdomains).",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Rileva le chiamate su questo sito"
+    },
+    "fr": {
+     "text": "Détecter les appels sur ce site"
+    },
+    "es": {
+     "text": "Detectar llamadas en este sitio"
+    },
+    "pt-BR": {
+     "text": "Detectar chamadas neste site"
+    },
+    "pt-PT": {
+     "text": "Detetar chamadas neste site"
+    }
+   }
   }
  ]
 }
