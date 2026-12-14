@@ -151,7 +151,8 @@ case $family in
   dnf)
     [ $yes = 1 ] && y=-y || y=
     # Keep the developer/desktop default; only the explicit CI mode opts out.
-    [ "$required_only" = 0 ] || set -- --setopt=install_weak_deps=False "$@"
+    # Avoid an i686 GLib update conflicting with the pinned x86_64 image.
+    [ "$required_only" = 0 ] || set -- --setopt=install_weak_deps=False --exclude='*.i686' "$@"
     run dnf install $y "$@" ;;
   zypper)
     [ $yes = 1 ] && y=--non-interactive || y=
