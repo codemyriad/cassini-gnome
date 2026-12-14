@@ -6,11 +6,11 @@ from types import SimpleNamespace
 import pytest
 
 pytest.importorskip("gi")
-from browser_fixture import asked_audio, wait_for  # noqa: E402
-from test_library import capture  # noqa: E402
-from test_voice_application import application_class  # noqa: E402, F401
+from browser_fixture import asked_audio, wait_for
+from test_library import capture
+from test_voice_application import application_class  # noqa: F401
 
-from cassini_talk.capture_activity import (  # noqa: E402
+from cassini_talk.capture_activity import (
     BrowserActivity,
     application_activity,
     browser_activity,

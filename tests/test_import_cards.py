@@ -205,7 +205,7 @@ def opened_future(path, root):
     future = Future()
     try:
         meeting, added = import_one(path, root)
-    except Exception as error:  # noqa: BLE001 - delivered to _opened_file as the worker would
+    except Exception as error:  # delivered to _opened_file as the worker would
         future.set_exception(error)
     else:
         future.set_result((meeting, True, added))

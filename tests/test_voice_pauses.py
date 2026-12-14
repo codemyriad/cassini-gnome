@@ -14,9 +14,9 @@ import pytest
 
 pytest.importorskip("numpy")  # Core/Whistle-light profiles need no PCM worker dependencies.
 
-from test_resource_budget import RATE, extractor, voices, write_wav  # noqa: E402, F401
+from test_resource_budget import RATE, extractor, voices, write_wav  # noqa: F401
 
-from cassini_talk.voices_logic import MIN_SEGMENT_MS, select_windows  # noqa: E402
+from cassini_talk.voices_logic import MIN_SEGMENT_MS, select_windows
 
 SPEECH = 100  # PCM16 value of the speech bursts; silence is zero.
 

@@ -190,7 +190,7 @@ class MomentsCard(Gtk.Box):
             return GLib.SOURCE_REMOVE
         try:
             self._index = future.result()
-        except Exception:  # noqa: BLE001 - rows keep their time without a preview; never raise in idle.
+        except Exception:  # rows keep their time without a preview; never raise in idle.
             return GLib.SOURCE_REMOVE
         self._previews = {}
         self._refresh_bound()

@@ -822,31 +822,6 @@ class BrowserCapture:
         finally:
             self.lock.release()
 
-    def remote_open(self, *, wait=True):
-        """Whether a browser track that has delivered PCM is still open.
-
-        Its recorder posts frames, silent ones included, until it ends
-        (SPEC.md: declared, not yet ended by trackEnd or stop, has delivered
-        PCM). That holds on a fallback too (D57): a frozen companion keeps an
-        attached transport whose spans stopped, and the watchdog closes it. A
-        navigated or reloaded frame's spans never get trackEnd; document
-        retirement marks them dormant for good, and a closed transport's spans
-        are ended, so neither arms it.
-        wait=False: None while capture.lock is busy (the broker's tick, #230).
-        """
-        if not self.lock.acquire(wait):
-            return None
-        try:
-            return any(
-                track.kind not in ("microphone", "local")
-                and not track.ended
-                and not self.dormant(track)
-                and track.received_at is not None
-                for track in self.streams.tracks.values()
-            )
-        finally:
-            self.lock.release()
-
     def dormant(self, track):
         """Whether a span no longer arms the watchdog, evaluated at every check.
 

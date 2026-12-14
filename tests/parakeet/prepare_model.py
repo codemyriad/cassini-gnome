@@ -8,8 +8,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from cassini_talk.model_download import InsufficientSpace, ModelStore  # noqa: E402
-from cassini_talk.parakeet_model import MODEL_ID, REVISION, check_manifest, model_path, verify_model  # noqa: E402
+from cassini_talk.model_download import InsufficientSpace, ModelStore
+from cassini_talk.parakeet_model import MODEL_ID, REVISION, check_manifest, model_path, verify_model
 
 ATTEMPTS = 3  # D66: a transfer that fails is retried, capped, and announced.
 

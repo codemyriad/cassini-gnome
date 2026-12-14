@@ -23,14 +23,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from cassini_talk import scratch_budget  # noqa: E402
-from cassini_talk.diarization import normalize_turns  # noqa: E402
-from cassini_talk.diarization_audio import close_diarization_store, discard_staged_for_track  # noqa: E402
-from cassini_talk.session_follower import StdinLineReader, run_follow_loop  # noqa: E402
-from cassini_talk.speech_pipeline import process_tracks  # noqa: E402
-from cassini_talk.speech_threads import background_worker_priority  # noqa: E402
-from cassini_talk.whistle_worker import emit  # noqa: E402
-from cassini_talk.worker_diarization import WarmDiarizer, complete, estimate  # noqa: E402
+from cassini_talk import scratch_budget
+from cassini_talk.diarization import normalize_turns
+from cassini_talk.diarization_audio import close_diarization_store, discard_staged_for_track
+from cassini_talk.session_follower import StdinLineReader, run_follow_loop
+from cassini_talk.speech_pipeline import process_tracks
+from cassini_talk.speech_threads import background_worker_priority
+from cassini_talk.whistle_worker import emit
+from cassini_talk.worker_diarization import WarmDiarizer, complete, estimate
 
 
 def _configure_fake_statvfs() -> None:

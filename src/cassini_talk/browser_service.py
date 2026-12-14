@@ -451,7 +451,7 @@ class BrowserService:
                 job = self._queues[key][0]
             try:
                 self._carry_out(key, job.actions)
-            except BaseException as error:  # noqa: BLE001 - the waiter re-raises it
+            except BaseException as error:  # the waiter re-raises it
                 job.error = error
             with self.lock:
                 queue = self._queues[key]

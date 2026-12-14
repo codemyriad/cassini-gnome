@@ -47,7 +47,7 @@ class RetiringExecutor(Executor):
                 continue
             try:
                 result = fn(*args, **kwargs)
-            except BaseException as error:  # noqa: BLE001 - the future carries it, as in ThreadPoolExecutor.
+            except BaseException as error:  # the future carries it, as in ThreadPoolExecutor.
                 future.set_exception(error)
             else:
                 future.set_result(result)

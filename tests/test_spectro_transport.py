@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# ruff: noqa: E402 - the GTK socket reader requires GI.
 """Private meter role, independent sessions, lifecycle and split-line GTK IO."""
 
 import base64

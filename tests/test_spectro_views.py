@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 pytest.importorskip("gi")
-from cassini_talk.spectro_source import SpectroSource  # noqa: E402
-from cassini_talk.spectro_views import BrokerFeed, NativeFeed, WindowSpectrograms  # noqa: E402
+from cassini_talk.spectro_source import SpectroSource
+from cassini_talk.spectro_views import BrokerFeed, NativeFeed, WindowSpectrograms
 
 
 class Signals:

@@ -21,7 +21,7 @@ from pathlib import Path
 if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1":
     raise SystemExit("Run in the private UI harness")
 
-import gi  # noqa: E402
+import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")

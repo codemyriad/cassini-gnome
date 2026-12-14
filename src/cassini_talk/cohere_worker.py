@@ -7,9 +7,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from cassini_talk.cohere_model import MODEL_TAG  # noqa: E402
-from cassini_talk.speech_threads import background_worker_priority  # noqa: E402
-from cassini_talk.whistle_worker import PRIVACY, emit, onnxruntime_dir, verify_bundle, verify_onnxruntime  # noqa: E402
+from cassini_talk.cohere_model import MODEL_TAG
+from cassini_talk.speech_threads import background_worker_priority
+from cassini_talk.whistle_worker import PRIVACY, emit, onnxruntime_dir, verify_bundle, verify_onnxruntime
 
 
 def block_network(event, _args):
