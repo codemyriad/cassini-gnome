@@ -203,6 +203,7 @@ class Meeting(MeetingState):
     source_words: tuple | None = field(default=None, repr=False)
     payload_sha256: str | None = None
     local_summary: str = ""
+    automatic_title: str | None = None
     preview_turns: tuple[PreviewTurn, ...] = ()
     turns: tuple = field(default=(), compare=False, repr=False)
     listening_turns: tuple = field(default=(), compare=False, repr=False)
@@ -898,7 +899,8 @@ class LibraryScanner:
         )
         from .summary_service import projection
 
-        generated, markdown = projection(metadata, payload_sha256, speakers, transcript)
+        automatic = next((v.strip() for v in title_values[1:-1] if isinstance(v, str) and v.strip()), None)
+        markdown = projection(metadata, words, speakers, transcript, embedded)
         speaker_names = {speaker.id: speaker.name for speaker in speakers}
         return Meeting(
             id=identifier,
@@ -909,9 +911,10 @@ class LibraryScanner:
             transcript=transcript,
             eta_minutes=eta,
             error=error,
-            title=generated or title or text("library.untitled"),
+            automatic_title=automatic,
+            title=title or text("library.untitled"),
             local_summary=markdown,
-            title_is_fallback=not generated and title is None,
+            title_is_fallback=title is None,
             started_at_ms=started,
             recorded_at_local=recorded_at_local,
             started_at_user=started_at_user,

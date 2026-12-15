@@ -133,7 +133,7 @@
     "Speakers-mac"
    ],
    "milestone": "UX2",
-   "note": "Secondary grey button (Esc). Uses: confirmations 2 and 3 (UX2 gallery), the Export dialog (UX7a), the Speakers dialog footer (UX16) and a running model download (UX8b). On a download it cancels and the row goes back to Not downloaded. GNOME dialogs: equal width. Mac: natural width. Speakers footer: trailing, natural width on both platforms. Settings download row: small 32 px grey row button.",
+   "note": "Secondary grey button (Esc). Also cancels local summary generation and model downloads (D123). Uses: confirmations 2 and 3 (UX2 gallery), the Export dialog (UX7a), the Speakers dialog footer (UX16) and a running model download (UX8b). On a download it cancels and the row goes back to Not downloaded. GNOME dialogs: equal width. Mac: natural width. Speakers footer: trailing, natural width on both platforms. Settings download row: small 32 px grey row button.",
    "status": "drawn",
    "l10n": {
     "it": {
@@ -39825,6 +39825,262 @@
     },
     "pt-PT": {
      "text": "Detetar chamadas neste site"
+    }
+   }
+  },
+  {
+   "id": "summary.title",
+   "en": "Summary",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "heading",
+   "boards": [],
+   "milestone": "Local summaries (D-1491)",
+   "note": "D123. Meeting tab or section.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Riassunto"
+    },
+    "fr": {
+     "text": "Résumé"
+    },
+    "es": {
+     "text": "Resumen"
+    },
+    "pt-BR": {
+     "text": "Resumo"
+    },
+    "pt-PT": {
+     "text": "Resumo"
+    }
+   }
+  },
+  {
+   "id": "summary.summarize",
+   "en": "Summarize",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "Local summaries (D-1491)",
+   "note": "D123. Start local generation.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Riassumi"
+    },
+    "fr": {
+     "text": "Résumer"
+    },
+    "es": {
+     "text": "Resumir"
+    },
+    "pt-BR": {
+     "text": "Resumir"
+    },
+    "pt-PT": {
+     "text": "Resumir"
+    }
+   }
+  },
+  {
+   "id": "summary.regenerate",
+   "en": "Regenerate",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "button",
+   "boards": [],
+   "milestone": "Local summaries (D-1491)",
+   "note": "D123. Keep the previous summary until the new one succeeds.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Rigenera"
+    },
+    "fr": {
+     "text": "Régénérer"
+    },
+    "es": {
+     "text": "Volver a generar"
+    },
+    "pt-BR": {
+     "text": "Gerar novamente"
+    },
+    "pt-PT": {
+     "text": "Voltar a gerar"
+    }
+   }
+  },
+  {
+   "id": "summary.generating",
+   "en": "Summarizing…",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "status",
+   "boards": [],
+   "milestone": "Local summaries (D-1491)",
+   "note": "D123. Summary in progress. Use common.cancel to stop.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Riassunto in corso…"
+    },
+    "fr": {
+     "text": "Résumé en cours…"
+    },
+    "es": {
+     "text": "Resumiendo…"
+    },
+    "pt-BR": {
+     "text": "Resumindo…"
+    },
+    "pt-PT": {
+     "text": "A resumir…"
+    }
+   }
+  },
+  {
+   "id": "summary.generatingTitle",
+   "en": "Generating a title…",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "status",
+   "boards": [],
+   "milestone": "Local summaries (D-1491)",
+   "note": "D123. Automatic title in progress. Never save this as the title.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Creazione del titolo in corso…"
+    },
+    "fr": {
+     "text": "Création du titre en cours…"
+    },
+    "es": {
+     "text": "Generando un título…"
+    },
+    "pt-BR": {
+     "text": "Gerando um título…"
+    },
+    "pt-PT": {
+     "text": "A gerar um título…"
+    }
+   }
+  },
+  {
+   "id": "summary.downloading",
+   "en": "Downloading the summary model…",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "status",
+   "boards": [],
+   "milestone": "Local summaries (D-1491)",
+   "note": "D123. Local summary model download. Use common.cancel to stop.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Download del modello per i riassunti in corso…"
+    },
+    "fr": {
+     "text": "Téléchargement du modèle de résumé…"
+    },
+    "es": {
+     "text": "Descargando el modelo de resúmenes…"
+    },
+    "pt-BR": {
+     "text": "Baixando o modelo de resumos…"
+    },
+    "pt-PT": {
+     "text": "A transferir o modelo de resumos…"
+    }
+   }
+  },
+  {
+   "id": "summary.insufficientRam",
+   "en": "Not enough free memory to summarize this meeting.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "Local summaries (D-1491)",
+   "note": "D123. Free memory below the model requirement.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Memoria disponibile insufficiente per riassumere questa riunione."
+    },
+    "fr": {
+     "text": "Mémoire disponible insuffisante pour résumer cette réunion."
+    },
+    "es": {
+     "text": "No hay suficiente memoria libre para resumir esta reunión."
+    },
+    "pt-BR": {
+     "text": "Não há memória livre suficiente para resumir esta reunião."
+    },
+    "pt-PT": {
+     "text": "Não há memória disponível suficiente para resumir esta reunião."
+    }
+   }
+  },
+  {
+   "id": "summary.insufficientDisk",
+   "en": "Not enough storage space to download the summary model.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "Local summaries (D-1491)",
+   "note": "D123. Free storage below the model requirement.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Spazio insufficiente per scaricare il modello per i riassunti."
+    },
+    "fr": {
+     "text": "Espace de stockage insuffisant pour télécharger le modèle de résumé."
+    },
+    "es": {
+     "text": "No hay suficiente espacio de almacenamiento para descargar el modelo de resúmenes."
+    },
+    "pt-BR": {
+     "text": "Não há espaço de armazenamento suficiente para baixar o modelo de resumos."
+    },
+    "pt-PT": {
+     "text": "Não há espaço de armazenamento suficiente para transferir o modelo de resumos."
     }
    }
   }

@@ -454,7 +454,7 @@ exists, leave the surface out of the UI, or keep the existing behaviour unchange
 
 Not drawn (or deferred to Phase 2):
 - Settings tabs Recording, Library and Browser companion (Phase 2).
-- **Local summaries (`L-44`, `D122`).** Only model selection and the model-agnostic harness are binding for desktop in Wave 0. Keep the Phase 1 layout without tabs. Defer summary generation and storage, the summary view and tabs, progress and no-fit states, and the Settings tier override and memory warning until the summary field in `meeting.schema.json`, layouts and shared strings are defined. See §12 for download and title requirements.
+- **Local summaries (`L-44`, `D123`).** Use the [shared storage and strings](../PARITY.md#local-summaries-and-titles). Keep the Phase 1 layout without tabs until layouts are defined for the summary, progress, no-fit states and Settings tier controls. See §12 for download and title requirements.
 - ~~Phase 2 desktop menu additions~~ **defined in `D100`** (`L-23`, `D-1000`, built as capacity allows per `D98` §4):
   in-app Trash / Recently Deleted (section 7.1, confirmations 4 and 5), Help (section 10, offline, below), Mac
   `Saved Voices…` (`savedVoices.menuItem`). Catalog ids are `draft` (milestone `Phase 2 menu (D-1000)`); look and copy
@@ -483,6 +483,6 @@ Not drawn (or deferred to Phase 2):
   engine sets `NEEDLE_TELEMETRY=0` and `DO_NOT_TRACK=1` (and `ORT_DISABLE_TELEMETRY=1` for ONNX Runtime). The same
   audio must produce identical words in both apps.
 - **Local models (`D122`).** Use the selection rules and harness in [`LOCAL-LLM-TIERS.md`](LOCAL-LLM-TIERS.md). Choose the highest [catalog tier](local-llm-tiers.json) that fits available memory and disk. If none fits, stay transcript-only with no cloud or BYOK fallback. When local summaries are built (§11), keep generation off until [`MODELS.md`](MODELS.md) pins the selected weights published on `dist.gocassini.com`. Catalog entries alone never authorize downloads.
-- **Desktop titles (`D38.4`, `D122`).** Defer both [progressive title stages](../PARITY.md#local-summaries-and-titles) until the desktop schema defines how to preserve generated titles alongside user and meeting-window titles. Neither stage may change `title`, `titleSource`, `automaticTitle` or the file name. Clearing a user title restores the automatic title, then the received file name stem, then `library.untitled` in order of availability. Keep the [Library v2 projection](library-v2/MAPPING.md#manifest-members-and-tags-projection-not-stored-state), including the localized fallback at first publish.
+- **Desktop titles (`D38.4`, `D123`).** Follow the [progressive title rules](LOCAL-LLM-TIERS.md#portable-summaries-and-titles-d123). Never replace a user title or original name. Clearing a user title restores `automaticTitle` (session capture name or received original title), then the received file name stem, then `library.untitled` in order of availability. Keep the [Library v2 projection](library-v2/MAPPING.md#manifest-members-and-tags-projection-not-stored-state), including the localized fallback at first publish.
 - Size copy is computed from the manifest; it is never typed by hand.
 

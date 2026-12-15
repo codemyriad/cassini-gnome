@@ -43,17 +43,21 @@ def inspect_models(directory, tier, version, cancelled):
     if not directory.is_dir():
         return None, "missing", None
     hardware = local_llm.probe(directory)
-    candidate = local_llm.select(hardware, tier=tier)
-    if not candidate:
-        return None, "memory", None
-    target = candidate["id"] if candidate["id"] in PINS else None
+    target = None
+    reason = "insufficientRam"
     for entry in TIERS:
         if tier not in ("auto", entry["id"]):
             continue
-        model = local_llm.select(hardware, tier=entry["id"])
+        model = local_llm.select(hardware, tier=entry["id"], installed=True)
         if not model:
             continue
         identifier = model["id"]
+        if reason == "insufficientRam":
+            reason = "insufficientDisk"
+        if hardware.disk >= entry["min_disk_gib"] and reason != "missing":
+            reason = "missing"
+            if identifier in PINS:
+                target = identifier
         name = identifier + ".gguf"
         path = directory / name
         if pin := PINS.get(identifier):
@@ -71,7 +75,7 @@ def inspect_models(directory, tier, version, cancelled):
         if identifier == target:
             target = None
         return model, "" if shutil.which("llama-server") else "server", target
-    return None, "missing", target
+    return None, reason, target
 
 
 def download_error(error):
@@ -88,5 +92,5 @@ def download_error(error):
     if isinstance(reason, socket.gaierror) or code in (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN):
         return "offline"
     if isinstance(reason, InsufficientSpace) or code == errno.ENOSPC:
-        return "memory"
+        return "insufficientDisk"
     return "downloadFailed"

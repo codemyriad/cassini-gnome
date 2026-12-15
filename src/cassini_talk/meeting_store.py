@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .library import meeting_id
 from .library_files import regular
-from .library_schema import valid
+from .library_schema import normalize_title, valid
 from .recording_session import METADATA_LIMIT, strict_json
 
 LOCK = threading.RLock()
@@ -210,6 +210,7 @@ def update_metadata(directory, *, before_commit=None, transient=False, transcrip
         if value.get("published") is True and root_for(directory) is not None and not transient:
             return commit_metadata(directory, value, changes, before_commit=before_commit, words=transcript_body)
         value.update(changes)
+        normalize_title(value)
         value["revision"] += 1
         if not valid(value):
             raise ValueError("Invalid app-owned metadata update")

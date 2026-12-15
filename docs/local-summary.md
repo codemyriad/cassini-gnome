@@ -10,7 +10,7 @@ budgets. Supply trusted GGUF files named after the default model IDs in
 `src/cassini_talk/local-llm-tiers.json`, with the extension `.gguf`. The CLI
 never downloads weights.
 The catalog comes from codemyriad/cassini-ux at
-`9a53764d2b8bd8ceeece003cc862ecb35eb3c1b1`.
+`6f78497bbdf3538f98243020ffaf5c3e3ec2316d`.
 `tests/test_local_summary.py` checks its SHA-256 against that pin.
 
 ## GTK developer preview (D-1492)
@@ -26,26 +26,29 @@ cancellation. Completing transcription with no user title starts the same
 worker with the opening draft enabled. Recording, speech work and system
 pressure interrupt generation. Retry from Summary when resources are free.
 
-Use a test Library. This preview writes to meeting.json and to published
-Cassini files via Library v2 passthrough. The provisional extra member
-`gnomeLocalSummaryV1` contains the displayed title, verified Markdown,
-model ID, tier, prompt version, transcript SHA-256 and speaker digest.
-An interrupted run may leave a draft. The preview only displays matching
-results and always gives a user title precedence. Neither stage rewrites
-the canonical title fields, automaticTitle, audio or filename. Unset the
-variable to hide the preview. Stored results remain in the meeting.
+Use a test Library. The preview writes D123 private summaries to meeting.json
+and the published file’s codemyriad.io meeting metadata. The summary records
+the model ID and source hash, prompt version, completion time and SHA-256 of
+the exact model input. A speaker edit can invalidate that digest. The reader
+falls back to the public summary attachment, which generation never changes.
 
-HARMONY §§11–12 (D122) defer production rollout pending the desktop schema,
-layout, copy and approved dist pins. Download stays unavailable until a
-catalog ID has a matching desktop models.json pin with both artifact and
-decoded hashes. No request is made just by selecting a tier.
+Only meetings without a user, original or unmarked title accept generated
+titles. Draft and refined titles update the canonical title and published file
+name through the Library journal. Clearing or renaming cancels pending title
+writes. An interrupted run may leave an opening title. Unsetting the preview
+variable hides the controls. Saved titles remain visible.
+
+HARMONY §§11–12 defer production layout and activation. Download stays
+unavailable until a catalog ID has a matching desktop models.json pin with
+both artifact and decoded hashes. No request is made just by selecting a tier.
+For trusted loose GGUFs the preview hashes the file locally for provenance.
 
 ## Tiers and output
 
 Auto picks the highest eligible installed tier. Only free GPU memory
 reported by `llama-server --list-devices` counts. A CPU-only build or an
 unavailable device list falls back to the free RAM thresholds. Use `--tier low-ram`,
-`--tier balanced`, or `--tier near-luna` to request one eligible tier only.
+`--tier balanced`, or `--tier quality` to request one eligible tier only.
 Use `--no-draft` to skip the opening title. Each stdout line is a JSON object.
 An optional `draft` precedes the final `summary`, `title` and `tier` object.
 An empty title means neither stage produced a usable title. No library files

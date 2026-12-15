@@ -2,7 +2,6 @@
 """Native local-summary preview controls."""
 
 import re
-from concurrent.futures import CancelledError
 
 from gi.repository import Adw, GLib, Gtk, Pango
 
@@ -13,10 +12,10 @@ from .strings import text
 def model_group(service):
     tiers = summary_models.TIERS
     ids = ["auto", *(t["id"] for t in tiers)]
-    group = Adw.PreferencesGroup(title=text("mac.legacy.summary"), description=text("summary.unpublished"))
+    group = Adw.PreferencesGroup(title=text("summary.title"), description=text("summary.unpublished"))
     row = Adw.ComboRow(
-        title=text("summary.model"),
-        model=Gtk.StringList.new([text("common.autoTag"), *ids[1:]]),
+        title=text("details.writing.model"),
+        model=Gtk.StringList.new([text("summary." + key.replace("low-ram", "lowRam")) for key in ids]),
         selected=ids.index(service.tier),
     )
     group.add(row)
@@ -27,79 +26,74 @@ def model_group(service):
     status.add_suffix(button)
     group.add(status)
     target = None
-    downloading = False
+    request = 0
 
     def update(*_args):
+        nonlocal request, target
+        if service.closed:
+            return
+        request += 1
+        sequence = request
         tier = ids[row.get_selected()]
         if tier != service.tier:
             service.settings.set_string("summary-tier", tier)
+            service.download_error = None
             service.errors.clear()
             service.changed()
+        downloading, error = service.snapshot()
+        target = None
+        row.set_sensitive(not downloading)
+        button.set_sensitive(bool(downloading))
+        button.set_label(text("common.cancel" if downloading else "models.download"))
+        spinner.set_spinning(bool(downloading))
+        group.set_description("")
+        if downloading:
+            status.set_title(text("summary.downloading"))
+            return
         status.set_title("…")
-        status.set_subtitle(str(service.weights))
-        button.set_sensitive(False)
 
         def ready(future):
             nonlocal target
-            if service.closed or tier != service.tier:
+            if service.closed or sequence != request or tier != service.tier:
                 return
             model, reason, target = future.result() if not future.exception() else (None, "failed", None)
-            status.set_title(text("summary." + reason) if reason else model["id"])
+            reason = error or reason
+            status.set_title(text("summary." + reason) if reason else text("models.status.downloaded"))
             button.set_sensitive(bool(target))
-            group.set_description(target or ("" if model else text("summary.unpublished")))
+            if not target and not model and reason == "missing":
+                group.set_description(text("summary.unpublished"))
 
-        future = service.worker.submit(
+        future = service.models.submit(
             summary_models.inspect_models, service.weights, tier, service.version, service.download_cancel
         )
         future.add_done_callback(lambda f: service.dispatch(ready, f))
 
-    def finished(future):
-        nonlocal downloading
-        if service.closed:
-            return
-        downloading = False
-        service.download_cancel.clear()
-        spinner.stop()
-        row.set_sensitive(True)
-        button.set_label(text("models.download"))
-        error = future.exception()
-        if error and not isinstance(error, CancelledError):
-            status.set_title(text("summary." + summary_models.download_error(error)))
-            return
-        service.errors.clear()
-        service.changed()
+    def clicked(*_):
+        if service.downloading:
+            service.cancel_download()
+        else:
+            service.download(target)
+
+    def mapped(*_):
+        service.listeners.add(update)
         update()
 
-    def clicked(*_):
-        nonlocal downloading
-        if downloading:
-            service.download_cancel.set()
-            return
-        downloading = True
-        service.download_cancel.clear()
-        spinner.start()
-        row.set_sensitive(False)
-        button.set_label(text("common.cancel"))
-        future = service.worker.submit(
-            summary_models.download, service.weights, service.version, target, service.download_cancel
-        )
-        future.add_done_callback(lambda f: service.dispatch(finished, f))
-
+    group.connect("map", mapped)
+    group.connect("unmap", lambda *_: service.listeners.discard(update))
     button.connect("clicked", clicked)
     row.connect("notify::selected", update)
-    update()
     return group
 
 
 class SummaryPanel(Gtk.Expander):
     def __init__(self, page, service):
-        super().__init__(label=text("mac.legacy.summary"), margin_start=16, margin_end=16, margin_bottom=6)
+        super().__init__(label=text("summary.title"), margin_start=16, margin_end=16, margin_bottom=6)
         self.page = page
         self.service = service
         self.markdown = None
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.set_child(content)
-        actions = Gtk.Box(spacing=8)
+        actions = self.actions = Gtk.Box(spacing=8)
         self.spinner = Gtk.Spinner()
         self.status = Gtk.Label(wrap=True, xalign=0, hexpand=True)
         self.button = Gtk.Button(valign=Gtk.Align.CENTER)
@@ -133,7 +127,9 @@ class SummaryPanel(Gtk.Expander):
         meeting = self.page.meeting
         directory = meeting.directory
         running = directory in self.service.jobs
-        self.set_visible(not self.page.window._external_meeting and meeting.metadata_editable)
+        editable = not self.page.window._external_meeting and meeting.metadata_editable
+        self.set_visible(editable or bool(meeting.local_summary))
+        self.actions.set_visible(editable)
         action, reason, enabled = summary_service.controls(meeting, running, self.service.errors.get(directory))
         self.button.set_label(text(action))
         self.button.set_sensitive(enabled)
@@ -145,12 +141,12 @@ class SummaryPanel(Gtk.Expander):
         self.markdown = meeting.local_summary
         self.scroll.set_visible(bool(self.markdown))
         lines = []
-        for block in summary.parse(self.markdown):
+        for block in summary.parse(self.markdown, item_links=True):
             line = block.markup
             if block.kind == "heading":
                 line = f"\n<b>{line}</b>"
             elif block.kind == "item":
-                line = "• " + line
+                line = {None: "• ", False: "☐ ", True: "☑ "}[block.checked] + line
             lines.append(line)
         markup = "\n".join(lines).strip()
         try:

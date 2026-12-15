@@ -7,8 +7,11 @@
         <choice value="auto" />
         <choice value="low-ram" />
         <choice value="balanced" />
-        <choice value="near-luna" />
+        <choice value="quality" />
       </choices>
+      <aliases>
+        <alias value="near-luna" target="quality" />
+      </aliases>
       <summary>Local summary model preference</summary>
     </key>
     <key name="speech-model" type="s">

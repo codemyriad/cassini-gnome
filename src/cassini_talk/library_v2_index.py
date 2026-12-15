@@ -312,7 +312,7 @@ class PublishedIndex:
         digest = (
             portable.transcript_digest(embedded, embedded.default_transcript_id) if transcript != "damaged" else None
         )
-        generated, markdown = projection(metadata, digest, speakers, transcript)
+        markdown = projection(metadata, words, speakers, transcript, embedded if audio.trusted else None)
         names = {speaker.id: speaker.name for speaker in speakers}
         preview = self.scanner._preview(preview_key, words, gaps, names)
         lifecycle = activity.get(identifier, "saved") if origin == "Recording" else "saved"
@@ -324,9 +324,10 @@ class PublishedIndex:
                 id=identifier,
                 directory=directory,
                 collection_key=key,
-                title=generated or title or text("library.untitled"),
+                automatic_title=ours.get("automaticTitle") if known else title,
+                title=title or text("library.untitled"),
                 local_summary=markdown,
-                title_is_fallback=not (generated or title),
+                title_is_fallback=not title,
                 started_at_ms=milliseconds(started_at_user)
                 if started_at_user is not None
                 else embedded.recorded_at_ms

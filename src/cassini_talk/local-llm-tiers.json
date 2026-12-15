@@ -1,25 +1,26 @@
 {
   "schema_version": "cassini-local-llm-tiers-v1",
-  "updated_at": "2026-12-14",
+  "updated_at": "2026-12-15",
   "tiers": [
     {
-      "id": "near-luna",
+      "id": "quality",
       "rank": 3,
-      "label": "Tier 3 — Near-Luna (Desktop / Workstation)",
+      "label": "Tier 3 — Quality (Desktop / Workstation)",
       "min_free_ram_gib": 14.5,
       "min_vram_gib": 12.0,
       "min_disk_gib": 12.0,
       "default_model": {
-        "id": "gemma-4-26b-a4b-it-thinking",
+        "id": "gemma-4-26b-a4b-it-thinking-ud-iq2_m",
         "family": "gemma4",
         "quant": "UD-IQ2_M",
-        "disk_gib": 9.33,
+        "disk_gib": 10.0,
         "peak_rss_gib": 13.7,
         "ctx_size": 24576,
         "kv_cache": "q8_0",
         "flash_attn": true,
         "thinking_budget": 1536,
-        "temperature": 0.0
+        "temperature": 0.0,
+        "summary_score": 3.93
       }
     },
     {
@@ -30,17 +31,32 @@
       "min_vram_gib": 7.0,
       "min_disk_gib": 6.0,
       "default_model": {
-        "id": "gemma-4-e4b-it-q4_k_m-q8_0",
+        "id": "gemma-4-e4b-it-q4_k_m",
         "family": "gemma4",
         "quant": "Q4_K_M",
-        "disk_gib": 4.64,
+        "disk_gib": 4.7,
         "peak_rss_gib": 7.3,
         "ctx_size": 24576,
-        "kv_cache": "q8_0",
+        "kv_cache": "q4_0",
         "flash_attn": true,
-        "thinking_budget": 0,
-        "temperature": 0.0
-      }
+        "thinking_budget": 1024,
+        "temperature": 0.0,
+        "summary_score": 3.47,
+        "title_score": 4.4
+      },
+      "alternatives": [
+        {
+          "quant": "IQ4_XS",
+          "disk_gib": 4.4,
+          "id": "gemma-4-e4b-it-iq4_xs"
+        }
+      ],
+      "runtime_options": [
+        {
+          "thinking_budget": 0,
+          "summary_score": 3.37
+        }
+      ]
     },
     {
       "id": "low-ram",
@@ -50,7 +66,7 @@
       "min_vram_gib": null,
       "min_disk_gib": 3.5,
       "default_model": {
-        "id": "gemma-4-e2b-it-iq4_xs-q8_0",
+        "id": "gemma-4-e2b-it-iq4_xs",
         "family": "gemma4",
         "quant": "IQ4_XS",
         "disk_gib": 2.78,
@@ -58,9 +74,31 @@
         "ctx_size": 16384,
         "kv_cache": "q8_0",
         "flash_attn": true,
-        "thinking_budget": 0,
-        "temperature": 0.0
-      }
+        "thinking_budget": 512,
+        "temperature": 0.0,
+        "summary_score": 3.15,
+        "title_score": 4.31
+      },
+      "alternatives": [
+        {
+          "quant": "Q4_K_M",
+          "disk_gib": 2.9,
+          "id": "gemma-4-e2b-it-q4_k_m"
+        },
+        {
+          "id": "qwen3.5-4b-q4_k_m",
+          "family": "qwen3.5",
+          "quant": "Q4_K_M",
+          "disk_gib": 2.6,
+          "kv_cache": "q4_0",
+          "thinking_budget": 0,
+          "min_free_ram_gib": 5.5,
+          "summary_score": 3.16
+        }
+      ]
     }
-  ]
+  ],
+  "summary_prompt": "strict-v3-act",
+  "title_prompt": "title-v2-hybrid",
+  "title_anchor_max_chars": 1200
 }

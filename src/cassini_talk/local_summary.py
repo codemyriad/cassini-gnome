@@ -388,15 +388,15 @@ def title(backend, source, roster, lang, refined, transcript=""):
         return ""
 
 
-def generate(backend, text, emit, draft=True):
+def generate(backend, text, emit, draft=True, *, refine=lambda: True, cli_fallback=True):
     roster = speakers(text)
     lang = language(text)
     initial = title(backend, text[:1600], roster, lang, False) if draft else ""
     if initial:
         emit({"draft": initial})
     summary = summarize(backend, text, roster, lang)
-    final = title(backend, summary, roster, lang, True, transcript=text)
-    return {"summary": summary, "title": final or initial, "tier": backend.model["tier"]}
+    final = title(backend, summary, roster, lang, True, transcript=text) if refine() else ""
+    return {"summary": summary, "title": final or (initial if cli_fallback else ""), "tier": backend.model["tier"]}
 
 
 def main(argv):

@@ -70,10 +70,10 @@ def probe(directory):
     return Hardware(ram, space.f_bavail * space.f_frsize / GIB, free_vram())
 
 
-def select(hw, directory=None, tier="auto"):
+def select(hw, directory=None, tier="auto", *, installed=False):
     tiers = sorted(json.loads(CATALOG.read_bytes())["tiers"], key=lambda t: -t["rank"])
     for item in tiers:
-        if tier not in ("auto", item["id"]) or hw.disk < item["min_disk_gib"]:
+        if tier not in ("auto", item["id"]) or (not installed and directory is None and hw.disk < item["min_disk_gib"]):
             continue
         gpu = item["min_vram_gib"] is not None and hw.vram >= item["min_vram_gib"]
         if not gpu and hw.ram < item["min_free_ram_gib"]:

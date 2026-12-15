@@ -81,7 +81,7 @@ def _emphasis(escaped: str) -> str:
     return escaped
 
 
-def parse(markdown: str) -> list[Block]:
+def parse(markdown: str, *, item_links: bool = False) -> list[Block]:
     blocks: list[Block] = []
     paragraph: list[str] = []
 
@@ -104,12 +104,12 @@ def parse(markdown: str) -> list[Block]:
         if bullet := _BULLET.match(line):
             flush()
             box, text = bullet.groups()
-            markup, ms = inline_markup(text, links=False)
+            markup, ms = inline_markup(text, links=item_links)
             checked = None if box is None else box.lower() == "x"
             blocks.append(Block("item", markup, checked=checked, seek_ms=ms))
             continue
         if blocks and blocks[-1].kind == "item" and not paragraph and line.startswith((" ", "\t")):
-            markup, ms = inline_markup(stripped, links=False)
+            markup, ms = inline_markup(stripped, links=item_links)
             if blocks[-1].seek_ms is None:
                 blocks[-1].seek_ms = ms
             blocks[-1].markup += " " + markup

@@ -16,8 +16,8 @@ from cassini_talk import local_llm as llm
 from cassini_talk import local_summary as summary
 
 # codemyriad/cassini-ux contract/local-llm-tiers.json
-UX_COMMIT = "9a53764d2b8bd8ceeece003cc862ecb35eb3c1b1"
-DIGEST = "9057c98ddad16b0568e6e0ff53ce2f0849d01bda406bdd635c69d3a625bbe77b"
+UX_COMMIT = "6f78497bbdf3538f98243020ffaf5c3e3ec2316d"
+DIGEST = "3edeb5baa4ee8e33563a1c0a1eec71e58bc7aa53318272c629e544a23f656090"
 
 
 def test_catalog_pin():
@@ -29,12 +29,12 @@ def test_catalog_pin():
     [
         (3.49, 50, 0, None, None),
         (3.5, 3.5, 0, "low-ram", "q8_0"),
-        (7.5, 6, 0, "balanced", "q8_0"),
-        (10.5, 6, 0, "balanced", "q8_0"),
-        (13, 30, 7, "balanced", "q8_0"),
-        (1, 30, 10.5, "balanced", "q8_0"),
-        (1, 12, 12, "near-luna", "q8_0"),
-        (14.5, 12, 0, "near-luna", "q8_0"),
+        (7.5, 6, 0, "balanced", "q4_0"),
+        (10.5, 6, 0, "balanced", "q4_0"),
+        (13, 30, 7, "balanced", "q4_0"),
+        (1, 30, 10.5, "balanced", "q4_0"),
+        (1, 12, 12, "quality", "q8_0"),
+        (14.5, 12, 0, "quality", "q8_0"),
         (32, 5, 20, "low-ram", "q8_0"),
         (32, 3, 20, None, None),
     ],
@@ -49,7 +49,7 @@ def test_select(ram, disk, vram, tier, kv):
     [
         (32, 20, "balanced", "balanced"),
         (32, 20, "low-ram", "low-ram"),
-        (4, 0, "near-luna", None),
+        (4, 0, "quality", None),
         (4, 0, "balanced", None),
         (32, 20, "unknown", None),
     ],
@@ -63,20 +63,20 @@ def test_requested_tier_is_the_only_candidate(ram, vram, requested, tier):
 def test_auto_picks_the_highest_installed_tier(tmp_path):
     hw = llm.Hardware(32, 50, 20)
     assert llm.select(hw, tmp_path) is None
-    (tmp_path / "gemma-4-e2b-it-iq4_xs-q8_0.gguf").touch()
+    (tmp_path / "gemma-4-e2b-it-iq4_xs.gguf").touch()
     assert llm.select(hw, tmp_path)["tier"] == "low-ram"
-    # Balanced now keeps q8_0 even when more memory is available.
-    shared = tmp_path / "gemma-4-e4b-it-q4_k_m-q8_0.gguf"
+    # Balanced now keeps q4_0 even when more memory is available.
+    shared = tmp_path / "gemma-4-e4b-it-q4_k_m.gguf"
     shared.touch()
     model = llm.select(hw, tmp_path)
-    assert (model["tier"], model["kv_cache"], model["path"]) == ("balanced", "q8_0", shared)
+    assert (model["tier"], model["kv_cache"], model["path"]) == ("balanced", "q4_0", shared)
     high = tmp_path / "gemma-4-e4b-it-q4_k_m-f16.gguf"
     high.touch()
     assert llm.select(hw, tmp_path)["path"] == shared
-    near = tmp_path / "gemma-4-26b-a4b-it-thinking.gguf"
+    near = tmp_path / "gemma-4-26b-a4b-it-thinking-ud-iq2_m.gguf"
     near.touch()
     model = llm.select(hw, tmp_path)
-    assert (model["tier"], model["path"], model["gpu"]) == ("near-luna", near, True)
+    assert (model["tier"], model["path"], model["gpu"]) == ("quality", near, True)
 
 
 def test_probe(monkeypatch, tmp_path):
@@ -142,11 +142,12 @@ with llm.server({}):
             os.close(fd)
 
 
-@pytest.mark.parametrize("ram,budget", [(4, 0), (16, 1536)])
+@pytest.mark.parametrize("ram,budget", [(4, 512), (9, 1024), (16, 1536)])
 def test_reasoning_and_cache(ram, budget):
     model = llm.select(llm.Hardware(ram, 20))
     args = " ".join(llm.command(dict(model, path="local"), "test.sock"))
-    assert "-ctk q8_0 -ctv q8_0 -fa on" in args
+    kv = "q4_0" if ram == 9 else "q8_0"
+    assert f"-ctk {kv} -ctv {kv} -fa on" in args
     backend = llm.Backend("", model)
     backend.request = Mock(return_value={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})
     backend.complete("s", "u", 100)
@@ -154,7 +155,7 @@ def test_reasoning_and_cache(ram, budget):
     assert payload["temperature"] == 0 and payload["max_tokens"] == 100 + budget
     assert "repeat_penalty" not in payload
     if budget:
-        assert "--reasoning on --reasoning-budget 1536 --reasoning-format deepseek" in args
+        assert f"--reasoning on --reasoning-budget {budget} --reasoning-format deepseek" in args
     else:
         assert "--reasoning off --reasoning-budget 0" in args
         assert payload["chat_template_kwargs"] == {"enable_thinking": False}

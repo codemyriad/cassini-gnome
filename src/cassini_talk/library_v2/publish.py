@@ -113,6 +113,7 @@ def _meeting(layout, entry):
         if current["revision"] >= revision and all(current.get(k) == v for k, v in update.items()):
             return
         value = dict(current, **update)
+        library_schema.normalize_title(value)
         value["revision"] = revision if current["revision"] < revision else current["revision"] + 1
         if not library_schema.valid(value):
             raise ValueError("Invalid meeting metadata update")

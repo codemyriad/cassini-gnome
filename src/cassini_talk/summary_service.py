@@ -3,54 +3,57 @@
 
 import errno
 import hashlib
-import json
 import logging
-import os
 from concurrent.futures import CancelledError, ThreadPoolExecutor
+from datetime import UTC, datetime
 from itertools import groupby
 from pathlib import Path
 from threading import Event
+from weakref import WeakValueDictionary
 
 from . import inference_gate, local_llm, summary_models
 
 LOG = logging.getLogger(__name__)
-FIELD = "gnomeLocalSummaryV1"
 PREVIEW = "CASSINI_LOCAL_SUMMARY_DIR"
+_pending_titles = WeakValueDictionary()
 
 
-def speaker_digest(speakers, metadata):
-    value = [[(s.id, s.name, s.background) for s in speakers], metadata.get("speakerMerges")]
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+def cancel_titles(directory):
+    if token := _pending_titles.get(directory):
+        token.set()
 
 
-def projection(metadata, digest, speakers, status):
-    """Project the preview separately from D122's title, automaticTitle and filename."""
-    record = metadata.get(FIELD)
-    if (
-        not os.getenv(PREVIEW)
-        or status != "done"
-        or not digest
-        or not isinstance(record, dict)
-        or record.get("transcriptSha256") != digest
-        or record.get("speakersSha256") != speaker_digest(speakers, metadata)
-    ):
-        return "", ""
-    title = record.get("title")
-    markdown = record.get("markdown")
+def title_allowed(meeting, metadata=None):
+    if metadata is None:
+        metadata = meeting.metadata
     return (
-        title if metadata.get("titleSource") != "user" and isinstance(title, str) and len(title) <= 500 else "",
-        markdown if isinstance(markdown, str) and len(markdown) <= 65536 else "",
+        not meeting.automatic_title
+        and metadata.get("titleSource") != "user"
+        and (metadata.get("title") is None or metadata.get("titleGeneration") in ("instant", "refined"))
     )
 
 
+def projection(metadata, words, speakers, status, embedded):
+    record = metadata.get("summary")
+    if record and status == "done" and words:
+        source = model_input(words, speakers)
+        if source and record["transcriptDigest"] == hashlib.sha256(source.encode()).hexdigest():
+            return record["markdown"]
+    return (embedded.summary_markdown if embedded else None) or ""
+
+
 def transcript_text(meeting):
+    return model_input(meeting.words, meeting.speakers)
+
+
+def model_input(words, speakers):
     from .transcript import display_items, join_display
 
-    names = {s.id: s.name for s in meeting.speakers if not s.background}
+    names = {s.id: s.name for s in speakers if not s.background}
     lines = []
-    for speaker, words in groupby(meeting.words, key=lambda w: w.speaker):
+    for speaker, turn in groupby(words, key=lambda w: w.speaker):
         if speaker in names:
-            body = join_display(display_items(words)).strip()
+            body = join_display(display_items(turn)).strip()
             if body:
                 lines.append(f"{names[speaker]}: {body}".replace("\n", " "))
     return "\n".join(lines)
@@ -75,7 +78,7 @@ def eligible(meeting):
     )
 
 
-def generate(directory, weights, tier, automatic, cancelled, busy, changed, version):
+def generate(directory, weights, tier, automatic, cancelled, busy, changed, version, title_cancel=None):
     from . import local_summary
     from .library_edits import mutation
     from .meeting_store import read_metadata, update_metadata
@@ -87,11 +90,13 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
             raise BlockingIOError
 
     check()
+    if title_cancel is None:
+        title_cancel = Event()
+        _pending_titles[directory] = title_cancel
     meeting = load(directory)
     if not eligible(meeting):
         return "empty"
-    user = meeting.metadata.get("titleSource") == "user"
-    if automatic and user:
+    if automatic and meeting.metadata.get("titleSource") == "user":
         return ""
     source = transcript_text(meeting)
     if not source:
@@ -99,41 +104,68 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
     model, reason, _ = summary_models.inspect_models(weights, tier, version, cancelled)
     if reason:
         return reason
-    digest = meeting.payload_sha256
-    speakers = speaker_digest(meeting.speakers, meeting.metadata)
+    digest = hashlib.sha256(source.encode()).hexdigest()
+    pin = summary_models.PINS.get(model["id"])
+    if pin:
+        revision = pin["source_sha256"]
+    else:
+        # Loose developer weights have no dist manifest. Identify the actual GGUF.
+        sha = hashlib.sha256()
+        with model["path"].open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                check()
+                sha.update(chunk)
+        revision = sha.hexdigest()
+
+    def refine():
+        return title_allowed(meeting) and not title_cancel.is_set()
 
     def publish(event):
         check()
-        # Re-read after each model call. A rename can race either stage, as can
-        # a replacement transcript. Never hold the scanner lock during a write.
-        latest = load(directory)
-        if (
-            not eligible(latest)
-            or latest.payload_sha256 != digest
-            or speaker_digest(latest.speakers, latest.metadata) != speakers
-        ):
-            raise CancelledError
         with mutation(directory):
+            latest = load(directory)
+            if (
+                not eligible(latest)
+                or latest.id != meeting.id
+                or latest.payload_sha256 != meeting.payload_sha256
+                or transcript_text(latest) != source
+            ):
+                raise CancelledError
             current = read_metadata(directory)
             if current["revision"] != latest.metadata.get("revision") or current["transcript"]["status"] != "done":
                 raise CancelledError
-            protected = current["titleSource"] == "user"
-            if "draft" in event and protected:
-                return
-            record = dict(transcriptSha256=digest, speakersSha256=speakers)
-            if latest.local_summary:
-                record.update(current[FIELD])
+            changes = {}
             title = event.get("draft") or event.get("title")
-            if title and not protected:
-                record["title"] = title
+            if (
+                title
+                and refine()
+                and title_allowed(latest)
+                and title_allowed(latest, current)
+                and ("draft" not in event or current["title"] is None)
+            ):
+                changes.update(
+                    title=title,
+                    titleSource="meeting-window",
+                    titleGeneration="instant" if "draft" in event else "refined",
+                )
             if "summary" in event:
-                record.update(markdown=event["summary"], model=model["id"], tier=model["tier"], prompt="strict-v3")
-            update_metadata(directory, before_commit=check, **{FIELD: record})
+                changes["summary"] = dict(
+                    current.get("summary", {}),
+                    markdown=event["summary"],
+                    modelId=f"{model['id']}@{revision}",
+                    promptVersion="strict-v3-act",
+                    generatedAtUtc=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    transcriptDigest=digest,
+                )
+            if not changes:
+                return
+            update_metadata(directory, before_commit=check, **changes)
         changed()
 
     check()
     with inference_gate.embedding_slot(), local_llm.server(model, lambda: cancelled.is_set() or busy()) as backend:
-        result = local_summary.generate(backend, source, publish, draft=automatic)
+        draft = automatic and refine() and meeting.metadata.get("title") is None
+        result = local_summary.generate(backend, source, publish, draft=draft, refine=refine, cli_fallback=False)
     publish(result)
     return ""
 
@@ -141,8 +173,13 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
 class SummaryService:
     """Main-loop owned job registry with one disposable inference slot."""
 
-    def __init__(self, weights, settings, dispatch, changed, busy, version):
+    def __init__(self, weights, settings, dispatch, changed, busy, version, application):
+        self.application = application
         self.version = version
+        self.models = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ct-model")
+        self.downloading = None
+        self.download_error = None
+        self.listeners = set()
         self.download_cancel = Event()
         self.weights = Path(weights)
         self.settings = settings
@@ -158,11 +195,48 @@ class SummaryService:
     def tier(self):
         return self.settings.get_string("summary-tier")
 
+    def snapshot(self):
+        return self.downloading, self.download_error
+
+    def download(self, identifier):
+        if self.closed or self.downloading or not identifier:
+            return
+        self.downloading = identifier
+        self.download_error = None
+        self.download_cancel = Event()
+        future = self.models.submit(
+            summary_models.download, self.weights, self.version, identifier, self.download_cancel
+        )
+        future.add_done_callback(lambda f: self.dispatch(self._download_done, f))
+        self._notify_models()
+
+    def _notify_models(self):
+        for callback in tuple(self.listeners):
+            callback()
+
+    def cancel_download(self):
+        self.download_cancel.set()
+
+    def _download_done(self, future):
+        if self.closed:
+            return
+        self.downloading = None
+        cancelled = self.download_cancel.is_set()
+        self.download_cancel = Event()
+        if not cancelled and (error := future.exception()):
+            self.download_error = summary_models.download_error(error)
+        self.errors.clear()
+        self.changed()
+        self._notify_models()
+
     def start(self, directory, automatic=False):
         if self.closed or directory in self.jobs:
             return
         token = self.jobs[directory] = Event()
         self.errors.pop(directory, None)
+        title_cancel = Event()
+        _pending_titles[directory] = title_cancel
+        self.application.hold()
         future = self.worker.submit(
             generate,
             directory,
@@ -173,14 +247,16 @@ class SummaryService:
             self.busy,
             lambda: self.dispatch(self.changed),
             self.version,
+            title_cancel,
         )
         future.add_done_callback(lambda f: self.dispatch(self._done, directory, f))
         self.changed()
 
     def _done(self, directory, future):
-        token = self.jobs.pop(directory)
         if self.closed:
             return
+        token = self.jobs.pop(directory)
+        self.application.release()
         try:
             reason = future.result()
         except CancelledError:
@@ -189,7 +265,7 @@ class SummaryService:
             reason = "busy"
         except Exception as error:
             LOG.warning("Local summary failed (%s)", type(error).__name__)
-            reason = "memory" if getattr(error, "errno", None) == errno.ENOSPC else "failed"
+            reason = "insufficientDisk" if getattr(error, "errno", None) == errno.ENOSPC else "failed"
         if reason and not token.is_set():
             self.errors[directory] = reason
         self.changed()
@@ -203,11 +279,15 @@ class SummaryService:
         self.download_cancel.set()
         for token in self.jobs.values():
             token.set()
+            self.application.release()
+        self.jobs.clear()
+        self.listeners.clear()
+        self.models.shutdown(wait=False, cancel_futures=True)
         self.worker.shutdown(wait=False, cancel_futures=True)
 
 
 def controls(meeting, running, error):
     if running:
-        return "common.cancel", "running", True
+        return "common.cancel", "generating", True
     action = "summary.regenerate" if meeting.local_summary else "summary.summarize"
     return action, error if eligible(meeting) else "empty", eligible(meeting)

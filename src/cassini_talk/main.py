@@ -216,6 +216,7 @@ class CassiniApplication(Adw.Application):
                 self._summary_changed,
                 lambda: self._quitting or self._transcription_holds or self.live_recording_directories(),
                 self.version,
+                self,
             )
         if LEGACY_CSS:
             # D-1140: GTK 4.14 (Ubuntu 24.04) cannot parse style.css.
@@ -1923,12 +1924,14 @@ class CassiniApplication(Adw.Application):
         if generation != self._transcription_generation:
             return False
         self._transcription_changed()
-        if self._transcription_holds:
+        held = bool(self._transcription_holds)
+        if held:
             self._transcription_holds -= 1
-            self.release()
         if not self._transcription_holds and getattr(self, "summaries", None):
             while self._summary_pending:
                 self.summaries.start(self._summary_pending.pop(), automatic=True)
+        if held:
+            self.release()
         return False
 
     def observe_library(self, snapshot, previous):

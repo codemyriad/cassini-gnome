@@ -25,6 +25,8 @@ MEETING_KEYS = (
     "version",
     "title",
     "titleSource",
+    "titleGeneration",
+    "summary",
     "speakers",
     "speakerMerges",
     "transcript",
@@ -98,6 +100,8 @@ def private_data(meeting, *, origin, automatic_title, tracks=None, base=None):
     `base` is the existing object, whose members this writer does not know are
     carried forward unchanged (format: Extensibility).
     """
+    meeting = dict(meeting)
+    library_schema.normalize_title(meeting, automatic_title)
     if "moments" in meeting:
         # D116: writer form in the file; callers fold the same normalized_changes into meeting.json first.
         meeting = dict(meeting, **moments.normalized_changes(meeting))
@@ -139,8 +143,11 @@ def rebuild(x, notes_owner=None, *, session_exists=True):
     """meeting.json from a file's x (MAPPING.md "Rebuilding meeting.json from a file")."""
     notes = (notes_owner or {}).get("notes") if isinstance(notes_owner, dict) else None
     value = dict(id=x["sessionId"], revision=x["revision"], namePrefix=x["namePrefix"], notes=deepcopy(notes or []))
+    if x["meeting"].keys() & x.get("passthrough", {}).keys():
+        raise ValueError("Duplicate private meeting member")
     value.update(deepcopy(x["meeting"]))
     value.update(deepcopy(x.get("passthrough", {})))
+    library_schema.normalize_title(value, x.get("automaticTitle"))
     if "namePrefixSource" in x:
         value["namePrefixSource"] = x["namePrefixSource"]
     if session_exists:

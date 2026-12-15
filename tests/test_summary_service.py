@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import hashlib
 import json
 from concurrent.futures import CancelledError
 from contextlib import nullcontext
@@ -21,6 +22,8 @@ def ready(tmp_path, monkeypatch):
     monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv(service.PREVIEW, str(tmp_path))
     directory = capture(tmp_path).directory
+    session = directory / "session.json"
+    session.write_text(session.read_text().replace("Capture title", ""))
     write_metadata(directory, transcript=dict(status="done", reference=REFERENCE))
     body = dict(
         format="cassini.words.v1",
@@ -30,6 +33,7 @@ def ready(tmp_path, monkeypatch):
     )
     (directory / "transcript.json").write_text(json.dumps(body))
     fake = Fake("Atlas release timeline", VALID, "Atlas Friday launch schedule")
+    fake.model = dict(fake.model, path=directory / "transcript.json")
     monkeypatch.setattr(service.inference_gate, "embedding_slot", nullcontext)
     monkeypatch.setattr(service.inference_gate, "suspended", lambda: False)
     monkeypatch.setattr(service.local_llm, "server", lambda model, stop: nullcontext(fake))
@@ -49,13 +53,14 @@ def test_progressive_titles_and_reload(ready, monkeypatch):
     assert titles == ["Atlas release timeline", "Atlas Friday launch schedule"]
     meeting = LibraryScanner(directory.parent).scan().meetings[0]
     assert meeting.local_summary == VALID.strip()
-    record = meeting.metadata[service.FIELD]
-    assert record["model"] == fake.model["id"] and record["prompt"] == "strict-v3"
-    assert record["transcriptSha256"] == meeting.payload_sha256
-    assert meeting.metadata["title"] is None and meeting.metadata["titleSource"] == "meeting-window"
+    record = meeting.metadata["summary"]
+    assert record["modelId"] == fake.model["id"] + "@" + hashlib.sha256(fake.model["path"].read_bytes()).hexdigest()
+    assert record["promptVersion"] == "strict-v3-act"
+    assert record["transcriptDigest"] == hashlib.sha256(service.transcript_text(meeting).encode()).hexdigest()
+    assert meeting.metadata["titleGeneration"] == "refined" and meeting.metadata["titleSource"] == "meeting-window"
     assert service.controls(meeting, False, None) == ("summary.regenerate", None, True)
     monkeypatch.delenv(service.PREVIEW)
-    assert not LibraryScanner(directory.parent).scan().meetings[0].local_summary
+    assert LibraryScanner(directory.parent).scan().meetings[0].local_summary == VALID.strip()
 
 
 def test_rename_between_stages(ready):
@@ -68,7 +73,7 @@ def test_rename_between_stages(ready):
     run(directory, rename)
     meeting = service.load(directory)
     assert meeting.title == "My title" and meeting.local_summary == VALID.strip()
-    assert "title" not in meeting.metadata[service.FIELD]
+    assert "titleGeneration" not in meeting.metadata
     run(directory)
     assert len(fake.calls) == 3
 
@@ -78,7 +83,8 @@ def test_cancel_after_draft(ready):
     token = Event()
     with pytest.raises(CancelledError):
         run(directory, token.set, token)
-    assert "markdown" not in read_metadata(directory)[service.FIELD]
+    assert "summary" not in read_metadata(directory)
+    assert read_metadata(directory)["titleGeneration"] == "instant"
 
 
 def test_stale_transcript(ready):
@@ -91,14 +97,14 @@ def test_stale_transcript(ready):
     with pytest.raises(CancelledError):
         run(directory, replace_body)
     current = service.load(directory)
-    assert not current.local_summary and current.title == "Capture title"
+    assert not current.local_summary and current.title == "Atlas release timeline"
 
 
 def test_controls_and_resource_pressure(ready, monkeypatch):
     directory, fake = ready
     meeting = service.load(directory)
     assert service.controls(meeting, False, "missing") == ("summary.summarize", "missing", True)
-    assert service.controls(meeting, True, None) == ("common.cancel", "running", True)
+    assert service.controls(meeting, True, None) == ("common.cancel", "generating", True)
     assert service.controls(replace(meeting, words=()), False, None) == ("summary.summarize", "empty", False)
     monkeypatch.setattr(service.inference_gate, "suspended", lambda: True)
     with pytest.raises(BlockingIOError):
@@ -166,7 +172,9 @@ def test_worker_cancel_and_duplicate_click(ready, monkeypatch):
         raise CancelledError
 
     monkeypatch.setattr(service, "generate", backend)
-    app = service.SummaryService(directory, Mock(), lambda *args: callbacks.put(args), Mock(), lambda: False, "dev")
+    app = service.SummaryService(
+        directory, Mock(), lambda *args: callbacks.put(args), Mock(), lambda: False, "dev", Mock()
+    )
     try:
         app.start(directory)
         app.start(directory)
@@ -178,3 +186,122 @@ def test_worker_cancel_and_duplicate_click(ready, monkeypatch):
         assert not app.jobs and not app.errors
     finally:
         app.close()
+
+
+def test_clear_during_refinement(ready):
+    from cassini_talk.meeting_rename import rename_meeting, renames
+
+    directory, fake = ready
+
+    def clear():
+        if len(fake.calls) == 1:
+            meeting = service.load(directory)
+            assert renames(meeting, meeting.metadata, None)
+            rename_meeting(directory, "  ")
+
+    run(directory, clear)
+    meeting = service.load(directory)
+    assert meeting.title_is_fallback and "titleGeneration" not in meeting.metadata
+    assert meeting.local_summary and len(fake.calls) == 2
+
+
+def test_speaker_rename_only_invalidates_summary(ready):
+    from cassini_talk.speaker_edits import save_speakers
+
+    directory, _ = ready
+    run(directory)
+    save_speakers(directory, {"mic": {"name": "Alice"}})
+    meeting = service.load(directory)
+    assert meeting.title == "Atlas Friday launch schedule"
+    assert not meeting.local_summary
+
+
+@pytest.mark.parametrize("automatic", [True, False])
+@pytest.mark.parametrize("capture_title", [True, False])
+def test_original_name_blocks_both_title_calls(ready, automatic, capture_title):
+    directory, fake = ready
+    if capture_title:
+        path = directory / "session.json"
+        session = json.loads(path.read_text())
+        session["title"] = "Original"
+        path.write_text(json.dumps(session))
+    else:
+        update_metadata(directory, title="Original")
+    fake.responses = iter([VALID])
+    service.generate(directory, directory, "auto", automatic, Event(), lambda: False, lambda: None, "dev")
+    meeting = service.load(directory)
+    assert meeting.title == "Original" and len(fake.calls) == 1
+    assert meeting.local_summary and "titleGeneration" not in meeting.metadata
+
+
+@pytest.mark.parametrize("tier", ["auto", "balanced"])
+def test_installed_model_only_needs_runtime_memory(tmp_path, monkeypatch, tier):
+    models = service.summary_models
+    model = models.local_llm.select(models.local_llm.Hardware(9, 8))
+    monkeypatch.setattr(models.shutil, "which", lambda binary: binary)
+    monkeypatch.setattr(models.local_llm, "probe", lambda path: models.local_llm.Hardware(9, 1))
+    assert models.inspect_models(tmp_path, tier, "dev", Event())[1] == "insufficientDisk"
+    (tmp_path / (model["id"] + ".gguf")).touch()
+    installed, reason, target = models.inspect_models(tmp_path, tier, "dev", Event())
+    assert installed["tier"] == "balanced" and not reason and not target
+    monkeypatch.setattr(models.local_llm, "probe", lambda path: models.local_llm.Hardware(1, 1))
+    assert models.inspect_models(tmp_path, tier, "dev", Event())[1] == "insufficientRam"
+
+
+def test_received_summary_vector(tmp_path):
+    from pathlib import Path
+    from shutil import copyfile
+    from types import SimpleNamespace
+
+    from cassini_talk import portable
+    from cassini_talk.library_v2 import xschema
+
+    vectors = Path(__file__).parents[1] / "ux/library-vectors/round-trip"
+    expected = json.loads((vectors / "received-summary.expected.json").read_text())
+    path = copyfile(vectors / "received-summary.opus", tmp_path / "received.opus")
+    x = portable.read_meeting(str(path)).manifest["x"][xschema.DOMAIN]
+    assert xschema.valid(x) and not xschema.valid(expected["invalidDuplicate"])
+    with pytest.raises(ValueError):
+        xschema.rebuild(expected["invalidDuplicate"])
+    rebuilt = xschema.rebuild(x, session_exists=False)
+    assert (
+        xschema.private_data(rebuilt, origin=x["origin"], automatic_title=x["automaticTitle"], base=x)
+        == expected["currentWriter"]
+    )
+    (meeting,) = LibraryScanner(tmp_path).scan().meetings
+    assert meeting.title == expected["displayTitle"] and not service.title_allowed(meeting)
+    assert service.transcript_text(meeting) == expected["inputTranscript"]
+    assert meeting.local_summary == rebuilt["summary"]["markdown"]
+    public = SimpleNamespace(summary_markdown="Public")
+    assert service.projection(rebuilt, meeting.words, (), "done", public) == "Public"
+    assert service.projection({}, meeting.words, meeting.speakers, "done", public) == "Public"
+
+
+def test_summary_gtk():
+    import os
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    gi = pytest.importorskip("gi")
+    try:
+        gi.require_version("Adw", "1")
+    except ValueError:
+        pytest.skip("Libadwaita is unavailable")
+    if not shutil.which("xvfb-run") or not shutil.which("xauth"):
+        pytest.skip("GTK integration needs Xvfb")
+    root = Path(__file__).parents[1]
+    subprocess.run(
+        ["xvfb-run", "-a", sys.executable, str(root / "tests/ui/summary.py")],
+        env=dict(
+            os.environ,
+            PYTHONPATH=str(root / "src"),
+            GDK_BACKEND="x11",
+            GSK_RENDERER="cairo",
+            GTK_A11Y="none",
+            GSETTINGS_BACKEND="memory",
+        ),
+        check=True,
+        timeout=60,
+    )

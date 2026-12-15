@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "revision": 1,
+  "id": "e708b348-bc7b-470e-a3cd-4021cb5b347b",
+  "title": null,
+  "titleSource": "meeting-window",
+  "notes": [],
+  "speakers": [
+    {
+      "id": "spk-1",
+      "name": "Sam",
+      "provenance": "user",
+      "colourIndex": 0
+    }
+  ],
+  "transcript": {
+    "status": "done",
+    "reference": {
+      "kind": "embedded",
+      "file": "legacy-clip.opus",
+      "transcriptId": "main"
+    },
+    "model": "whistle"
+  },
+  "etaMinutes": null,
+  "error": null,
+  "quoteOverride": null,
+  "received": {
+    "originalName": "legacy-clip.opus",
+    "originalFolderName": "Downloads",
+    "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "importedAtMs": 1795508100000
+  },
+  "namePrefix": "2026-11-24--09.15-",
+  "namePrefixSource": "import-time",
+  "summary": {
+    "markdown": "# Meeting Summary\n## Overview\nSam imported a recording.\n## Key Points\nThe recording date was missing.\n## Decisions\nNone.\n## Action Items\nNone.\n## Open Questions\nNone.\n## Next Step\nNone.",
+    "modelId": "gemma-4-e4b-it-q4_k_m@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "promptVersion": "strict-v3-act",
+    "generatedAtUtc": "2026-12-15T10:20:30Z",
+    "transcriptDigest": "90c61359c0e4dbeea2abe7fd62bf3e5aee4c3ff6b55a110a646efbce5f21dfc5",
+    "futureMeta": {
+      "revision": 2
+    }
+  }
+}

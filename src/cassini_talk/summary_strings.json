@@ -2,48 +2,6 @@
   "note": "D-1492 developer preview only. Replace with shared copy before rollout.",
   "entries": [
     {
-      "id": "summary.summarize",
-      "en": "Summarize",
-      "l10n": {
-        "it": {
-          "text": "Riassumi"
-        },
-        "fr": {
-          "text": "Résumer"
-        },
-        "es": {
-          "text": "Resumir"
-        },
-        "pt-BR": {
-          "text": "Resumir"
-        },
-        "pt-PT": {
-          "text": "Resumir"
-        }
-      }
-    },
-    {
-      "id": "summary.regenerate",
-      "en": "Regenerate",
-      "l10n": {
-        "it": {
-          "text": "Rigenera"
-        },
-        "fr": {
-          "text": "Régénérer"
-        },
-        "es": {
-          "text": "Regenerar"
-        },
-        "pt-BR": {
-          "text": "Gerar novamente"
-        },
-        "pt-PT": {
-          "text": "Gerar novamente"
-        }
-      }
-    },
-    {
       "id": "summary.empty",
       "en": "A transcript is needed.",
       "l10n": {
@@ -107,27 +65,6 @@
       }
     },
     {
-      "id": "summary.memory",
-      "en": "Not enough memory or disk space.",
-      "l10n": {
-        "it": {
-          "text": "Memoria o spazio su disco insufficiente."
-        },
-        "fr": {
-          "text": "Mémoire ou espace disque insuffisant."
-        },
-        "es": {
-          "text": "Memoria o espacio en disco insuficiente."
-        },
-        "pt-BR": {
-          "text": "Memória ou espaço em disco insuficiente."
-        },
-        "pt-PT": {
-          "text": "Memória ou espaço em disco insuficiente."
-        }
-      }
-    },
-    {
       "id": "summary.busy",
       "en": "Resources in use. Try again later.",
       "l10n": {
@@ -166,27 +103,6 @@
         },
         "pt-PT": {
           "text": "Não foi possível criar o resumo."
-        }
-      }
-    },
-    {
-      "id": "summary.running",
-      "en": "Summarizing…",
-      "l10n": {
-        "it": {
-          "text": "Riassunto in corso…"
-        },
-        "fr": {
-          "text": "Résumé en cours…"
-        },
-        "es": {
-          "text": "Resumiendo…"
-        },
-        "pt-BR": {
-          "text": "Resumindo…"
-        },
-        "pt-PT": {
-          "text": "A resumir…"
         }
       }
     },
@@ -275,23 +191,86 @@
       }
     },
     {
-      "id": "summary.model",
-      "en": "Model",
+      "id": "summary.auto",
+      "en": "Automatic",
       "l10n": {
         "it": {
-          "text": "Modello"
+          "text": "Automatico"
         },
         "fr": {
-          "text": "Modèle"
+          "text": "Automatique"
         },
         "es": {
-          "text": "Modelo"
+          "text": "Automático"
         },
         "pt-BR": {
-          "text": "Modelo"
+          "text": "Automático"
         },
         "pt-PT": {
-          "text": "Modelo"
+          "text": "Automático"
+        }
+      }
+    },
+    {
+      "id": "summary.quality",
+      "en": "Quality",
+      "l10n": {
+        "it": {
+          "text": "Qualità"
+        },
+        "fr": {
+          "text": "Qualité"
+        },
+        "es": {
+          "text": "Calidad"
+        },
+        "pt-BR": {
+          "text": "Qualidade"
+        },
+        "pt-PT": {
+          "text": "Qualidade"
+        }
+      }
+    },
+    {
+      "id": "summary.balanced",
+      "en": "Balanced",
+      "l10n": {
+        "it": {
+          "text": "Bilanciato"
+        },
+        "fr": {
+          "text": "Équilibré"
+        },
+        "es": {
+          "text": "Equilibrado"
+        },
+        "pt-BR": {
+          "text": "Equilibrado"
+        },
+        "pt-PT": {
+          "text": "Equilibrado"
+        }
+      }
+    },
+    {
+      "id": "summary.lowRam",
+      "en": "Low memory use",
+      "l10n": {
+        "it": {
+          "text": "Uso ridotto di memoria"
+        },
+        "fr": {
+          "text": "Faible consommation de mémoire"
+        },
+        "es": {
+          "text": "Uso reducido de memoria"
+        },
+        "pt-BR": {
+          "text": "Baixo uso de memória"
+        },
+        "pt-PT": {
+          "text": "Pouca utilização de memória"
         }
       }
     }

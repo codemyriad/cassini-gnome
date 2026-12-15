@@ -177,6 +177,7 @@ def edit_meeting(root, origin, session_id, changes, *, untitled=None):
         changes = dict(changes)
         changes.update(moments.normalized_changes(dict(meeting, **changes)))  # D116 writer form
         updated = dict(meeting, **changes)
+        library_schema.normalize_title(updated, x_old.get("automaticTitle"))
         updated["revision"] = new
         if not library_schema.valid(updated):
             raise ValueError("Invalid meeting metadata update")

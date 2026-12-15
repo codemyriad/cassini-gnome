@@ -31,6 +31,8 @@ X_MEETING_KEYS = {
     "version",
     "title",
     "titleSource",
+    "titleGeneration",
+    "summary",
     "speakers",
     "speakerMerges",
     "transcript",
@@ -864,6 +866,44 @@ def build_all() -> dict[str, bytes]:
         ],
     }
 
+    # D123: an older writer preserves the local summary as an unknown key.
+    original = "Board meeting Q4"
+    transcript = "Sam: Imported without a recording date."
+    received = {
+        **legacy_meeting,
+        "id": "e708b348-bc7b-470e-a3cd-4021cb5b347b",
+        "titleSource": "meeting-window",
+        "title": None,
+        "summary": {
+            "markdown": (
+                "# Meeting Summary\n## Overview\nSam imported a recording."
+                "\n## Key Points\nThe recording date was missing."
+                "\n## Decisions\nNone.\n## Action Items\nNone."
+                "\n## Open Questions\nNone.\n## Next Step\nNone."
+            ),
+            "modelId": "gemma-4-e4b-it-q4_k_m@" + "a" * 64,
+            "promptVersion": "strict-v3-act",
+            "generatedAtUtc": "2026-12-15T10:20:30Z",
+            "transcriptDigest": hashlib.sha256(transcript.encode()).hexdigest(),
+            "futureMeta": {"revision": 2},
+        },
+    }
+    received_opus = build_opus(
+        meeting_json=received, words=legacy_words, manifest_speakers=legacy_manifest_speakers,
+        duration_ms=8000, created_at_utc="2026-11-24T08:15:00Z", date_tag=None,
+        recorded_at_local=None, manifest_started_at=None, automatic_title=original,
+        legacy_passthrough_keys={"summary"},
+    )
+    current = split_meeting_to_x(received, automatic_title=original)
+    received_expected = {
+        "inputTranscript": transcript,
+        "displayTitle": original,
+        "allowedTitleStages": [],
+        "currentWriter": current,
+        "invalidDuplicate": {**current, "passthrough": {"summary": received["summary"]}},
+        "invalidTitleSources": ["default", "auto-instant", "auto-refined"],
+    }
+
     def dump_json(obj: dict) -> bytes:
         return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
@@ -884,6 +924,9 @@ def build_all() -> dict[str, bytes]:
         "marked-moments-passthrough.meeting.json": dump_json(passthrough_meeting),
         "marked-moments-passthrough.opus": passthrough_opus,
         "marked-moments-passthrough.expected.json": dump_json(passthrough_expected),
+        "received-summary.meeting.json": dump_json(received),
+        "received-summary.opus": received_opus,
+        "received-summary.expected.json": dump_json(received_expected),
         "mark-moment.json": dump_json(mark_moment_vector),
     }
 

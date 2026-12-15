@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/codemyriad/cassini-ux",
-  "commit": "692d5b63d3d0b105f27ead6674ea200f6835f216",
+  "commit": "6f78497bbdf3538f98243020ffaf5c3e3ec2316d",
   "paths": {
     "format-vectors.json": "tests/ux/format-vectors.json",
     "states-vectors.json": "tests/ux/states-vectors.json",
@@ -144,15 +144,18 @@
     "interjections/three-host-starts.expected.json": "tests/ux/interjections/three-host-starts.expected.json",
     "interjections/three-host-starts.words.json": "tests/ux/interjections/three-host-starts.words.json",
     "interjections/two-fragment-acknowledgment.expected.json": "tests/ux/interjections/two-fragment-acknowledgment.expected.json",
-    "interjections/two-fragment-acknowledgment.words.json": "tests/ux/interjections/two-fragment-acknowledgment.words.json"
+    "interjections/two-fragment-acknowledgment.words.json": "tests/ux/interjections/two-fragment-acknowledgment.words.json",
+    "library-vectors/round-trip/received-summary.opus": "ux/library-vectors/round-trip/received-summary.opus",
+    "library-vectors/round-trip/received-summary.meeting.json": "ux/library-vectors/round-trip/received-summary.meeting.json",
+    "library-vectors/round-trip/received-summary.expected.json": "ux/library-vectors/round-trip/received-summary.expected.json"
   },
   "sha256": {
     "format-vectors.json": "e418d48c7e551a90756699f42e939c7dd918f444deb302e4410af312afc32279",
     "states-vectors.json": "2b946da58459452cb9fd17cacef58a3f10585a69142796cdd693e2f90fd9f497",
     "LIBRARY-RULES.md": "1525db1ac89d2bf4cbe6ca8c1d2bf8d912bed4011b827ab2bda832c4a18465ea",
     "STATUS-BADGES.md": "4fa63cd92c86fe552dc06f629359c38366176d998df6148dc5f779663db04a07",
-    "HARMONY.md": "69a3ad8978bfc48587be9bfe2885cbd7646c16a9ab9db970475a7de5e93374cd",
-    "meeting.schema.json": "5c926f5ab03c7bfa9a5f007bcb3c305936195dbfa79981a0d20ae606b0c5955b",
+    "HARMONY.md": "d09b11c486001a9d03636caf9dcdedab98f05fcb9424816fddbd9f802df2bb37",
+    "meeting.schema.json": "a3d5df00e2200e44cdaabfb6c7d51589e9ad5f638d40344e3e0a62b9f1dd701a",
     "library-vectors/verify.py": "ea37de66091a5eda85804f7570c3c8554acc990091f582dc72ed9a2a6be57226",
     "library-vectors/README.md": "010610a30ae6604b9030217899288e902319ce55c8ec7cdb62999309d270812e",
     "library-vectors/cases.json": "648f0a7d029a8c779ee048aaeac32de31ce53291ab067fa10b2ee0781d398120",
@@ -181,8 +184,8 @@
     "library-vectors/assets/plain-title.opus": "8d0c09765cb6e6cb6c37b0e9655fbf53e30a3a030ac62e2c12147fd3f078d280",
     "library-vectors/assets/plain-untitled.opus": "6b4d618c42e0b1cc5c8a84fb9e782ebe79bafbe6e23f7b7ff6dfed97a0ee0cc8",
     "library-vectors/assets/build.py": "4fe25ea82f6971f2deae6887d879bfa5e1cdf174a4a2df7cdf934c79cff9c1ad",
-    "strings.json": "05ea3d1974f72105c636789bf2982b3a635aa88dfcb57e9cc26f2921906478e7",
-    "LIBRARY.md": "6cd4063cdd58567c75a4733c8862e9fe0983863df890b86a91e9a9bb17749751",
+    "strings.json": "9ae6ec52033b9d6db98a53cf3f1e8d3b67d35284fbab58c7b495f3150f290fe4",
+    "LIBRARY.md": "3184b4ae1db923b1ee5eb11e55f0d39bf0c982cb19f5a57be2a921b8dfc7b1ec",
     "session-events/session.json": "6bcec60cf4024421b57683d86a44d7ffd92efdc84a3e5b67e24cb09fcfb55723",
     "session-events/expected.json": "905ad1966fa3cac23aa348109d4f694a5606ea685f3a5689cc052cf092a8a920",
     "session-events/make.py": "ae313621bfd29b514de6fe8f6015f09ac279a02dd7f15f79b88da743d0cc8f1e",
@@ -211,7 +214,7 @@
     "dc/dc-quiet-jfk-v1-control.wav": "e31ed958621a39baf1d33dab6d10798695b8319e78fcaa1cb672cdb43c5f7830",
     "library-v2/name-vectors.json": "ea88624249550fabb92a2f5d7b03bfaa6424e8b10a7245431cf3c15da03709ff",
     "library-v2/name-vectors-malformed.json": "5de3b0b1effc01a0bb3cd1c106b88bbee2067373b62628c9c4337bcb47a3f6d9",
-    "library-v2/x-schema.json": "3b177ac0490a857b75dd8bfcb8a13217baf2cf754cbf8560f8fe61309d93418e",
+    "library-v2/x-schema.json": "2c3721dd2ba8dd2ffe2e61e21916f56a85d97d838b195245c2563fc183855de9",
     "library-vectors/outcome-lines.json": "79e7b587b02e0a66800478d16c36a6a4a567ef18998f92545e453824e44f6869",
     "library-vectors/expected/t8-control-others-spoke.json": "28f0a68a6355cbadd8c5252e15eb33ecf86c03bf9640d99336af0fb30f013ed4",
     "library-vectors/expected/t8-others-silent.json": "bc6e0c69dd2abbb8c95fdd2f5631cade47a97141fd335bfd87cad9596c42b007",
@@ -230,10 +233,10 @@
     "library-vectors/expected/d112-unknown-date.json": "d0bad273c9c11a0c22c7eaafebb1b1834e40f2401f9116f778b8230f6638d843",
     "library-vectors/expected/d112-user-set-date.json": "04e170e788924d6de4c1f5f67f333f2cb287841d04fcb5ee9a4ce8f7bce08010",
     "library-vectors/expected/d112-legacy-import-time-date.json": "8eb642521656c28b0ecdd8ad6a08a7e2f7d95f56589f19f8149a623ea79f20a8",
-    "library-vectors/round-trip/README.md": "1688b2cd5732d01377f70a3e72847ad97eb9db3efd8af3418e893a8449a5adf9",
-    "library-vectors/round-trip/SHA256.json": "4152b90fa5e438192fc0de0048039f8e1bca4f529ca350b9a417a837ecb3be5d",
-    "library-vectors/round-trip/build.py": "17a0494df2549a2f33f5a9927870575e1a864d104b9443c0b881a76dded8b0c4",
-    "library-vectors/round-trip/verify.py": "688152b8d8b4eed6aba4f7d71b0497c3d1a144c1d545ea13b012d2f6fb8be7f6",
+    "library-vectors/round-trip/README.md": "5dda8ebc2e54d0f98b7c674de942974963b3b3f4530f4acae0387c0eec77b710",
+    "library-vectors/round-trip/SHA256.json": "3ce99baa63fac20f9b41b897fbb0dc4680b5667476ae89cc91e9e105673b326f",
+    "library-vectors/round-trip/build.py": "09554a392b24e700237cd52d3a2838914137258497f76d9d1906b7d1fdbe3cf5",
+    "library-vectors/round-trip/verify.py": "4e3d34fc9c98cffa9ec44beecb814be21cbf4ab4e290878e63a054c4a84cd55d",
     "library-vectors/round-trip/user-started-at.meeting.json": "86cd6c48a8ba3c27da74462f2ba207a7208f5990be10bfa597f4572ad9d4fa3e",
     "library-vectors/round-trip/user-started-at.opus": "e1e09691c86ac94ef3b954b261e12a0083492adee72836f2604abf363124e72b",
     "library-vectors/round-trip/user-started-at.expected.json": "cf4771ce46eb133914304a944bd329d762a8a0a378845ff79dd770be5f717a56",
@@ -289,7 +292,10 @@
     "interjections/three-host-starts.expected.json": "0f3d37cc578b40db3d516c73dc34a23cc6005e54f536f8819dbffc065a927ca9",
     "interjections/three-host-starts.words.json": "a45f107e35d9403c23f0c25781bc96002f37f6c49c248e33b24b130583eaa356",
     "interjections/two-fragment-acknowledgment.expected.json": "8a0dc18486c5ace30bea0b07be826f8660567d9b10a44c59a5319b7ba4c7b07d",
-    "interjections/two-fragment-acknowledgment.words.json": "99d9cbe40ad5e8c9e5a4ae549369e3c4babc39ff4deec4194b4f1baab0716a09"
+    "interjections/two-fragment-acknowledgment.words.json": "99d9cbe40ad5e8c9e5a4ae549369e3c4babc39ff4deec4194b4f1baab0716a09",
+    "library-vectors/round-trip/received-summary.opus": "14f09f6ac4bed6aa0c08bd61f4f56608175bbe28753a7a6b67b9436a5d58984f",
+    "library-vectors/round-trip/received-summary.meeting.json": "51998dc3fd004853ca6672681dd0009c8c18c5cea95fe310212e99bef0a71049",
+    "library-vectors/round-trip/received-summary.expected.json": "49b7ae4d08375ab5823f9097fc6a515e43a415507a8bf28fe9d852f45073ff96"
   },
   "sourcePaths": {
     "LIBRARY-RULES.md": "contract/LIBRARY-RULES.md",
@@ -434,6 +440,9 @@
     "interjections/three-host-starts.expected.json": "vectors/interjections/three-host-starts.expected.json",
     "interjections/three-host-starts.words.json": "vectors/interjections/three-host-starts.words.json",
     "interjections/two-fragment-acknowledgment.expected.json": "vectors/interjections/two-fragment-acknowledgment.expected.json",
-    "interjections/two-fragment-acknowledgment.words.json": "vectors/interjections/two-fragment-acknowledgment.words.json"
+    "interjections/two-fragment-acknowledgment.words.json": "vectors/interjections/two-fragment-acknowledgment.words.json",
+    "library-vectors/round-trip/received-summary.opus": "vectors/library-vectors/round-trip/received-summary.opus",
+    "library-vectors/round-trip/received-summary.meeting.json": "vectors/library-vectors/round-trip/received-summary.meeting.json",
+    "library-vectors/round-trip/received-summary.expected.json": "vectors/library-vectors/round-trip/received-summary.expected.json"
   }
 }

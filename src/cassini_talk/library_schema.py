@@ -39,6 +39,12 @@ KEYWORDS = ANNOTATIONS | {
 UUID_PATTERN = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\Z")
 
 
+def normalize_title(value, automatic=None):
+    """D123. Discard obsolete stage markers left by older writers."""
+    if automatic or not value.get("title") or value.get("titleSource") == "user":
+        value.pop("titleGeneration", None)
+
+
 def valid(value, schema=SCHEMA):
     if set(schema) - KEYWORDS:
         raise ValueError("unsupported-schema-keyword")
