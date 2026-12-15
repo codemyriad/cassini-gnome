@@ -1140,7 +1140,9 @@ def test_stopping_a_saving_fallback_again_never_cancels_the_next_calls_start(ser
         after = [c for c in commands[commands.index(start) + 1 :] if c["action"] == "stop"]
         assert after == [], "a repeated Stop of the saving recording reached the browser"
         assert not second.finished and service.policy.recording(key)["callId"] == "call-2"
-        assert recording(service, 4)["path"] != path
+        # The registry can expose the capture before its status row is ready.
+        row = wait_for(lambda: recording(service, 4), message="call 2's recording status")
+        assert row["path"] != path
     finally:
         release.set()
         for finish in finishes:

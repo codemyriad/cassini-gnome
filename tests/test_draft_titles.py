@@ -89,6 +89,8 @@ def test_topic_title_needs_no_model(untitled, monkeypatch, spoken, expected):
 
 @pytest.mark.parametrize("spoken", ["Yeah okay thanks, see you, see you, bye bye.", GERMAN])
 def test_no_topic_uses_the_recording_date(untitled, spoken):
+    if spoken == GERMAN:
+        pytest.importorskip("numpy")  # Only the offline language classifier needs NumPy.
     directory = untitled(spoken, startedAt="2026-03-02T23:30:00-05:00", startedAtSource="user")
     assert draft(directory)
     assert read_metadata(directory)["title"] == "2026-03-02"
@@ -266,9 +268,13 @@ def test_topics_divide_at_filler_turns_and_punctuation():
     assert topics(["solar panel, panel repair, roof access"] * 2) == ["solar panel", "roof access"]
 
 
-def test_unfiltered_language_is_recognised():
+def test_supported_and_short_transcripts_allow_topics():
     assert filtered_language([ENGLISH]) and filtered_language([ITALIAN]) and filtered_language([ENGLISH, ITALIAN])
     assert filtered_language(["Solar"])
+
+
+def test_unfiltered_language_is_recognised():
+    pytest.importorskip("numpy")
     assert not filtered_language([GERMAN])
 
 
