@@ -307,6 +307,12 @@ class PublishedIndex:
         started_at_user = user_start(metadata)
         preview_key = "v2:" + "/".join(identity)
         speakers = _speakers(words, metadata.get("speakers", []), embedded, stored_labels=True, raw_words=raw_words)
+        from .summary_service import projection
+
+        digest = (
+            portable.transcript_digest(embedded, embedded.default_transcript_id) if transcript != "damaged" else None
+        )
+        generated, markdown = projection(metadata, digest, speakers, transcript)
         names = {speaker.id: speaker.name for speaker in speakers}
         preview = self.scanner._preview(preview_key, words, gaps, names)
         lifecycle = activity.get(identifier, "saved") if origin == "Recording" else "saved"
@@ -318,8 +324,9 @@ class PublishedIndex:
                 id=identifier,
                 directory=directory,
                 collection_key=key,
-                title=title or text("library.untitled"),
-                title_is_fallback=not title,
+                title=generated or title or text("library.untitled"),
+                local_summary=markdown,
+                title_is_fallback=not (generated or title),
                 started_at_ms=milliseconds(started_at_user)
                 if started_at_user is not None
                 else embedded.recorded_at_ms
@@ -336,9 +343,7 @@ class PublishedIndex:
                 error=error,
                 words=tuple(words),
                 source_words=raw_words,
-                payload_sha256=portable.transcript_digest(embedded, embedded.default_transcript_id)
-                if transcript != "damaged"
-                else None,
+                payload_sha256=digest,
                 speakers=speakers,
                 preview_turns=preview,
                 turns=self.scanner._preview_cache.get(preview_key, (None, None, ()))[2],

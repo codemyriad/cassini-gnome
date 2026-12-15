@@ -84,10 +84,14 @@ def test_done_empty_transcript_can_be_written_again_through_the_normal_queue(tmp
             )
             return dict(diagnostics=[])
 
-    queue = TranscriptionQueue(lambda _: None, completed, client_factory=Client, bundle=tmp_path)
+    summaries = []
+    queue = TranscriptionQueue(
+        lambda _: None, completed, client_factory=Client, bundle=tmp_path, transcribed=summaries.append
+    )
     try:
         assert queue.enqueue(session.directory)
         completed.wait(1)
+        assert summaries == [session.directory]
         updated = LibraryScanner(tmp_path).scan().meetings[0]
         assert updated.transcript == "done" and [w.text for w in updated.words] == ["Recovered"]
         assert not updated.no_speech and not updated.can_write_down

@@ -1,0 +1,299 @@
+{
+  "note": "D-1492 developer preview only. Replace with shared copy before rollout.",
+  "entries": [
+    {
+      "id": "summary.summarize",
+      "en": "Summarize",
+      "l10n": {
+        "it": {
+          "text": "Riassumi"
+        },
+        "fr": {
+          "text": "Résumer"
+        },
+        "es": {
+          "text": "Resumir"
+        },
+        "pt-BR": {
+          "text": "Resumir"
+        },
+        "pt-PT": {
+          "text": "Resumir"
+        }
+      }
+    },
+    {
+      "id": "summary.regenerate",
+      "en": "Regenerate",
+      "l10n": {
+        "it": {
+          "text": "Rigenera"
+        },
+        "fr": {
+          "text": "Régénérer"
+        },
+        "es": {
+          "text": "Regenerar"
+        },
+        "pt-BR": {
+          "text": "Gerar novamente"
+        },
+        "pt-PT": {
+          "text": "Gerar novamente"
+        }
+      }
+    },
+    {
+      "id": "summary.empty",
+      "en": "A transcript is needed.",
+      "l10n": {
+        "it": {
+          "text": "Serve una trascrizione."
+        },
+        "fr": {
+          "text": "Une transcription est nécessaire."
+        },
+        "es": {
+          "text": "Se necesita una transcripción."
+        },
+        "pt-BR": {
+          "text": "É preciso ter uma transcrição."
+        },
+        "pt-PT": {
+          "text": "É necessária uma transcrição."
+        }
+      }
+    },
+    {
+      "id": "summary.missing",
+      "en": "No compatible model installed.",
+      "l10n": {
+        "it": {
+          "text": "Nessun modello compatibile installato."
+        },
+        "fr": {
+          "text": "Aucun modèle compatible installé."
+        },
+        "es": {
+          "text": "No hay ningún modelo compatible instalado."
+        },
+        "pt-BR": {
+          "text": "Nenhum modelo compatível instalado."
+        },
+        "pt-PT": {
+          "text": "Nenhum modelo compatível instalado."
+        }
+      }
+    },
+    {
+      "id": "summary.server",
+      "en": "llama-server is unavailable.",
+      "l10n": {
+        "it": {
+          "text": "llama-server non disponibile."
+        },
+        "fr": {
+          "text": "llama-server indisponible."
+        },
+        "es": {
+          "text": "llama-server no está disponible."
+        },
+        "pt-BR": {
+          "text": "llama-server indisponível."
+        },
+        "pt-PT": {
+          "text": "llama-server indisponível."
+        }
+      }
+    },
+    {
+      "id": "summary.memory",
+      "en": "Not enough memory or disk space.",
+      "l10n": {
+        "it": {
+          "text": "Memoria o spazio su disco insufficiente."
+        },
+        "fr": {
+          "text": "Mémoire ou espace disque insuffisant."
+        },
+        "es": {
+          "text": "Memoria o espacio en disco insuficiente."
+        },
+        "pt-BR": {
+          "text": "Memória ou espaço em disco insuficiente."
+        },
+        "pt-PT": {
+          "text": "Memória ou espaço em disco insuficiente."
+        }
+      }
+    },
+    {
+      "id": "summary.busy",
+      "en": "Resources in use. Try again later.",
+      "l10n": {
+        "it": {
+          "text": "Risorse in uso. Riprova più tardi."
+        },
+        "fr": {
+          "text": "Ressources occupées. Réessayez plus tard."
+        },
+        "es": {
+          "text": "Recursos en uso. Inténtalo más tarde."
+        },
+        "pt-BR": {
+          "text": "Recursos em uso. Tente mais tarde."
+        },
+        "pt-PT": {
+          "text": "Recursos em uso. Tente mais tarde."
+        }
+      }
+    },
+    {
+      "id": "summary.failed",
+      "en": "Couldn’t create the summary.",
+      "l10n": {
+        "it": {
+          "text": "Impossibile creare il riassunto."
+        },
+        "fr": {
+          "text": "Impossible de créer le résumé."
+        },
+        "es": {
+          "text": "No se pudo crear el resumen."
+        },
+        "pt-BR": {
+          "text": "Não foi possível criar o resumo."
+        },
+        "pt-PT": {
+          "text": "Não foi possível criar o resumo."
+        }
+      }
+    },
+    {
+      "id": "summary.running",
+      "en": "Summarizing…",
+      "l10n": {
+        "it": {
+          "text": "Riassunto in corso…"
+        },
+        "fr": {
+          "text": "Résumé en cours…"
+        },
+        "es": {
+          "text": "Resumiendo…"
+        },
+        "pt-BR": {
+          "text": "Resumindo…"
+        },
+        "pt-PT": {
+          "text": "A resumir…"
+        }
+      }
+    },
+    {
+      "id": "summary.unpublished",
+      "en": "Verified downloads are not available yet.",
+      "l10n": {
+        "it": {
+          "text": "Download verificati non ancora disponibili."
+        },
+        "fr": {
+          "text": "Les téléchargements vérifiés ne sont pas encore disponibles."
+        },
+        "es": {
+          "text": "Las descargas verificadas aún no están disponibles."
+        },
+        "pt-BR": {
+          "text": "Downloads verificados ainda não disponíveis."
+        },
+        "pt-PT": {
+          "text": "Transferências verificadas ainda indisponíveis."
+        }
+      }
+    },
+    {
+      "id": "summary.timeout",
+      "en": "The download timed out.",
+      "l10n": {
+        "it": {
+          "text": "Tempo per il download scaduto."
+        },
+        "fr": {
+          "text": "Le téléchargement a expiré."
+        },
+        "es": {
+          "text": "Se agotó el tiempo de descarga."
+        },
+        "pt-BR": {
+          "text": "Tempo de download esgotado."
+        },
+        "pt-PT": {
+          "text": "A transferência excedeu o tempo limite."
+        }
+      }
+    },
+    {
+      "id": "summary.offline",
+      "en": "No connection.",
+      "l10n": {
+        "it": {
+          "text": "Nessuna connessione."
+        },
+        "fr": {
+          "text": "Aucune connexion."
+        },
+        "es": {
+          "text": "Sin conexión."
+        },
+        "pt-BR": {
+          "text": "Sem conexão."
+        },
+        "pt-PT": {
+          "text": "Sem ligação."
+        }
+      }
+    },
+    {
+      "id": "summary.downloadFailed",
+      "en": "Download failed.",
+      "l10n": {
+        "it": {
+          "text": "Download non riuscito."
+        },
+        "fr": {
+          "text": "Échec du téléchargement."
+        },
+        "es": {
+          "text": "Error de descarga."
+        },
+        "pt-BR": {
+          "text": "Falha no download."
+        },
+        "pt-PT": {
+          "text": "Falha na transferência."
+        }
+      }
+    },
+    {
+      "id": "summary.model",
+      "en": "Model",
+      "l10n": {
+        "it": {
+          "text": "Modello"
+        },
+        "fr": {
+          "text": "Modèle"
+        },
+        "es": {
+          "text": "Modelo"
+        },
+        "pt-BR": {
+          "text": "Modelo"
+        },
+        "pt-PT": {
+          "text": "Modelo"
+        }
+      }
+    }
+  ]
+}

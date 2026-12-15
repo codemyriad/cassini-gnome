@@ -772,3 +772,45 @@ def test_external_open_keeps_stored_numbered_label_and_share_keeps_stored_quotes
         '"intentional"',
         'orphan"',
     ]
+
+
+def test_summary_survives_file_only_rebuild_without_replacing_title_or_audio(published, monkeypatch):
+    from contextlib import nullcontext
+
+    from test_local_summary import VALID, Fake
+
+    from cassini_talk import local_summary
+    from cassini_talk import summary_service as service
+
+    root, _, directory, original = published
+    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv(service.PREVIEW, str(root))
+    digest = audio_digest(original)
+    body = dict(
+        format=portable.WORDS_FORMAT,
+        language="en",
+        items=[dict(speaker="mic", startMs=0, endMs=60, text="Atlas launches Friday.")],
+    )
+    with transaction(directory):
+        commit_metadata(
+            directory,
+            meeting_store.read_metadata(directory),
+            dict(transcript=dict(status="done", reference=None)),
+            words=body,
+        )
+    fake = Fake("Atlas release timeline", VALID, "Atlas Friday launch schedule")
+    monkeypatch.setattr(service.inference_gate, "embedding_slot", nullcontext)
+    monkeypatch.setattr(service.inference_gate, "suspended", lambda: False)
+    monkeypatch.setattr(service.local_llm, "server", lambda model, stop: nullcontext(fake))
+    monkeypatch.setattr(service.summary_models, "inspect_models", lambda *args: (fake.model, "", None))
+    monkeypatch.setattr(local_summary, "language", lambda _: "en")
+    assert not service.generate(directory, root, "auto", True, threading.Event(), lambda: False, lambda: None, "dev")
+    assert audio_digest(original) == digest
+    embedded = portable.read_meeting(str(original))
+    ours = embedded.manifest["x"][xschema.DOMAIN]
+    assert ours["passthrough"][service.FIELD] == meeting_store.read_metadata(directory)[service.FIELD]
+    (directory / "meeting.json").unlink()
+    (meeting,) = LibraryScanner(root).scan().meetings
+    assert meeting.local_summary == VALID.strip()
+    assert meeting.title == "Atlas Friday launch schedule"
+    assert meeting.title != embedded.manifest["meeting"]["title"]

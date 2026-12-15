@@ -184,7 +184,8 @@ def server(model, interrupted_by=lambda: False):
         address = directory + "/summary.sock"
         process = subprocess.Popen(
             [sys.executable, "-I", "-S", "-c", _BIND_PARENT, str(os.getpid()), *command(model, address)],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
         done = threading.Event()
         interrupted = threading.Event()

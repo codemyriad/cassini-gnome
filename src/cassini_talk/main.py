@@ -80,6 +80,8 @@ class CassiniApplication(Adw.Application):
         self._startup_fallback_source = 0
         self._startup_paint_connection = None
         self.transcriber = None
+        self.summaries = None
+        self._summary_pending = set()
         self.library_recovery = None
         self.speech_models = None
         self.embedding_models = None
@@ -204,6 +206,17 @@ class CassiniApplication(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        if weights := os.getenv("CASSINI_LOCAL_SUMMARY_DIR"):
+            from .summary_service import SummaryService
+
+            self.summaries = SummaryService(
+                weights,
+                Gio.Settings.new(self.settings_schema),
+                GLib.idle_add,
+                self._summary_changed,
+                lambda: self._quitting or self._transcription_holds or self.live_recording_directories(),
+                self.version,
+            )
         if LEGACY_CSS:
             # D-1140: GTK 4.14 (Ubuntu 24.04) cannot parse style.css.
             self._legacy_style = LegacyStyle(RESOURCE)
@@ -1544,6 +1557,9 @@ class CassiniApplication(Adw.Application):
                 voice_store=self.voice_store,
                 recordings=self.live_recording_directories,
                 completed=lambda model: GLib.idle_add(self._model_completed, model),
+                transcribed=lambda path: (
+                    GLib.idle_add(self._queue_summary, generation, path) if getattr(self, "summaries", None) else None
+                ),
                 progress_changed=progress_changed,
                 mode=self._effective_transcription_mode(),
                 resource_gate=LiveTranscriptionGate(),
@@ -1890,6 +1906,19 @@ class CassiniApplication(Adw.Application):
                 window.monitor.refresh()
         return False
 
+    def _queue_summary(self, generation, path):
+        if generation == self._transcription_generation and not self._quitting:
+            self._summary_pending.add(path)
+
+    def _summary_changed(self):
+        if not self._quitting:
+            for window in self.get_windows():
+                page = getattr(window, "meeting_page", None)
+                if page and page.summary_panel:
+                    page.summary_panel.refresh()
+                if hasattr(window, "monitor"):
+                    window.monitor.refresh()
+
     def _transcription_finished(self, generation):
         if generation != self._transcription_generation:
             return False
@@ -1897,6 +1926,9 @@ class CassiniApplication(Adw.Application):
         if self._transcription_holds:
             self._transcription_holds -= 1
             self.release()
+        if not self._transcription_holds and getattr(self, "summaries", None):
+            while self._summary_pending:
+                self.summaries.start(self._summary_pending.pop(), automatic=True)
         return False
 
     def observe_library(self, snapshot, previous):
@@ -2112,6 +2144,8 @@ class CassiniApplication(Adw.Application):
 
     def begin_exit(self):
         self._quitting = self._exit_begun = True
+        if getattr(self, "summaries", None):
+            self.summaries.close()
         CassiniApplication._clear_startup_hooks(self)
         if self.sound_check:
             self.sound_check.shutdown()

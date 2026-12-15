@@ -511,6 +511,12 @@ class MeetingPage(Adw.NavigationPage):
         )
         self.full_header.append(self.stopped_line)
         outer.append(self.full_header)
+        self.summary_panel = None
+        if service := getattr(window.get_application(), "summaries", None):
+            from .summary_widgets import SummaryPanel
+
+            self.summary_panel = SummaryPanel(self, service)
+            outer.append(self.summary_panel)
 
         self.stop_transcription_button = None
         self.reading_surface = box(vexpand=True, hexpand=True, css_classes=["meeting-reading-surface"])
@@ -2007,6 +2013,8 @@ class MeetingPage(Adw.NavigationPage):
         self._updating_transcript = True
         self._updating_rows = True
         self.meeting = meeting
+        if getattr(self, "summary_panel", None):
+            self.summary_panel.refresh()
         self._queue_voice_question()
         self._sync_back_button()
         is_transcribing = meeting.transcript in ("queued", "running")

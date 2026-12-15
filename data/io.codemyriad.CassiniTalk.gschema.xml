@@ -1,6 +1,16 @@
 <?xml version='1.0' encoding='utf-8'?>
 <schemalist gettext-domain="cassini-talk">
   <schema id="io.codemyriad.CassiniTalk" path="/io/codemyriad/CassiniTalk/">
+    <key name="summary-tier" type="s">
+      <default>'auto'</default>
+      <choices>
+        <choice value="auto" />
+        <choice value="low-ram" />
+        <choice value="balanced" />
+        <choice value="near-luna" />
+      </choices>
+      <summary>Local summary model preference</summary>
+    </key>
     <key name="speech-model" type="s">
       <default>'whistle'</default>
       <choices>
