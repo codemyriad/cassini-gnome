@@ -36,6 +36,13 @@ jobs:
       - name: Validate POT generation
         run: |
           meson compile -C _build-core cassini-talk-pot
+      - name: Test patched Cohere tokenizer without model weights
+        run: |
+          build-aux/ci/apt-install-bounded.sh --no-install-recommends cmake g++
+          git clone --depth 1 --branch v0.6.0 https://github.com/handy-computer/transcribe.cpp.git native
+          test "$(git -C native rev-parse HEAD)" = fcdf11ce393741db1bf7a84c9d3b6d74c6684866
+          git -C native apply "$PWD/build-aux/transcribe-auto-cjk.patch"
+          bash build-aux/check-auto-cjk.sh native
       - uses: actions/upload-artifact@v7
         if: ${{ failure() || (github.event_name != 'pull_request' && always()) }}
         with:

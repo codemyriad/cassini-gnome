@@ -46,7 +46,9 @@ def runtime_identity(runtime=None):
     """Deterministic SHA-256 identity of the loaded libtranscribe.so for recognition cache."""
     lib = library_path(runtime)
     try:
-        with regular_input(lib) as stream:
+        # CMake installs libtranscribe.so as a link to the versioned binary.
+        # Hash that target even when a patch keeps the same ABI and upstream pin.
+        with regular_input(lib.resolve(strict=True)) as stream:
             return hashlib.file_digest(stream, "sha256").hexdigest()
     except (OSError, ValueError):
         return f"transcribe.cpp-{TRANSCRIBE_CPP_VERSION}-{TRANSCRIBE_CPP_COMMIT[:12]}"

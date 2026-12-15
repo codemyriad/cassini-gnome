@@ -1,0 +1,87 @@
+diff --git a/src/arch/cohere_v2/text.cpp b/src/arch/cohere_v2/text.cpp
+index 9aa13ea..6bb4f71 100644
+--- a/src/arch/cohere_v2/text.cpp
++++ b/src/arch/cohere_v2/text.cpp
+@@ -1109,5 +1109,22 @@ void TextProcessor::map_to_ctc_labels(const std::string &    text,
+     }
+-    for (const auto & g : groups) {
++    // major_class only exposes P. These are Unicode Ps and Pi, in code point order.
++    auto opens = [](uint32_t cp) {
++        static constexpr uint32_t marks[] = {
++            0x28, 0x5B, 0x7B, 0xAB, 0xF3A, 0xF3C, 0x169B, 0x2018, 0x201A, 0x201B,
++            0x201C, 0x201E, 0x201F, 0x2039, 0x2045, 0x207D, 0x208D, 0x2308, 0x230A, 0x2329,
++            0x2768, 0x276A, 0x276C, 0x276E, 0x2770, 0x2772, 0x2774, 0x27C5, 0x27E6, 0x27E8,
++            0x27EA, 0x27EC, 0x27EE, 0x2983, 0x2985, 0x2987, 0x2989, 0x298B, 0x298D, 0x298F,
++            0x2991, 0x2993, 0x2995, 0x2997, 0x29D8, 0x29DA, 0x29FC, 0x2E02, 0x2E04, 0x2E09,
++            0x2E0C, 0x2E1C, 0x2E20, 0x2E22, 0x2E24, 0x2E26, 0x2E28, 0x2E42, 0x2E55, 0x2E57,
++            0x2E59, 0x2E5B, 0x3008, 0x300A, 0x300C, 0x300E, 0x3010, 0x3014, 0x3016, 0x3018,
++            0x301A, 0x301D, 0xFD3F, 0xFE17, 0xFE35, 0xFE37, 0xFE39, 0xFE3B, 0xFE3D, 0xFE3F,
++            0xFE41, 0xFE43, 0xFE47, 0xFE59, 0xFE5B, 0xFE5D, 0xFF08, 0xFF3B, 0xFF5B, 0xFF5F,
++            0xFF62,
++        };
++        return std::binary_search(std::begin(marks), std::end(marks), cp);
++    };
++    bool double_open = false, single_open = false;
++    auto append_word = [&](std::string value) {
+         CtcWord w;
+-        w.text                 = tokens_to_string(g.data(), g.size());
++        w.text                 = std::move(value);
+         const std::string norm = normalize_ctc_text(w.text, true, language);
+@@ -1124,2 +1141,48 @@ void TextProcessor::map_to_ctc_labels(const std::string &    text,
+         words.push_back(std::move(w));
++    };
++    for (const auto & g : groups) {
++        std::string value = tokens_to_string(g.data(), g.size());
++        if (language != "auto") {
++            append_word(std::move(value));
++            continue;
++        }
++        // Split decoded groups, never byte-fallback pieces. Keep Latin subwords
++        // together and punctuation attached: align_row skips unlabelled words.
++        const size_t first = words.size();
++        size_t begin = 0, opening = std::string::npos;
++        bool have_letter = false, previous_cjk = false;
++        for (size_t i = 0; i < value.size();) {
++            const size_t at = i;
++            const uint32_t cp = utf8_next(value.data(), value.size(), i);
++            const char category = major_class(cp);
++            if (category != 'L' && category != 'N') {
++                bool opener = opens(cp);
++                if (cp == '"' || cp == 0x27) {
++                    bool & quoted = cp == '"' ? double_open : single_open;
++                    quoted = !quoted;
++                    opener = quoted;
++                }
++                if (opener && opening == std::string::npos) {
++                    opening = at;
++                }
++                continue;
++            }
++            const bool cjk = is_cjk_or_kana(cp) || (0x3005 <= cp && cp <= 0x3007);
++            if (have_letter && (cjk || previous_cjk)) {
++                const size_t end = opening == std::string::npos ? at : opening;
++                append_word(value.substr(begin, end - begin));
++                begin = end;
++            }
++            opening = std::string::npos;
++            have_letter = true;
++            previous_cjk = cjk;
++        }
++        append_word(value.substr(begin));
++        // align_row skips empty labels. If any split lost its labels, align
++        // the original group as one unit instead of losing transcript text.
++        if (words.size() > first + 1 &&
++            std::any_of(words.begin() + first, words.end(), [](const CtcWord & w) { return w.labels.empty(); })) {
++            words.resize(first);
++            append_word(std::move(value));
++        }
+     }
+diff --git a/src/transcribe.cpp b/src/transcribe.cpp
+index 4056786..6cb9ff5 100644
+--- a/src/transcribe.cpp
++++ b/src/transcribe.cpp
+@@ -140,3 +140,3 @@ extern "C" const char * transcribe_version(void) {
+ extern "C" const char * transcribe_version_commit(void) {
+-    return TRANSCRIBE_COMMIT;
++    return TRANSCRIBE_COMMIT "+cassini-cjk1";
+ }

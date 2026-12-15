@@ -10,7 +10,7 @@ from .i18n import language, using_language
 from .meeting_text import reading_turns
 from .portable import Word
 from .strings import text
-from .transcript import row_text, speaker_list
+from .transcript import item_space, join_display, row_text, speaker_list
 
 BANDS = ((4000, 12000, 16000), (6000, 12000, 20000), (8000, 16000, 32000), (12000, 20000, 48000), (20000, 24000, 64000))
 
@@ -227,17 +227,18 @@ def cues(value):
                 shown = _plain(shown or "")
                 if not shown:
                     continue
+                gap = len(item_space(current["words"][-1], shown)) if current else 0
                 if (
                     current is None
                     or word.end_ms - current["start"] > CUE_MAX_MS
                     or word.start_ms - previous_end >= CUE_PAUSE_MS
-                    or current["length"] + 1 + len(shown) > 2 * CUE_LINE
+                    or current["length"] + gap + len(shown) > 2 * CUE_LINE
                 ):
                     current = dict(speaker=speaker, label=label, start=word.start_ms, end=word.end_ms, words=[])
                     current["length"] = prefix + len(shown)
                     turn.append(current)
                 else:
-                    current["length"] += 1 + len(shown)
+                    current["length"] += gap + len(shown)
                 current["words"].append(shown)
                 current["end"] = max(current["end"], word.end_ms)
                 previous_end = word.end_ms
@@ -276,7 +277,7 @@ def cues(value):
             draft["label"],
             draft["start"],
             end,
-            _cue_lines(prefix + " ".join(draft["words"]), len(prefix)),
+            _cue_lines(prefix + join_display(draft["words"]), len(prefix)),
             len(prefix),
         )
     return result

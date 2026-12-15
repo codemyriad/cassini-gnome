@@ -44,6 +44,7 @@ def normalize_language(language):
 def _configure_api(api):
     signatures = {
         "transcribe_version": ([], C.c_char_p),
+        "transcribe_version_commit": ([], C.c_char_p),
         "transcribe_status_string": ([C.c_int], C.c_char_p),
         "transcribe_abi_struct_size": ([C.c_int], C.c_size_t),
         "transcribe_model_load_params_init": ([C.POINTER(TranscribeModelLoadParams)], None),
@@ -119,6 +120,7 @@ class CohereTranscribe:
         else:
             self.api = api
         raw_version = self.api.transcribe_version()
+        self.auto_cjk = self.api.transcribe_version_commit().endswith(b"+cassini-cjk1")
         self.version = (
             raw_version.decode("utf-8", errors="replace")
             if isinstance(raw_version, bytes)
