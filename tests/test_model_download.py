@@ -735,11 +735,24 @@ def test_title_only_install_is_explicit_verified_and_removable(remote, tmp_path,
         return models.download(client.root, "dev", identifier, args[-1])
 
     assert models.title_status(*args).reason == "titles.ram"
-    install()
+    with pytest.raises(models.TitleUnavailable, match="titles.ram"):
+        install()
     monkeypatch.setattr(models.local_llm, "available_ram", lambda: 2)
     client.disk_usage = lambda _: SimpleNamespace(total=10**10, free=2**30)
     assert models.title_status(*args).reason == "titles.disk"
-    install()
+    with pytest.raises(models.TitleUnavailable, match="titles.disk"):
+        install()
+    plan = models.title_plan(client, args[-1])
+    partial = client.root / ".downloads" / identifier / REVISION / (pin["artifactSHA256"] + ".part")
+    partial.parent.mkdir(parents=True)
+    partial.write_bytes(remote.compressed[:10])
+    partial.with_suffix(".json").write_text(
+        json.dumps(dict(url=pin["url"], sha256=pin["artifactSHA256"], etag='"test"'))
+    )
+    client.disk_usage = lambda _: SimpleNamespace(total=10**10, free=plan.reserve_bytes + plan.required_bytes - 10)
+    assert not models.title_status(*args).reason
+    partial.unlink()
+    assert models.title_status(*args).reason == "titles.disk"
     client.disk_usage = lambda _: SimpleNamespace(total=10**10, free=10**10)
     assert not models.title_status(*args).present
     assert not remote.requests

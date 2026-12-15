@@ -200,7 +200,7 @@ def title_group(service, ask_remove):
             status = future.result()
             present = status.present
             reason = status.reason
-            if error:
+            if error and (present or not reason):
                 reason = "titles.disk" if error == "insufficientDisk" else error if "." in error else "summary." + error
             caption = size(pin["size"]) if present else text("format.size.download", size=size(pin["downloadBytes"]))
             if reason or present:

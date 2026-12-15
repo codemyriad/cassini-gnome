@@ -100,6 +100,7 @@
   ],
   "summary_prompt": "strict-v3-act",
   "title_prompt": "title-v2-hybrid",
+  "title_prompt_standalone": "title-v2-standalone",
   "title_anchor_max_chars": 1200,
   "title_only_model": {
     "id": "qwen3.5-0.8b-q4_k_m",
@@ -108,7 +109,6 @@
     "thinking_budget": 0,
     "mmproj": null,
     "download_enabled": true,
-    "manifest_version": "bb8081cf-f3ba-4507-b84d-9c74ba29816d",
     "auto_install": false,
     "cloud_fallback": false,
     "requires_memory_check": true,

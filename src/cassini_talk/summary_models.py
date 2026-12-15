@@ -5,9 +5,14 @@ import json
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
+from urllib.parse import urlsplit
 
 from . import local_llm
-from .model_download import ModelStore, installed_packaging, user_agent
+from .model_download import ModelStore, installed_packaging, recording_reserve, user_agent
+from .model_manifest import Artifact, Model, ModelFile
+
+_title_lock = Lock()
 
 CATALOG = json.loads(local_llm.CATALOG.read_bytes())
 TITLE = CATALOG["title_only_model"]
@@ -29,8 +34,12 @@ def download(directory, version, identifier, cancelled):
     storage = store(directory, version)
     if identifier == TITLE_ID:
         status = title_status(directory, version, cancelled)
-        if status.reason or status.present or not TITLE["download_enabled"]:
-            return status.reason
+        if status.reason:
+            raise TitleUnavailable(status.reason)
+        if not TITLE["download_enabled"]:
+            raise ValueError("Title download disabled")
+        if status.present:
+            return status.model["path"].parent
     manifest = storage.fetch_manifest(cancelled=cancelled)
     model = manifest.model(identifier, revision)
     if len(model.files) != 1 or model.files[0].path != name or model.license != pin["license"]:
@@ -86,6 +95,10 @@ def inspect_models(directory, tier, version, cancelled):
     return None, reason, target
 
 
+class TitleUnavailable(RuntimeError):
+    pass
+
+
 def download_error(error):
     import errno
     import socket
@@ -93,6 +106,8 @@ def download_error(error):
 
     from .model_download import InsufficientSpace
 
+    if isinstance(error, TitleUnavailable):
+        return str(error)
     reason = error.reason if isinstance(error, URLError) else error
     code = getattr(reason, "errno", None)
     if isinstance(reason, TimeoutError) or code == errno.ETIMEDOUT:
@@ -111,11 +126,29 @@ class TitleStatus:
     model: dict | None = None
 
 
-def title_resources(storage, installed):
-    file = PINS[TITLE_ID]["files"][TITLE["filename"]]
-    plan = storage.plan_new(file["downloadBytes"], file["size"])
-    if plan.free_bytes < plan.reserve_bytes + (0 if installed else plan.required_bytes):
-        return "titles.disk"
+def title_plan(storage, cancelled):
+    # Reconstruct the single-file model locally. Status probes must never fetch a manifest.
+    pin = PINS[TITLE_ID]
+    name = TITLE["filename"]
+    file = pin["files"][name]
+    url = file["url"]
+    artifact = Artifact(
+        urlsplit(url).path.lstrip("/"), url, file["downloadBytes"], file["artifactSHA256"], file["size"], file["sha256"]
+    )
+    model = Model(TITLE_ID, pin["source_sha256"], TITLE_ID, pin["license"], (ModelFile(name, artifact, True),), "", "")
+    return storage.plan(model, cancelled=cancelled)
+
+
+def title_resources(storage, installed, cancelled=None):
+    if installed:
+        # Only recheck the recording reserve here. title_status verifies the receipt and hashes once.
+        usage = storage.disk_usage(storage.root)
+        if usage.free < recording_reserve(usage.total):
+            return "titles.disk"
+    else:
+        plan = title_plan(storage, cancelled)
+        if plan.free_bytes < plan.reserve_bytes + plan.required_bytes:
+            return "titles.disk"
     # CPU-only 4k context. Leave headroom for KV, compute buffers and the process.
     if local_llm.available_ram() < 2:
         return "titles.ram"
@@ -126,6 +159,11 @@ def title_resources(storage, installed):
 
 def title_status(directory, version, cancelled):
     """Local only. Even corrupt or currently ineligible installs can be removed."""
+    with _title_lock:
+        return _title_status(directory, version, cancelled)
+
+
+def _title_status(directory, version, cancelled):
     storage = store(directory, version)
     pin = PINS[TITLE_ID]
     revision = pin["source_sha256"]
@@ -133,7 +171,7 @@ def title_status(directory, version, cancelled):
     file = pin["files"][name]
     final = directory / TITLE_ID / revision
     present = final.is_dir()
-    reason = title_resources(storage, present)
+    reason = title_resources(storage, present, cancelled)
     if not reason and not local_llm.supports_titles():
         reason = "summary.server"
     if not present or reason:
@@ -157,4 +195,5 @@ def title_status(directory, version, cancelled):
 
 
 def remove_title(directory, version, cancelled):
-    store(directory, version).remove(TITLE_ID, PINS[TITLE_ID]["source_sha256"], cancelled=cancelled)
+    with _title_lock:
+        store(directory, version).remove(TITLE_ID, PINS[TITLE_ID]["source_sha256"], cancelled=cancelled)

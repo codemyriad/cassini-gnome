@@ -174,6 +174,11 @@ def normal_settings():
             dispatch_until(lambda: not spinner.get_spinning())
             remove.assert_called_once()
             assert not button.get_sensitive() and button.get_label() == text("models.download")
+            service.download_error = "offline"
+            service._notify_models()
+            dispatch_until(lambda: not spinner.get_spinning())
+            row = button.get_ancestor(Adw.ActionRow)
+            assert text("titles.disk") in row.get_subtitle()
         finally:
             window.destroy()
             service.close()

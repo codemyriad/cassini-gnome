@@ -16,8 +16,8 @@ from cassini_talk import local_llm as llm
 from cassini_talk import local_summary as summary
 
 # codemyriad/cassini-ux contract/local-llm-tiers.json
-UX_COMMIT = "6943233e5c7a55d7dcb7b42ccd31fcc5ec0c4021"
-DIGEST = "65a522e9f629f9a21ca618766773fddc0bb867bc0b51e3944b4420779e326395"
+UX_COMMIT = "b41a146b84a3ea2b5ce7355ac63d7d71056791cf"
+DIGEST = "9259ee07844e957da5d6e0223601401dd29fc2a573067d3d8d88d7ba89340fc2"
 
 
 def test_catalog_pin():
@@ -378,3 +378,34 @@ def test_internal_drafts(opening, closing):
     assert summary.clean(hidden) == ""
     assert summary.verify(hidden + closing + VALID, "stop") == (VALID.strip(), [])
     assert summary.verify("## Decisions\n" + VALID, "stop")[1]
+
+
+@pytest.mark.parametrize(
+    "excerpt,accepted",
+    [
+        pytest.param("-fa, --flash-attn     enable Flash Attention", False, id="fedora44-b6153"),
+        pytest.param("-fa, --flash-attn [on|off|auto]\n--reasoning [on|off|auto]", True, id="ubuntu26.04-8681"),
+        pytest.param("--flash-attn [on|off|auto]", False, id="budget-only"),
+        pytest.param("--reasoning [on|off|auto]\n-fa, --flash-attn", False, id="boolean-flash"),
+    ],
+)
+def test_supports_titles(monkeypatch, excerpt, accepted):
+    help_text = "UNIX socket\n--reasoning-budget N\n--no-mmproj\n" + excerpt
+    monkeypatch.setattr(subprocess, "check_output", Mock(return_value=help_text))
+    assert llm.supports_titles() is accepted
+
+
+def test_standalone_evidence(monkeypatch):
+    monkeypatch.setattr(summary, "language", lambda _: "en")
+    fake = Fake("Atlas rollout")
+    transcript = "A: " + "x" * 597 + "omitted" + "rollout " + "y" * 592
+    assert summary.standalone_title(fake, transcript, "Atlas release") == "Atlas rollout"
+    assert json.loads(fake.calls[0][1])["evidence"] == transcript[3:600] + "\n[…]\n" + transcript[-600:]
+
+
+def test_standalone_grounding():
+    evidence = "Atlas launch plan for Friday afternoon review"
+    assert summary.grounded_pick(evidence, (), "en", evidence) == ""
+    assert summary.grounded_pick("Atlas launch plan for Friday afternoon", (), "en", evidence)
+    assert not summary.grounded_pick("田中太郎", ("田中太郎",), "ja", "田中太郎")
+    assert summary.grounded_pick("新製品発売", ("田中太郎",), "ja", "新製品発売") == "新製品発売"

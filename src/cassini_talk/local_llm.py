@@ -107,7 +107,9 @@ def supports_titles():
         ).lower()
     except (OSError, UnicodeError, subprocess.SubprocessError):
         return False
-    return all(flag in help_text for flag in ("unix socket", "--reasoning-budget", "--no-mmproj"))
+    return all(flag in help_text for flag in ("unix socket", "--reasoning-budget", "--no-mmproj")) and all(
+        re.search(rf"{flag}\s+\[on\|off(?:\||\])", help_text) for flag in ("--reasoning", "--flash-attn")
+    )
 
 
 def command(model, address):

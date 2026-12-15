@@ -16,10 +16,16 @@ from . import inference_gate, local_llm, summary_models
 LOG = logging.getLogger(__name__)
 PREVIEW = "CASSINI_LOCAL_SUMMARY_DIR"
 _pending_titles = WeakValueDictionary()
+_pending_jobs = WeakValueDictionary()
+
+
+def cancel_job(directory):
+    if token := _pending_jobs.get(Path(directory).resolve()):
+        token.set()
 
 
 def cancel_titles(directory):
-    if token := _pending_titles.get(directory):
+    if token := _pending_titles.get(Path(directory).resolve()):
         token.set()
 
 
@@ -96,7 +102,7 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
     check()
     if title_cancel is None:
         title_cancel = Event()
-        _pending_titles[directory] = title_cancel
+        _pending_titles[Path(directory).resolve()] = title_cancel
     meeting = load(directory)
     if not eligible(meeting):
         return "empty"
@@ -181,7 +187,8 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
                 return ""
             check()
             with local_llm.server(model, lambda: cancelled.is_set() or title_cancel.is_set() or busy()) as backend:
-                title = local_summary.standalone_title(backend, source)
+                draft = meeting.metadata.get("title") if meeting.metadata.get("titleGeneration") == "instant" else ""
+                title = local_summary.standalone_title(backend, source, draft or "")
         if title:
             publish({"title": title})
         return ""
@@ -247,7 +254,8 @@ class SummaryService:
         self.removing = True
         self.download_error = None
         self.download_cancel = Event()
-        future = self.models.submit(summary_models.remove_title, self.weights, self.version, self.download_cancel)
+        # Drain cancelled inference (including server shutdown) before unlinking weights.
+        future = self.worker.submit(summary_models.remove_title, self.weights, self.version, self.download_cancel)
         future.add_done_callback(lambda f: self.dispatch(self._download_done, f))
         self._notify_models()
 
@@ -274,10 +282,12 @@ class SummaryService:
     def start(self, directory, automatic=False):
         if self.closed or self.removing or directory in self.jobs:
             return
+        key = Path(directory).resolve()
         token = self.jobs[directory] = Event()
+        _pending_jobs[key] = token
         self.errors.pop(directory, None)
         title_cancel = Event()
-        _pending_titles[directory] = title_cancel
+        _pending_titles[key] = title_cancel
         self.application.hold()
         future = self.worker.submit(
             generate,

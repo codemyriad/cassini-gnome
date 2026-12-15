@@ -301,11 +301,12 @@ def test_live_title_pin():
 @pytest.mark.parametrize(
     "response,expected",
     [
-        ('{"best_title":"Atlas launches Tuesday","candidates":["Atlas launches Friday"]}', "Atlas launches Friday"),
-        ("Atlas launches 2027", "Draft"),
-        ("Weekly team sync", "Draft"),
+        ("Atlas Friday", "Atlas Friday"),
+        ("Atlas launches 2027", "Atlas release"),
+        ("Weekly team sync", "Atlas release"),
         ("Atlas launches Friday", "Atlas launches Friday"),
-        ('{"best_title": "Atlas launches Friday"', "Draft"),
+        ("launches Friday", "Atlas release"),
+        ("Atlas launches Friday\nMore", "Atlas release"),
     ],
 )
 def test_normal_title_job_without_summary(ready, monkeypatch, response, expected):
@@ -316,7 +317,7 @@ def test_normal_title_job_without_summary(ready, monkeypatch, response, expected
     monkeypatch.delenv(service.PREVIEW)
     models = service.summary_models
     (directory / models.TITLE_ID / models.PINS[models.TITLE_ID]["source_sha256"]).mkdir(parents=True)
-    update_metadata(directory, title="Draft", titleGeneration="instant", titleSource="meeting-window")
+    update_metadata(directory, title="Atlas release", titleGeneration="instant", titleSource="meeting-window")
     fake.responses = iter([response])
     fake.model = dict(fake.model, id=models.TITLE_ID)
     monkeypatch.setattr(models, "title_status", lambda *_: models.TitleStatus(True, "", fake.model))
@@ -335,10 +336,10 @@ def test_normal_title_job_without_summary(ready, monkeypatch, response, expected
         assert not app.errors
     finally:
         app.close()
-    assert len(fake.calls) == 1 and fake.calls[0][2]["response_format"] == local_summary.TITLE_SCHEMA
+    assert len(fake.calls) == 1 and json.loads(fake.calls[0][1])["draft"] == "Atlas release"
     meeting = service.load(directory)
     assert meeting.title == expected and not meeting.local_summary
-    assert meeting.metadata["titleGeneration"] == ("instant" if expected == "Draft" else "refined")
+    assert meeting.metadata["titleGeneration"] == ("instant" if expected == "Atlas release" else "refined")
 
 
 def test_normal_title_protects_received_and_user(ready, monkeypatch):
@@ -354,3 +355,58 @@ def test_normal_title_protects_received_and_user(ready, monkeypatch):
     assert not service.title_allowed(
         meeting, dict(titleSource="meeting-window", received=dict(originalName="Original"))
     )
+
+
+def test_symlink_clear_and_job_cancellation(ready, monkeypatch):
+    from unittest.mock import Mock
+
+    directory, _ = ready
+    alias = directory.parent / "alias"
+    alias.symlink_to(directory, target_is_directory=True)
+    app = service.SummaryService(directory, None, Mock(), Mock(), lambda: False, "dev", Mock())
+    try:
+        # Keep the job queued so both cancellation paths run before inference.
+        submit = Mock()
+        monkeypatch.setattr(app.worker, "submit", submit)
+        app.start(alias)
+        job = app.jobs[alias]
+        title = submit.call_args.args[-1]
+        service.cancel_titles(directory)
+        assert title.is_set() and not job.is_set()
+        service.cancel_job(directory)
+        assert job.is_set()
+    finally:
+        app.close()
+
+
+def test_removal_drains_inference(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    running, release, removed = Event(), Event(), Event()
+    order = []
+
+    def generate(*_args):
+        running.set()
+        release.wait(10)
+        order.append("stopped")
+
+    def remove(*_args):
+        order.append("removed")
+        removed.set()
+
+    monkeypatch.setattr(service, "generate", generate)
+    monkeypatch.setattr(service.summary_models, "remove_title", remove)
+    app = service.SummaryService(tmp_path, None, Mock(), Mock(), lambda: False, "dev", Mock())
+    try:
+        app.start(tmp_path)
+        assert running.wait(10)
+        app.remove_title()
+        assert app.jobs[tmp_path].is_set()
+        app.start(tmp_path / "other")
+        assert len(app.jobs) == 1
+        release.set()
+        assert removed.wait(10)
+        assert order == ["stopped", "removed"]
+    finally:
+        release.set()
+        app.close()
