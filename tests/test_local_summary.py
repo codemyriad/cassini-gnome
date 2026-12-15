@@ -16,8 +16,8 @@ from cassini_talk import local_llm as llm
 from cassini_talk import local_summary as summary
 
 # codemyriad/cassini-ux contract/local-llm-tiers.json
-UX_COMMIT = "60778129f138a148c622dc8569ca57b2a0ff8f00"
-DIGEST = "204a1487e85135e0952884ca73f5dd5aef1299f958868ba00288365ea54fb2b5"
+UX_COMMIT = "9a53764d2b8bd8ceeece003cc862ecb35eb3c1b1"
+DIGEST = "9057c98ddad16b0568e6e0ff53ce2f0849d01bda406bdd635c69d3a625bbe77b"
 
 
 def test_catalog_pin():
@@ -30,9 +30,9 @@ def test_catalog_pin():
         (3.49, 50, 0, None, None),
         (3.5, 3.5, 0, "low-ram", "q8_0"),
         (7.5, 6, 0, "balanced", "q8_0"),
-        (10.5, 6, 0, "balanced", "f16"),
+        (10.5, 6, 0, "balanced", "q8_0"),
         (13, 30, 7, "balanced", "q8_0"),
-        (1, 30, 10.5, "balanced", "f16"),
+        (1, 30, 10.5, "balanced", "q8_0"),
         (1, 12, 12, "near-luna", "q8_0"),
         (14.5, 12, 0, "near-luna", "q8_0"),
         (32, 5, 20, "low-ram", "q8_0"),
@@ -65,14 +65,14 @@ def test_auto_picks_the_highest_installed_tier(tmp_path):
     assert llm.select(hw, tmp_path) is None
     (tmp_path / "gemma-4-e2b-it-iq4_xs-q8_0.gguf").touch()
     assert llm.select(hw, tmp_path)["tier"] == "low-ram"
-    # Balanced reads the shared weights file at either cache precision.
+    # Balanced now keeps q8_0 even when more memory is available.
     shared = tmp_path / "gemma-4-e4b-it-q4_k_m-q8_0.gguf"
     shared.touch()
     model = llm.select(hw, tmp_path)
-    assert (model["tier"], model["kv_cache"], model["path"]) == ("balanced", "f16", shared)
+    assert (model["tier"], model["kv_cache"], model["path"]) == ("balanced", "q8_0", shared)
     high = tmp_path / "gemma-4-e4b-it-q4_k_m-f16.gguf"
     high.touch()
-    assert llm.select(hw, tmp_path)["path"] == high
+    assert llm.select(hw, tmp_path)["path"] == shared
     near = tmp_path / "gemma-4-26b-a4b-it-thinking.gguf"
     near.touch()
     model = llm.select(hw, tmp_path)
@@ -142,7 +142,7 @@ with llm.server({}):
             os.close(fd)
 
 
-@pytest.mark.parametrize("ram,budget", [(4, 0), (16, 1024)])
+@pytest.mark.parametrize("ram,budget", [(4, 0), (16, 1536)])
 def test_reasoning_and_cache(ram, budget):
     model = llm.select(llm.Hardware(ram, 20))
     args = " ".join(llm.command(dict(model, path="local"), "test.sock"))
@@ -154,7 +154,7 @@ def test_reasoning_and_cache(ram, budget):
     assert payload["temperature"] == 0 and payload["max_tokens"] == 100 + budget
     assert "repeat_penalty" not in payload
     if budget:
-        assert "--reasoning on --reasoning-budget 1024 --reasoning-format deepseek" in args
+        assert "--reasoning on --reasoning-budget 1536 --reasoning-format deepseek" in args
     else:
         assert "--reasoning off --reasoning-budget 0" in args
         assert payload["chat_template_kwargs"] == {"enable_thinking": False}
