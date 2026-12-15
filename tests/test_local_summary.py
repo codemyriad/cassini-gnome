@@ -220,7 +220,66 @@ def test_two_stages(monkeypatch, tmp_path, capsys):
     assert "Zoë O’Neil, 李." in system and system.count("Zoë") == 1
     assert "cancelled" in system and "explicitly agreed" in system and "Template:" in system
     assert user.endswith(TRANSCRIPT) and not options
-    assert final[1] == VALID.strip() and final[2]["response_format"] == summary.TITLE_SCHEMA
+    assert final[1] == VALID.strip() + "\n\nTranscript excerpt:\n" + TRANSCRIPT
+    schema = final[2]["response_format"]["json_schema"]["schema"]
+    assert set(schema["required"]) == {"candidates", "best_title"}
+    assert schema["properties"]["best_title"] == {"type": "string"}
+
+
+def test_prefer_sanitized_best_title():
+    raw = json.dumps(
+        {
+            "candidates": ["Atlas Friday launch schedule", "Atlas launch review", "Weekly Team Sync"],
+            "best_title": " **Atlas launch review** ",
+        }
+    )
+    assert summary.pick(raw, (), "en") == "Atlas launch review"
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        None,
+        [],
+        "",
+        "Weekly Team Sync",
+        "Zoë O’Neil review",
+        "Atlas",
+        "Atlas\nFriday launch",
+        "Atlas release plan for the upcoming Friday launch",
+        "会议纪要",
+    ],
+)
+def test_invalid_best_title_uses_specificity(invalid):
+    choices = {"candidates": ["Weekly Team Sync", "Atlas launch review", "Atlas Friday launch schedule"]}
+    for response in (choices, dict(choices, best_title=invalid)):
+        assert summary.pick(json.dumps(response), ("Zoë O’Neil",), "en") == "Atlas Friday launch schedule"
+
+
+def test_cjk_best_title_limit():
+    choices = {"candidates": ["发布计划调整"], "best_title": "甲" * 24}
+    assert summary.pick(json.dumps(choices), (), "zh") == "甲" * 24
+    choices["best_title"] += "乙"
+    assert summary.pick(json.dumps(choices), (), "zh") == "发布计划调整"
+
+
+def test_refined_anchor():
+    transcript = "Atlas " + "甲" * 100000 + " middle " + "乙" * 100000 + " Gemini"
+    source = summary.refined_source(Fake(), VALID, transcript, 10000)
+    excerpt = source.removeprefix(VALID + "\n\nTranscript excerpt:\n")
+    assert excerpt.startswith("Atlas ") and excerpt.endswith(" Gemini")
+    assert "middle" not in excerpt and len(excerpt) <= 1200
+
+
+def test_refined_context_budget():
+    fake = Fake("Atlas Friday launch")
+    fake.model = dict(fake.model, ctx_size=2400, thinking_budget=1024)
+    transcript = "Atlas " + "x" * 5000 + " Gemini"
+    assert summary.title(fake, VALID, (), "en", True, transcript) == "Atlas Friday launch"
+    prompt, source, _ = fake.calls[0]
+    assert source.startswith(VALID) and "Atlas " in source[len(VALID) :] and source.endswith(" Gemini")
+    assert len(prompt) + len(source) + 1024 + 160 + 128 <= 2400
+    assert summary.refined_source(fake, VALID, transcript, len(VALID)) == VALID
 
 
 @pytest.mark.parametrize(

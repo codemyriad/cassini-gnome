@@ -217,9 +217,12 @@ TITLE_SCHEMA = {
         "strict": True,
         "schema": {
             "type": "object",
-            "required": ["candidates"],
+            "required": ["candidates", "best_title"],
             "additionalProperties": False,
-            "properties": {"candidates": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 3}},
+            "properties": {
+                "candidates": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 3},
+                "best_title": {"type": "string"},
+            },
         },
     },
 }
@@ -279,24 +282,30 @@ GENERIC = set(
 CJK = re.compile(r"[ぁ-ヿ㐀-鿿가-힣]")
 
 
-def candidates(raw):
+def title_choices(raw):
     text = clean(raw)
     try:
         items = json.loads(text)
     except ValueError:
         if text.startswith(("{", "[")):
-            return []
+            return "", []
         listed = re.findall(r"^\s*(?:[-*•]|\d+[.)])\s+(.+)$", text, re.M)
-        return (listed or text.splitlines())[:3]
+        return "", (listed or text.splitlines())[:3]
+    preferred = ""
     if isinstance(items, dict):
+        preferred = items.get("best_title")
         items = items.get("candidates")
-    return [s for s in items[:3] if isinstance(s, str)] if isinstance(items, list) else []
+    return preferred, items[:3] if isinstance(items, list) else []
 
 
 def pick(raw, roster, lang):
     ignored = GENERIC.union(re.findall(r"\w+", " ".join(roster).casefold()))
     best, score = "", 0
-    for candidate in candidates(raw):
+    preferred, candidates = title_choices(raw)
+    for index, candidate in enumerate([preferred, *candidates]):
+        is_preferred = index == 0
+        if not isinstance(candidate, str):
+            continue
         title = candidate.strip(" \t\"'“”#*")
         if not title or len(title) > 100 or not title.isprintable():
             continue
@@ -304,7 +313,7 @@ def pick(raw, roster, lang):
         if CJK.search(title):
             if lang in {"it", "en", "es", "de", "fr", "pt"}:
                 continue
-            if not 4 <= len(compact) <= 28 or compact in {
+            if not 4 <= len(compact) <= (24 if is_preferred else 28) or compact in {
                 "ミーティング",
                 "会議要約",
                 "定例会議",
@@ -315,27 +324,60 @@ def pick(raw, roster, lang):
                 continue
             value = len(compact)
         else:
-            if lang in {"ja", "ko", "zh"} or not 3 <= len(title.split()) <= 9:
+            if lang in {"ja", "ko", "zh"} or not 3 <= len(title.split()) <= (7 if is_preferred else 9):
                 continue
             value = len(set(re.findall(r"\w+", title.casefold())) - ignored)
+        if is_preferred and value > 0:
+            return title
         if value > score:
             best, score = title, value
     return best
 
 
-def title(backend, source, roster, lang, refined):
-    prompt = (
-        f"Write concise, specific meeting titles in {lang}. Name the concrete topic or decision. "
-        "Use 3-9 words or up to 24 CJK characters. Avoid generic fillers like Weekly Sync or Meeting Summary. "
-    )
+def refined_source(backend, summary, transcript, budget):
+    """Keep the verified summary intact and shrink both ends of the anchor together."""
+    separator = "\n[…]\n"
+    size = min(1200, len(transcript))
+    while size:
+        excerpt = transcript
+        if size < len(transcript):
+            half = (size - len(separator)) // 2
+            if half < 1:
+                break
+            excerpt = transcript[:half] + separator + transcript[-half:]
+        source = summary + "\n\nTranscript excerpt:\n" + excerpt
+        if backend.count(source) <= budget:
+            return source
+        size //= 2
+    if backend.count(summary) > budget:
+        raise ValueError("No context left for title")
+    return summary
+
+
+def title(backend, source, roster, lang, refined, transcript=""):
     options = {}
     if refined:
-        prompt += 'Return three distinct titles as JSON {"candidates":["...", "...", "..."]}.'
+        prompt = (
+            f"Write three distinct meeting titles in {lang}, 3-7 words each (at most 24 CJK characters). "
+            "Use ONLY concrete topics, projects, products, people or decisions explicitly stated in the input. "
+            "Never invent names, dates or numbers. Never present a discussion as a decision. "
+            "Prefer the main recurring topic or deliverable. Use the transcript excerpt for exact product and "
+            "feature names. Avoid generic fillers like Weekly Sync or Meeting Summary. "
+            "Use plain text for each title. Choose the most specific, faithful title as best_title. "
+            'Return only JSON {"candidates":["...", "...", "..."], "best_title":"..."}.'
+        )
         options["response_format"] = TITLE_SCHEMA
     else:
-        prompt += "Return just one title in plain text."
+        prompt = (
+            f"Write concise, specific meeting titles in {lang}. Name the concrete topic or decision. "
+            "Use 3-9 words or up to 24 CJK characters. Avoid generic fillers like Weekly Sync or Meeting Summary. "
+            "Return just one title in plain text."
+        )
     limit = 160 if refined else 96
     try:
+        if refined:
+            budget = backend.model["ctx_size"] - backend.model["thinking_budget"] - limit - 128
+            source = refined_source(backend, source, transcript, budget - backend.count(prompt))
         try:
             raw, finish = backend.complete(prompt, source, limit, **options)
         except local_llm.UnsupportedFormat:
@@ -353,7 +395,7 @@ def generate(backend, text, emit, draft=True):
     if initial:
         emit({"draft": initial})
     summary = summarize(backend, text, roster, lang)
-    final = title(backend, summary, roster, lang, True)
+    final = title(backend, summary, roster, lang, True, transcript=text)
     return {"summary": summary, "title": final or initial, "tier": backend.model["tier"]}
 
 
