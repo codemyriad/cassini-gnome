@@ -354,7 +354,32 @@ def refined_source(backend, summary, transcript, budget):
     return summary
 
 
-def title(backend, source, roster, lang, refined, transcript=""):
+def standalone_title(backend, transcript):
+    """Use only the bounded transcript anchor. Never request a summary."""
+    anchor = transcript if len(transcript) <= 1200 else transcript[:600] + transcript[-600:]
+    return title(backend, "", speakers(anchor), language(anchor), True, transcript=anchor, grounded=True)
+
+
+def grounded_pick(raw, roster, lang, evidence):
+    """Abstain on invented terms, numbers, generic labels and speaker-only output."""
+    ignored = GENERIC.union(re.findall(r"\w+", " ".join(roster).casefold()))
+    words = set(re.findall(r"\w+", evidence.casefold()))
+    preferred, candidates = title_choices(raw)
+    valid = []
+    for candidate in [preferred, *candidates]:
+        if not isinstance(candidate, str):
+            continue
+        terms = set(re.findall(r"\w+", candidate.casefold()))
+        if CJK.search(candidate):
+            if candidate.strip() not in evidence:
+                continue
+        elif len(terms - ignored) < 2 or not terms <= words:
+            continue
+        valid.append(candidate)
+    return pick(json.dumps(dict(best_title=preferred if preferred in valid else "", candidates=valid)), roster, lang)
+
+
+def title(backend, source, roster, lang, refined, transcript="", *, grounded=False):
     options = {}
     if refined:
         prompt = (
@@ -366,6 +391,8 @@ def title(backend, source, roster, lang, refined, transcript=""):
             "Use plain text for each title. Choose the most specific, faithful title as best_title. "
             'Return only JSON {"candidates":["...", "...", "..."], "best_title":"..."}.'
         )
+        if grounded:
+            prompt += " Use only words found verbatim in the transcript excerpt."
         options["response_format"] = TITLE_SCHEMA
     else:
         prompt = (
@@ -382,6 +409,8 @@ def title(backend, source, roster, lang, refined, transcript=""):
             raw, finish = backend.complete(prompt, source, limit, **options)
         except local_llm.UnsupportedFormat:
             raw, finish = backend.complete(prompt, source, limit)
+        if grounded:
+            return grounded_pick(raw, roster, lang, transcript) if finish == "stop" else ""
         return "" if finish == "length" else pick(raw, roster, lang)
     except (OSError, RuntimeError, HTTPException, ValueError):
         # Titles are optional. A failed refinement must not discard a verified summary.

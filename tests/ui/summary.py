@@ -32,11 +32,12 @@ def descendants(widget):
         yield from descendants(child)
 
 
-def open_settings(service):
+def open_settings(service, ask_remove=None):
     page = Adw.PreferencesPage()
     dialog = SimpleNamespace(
         pages={"transcription": page},
         app=SimpleNamespace(summaries=service, speech_models=None, writing_available=True),
+        _ask_remove=ask_remove,
         _speech_selected=Mock(),
         _speakers_models=Mock(),
     )
@@ -44,7 +45,10 @@ def open_settings(service):
     window = Gtk.Window(child=page, default_width=640, default_height=680)
     window.present()
     group = next(
-        w for w in descendants(page) if isinstance(w, Adw.PreferencesGroup) and w.get_title() == text("summary.title")
+        w
+        for w in descendants(page)
+        if isinstance(w, Adw.PreferencesGroup)
+        and w.get_title() == text("titles.name" if service.titles_only else "summary.title")
     )
     button = next(
         w
@@ -146,6 +150,36 @@ def handoff():
             service.close()
 
 
+def normal_settings():
+    app = Mock()
+    service = summary_service.SummaryService(".", None, GLib.idle_add, Mock(), lambda: False, "dev", app)
+    confirm = Mock()
+    with (
+        patch.object(summary_models, "title_status", return_value=summary_models.TitleStatus(False, "")) as status,
+        patch.object(summary_models, "download") as download,
+        patch.object(summary_models, "remove_title") as remove,
+    ):
+        window, button, spinner = open_settings(service, confirm)
+        try:
+            dispatch_until(button.get_sensitive)
+            download.assert_not_called()
+            status.return_value = summary_models.TitleStatus(True, "titles.ram")
+            button.emit("clicked")
+            dispatch_until(lambda: button.get_label() == text("models.remove"))
+            assert button.get_sensitive() and download.call_args.args[2] == summary_models.TITLE_ID
+            button.emit("clicked")
+            remove.assert_not_called()
+            status.return_value = summary_models.TitleStatus(False, "titles.disk")
+            confirm.call_args.args[2]()
+            dispatch_until(lambda: not spinner.get_spinning())
+            remove.assert_called_once()
+            assert not button.get_sensitive() and button.get_label() == text("models.download")
+        finally:
+            window.destroy()
+            service.close()
+
+
 Adw.init()
+normal_settings()
 controls()
 handoff()

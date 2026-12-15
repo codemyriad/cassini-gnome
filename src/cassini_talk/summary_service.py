@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""D-1492 developer preview. All scanning, inference and publication run on a worker."""
+"""Local titles and opt-in summary preview. All scanning, inference and publication run on a worker."""
 
 import errno
 import hashlib
@@ -28,7 +28,8 @@ def title_allowed(meeting, metadata=None):
         metadata = meeting.metadata
     return (
         not meeting.automatic_title
-        and metadata.get("titleSource") != "user"
+        and metadata.get("titleSource") == "meeting-window"
+        and not (metadata.get("received") or {}).get("originalName")
         and (metadata.get("title") is None or metadata.get("titleGeneration") in ("instant", "refined"))
     )
 
@@ -93,15 +94,26 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
     if title_cancel is None:
         title_cancel = Event()
         _pending_titles[directory] = title_cancel
+    standalone = tier == summary_models.TITLE_ID
+    if standalone and not (weights / tier).is_dir():
+        return ""
     meeting = load(directory)
     if not eligible(meeting):
         return "empty"
     if automatic and meeting.metadata.get("titleSource") == "user":
         return ""
+    if standalone and (not title_allowed(meeting) or title_cancel.is_set()):
+        return ""
     source = transcript_text(meeting)
     if not source:
         return "empty"
-    model, reason, _ = summary_models.inspect_models(weights, tier, version, cancelled)
+    if standalone:
+        status = summary_models.title_status(weights, version, cancelled)
+        if not status.model:
+            return ""
+        model, reason = status.model, ""
+    else:
+        model, reason, _ = summary_models.inspect_models(weights, tier, version, cancelled)
     if reason:
         return reason
     digest = hashlib.sha256(source.encode()).hexdigest()
@@ -163,6 +175,16 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
         changed()
 
     check()
+    if standalone:
+        with inference_gate.embedding_slot():
+            if not refine() or summary_models.title_resources(summary_models.store(weights, version), True):
+                return ""
+            check()
+            with local_llm.server(model, lambda: cancelled.is_set() or title_cancel.is_set() or busy()) as backend:
+                title = local_summary.standalone_title(backend, source)
+        if title:
+            publish({"title": title})
+        return ""
     with inference_gate.embedding_slot(), local_llm.server(model, lambda: cancelled.is_set() or busy()) as backend:
         draft = automatic and refine() and meeting.metadata.get("title") is None
         result = local_summary.generate(backend, source, publish, draft=draft, refine=refine, cli_fallback=False)
@@ -183,6 +205,8 @@ class SummaryService:
         self.download_cancel = Event()
         self.weights = Path(weights)
         self.settings = settings
+        self.titles_only = settings is None
+        self.removing = False
         self.dispatch = dispatch
         self.changed = changed
         self.busy = busy
@@ -193,6 +217,8 @@ class SummaryService:
 
     @property
     def tier(self):
+        if self.titles_only:
+            return summary_models.TITLE_ID
         return self.settings.get_string("summary-tier")
 
     def snapshot(self):
@@ -201,12 +227,27 @@ class SummaryService:
     def download(self, identifier):
         if self.closed or self.downloading or not identifier:
             return
+        if self.titles_only and identifier != summary_models.TITLE_ID:
+            return
         self.downloading = identifier
         self.download_error = None
         self.download_cancel = Event()
         future = self.models.submit(
             summary_models.download, self.weights, self.version, identifier, self.download_cancel
         )
+        future.add_done_callback(lambda f: self.dispatch(self._download_done, f))
+        self._notify_models()
+
+    def remove_title(self):
+        if self.closed or self.downloading or not self.titles_only:
+            return
+        for token in self.jobs.values():
+            token.set()
+        self.downloading = summary_models.TITLE_ID
+        self.removing = True
+        self.download_error = None
+        self.download_cancel = Event()
+        future = self.models.submit(summary_models.remove_title, self.weights, self.version, self.download_cancel)
         future.add_done_callback(lambda f: self.dispatch(self._download_done, f))
         self._notify_models()
 
@@ -224,13 +265,14 @@ class SummaryService:
         cancelled = self.download_cancel.is_set()
         self.download_cancel = Event()
         if not cancelled and (error := future.exception()):
-            self.download_error = summary_models.download_error(error)
+            self.download_error = "titles.removeFailed" if self.removing else summary_models.download_error(error)
+        self.removing = False
         self.errors.clear()
         self.changed()
         self._notify_models()
 
     def start(self, directory, automatic=False):
-        if self.closed or directory in self.jobs:
+        if self.closed or self.removing or directory in self.jobs:
             return
         token = self.jobs[directory] = Event()
         self.errors.pop(directory, None)

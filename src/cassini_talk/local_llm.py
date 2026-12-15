@@ -57,7 +57,7 @@ def free_vram():
     return best
 
 
-def probe(directory):
+def available_ram():
     ram = 0
     try:
         for line in Path("/proc/meminfo").read_text().splitlines():
@@ -66,8 +66,12 @@ def probe(directory):
                 break
     except (OSError, IndexError, ValueError):
         pass
+    return ram
+
+
+def probe(directory):
     space = os.statvfs(directory)
-    return Hardware(ram, space.f_bavail * space.f_frsize / GIB, free_vram())
+    return Hardware(available_ram(), space.f_bavail * space.f_frsize / GIB, free_vram())
 
 
 def select(hw, directory=None, tier="auto", *, installed=False):
@@ -93,6 +97,17 @@ def select(hw, directory=None, tier="auto", *, installed=False):
             model["path"] = path
         return dict(model, tier=item["id"], gpu=gpu)
     return None
+
+
+def supports_titles():
+    """Reject servers without private sockets or explicit text-only reasoning controls."""
+    try:
+        help_text = subprocess.check_output(
+            ["llama-server", "--help"], text=True, timeout=10, stderr=subprocess.STDOUT
+        ).lower()
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return False
+    return all(flag in help_text for flag in ("unix socket", "--reasoning-budget", "--no-mmproj"))
 
 
 def command(model, address):
@@ -121,6 +136,8 @@ def command(model, address):
         "--reasoning-budget",
         str(budget),
     ]
+    if model.get("text_only"):
+        args.append("--no-mmproj")
     if budget:
         args.extend(["--reasoning-format", "deepseek"])
     return args

@@ -16,8 +16,8 @@ from cassini_talk import local_llm as llm
 from cassini_talk import local_summary as summary
 
 # codemyriad/cassini-ux contract/local-llm-tiers.json
-UX_COMMIT = "6f78497bbdf3538f98243020ffaf5c3e3ec2316d"
-DIGEST = "3edeb5baa4ee8e33563a1c0a1eec71e58bc7aa53318272c629e544a23f656090"
+UX_COMMIT = "6943233e5c7a55d7dcb7b42ccd31fcc5ec0c4021"
+DIGEST = "65a522e9f629f9a21ca618766773fddc0bb867bc0b51e3944b4420779e326395"
 
 
 def test_catalog_pin():

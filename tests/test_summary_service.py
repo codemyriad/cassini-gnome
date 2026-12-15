@@ -275,3 +275,82 @@ def test_received_summary_vector(tmp_path):
     public = SimpleNamespace(summary_markdown="Public")
     assert service.projection(rebuilt, meeting.words, (), "done", public) == "Public"
     assert service.projection({}, meeting.words, meeting.speakers, "done", public) == "Public"
+
+
+def test_live_title_pin():
+    models = service.summary_models
+    assert models.TITLE_ID == "qwen3.5-0.8b-q4_k_m"
+    name = models.TITLE_ID + ".gguf"
+    sha = "9f4064917fca2efcf8741db875a9c0ff0920264200dbd8dbd27e3ff63df79a28"
+    decoded = "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"
+    pin = models.PINS[models.TITLE_ID]
+    assert pin["license"] == "Apache-2.0"
+    assert pin["source_sha256"] == decoded
+    assert pin["files"] == {
+        name: dict(
+            size=532517120,
+            sha256=decoded,
+            downloadBytes=519806807,
+            artifactSHA256=sha,
+            url=f"https://dist.gocassini.com/models/files/{sha}/{name}.zst",
+        )
+    }
+    assert not models.local_llm.select(models.local_llm.Hardware(20, 20), tier=models.TITLE_ID)
+
+
+@pytest.mark.parametrize(
+    "response,expected",
+    [
+        ('{"best_title":"Atlas launches Tuesday","candidates":["Atlas launches Friday"]}', "Atlas launches Friday"),
+        ("Atlas launches 2027", "Draft"),
+        ("Weekly team sync", "Draft"),
+        ("Atlas launches Friday", "Atlas launches Friday"),
+        ('{"best_title": "Atlas launches Friday"', "Draft"),
+    ],
+)
+def test_normal_title_job_without_summary(ready, monkeypatch, response, expected):
+    from queue import Queue
+    from unittest.mock import Mock
+
+    directory, fake = ready
+    monkeypatch.delenv(service.PREVIEW)
+    models = service.summary_models
+    (directory / models.TITLE_ID).mkdir()
+    update_metadata(directory, title="Draft", titleGeneration="instant", titleSource="meeting-window")
+    fake.responses = iter([response])
+    fake.model = dict(fake.model, id=models.TITLE_ID)
+    monkeypatch.setattr(models, "title_status", lambda *_: models.TitleStatus(True, "", fake.model))
+    monkeypatch.setattr(models, "title_resources", lambda *_: "")
+    monkeypatch.setattr(models, "download", lambda *_: pytest.fail("automatic download"))
+    callbacks = Queue()
+    app = service.SummaryService(
+        directory, None, lambda *args: callbacks.put(args), Mock(), lambda: False, "dev", Mock()
+    )
+    try:
+        assert app.titles_only and app.tier == models.TITLE_ID
+        app.start(directory, automatic=True)
+        while app.jobs:
+            fn, *args = callbacks.get(timeout=10)
+            fn(*args)
+        assert not app.errors
+    finally:
+        app.close()
+    assert len(fake.calls) == 1 and fake.calls[0][2]["response_format"] == local_summary.TITLE_SCHEMA
+    meeting = service.load(directory)
+    assert meeting.title == expected and not meeting.local_summary
+    assert meeting.metadata["titleGeneration"] == ("instant" if expected == "Draft" else "refined")
+
+
+def test_normal_title_protects_received_and_user(ready, monkeypatch):
+    directory, fake = ready
+    monkeypatch.delenv(service.PREVIEW)
+    models = service.summary_models
+    (directory / models.TITLE_ID).mkdir()
+    monkeypatch.setattr(models, "title_status", lambda *_: pytest.fail("protected title"))
+    update_metadata(directory, title="Original", titleSource="user")
+    service.generate(directory, directory, models.TITLE_ID, True, Event(), lambda: False, lambda: None, "dev")
+    meeting = service.load(directory)
+    assert meeting.title == "Original" and not fake.calls
+    assert not service.title_allowed(
+        meeting, dict(titleSource="meeting-window", received=dict(originalName="Original"))
+    )

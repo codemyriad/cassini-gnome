@@ -512,7 +512,7 @@ class MeetingPage(Adw.NavigationPage):
         self.full_header.append(self.stopped_line)
         outer.append(self.full_header)
         self.summary_panel = None
-        if service := getattr(window.get_application(), "summaries", None):
+        if (service := getattr(window.get_application(), "summaries", None)) and not service.titles_only:
             from .summary_widgets import SummaryPanel
 
             self.summary_panel = SummaryPanel(self, service)

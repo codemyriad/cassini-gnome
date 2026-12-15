@@ -156,3 +156,78 @@ class SummaryPanel(Gtk.Expander):
             self.body.set_text(self.markdown)
         else:
             self.body.set_markup(markup)
+
+
+def title_group(service, ask_remove):
+    from .settings_dialog import remove_style
+    from .ux_formats import size
+
+    name = "Qwen3.5 0.8B"
+    pin = summary_models.PINS[summary_models.TITLE_ID]["files"][summary_models.TITLE["filename"]]
+    group = Adw.PreferencesGroup(title=text("titles.name"))
+    row = Adw.ActionRow(title=name, use_markup=False)
+    button = Gtk.Button(label=text("models.download"), sensitive=False, valign=Gtk.Align.CENTER)
+    spinner = Gtk.Spinner()
+    row.add_suffix(spinner)
+    row.add_suffix(button)
+    group.add(row)
+    present = False
+    sequence = 0
+
+    def update(*_):
+        nonlocal sequence
+        if service.closed:
+            return
+        sequence += 1
+        request = sequence
+        busy, error = service.snapshot()
+        remove_style(button, False)
+        spinner.set_spinning(True)
+        button.set_sensitive(bool(busy) and not service.removing)
+        if busy:
+            button.set_label(text("models.remove" if service.removing else "common.cancel"))
+            row.set_subtitle("…" if service.removing else text("models.downloading.a11y", model=name))
+            return
+
+        def ready(future):
+            nonlocal present
+            if service.closed or request != sequence:
+                return
+            spinner.stop()
+            if future.exception():
+                row.set_subtitle(text("summary.busy"))
+                return
+            status = future.result()
+            present = status.present
+            reason = status.reason
+            if error:
+                reason = "titles.disk" if error == "insufficientDisk" else error if "." in error else "summary." + error
+            caption = size(pin["size"]) if present else text("format.size.download", size=size(pin["downloadBytes"]))
+            if reason or present:
+                caption = text("models.statusWithSize", status=text(reason or "models.status.downloaded"), size=caption)
+            row.set_subtitle(caption)
+            button.set_label(text("models.remove" if present else "models.download"))
+            remove_style(button, present)
+            button.set_sensitive(present or not status.reason)
+
+        future = service.models.submit(
+            summary_models.title_status, service.weights, service.version, service.download_cancel
+        )
+        future.add_done_callback(lambda f: service.dispatch(ready, f))
+
+    def clicked(*_):
+        if service.downloading:
+            service.cancel_download()
+        elif present:
+            ask_remove(name, pin["size"], service.remove_title)
+        else:
+            service.download(summary_models.TITLE_ID)
+
+    def mapped(*_):
+        service.listeners.add(update)
+        update()
+
+    group.connect("map", mapped)
+    group.connect("unmap", lambda *_: service.listeners.discard(update))
+    button.connect("clicked", clicked)
+    return group

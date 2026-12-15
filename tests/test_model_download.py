@@ -703,3 +703,65 @@ def test_installed_packaging_comes_from_the_build(tmp_path):
     assert installed_packaging(config) == "rpm"
     config.write_text(json.dumps(dict(packaging="snap")))
     assert installed_packaging(config) == "source"
+
+
+def test_title_only_install_is_explicit_verified_and_removable(remote, tmp_path, monkeypatch):
+    from cassini_talk import summary_models as models
+
+    client = store(tmp_path, remote)
+    identifier = models.TITLE_ID
+    name = identifier + ".gguf"
+    entry = remote.manifest["models"][0]
+    entry["id"] = identifier
+    entry["files"][0]["path"] = name
+    artifact = remote.manifest["artifacts"][0]
+    pin = dict(
+        size=len(remote.data),
+        sha256=sha(remote.data),
+        downloadBytes=len(remote.compressed),
+        artifactSHA256=sha(remote.compressed),
+        url=artifact["url"],
+    )
+    monkeypatch.setitem(
+        models.PINS, identifier, dict(source_sha256=REVISION, license=entry["license"], files={name: pin})
+    )
+    monkeypatch.setattr(models, "store", lambda *_: client)
+    monkeypatch.setattr(models.shutil, "which", lambda binary: binary)
+    monkeypatch.setattr(models.local_llm, "supports_titles", lambda: True)
+    monkeypatch.setattr(models.local_llm, "available_ram", lambda: 1.99)
+    args = client.root, "dev", threading.Event()
+
+    def install():
+        return models.download(client.root, "dev", identifier, args[-1])
+
+    assert models.title_status(*args).reason == "titles.ram"
+    install()
+    monkeypatch.setattr(models.local_llm, "available_ram", lambda: 2)
+    client.disk_usage = lambda _: SimpleNamespace(total=10**10, free=2**30)
+    assert models.title_status(*args).reason == "titles.disk"
+    install()
+    client.disk_usage = lambda _: SimpleNamespace(total=10**10, free=10**10)
+    assert not models.title_status(*args).present
+    assert not remote.requests
+    final = install()
+    assert (final / name).read_bytes() == remote.data
+    remote.requests.clear()
+    install()
+    model = models.title_status(*args).model
+    assert model["path"] == final / name
+    command = models.local_llm.command(model, "fixture.sock")
+    assert "--no-mmproj" in command
+    assert "--mmproj" not in command and command[command.index("--reasoning") + 1] == "off"
+    backend = models.local_llm.Backend("fixture.sock", model)
+    from unittest.mock import Mock
+
+    backend.request = Mock(return_value={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})
+    backend.complete("prompt", "transcript", 160)
+    assert backend.request.call_args.args[1]["chat_template_kwargs"] == {"enable_thinking": False}
+    client.disk_usage = lambda _: SimpleNamespace(total=10**10, free=1)
+    assert models.title_status(*args).reason == "titles.disk"
+    client.disk_usage = lambda _: SimpleNamespace(total=10**10, free=10**10)
+    (final / name).write_bytes(b"corrupt")
+    assert models.title_status(*args).reason == "titles.invalid"
+    models.remove_title(*args)
+    assert not final.exists() and not remote.requests

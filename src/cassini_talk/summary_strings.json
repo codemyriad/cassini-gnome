@@ -1,5 +1,5 @@
 {
-  "note": "D-1492 developer preview only. Replace with shared copy before rollout.",
+  "note": "Local title and summary strings pending shared catalog adoption.",
   "entries": [
     {
       "id": "summary.empty",
@@ -271,6 +271,111 @@
         },
         "pt-PT": {
           "text": "Pouca utilização de memória"
+        }
+      }
+    },
+    {
+      "id": "titles.name",
+      "en": "Refine meeting titles",
+      "l10n": {
+        "it": {
+          "text": "Migliora i titoli delle riunioni"
+        },
+        "fr": {
+          "text": "Affiner les titres des réunions"
+        },
+        "es": {
+          "text": "Mejorar los títulos de las reuniones"
+        },
+        "pt-BR": {
+          "text": "Melhorar os títulos das reuniões"
+        },
+        "pt-PT": {
+          "text": "Melhorar os títulos das reuniões"
+        }
+      }
+    },
+    {
+      "id": "titles.ram",
+      "en": "Needs 2 GiB of available memory.",
+      "l10n": {
+        "it": {
+          "text": "Servono 2 GiB di memoria disponibile."
+        },
+        "fr": {
+          "text": "Nécessite 2 Gio de mémoire disponible."
+        },
+        "es": {
+          "text": "Se necesitan 2 GiB de memoria disponible."
+        },
+        "pt-BR": {
+          "text": "Requer 2 GiB de memória disponível."
+        },
+        "pt-PT": {
+          "text": "Requer 2 GiB de memória disponível."
+        }
+      }
+    },
+    {
+      "id": "titles.disk",
+      "en": "Not enough free disk space.",
+      "l10n": {
+        "it": {
+          "text": "Spazio su disco insufficiente."
+        },
+        "fr": {
+          "text": "Espace disque insuffisant."
+        },
+        "es": {
+          "text": "No hay suficiente espacio en disco."
+        },
+        "pt-BR": {
+          "text": "Espaço em disco insuficiente."
+        },
+        "pt-PT": {
+          "text": "Espaço em disco insuficiente."
+        }
+      }
+    },
+    {
+      "id": "titles.invalid",
+      "en": "Remove the damaged model and download it again.",
+      "l10n": {
+        "it": {
+          "text": "Rimuovi il modello danneggiato e scaricalo di nuovo."
+        },
+        "fr": {
+          "text": "Supprimez le modèle endommagé et téléchargez-le à nouveau."
+        },
+        "es": {
+          "text": "Elimina el modelo dañado y vuelve a descargarlo."
+        },
+        "pt-BR": {
+          "text": "Remova o modelo danificado e baixe-o novamente."
+        },
+        "pt-PT": {
+          "text": "Remova o modelo danificado e transfira-o novamente."
+        }
+      }
+    },
+    {
+      "id": "titles.removeFailed",
+      "en": "Couldn’t remove the model.",
+      "l10n": {
+        "it": {
+          "text": "Impossibile rimuovere il modello."
+        },
+        "fr": {
+          "text": "Impossible de supprimer le modèle."
+        },
+        "es": {
+          "text": "No se pudo eliminar el modelo."
+        },
+        "pt-BR": {
+          "text": "Não foi possível remover o modelo."
+        },
+        "pt-PT": {
+          "text": "Não foi possível remover o modelo."
         }
       }
     }

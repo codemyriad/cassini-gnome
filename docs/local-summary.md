@@ -10,7 +10,7 @@ budgets. Supply trusted GGUF files named after the default model IDs in
 `src/cassini_talk/local-llm-tiers.json`, with the extension `.gguf`. The CLI
 never downloads weights.
 The catalog comes from codemyriad/cassini-ux at
-`6f78497bbdf3538f98243020ffaf5c3e3ec2316d`.
+`6943233e5c7a55d7dcb7b42ccd31fcc5ec0c4021`.
 `tests/test_local_summary.py` checks its SHA-256 against that pin.
 
 ## GTK developer preview (D-1492)

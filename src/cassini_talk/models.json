@@ -118,6 +118,19 @@
           "url": "https://dist.gocassini.com/models/files/c6886ebe170620f8d875a316b36427438babecaa2137a34e183ff4e4775220d8/tokenizer.model.zst"
         }
       }
+    },
+    "qwen3.5-0.8b-q4_k_m": {
+      "source_sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+      "license": "Apache-2.0",
+      "files": {
+        "qwen3.5-0.8b-q4_k_m.gguf": {
+          "size": 532517120,
+          "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+          "downloadBytes": 519806807,
+          "artifactSHA256": "9f4064917fca2efcf8741db875a9c0ff0920264200dbd8dbd27e3ff63df79a28",
+          "url": "https://dist.gocassini.com/models/files/9f4064917fca2efcf8741db875a9c0ff0920264200dbd8dbd27e3ff63df79a28/qwen3.5-0.8b-q4_k_m.gguf.zst"
+        }
+      }
     }
   }
 }
