@@ -772,3 +772,65 @@ def test_external_open_keeps_stored_numbered_label_and_share_keeps_stored_quotes
         '"intentional"',
         'orphan"',
     ]
+
+
+def test_summary_survives_file_only_rebuild_without_replacing_title_or_audio(published, monkeypatch):
+    from contextlib import nullcontext
+
+    from test_local_summary import VALID, Fake
+
+    from cassini_talk import local_summary
+    from cassini_talk import summary_service as service
+
+    root, _, directory, original = published
+    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv(service.PREVIEW, str(root))
+    digest = audio_digest(original)
+    body = dict(
+        format=portable.WORDS_FORMAT,
+        language="en",
+        items=[dict(speaker="mic", startMs=0, endMs=60, text="Atlas launches Friday.")],
+    )
+    with transaction(directory):
+        commit_metadata(
+            directory,
+            meeting_store.read_metadata(directory),
+            dict(transcript=dict(status="done", reference=None)),
+            words=body,
+        )
+    fake = Fake(VALID)
+    fake.model = dict(fake.model, path=original)
+    monkeypatch.setattr(service.inference_gate, "embedding_slot", nullcontext)
+    monkeypatch.setattr(service.inference_gate, "suspended", lambda: False)
+    monkeypatch.setattr(service.local_llm, "server", lambda model, stop: nullcontext(fake))
+    monkeypatch.setattr(service.summary_models, "inspect_models", lambda *args: (fake.model, "", None))
+    monkeypatch.setattr(local_summary, "language", lambda _: "en")
+    assert not service.generate(directory, root, "auto", True, threading.Event(), lambda: False, lambda: None, "dev")
+    assert audio_digest(original) == digest
+    embedded = portable.read_meeting(str(original))
+    ours = embedded.manifest["x"][xschema.DOMAIN]
+    assert ours["meeting"]["summary"] == meeting_store.read_metadata(directory)["summary"]
+    assert len(fake.calls) == 1
+    (directory / "meeting.json").unlink()
+    (meeting,) = LibraryScanner(root).scan().meetings
+    assert meeting.local_summary == VALID.strip()
+    assert meeting.title == embedded.manifest["meeting"]["title"] == "Weekly sync"
+
+
+def test_generated_title_and_clear_follow_published_file(tmp_path, monkeypatch):
+    from cassini_talk.meeting_rename import rename_meeting
+
+    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    sid, directory = simple_session(tmp_path, 0.1, title="")
+    finalize.finalize(tmp_path, sid, zone="Europe/Rome")
+    for title, stage in (("Opening title", "instant"), ("Final title", "refined")):
+        commit(directory, title=title, titleSource="meeting-window", titleGeneration=stage)
+        (meeting,) = LibraryScanner(tmp_path).scan().meetings
+        assert title == meeting.title and title in meeting.audio_file.name
+        assert meeting.metadata["titleGeneration"] == stage
+    rename_meeting(directory, "My meeting")
+    assert "titleGeneration" not in meeting_store.read_metadata(directory)
+    rename_meeting(directory, "")
+    (meeting,) = LibraryScanner(tmp_path).scan().meetings
+    assert meeting.metadata["title"] is None and "titleGeneration" not in meeting.metadata
+    assert meeting.title not in ("Final title", "My meeting")

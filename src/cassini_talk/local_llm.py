@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Linux hardware selection and private, one-job llama-server transport."""
 
-import ctypes
 import json
 import os
 import re
-import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
 from contextlib import closing, contextmanager
@@ -20,7 +19,13 @@ from . import inference_gate
 
 CATALOG = Path(__file__).with_name("local-llm-tiers.json")
 GIB = 1 << 30
-PR_SET_PDEATHSIG = 1
+# preexec_fn can deadlock when GTK or a worker holds a lock at fork.
+_BIND_PARENT = """
+import ctypes, os, signal, sys
+if ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0) or os.getppid() != int(sys.argv[1]):
+    sys.exit(1)
+os.execvp(sys.argv[2], sys.argv[2:])
+"""
 
 
 @dataclass(frozen=True)
@@ -65,10 +70,10 @@ def probe(directory):
     return Hardware(ram, space.f_bavail * space.f_frsize / GIB, free_vram())
 
 
-def select(hw, directory=None, tier="auto"):
+def select(hw, directory=None, tier="auto", *, installed=False):
     tiers = sorted(json.loads(CATALOG.read_bytes())["tiers"], key=lambda t: -t["rank"])
     for item in tiers:
-        if tier not in ("auto", item["id"]) or hw.disk < item["min_disk_gib"]:
+        if tier not in ("auto", item["id"]) or (not installed and directory is None and hw.disk < item["min_disk_gib"]):
             continue
         gpu = item["min_vram_gib"] is not None and hw.vram >= item["min_vram_gib"]
         if not gpu and hw.ram < item["min_free_ram_gib"]:
@@ -173,29 +178,21 @@ class Backend:
 
 
 @contextmanager
-def server(model):
+def server(model, interrupted_by=lambda: False):
     # A private directory prevents other local users from accessing the transcript.
     with TemporaryDirectory(dir="/tmp") as directory:
         address = directory + "/summary.sock"
-        # Arm the Linux parent-death signal before exec, while this command
-        # is still single-threaded. SIGKILL bypasses the cleanup below.
-        parent = os.getpid()
-        prctl = ctypes.CDLL(None).prctl
-
-        def bind_to_parent():
-            # Also cover a parent killed between fork and prctl.
-            if prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0) != 0 or os.getppid() != parent:
-                os._exit(1)
-
         process = subprocess.Popen(
-            command(model, address), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=bind_to_parent
+            [sys.executable, "-I", "-S", "-c", _BIND_PARENT, str(os.getpid()), *command(model, address)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
         done = threading.Event()
         interrupted = threading.Event()
 
         def watch():
             while not done.wait(0.25):
-                if inference_gate.suspended():
+                if interrupted_by() or inference_gate.suspended():
                     interrupted.set()
                     process.kill()
                     return

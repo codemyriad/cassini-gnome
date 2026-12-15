@@ -400,6 +400,10 @@ class SettingsDialog(Adw.PreferencesDialog):
             self.render_models()
         page.add(speech)
         self._speakers_models(page)
+        if service := getattr(self.app, "summaries", None):
+            from .summary_widgets import model_group
+
+            page.add(model_group(service))
         if getattr(self.app, "embedding_models", None) is not None:
             self._embedding_row(page)
         self.transcription_footnote = footnote("settings.transcription.footnote")

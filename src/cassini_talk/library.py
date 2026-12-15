@@ -202,6 +202,8 @@ class Meeting(MeetingState):
     # The validated file-order items before D24 speaker overlays.
     source_words: tuple | None = field(default=None, repr=False)
     payload_sha256: str | None = None
+    local_summary: str = ""
+    automatic_title: str | None = None
     preview_turns: tuple[PreviewTurn, ...] = ()
     turns: tuple = field(default=(), compare=False, repr=False)
     listening_turns: tuple = field(default=(), compare=False, repr=False)
@@ -895,6 +897,10 @@ class LibraryScanner:
             embedded if origin == "received" else None,
             raw_words=raw_words,
         )
+        from .summary_service import projection
+
+        automatic = next((v.strip() for v in title_values[1:-1] if isinstance(v, str) and v.strip()), None)
+        markdown = projection(metadata, words, speakers, transcript, embedded)
         speaker_names = {speaker.id: speaker.name for speaker in speakers}
         return Meeting(
             id=identifier,
@@ -905,7 +911,9 @@ class LibraryScanner:
             transcript=transcript,
             eta_minutes=eta,
             error=error,
+            automatic_title=automatic,
             title=title or text("library.untitled"),
+            local_summary=markdown,
             title_is_fallback=title is None,
             started_at_ms=started,
             recorded_at_local=recorded_at_local,

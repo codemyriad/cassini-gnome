@@ -1,6 +1,6 @@
-# Library round-trip vectors — D112 (L-86, L-87) & D116 (D-1289)
+# Library round-trip vectors — D112 (L-86, L-87), D116 (D-1289) & D123 (D-1491)
 
-Six deterministic, CC0-1.0 vectors (`meeting.json` → `.opus` → `meeting.json` plus writer/reader rules) testing the shared meeting-file fields and legacy-date rules introduced in `D112` and `D116`:
+Seven deterministic, CC0-1.0 vectors (`meeting.json` → `.opus` → `meeting.json` plus writer/reader rules) testing the shared meeting-file fields and legacy-date rules introduced in `D112`, `D116` and `D123`:
 
 1. **`background-voice`** (`L-86`): `speakers[].background: true`
    - `background-voice.meeting.json`: four speakers, two marked `background: true` (one named `"Marta"`, one unnamed), proving `name` is preserved when `background: true` is set.
@@ -32,6 +32,12 @@ Six deterministic, CC0-1.0 vectors (`meeting.json` → `.opus` → `meeting.json
    - `entryPointCases`: proves transcript turn context menu uses the turn's first word `startMs` (independent of playhead), while player bar and playback shortcut use the playhead, and recording uses the recording timestamp.
    - `readerNormalizationCases`: proves legacy iOS placeholder labels (`"Marked moment"`, `"Moment at 0:04"`, `"Moment at 1:02:03"`, whitespace) are treated as no label, user labels are preserved, and missing `id` is accepted on read and assigned on next write.
    - `removeCases`: proves removal keys by `id`.
+
+7. **`received-summary`** (D123) simulates an old writer moving a verified summary into passthrough.
+   Rebuild the input meeting from the Opus file, then compare the current writer's split
+   (before bumping revision) to `currentWriter`. Preserve the original Received title
+   even with a null private title. Neither title stage may run. Reject `invalidDuplicate`
+   and each `invalidTitleSources` value with a non-null title.
 
 ## Checks
 

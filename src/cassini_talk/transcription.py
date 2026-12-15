@@ -588,6 +588,7 @@ class TranscriptionQueue:
         clock=time.monotonic,
         recordings=tuple,
         completed=lambda _model: None,
+        transcribed=lambda _directory: None,
         progress_changed=lambda _directory: None,
         mode=TranscriptionMode.TRANSCRIBE_WHILE_RECORDING,
         follow_stop_timeout=3.0,
@@ -603,6 +604,7 @@ class TranscriptionQueue:
         self.live_changed = live_changed
         self.live = LiveTranscripts()
         self.completed = completed
+        self.transcribed = transcribed
         self.progress_changed = progress_changed
         # Folders of captures running now. G14 keeps the recorder's reserve
         # free on their volume when the job starts.
@@ -2294,6 +2296,10 @@ class TranscriptionQueue:
         recognition_cache.remove_journal(directory)
         self.changed(directory)
         self.completed(tag)
+        try:
+            self.transcribed(directory)
+        except Exception:
+            LOG.exception("Could not schedule local summary")
         if self.client_model == MODEL_ID:
             self.client.close()
             self.client = None

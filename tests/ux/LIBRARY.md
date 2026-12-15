@@ -30,8 +30,10 @@ NEVER here: app-data `cassini/voices` on GNOME; Application Support/Cassini/voic
 
 UTF-8 JSON, `version:1`, `revision:0` initially; ≤1 MiB. Unknown fields are preserved on edit.
 The schema defines title/titleSource, notes, speakers, transcript, etaMinutes, error,
-quoteOverride and received. `titleSource` is `meeting-window` or `user`; null title delegates
-to capture/embedded metadata. A user title is nonempty. Notes/quotes store plain text, not
+quoteOverride, received and optional [summary](LOCAL-LLM-TIERS.md#portable-summaries-and-titles-d123).
+`titleSource` is `meeting-window` or `user`. Generated titles use `meeting-window` with optional `titleGeneration` (`instant` or `refined`).
+Null delegates to the fallback chain. User and generated titles are nonempty.
+Automatic writers never replace user titles. Notes/quotes store plain text, not
 rendered typographic quotation marks. Speaker ids are unique; names/provenance are independent
 of source ids. Writers assign colourIndex from zero in order of first speaking.
 

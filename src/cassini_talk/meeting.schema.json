@@ -26,7 +26,8 @@
    "enum": [
     "meeting-window",
     "user"
-   ]
+   ],
+   "description": "D123. Preserve the v1 sources. A user title always wins."
   },
   "notes": {
    "type": "array",
@@ -636,6 +637,53 @@
     "additionalProperties": true
    },
    "$comment": "D116 (D-1289; supersedes D53.1 for marked moments). Optional; version stays 1. Portable across devices in .opus x[\"codemyriad.io\"].meeting.moments (writers NEVER place moments in passthrough; readers accept legacy pre-D116 passthrough.moments and migrate it into meeting.moments on next write; legacy x[\"gocassini.com\"].notes per D32 stays untouched). Writers MUST always write a non-empty UUID string id and MUST omit label when the person gave none (never writing placeholder defaults like 'Marked moment' or 'Moment at m:ss'). Readers MUST accept a missing id (assigning a UUID on next write) and treat legacy iOS placeholder labels as no label. Sorted ascending by atMs; writers enforce a 1 s dedupe rule (|existing.atMs - atMs| < 1000 ms). Absent stays absent (never normalised to []). Readers preserve unknown fields on each moment item. Kept out of Markdown (.md) and other text/subtitle exports."
+  },
+  "summary": {
+   "type": "object",
+   "description": "D123. Optional verified Markdown and provenance committed together. See LOCAL-LLM-TIERS.md for digest and stale-result rules.",
+   "properties": {
+    "markdown": {
+     "type": "string",
+     "minLength": 1,
+     "pattern": "\\S"
+    },
+    "modelId": {
+     "type": "string",
+     "minLength": 1,
+     "pattern": "\\S"
+    },
+    "promptVersion": {
+     "type": "string",
+     "minLength": 1,
+     "pattern": "\\S"
+    },
+    "generatedAtUtc": {
+     "type": "string",
+     "format": "date-time",
+     "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$",
+     "maxLength": 20
+    },
+    "transcriptDigest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "maxLength": 64
+    }
+   },
+   "required": [
+    "markdown",
+    "modelId",
+    "promptVersion",
+    "generatedAtUtc",
+    "transcriptDigest"
+   ],
+   "additionalProperties": true
+  },
+  "titleGeneration": {
+   "enum": [
+    "instant",
+    "refined"
+   ],
+   "description": "D123. Writers set only with a nonempty meeting-window title and no automatic name. Ignore stale markers after legacy rename or clear."
   }
  },
  "dependentRequired": {

@@ -22,7 +22,7 @@ def title_value(value):
 def renames(meeting, metadata, title):
     """Whether saving *title* (a title_value result) changes the meeting.
 
-    A blank rename (None) only changes a meeting whose metadata holds a user
+    A blank rename (None) only changes a meeting whose metadata holds a stored
     title or a non-automatic source. Missing meeting.json reads as automatic,
     like read_metadata, so it never enables a no-op save (D38.4).
     """
@@ -50,4 +50,8 @@ def rename_meeting(directory, value):
         current = read_metadata(directory)
         if not renames(meeting, current, title):
             return current
-        return update_metadata(directory, title=title, titleSource="user" if title is not None else "meeting-window")
+        from .summary_service import cancel_titles
+
+        updated = update_metadata(directory, title=title, titleSource="user" if title is not None else "meeting-window")
+        cancel_titles(directory)
+        return updated

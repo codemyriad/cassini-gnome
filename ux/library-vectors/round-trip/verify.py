@@ -77,6 +77,8 @@ def decode_chunk_set(tags: dict[str, str], prefix: str) -> dict:
 def rebuild_meeting_json(manifest: dict) -> dict:
     """Exact MAPPING.md rebuild rule: .opus manifest -> meeting.json."""
     x = manifest["x"]["codemyriad.io"]
+    if x["meeting"].keys() & x.get("passthrough", {}).keys():
+        raise ValueError("duplicate meeting and passthrough key")
     gc = manifest["x"].get("gocassini.com", {})
     rebuilt = {
         "id": x["sessionId"],
@@ -89,6 +91,34 @@ def rebuild_meeting_json(manifest: dict) -> dict:
     if "namePrefixSource" in x:
         rebuilt["namePrefixSource"] = x["namePrefixSource"]
     return rebuilt
+
+
+def verify_received_summary() -> None:
+    meeting = json.loads((HERE / "received-summary.meeting.json").read_text())
+    expected = json.loads((HERE / "received-summary.expected.json").read_text())
+    tags = read_opus_tags(HERE / "received-summary.opus")
+    manifest = decode_chunk_set(tags, "CASSINI_PAYLOAD_")
+    old = manifest["x"]["codemyriad.io"]
+    assert old["origin"] == "Received" and old["meeting"]["title"] is None
+    assert old["meeting"]["titleSource"] == "meeting-window"
+    assert old["automaticTitle"] == tags["TITLE"] == manifest["meeting"]["title"] == expected["displayTitle"]
+    fallback = old["meeting"]["title"] is None and not old["automaticTitle"]
+    assert (["instant", "refined"] if fallback else []) == expected["allowedTitleStages"]
+    assert "summary" not in manifest and "summary" not in old["meeting"]
+    assert old["passthrough"] == {"summary": meeting["summary"]}
+    assert hashlib.sha256(expected["inputTranscript"].encode()).hexdigest() == meeting["summary"]["transcriptDigest"]
+    rebuilt = rebuild_meeting_json(manifest)
+    assert rebuilt == meeting
+    current = rt_build.split_meeting_to_x(rebuilt, automatic_title=old["automaticTitle"])
+    assert current == expected["currentWriter"]
+    assert current["meeting"]["summary"] == meeting["summary"] and "passthrough" not in current
+    assert rebuild_meeting_json({"x": {"codemyriad.io": current}}) == meeting
+    try:
+        rebuild_meeting_json({"x": {"codemyriad.io": expected["invalidDuplicate"]}})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("duplicate summary accepted")
 
 
 def verify_background_voice() -> None:
@@ -475,6 +505,7 @@ def main() -> None:
         assert hashlib.sha256(actual_bytes).hexdigest() == sha_manifest[name]["sha256"]
 
     verify_schema_offset_pattern()
+    verify_received_summary()
     verify_background_voice()
     verify_user_started_at()
     verify_legacy_import_time_date()
@@ -482,9 +513,9 @@ def main() -> None:
     verify_marked_moments_passthrough()
     verify_mark_moment_rules()
     print(
-        "Verified 6 round-trip & behaviour vectors (D112: background-voice, user-started-at, "
+        "Verified 7 round-trip & behaviour vectors (D112: background-voice, user-started-at, "
         "legacy-import-time-date; D116: marked-moments + marked-moments.md, marked-moments-passthrough, "
-        "mark-moment.json), strict Q17 offset bounds, byte-identical builds and SHA256 pins"
+        "mark-moment.json; D123: received-summary), strict Q17 offset bounds, byte-identical builds and SHA256 pins"
     )
 
 

@@ -1,7 +1,7 @@
 {
   "repository": "codemyriad/cassini-ux",
   "branch": "main",
-  "commit": "692d5b63d3d0b105f27ead6674ea200f6835f216",
+  "commit": "6f78497bbdf3538f98243020ffaf5c3e3ec2316d",
   "files": [
     "brand/tokens.json",
     "brand/mark/saturn-nav.svg",

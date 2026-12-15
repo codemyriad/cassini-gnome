@@ -93,6 +93,7 @@ flow tests/ui/moments.py moments.png
 flow tests/ui/moments.py dark/moments.png CASSINI_SCREENSHOT_SCHEME=dark
 flow tests/ui/model-notices.py notices-gui.png
 flow tests/ui/settings.py settings-gui.png
+flow tests/ui/summary.py summary-gui.png
 flow tests/ui/companion-click.py companion-click.png
 flow tests/ui/companion.py companion-setup.png
 flow tests/ui/companion-health.py companion-health.png

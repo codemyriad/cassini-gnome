@@ -139,6 +139,7 @@ def commit_metadata(directory, current, changes, *, before_commit=None, words=No
         raise edit.FileAhead("The file is ahead of its session metadata")
     changes = deepcopy(changes)
     updated = dict(current, **changes, revision=max(current["revision"], ours["revision"]) + 1)
+    library_schema.normalize_title(updated, ours.get("automaticTitle"))
     # D116: moments lifted from a pre-D116 passthrough get ids now, in meeting.json and the file alike.
     normalized = moments.normalized_changes(updated)
     changes.update(normalized)
