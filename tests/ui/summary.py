@@ -1,6 +1,9 @@
+#!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Exercise real GTK controls and the last transcription hold on an isolated display."""
 
+import os
+import sys
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
@@ -8,6 +11,9 @@ from unittest.mock import Mock, patch
 
 import gi
 
+if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+    raise SystemExit("Use build-aux/ux-screenshot.sh")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from dispatch_wait import dispatch_until  # noqa: E402

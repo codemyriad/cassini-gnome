@@ -275,33 +275,3 @@ def test_received_summary_vector(tmp_path):
     public = SimpleNamespace(summary_markdown="Public")
     assert service.projection(rebuilt, meeting.words, (), "done", public) == "Public"
     assert service.projection({}, meeting.words, meeting.speakers, "done", public) == "Public"
-
-
-def test_summary_gtk():
-    import os
-    import shutil
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    gi = pytest.importorskip("gi")
-    try:
-        gi.require_version("Adw", "1")
-    except ValueError:
-        pytest.skip("Libadwaita is unavailable")
-    if not shutil.which("xvfb-run") or not shutil.which("xauth"):
-        pytest.skip("GTK integration needs Xvfb")
-    root = Path(__file__).parents[1]
-    subprocess.run(
-        ["xvfb-run", "-a", sys.executable, str(root / "tests/ui/summary.py")],
-        env=dict(
-            os.environ,
-            PYTHONPATH=str(root / "src"),
-            GDK_BACKEND="x11",
-            GSK_RENDERER="cairo",
-            GTK_A11Y="none",
-            GSETTINGS_BACKEND="memory",
-        ),
-        check=True,
-        timeout=60,
-    )
