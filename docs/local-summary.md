@@ -1,4 +1,29 @@
-# Local summaries
+# Local titles and summaries
+
+## Titles without a model (D-1532)
+
+When a transcription finishes, `src/cassini_talk/draft_titles.py` names a
+meeting that has no title. It needs no setting, summary, model or download, and
+reads only that meeting. It joins up to two word pairs said at least twice,
+dividing phrases at English and Italian filler, punctuation and turns. With no
+such pair, or when the words are clearly in another language, the title is the
+meeting's recording date (`2026-12-15`). A meeting without words stays untitled.
+
+The rules follow `codemyriad/cassini-summary-llm` `experiments/d1528`, with the
+filler lists of `d1527` and `d1528` merged. That experiment falls back to room
+and date. Here a captured room or window name is already the title and D123
+protects it, so only the date is added.
+
+A draft is saved as `titleSource: "meeting-window"` with
+`titleGeneration: "instant"`. It never replaces a user title, a captured or
+original name, an imported file's name, or any title already stored, so
+transcribing again keeps the first draft. A failure is logged and leaves the
+transcript as it is.
+
+The rest of this page is optional and needs a local model. With one installed,
+the preview below can replace a draft with a refined title.
+
+## Command line
 
 Run the installed command in a separate process with a UTF-8 transcript on
 standard input. Use one turn per line, for example `Zoë: We approved Atlas.`
@@ -23,8 +48,9 @@ containing trusted local GGUFs and a compatible llama-server on PATH.
 Settings → Transcription → Summary selects Auto or one hardware-eligible
 tier. The meeting’s Summary section allows generation, regeneration and
 cancellation. Completing transcription with no user title starts the same
-worker with the opening draft enabled. Recording, speech work and system
-pressure interrupt generation. Retry from Summary when resources are free.
+worker. Its model-written opening draft runs only if the meeting is still
+untitled. Recording, speech work and system pressure interrupt generation.
+Retry from Summary when resources are free.
 
 Use a test Library. The preview writes D123 private summaries to meeting.json
 and the published file’s codemyriad.io meeting metadata. The summary records

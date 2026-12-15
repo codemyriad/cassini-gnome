@@ -30,6 +30,12 @@ def cancel_titles(directory):
         token.set()
 
 
+def pending_title(directory, token):
+    """Register the token a rename or clear of this meeting sets. The caller keeps it alive."""
+    _pending_titles[Path(directory).resolve()] = token
+    return token
+
+
 def title_allowed(meeting, metadata=None):
     if metadata is None:
         metadata = meeting.metadata
@@ -54,17 +60,20 @@ def transcript_text(meeting):
     return model_input(meeting.words, meeting.speakers)
 
 
-def model_input(words, speakers):
+def spoken_turns(words, speakers):
+    """(speaker name, text) for each turn, without background voices."""
     from .transcript import display_items, join_display
 
     names = {s.id: s.name for s in speakers if not s.background}
-    lines = []
     for speaker, turn in groupby(words, key=lambda w: w.speaker):
         if speaker in names:
             body = join_display(display_items(turn)).strip()
             if body:
-                lines.append(f"{names[speaker]}: {body}".replace("\n", " "))
-    return "\n".join(lines)
+                yield names[speaker], body
+
+
+def model_input(words, speakers):
+    return "\n".join(f"{name}: {body}".replace("\n", " ") for name, body in spoken_turns(words, speakers))
 
 
 def load(directory):
@@ -102,8 +111,7 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
         return ""
     check()
     if title_cancel is None:
-        title_cancel = Event()
-        _pending_titles[Path(directory).resolve()] = title_cancel
+        title_cancel = pending_title(directory, Event())
     meeting = load(directory)
     if not eligible(meeting):
         return "empty"
@@ -291,8 +299,7 @@ class SummaryService:
         token = self.jobs[directory] = Event()
         _pending_jobs[key] = token
         self.errors.pop(directory, None)
-        title_cancel = Event()
-        _pending_titles[key] = title_cancel
+        title_cancel = pending_title(directory, Event())
         self.application.hold()
         future = self.worker.submit(
             generate,

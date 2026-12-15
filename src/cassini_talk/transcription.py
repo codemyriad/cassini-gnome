@@ -2296,6 +2296,7 @@ class TranscriptionQueue:
         recognition_cache.remove_journal(directory)
         self.changed(directory)
         self.completed(tag)
+        self._draft_title(directory)
         try:
             self.transcribed(directory)
         except Exception:
@@ -2304,6 +2305,18 @@ class TranscriptionQueue:
             self.client.close()
             self.client = None
             self.client_model = None
+
+    def _draft_title(self, directory):
+        """D-1532: name an untitled meeting before any optional summary work. Never fails the transcript."""
+        from .draft_titles import draft
+
+        try:
+            if draft(directory, self._check_open):
+                self.changed(directory)
+        except CancelledError:
+            pass  # Closing, Trash or Stop. The transcript is already saved.
+        except Exception:
+            LOG.exception("Could not save a draft title")
 
     def recompute_voices(self, directory, affected, failed):
         token = Path(directory).absolute()

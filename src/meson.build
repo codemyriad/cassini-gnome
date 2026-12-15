@@ -305,6 +305,7 @@ talk_sources = files(
   'cassini_talk/local_summary.py',
   'cassini_talk/summary.py',
   'cassini_talk/summary_service.py',
+  'cassini_talk/draft_titles.py',
   'cassini_talk/summary_models.py',
   'cassini_talk/summary_widgets.py',
   'cassini_talk/summary_strings.json',
