@@ -151,7 +151,7 @@ class SummaryService:
         self.busy = busy
         self.jobs = {}
         self.errors = {}
-        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="summary")
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-summary")
         self.closed = False
 
     @property
