@@ -892,6 +892,8 @@ PROGRESS"""
         repos.write_text(
             "https://dl-cdn.alpinelinux.org/alpine/edge/main\nhttps://dl-cdn.alpinelinux.org/alpine/edge/community\n"
         )
+        if name.startswith("abi_"):
+            repos.write_text("https://cdn.alpinelinux.org/edge/main\nhttps://cdn.alpinelinux.org/edge/community\n")
         installer = case_dir / "install-deps.sh"
         installer.write_text(f"#!/bin/sh\nset -eu\n{behavior}\n")
         installer.chmod(0o755)
@@ -937,7 +939,7 @@ exit 0
         proc, repos, outcome_dir, _ = run_case(
             f"abi_{fallback}",
             f"""
-if grep -q 'dl-cdn.alpinelinux.org' "$ALPINE_REPOS_FILE"; then
+if grep -q 'cdn.alpinelinux.org' "$ALPINE_REPOS_FILE"; then
   echo "ERROR: unable to select packages:" >&2
   echo "  so:libxml2.so.2 (no such package):" >&2
   echo "    required by: appstream-1.2.3-r0[so:libxml2.so.2]" >&2

@@ -103,7 +103,7 @@ fi
 echo "::warning::alpine:edge package install hit apk mirror error on primary mirror; switching to fallback mirror $FALLBACK_MIRROR" >&2
 
 if [ -f "$REPOS_FILE" ]; then
-  sed -E "s|^https?://[^/]+/alpine/|${FALLBACK_MIRROR%/}/|" "$REPOS_FILE" > "$TMP_LOG_DIR/repositories"
+  sed -E "s|^https?://[^/]+(/alpine)?/edge/|${FALLBACK_MIRROR%/}/edge/|" "$REPOS_FILE" > "$TMP_LOG_DIR/repositories"
   cp "$TMP_LOG_DIR/repositories" "$REPOS_FILE"
 fi
 rm -rf "${APK_CACHE:?}"/* 2>/dev/null || true
