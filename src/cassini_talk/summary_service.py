@@ -90,13 +90,13 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
         if busy() or inference_gate.suspended():
             raise BlockingIOError
 
+    standalone = tier == summary_models.TITLE_ID
+    if standalone and not (weights / tier / summary_models.PINS[tier]["source_sha256"]).is_dir():
+        return ""
     check()
     if title_cancel is None:
         title_cancel = Event()
         _pending_titles[directory] = title_cancel
-    standalone = tier == summary_models.TITLE_ID
-    if standalone and not (weights / tier).is_dir():
-        return ""
     meeting = load(directory)
     if not eligible(meeting):
         return "empty"

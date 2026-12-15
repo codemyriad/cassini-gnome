@@ -315,7 +315,7 @@ def test_normal_title_job_without_summary(ready, monkeypatch, response, expected
     directory, fake = ready
     monkeypatch.delenv(service.PREVIEW)
     models = service.summary_models
-    (directory / models.TITLE_ID).mkdir()
+    (directory / models.TITLE_ID / models.PINS[models.TITLE_ID]["source_sha256"]).mkdir(parents=True)
     update_metadata(directory, title="Draft", titleGeneration="instant", titleSource="meeting-window")
     fake.responses = iter([response])
     fake.model = dict(fake.model, id=models.TITLE_ID)
@@ -345,7 +345,7 @@ def test_normal_title_protects_received_and_user(ready, monkeypatch):
     directory, fake = ready
     monkeypatch.delenv(service.PREVIEW)
     models = service.summary_models
-    (directory / models.TITLE_ID).mkdir()
+    (directory / models.TITLE_ID / models.PINS[models.TITLE_ID]["source_sha256"]).mkdir(parents=True)
     monkeypatch.setattr(models, "title_status", lambda *_: pytest.fail("protected title"))
     update_metadata(directory, title="Original", titleSource="user")
     service.generate(directory, directory, models.TITLE_ID, True, Event(), lambda: False, lambda: None, "dev")
