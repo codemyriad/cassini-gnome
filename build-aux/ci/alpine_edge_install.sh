@@ -85,12 +85,22 @@ if [ "$primary_status" = 0 ]; then
   exit 0
 fi
 
-if ! is_upstream_apk_error "$TMP_LOG_DIR/primary.log"; then
+# Edge main and community can report different shared-library ABIs while
+# mirrors sync. Retry on the independent mirror, but never allow a skip for
+# this case. A missing direct dependency (world[...]) still fails immediately.
+abi_retry=0
+if grep -q '^ERROR: unable to select packages:$' "$TMP_LOG_DIR/primary.log" &&
+   grep -Eq '^  so:[^ ]+ \(no such package\):$' "$TMP_LOG_DIR/primary.log" &&
+   grep -Eq 'required by: [^ ]+\[so:' "$TMP_LOG_DIR/primary.log" &&
+   ! grep -q 'world\[' "$TMP_LOG_DIR/primary.log" &&
+   [ "$(grep -c '^ERROR: ' "$TMP_LOG_DIR/primary.log")" = 1 ]; then
+  abi_retry=1
+elif ! is_upstream_apk_error "$TMP_LOG_DIR/primary.log"; then
   write_outcome failed
   exit "$primary_status"
 fi
 
-echo "::warning::alpine:edge package install hit upstream apk integrity/fetch error on primary mirror; switching to fallback mirror $FALLBACK_MIRROR" >&2
+echo "::warning::alpine:edge package install hit apk mirror error on primary mirror; switching to fallback mirror $FALLBACK_MIRROR" >&2
 
 if [ -f "$REPOS_FILE" ]; then
   sed -E "s|^https?://[^/]+/alpine/|${FALLBACK_MIRROR%/}/|" "$REPOS_FILE" > "$TMP_LOG_DIR/repositories"
@@ -105,7 +115,7 @@ if [ "$fallback_status" = 0 ]; then
   exit 0
 fi
 
-if ! is_upstream_apk_error "$TMP_LOG_DIR/fallback.log"; then
+if [ "$abi_retry" = 1 ] || ! is_upstream_apk_error "$TMP_LOG_DIR/fallback.log"; then
   write_outcome failed
   exit "$fallback_status"
 fi

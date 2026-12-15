@@ -932,6 +932,27 @@ exit 0
     assert json.loads((outcome_dir / "outcome.json").read_text())["status"] == "installed"
     assert "switching to fallback mirror" in proc.stderr
 
+    # A main/community ABI mismatch may retry, but cannot skip the suite.
+    for fallback in ("success", "failure"):
+        proc, repos, outcome_dir, _ = run_case(
+            f"abi_{fallback}",
+            f"""
+if grep -q 'dl-cdn.alpinelinux.org' "$ALPINE_REPOS_FILE"; then
+  echo "ERROR: unable to select packages:" >&2
+  echo "  so:libxml2.so.2 (no such package):" >&2
+  echo "    required by: appstream-1.2.3-r0[so:libxml2.so.2]" >&2
+  exit 9
+fi
+if [ "{fallback}" = failure ]; then
+  echo "ERROR: https://mirrors.edge.kernel.org/alpine/edge/main: TLS handshake failed" >&2
+  exit 1
+fi
+""",
+        )
+        assert proc.returncode == (0 if fallback == "success" else 1)
+        assert "mirrors.edge.kernel.org" in repos.read_text()
+        assert not (outcome_dir / "infra-skipped.json").exists()
+
     # 2. Both mirrors fail with explicit upstream apk integrity/fetch ERROR diagnostics -> exit 75 + infra-skipped.json.
     proc, repos, outcome_dir, _ = run_case(
         "both_fail_upstream",
