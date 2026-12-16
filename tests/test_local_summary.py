@@ -405,7 +405,17 @@ def test_standalone_evidence(monkeypatch):
 
 def test_standalone_grounding():
     evidence = "Atlas launch plan for Friday afternoon review"
-    assert summary.grounded_pick(evidence, (), "en", evidence) == ""
-    assert summary.grounded_pick("Atlas launch plan for Friday afternoon", (), "en", evidence)
-    assert not summary.grounded_pick("田中太郎", ("田中太郎",), "ja", "田中太郎")
-    assert summary.grounded_pick("新製品発売", ("田中太郎",), "ja", "新製品発売") == "新製品発売"
+    draft = "Atlas release"
+    assert summary.grounded_pick(evidence, (), "en", evidence, draft) == ""
+    assert summary.grounded_pick("Atlas launch plan for Friday afternoon", (), "en", evidence, draft)
+    for raw in ('"Atlas launch plan"', "**Atlas launch plan**"):
+        assert summary.grounded_pick(raw, (), "en", evidence, draft) == "Atlas launch plan"
+    assert not summary.grounded_pick("田中太郎", ("田中太郎",), "ja", "田中太郎", "田中太郎")
+    assert not summary.grounded_pick("新製品発売", (), "ja", "新製品発売")
+    assert summary.grounded_pick("新製品発売", ("田中太郎",), "ja", "新製品発売", "新製品") == "新製品発売"
+
+
+@pytest.mark.parametrize("title", ["Good morning everyone", "Thanks everyone", "Plans for Friday"])
+def test_standalone_requires_shared_topic(title):
+    assert not summary.grounded_pick(title, (), "en", title)
+    assert not summary.grounded_pick(title, (), "en", title, "Morning release for everyone")

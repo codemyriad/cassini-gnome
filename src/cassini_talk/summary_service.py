@@ -4,6 +4,7 @@
 import errno
 import hashlib
 import logging
+import re
 from concurrent.futures import CancelledError, ThreadPoolExecutor
 from datetime import UTC, datetime
 from itertools import groupby
@@ -108,8 +109,13 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
         return "empty"
     if automatic and meeting.metadata.get("titleSource") == "user":
         return ""
-    if standalone and (not title_allowed(meeting) or title_cancel.is_set()):
-        return ""
+    if standalone:
+        if not title_allowed(meeting) or title_cancel.is_set() or meeting.metadata.get("titleGeneration") != "instant":
+            return ""
+        # Stage 1 also marks the room/date fallback as instant.
+        draft = (meeting.metadata.get("title") or "").strip()
+        if not draft or re.fullmatch(r"(?:.* · )?\d{4}-\d{2}-\d{2}", draft):
+            return ""
     source = transcript_text(meeting)
     if not source:
         return "empty"
@@ -187,8 +193,7 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
                 return ""
             check()
             with local_llm.server(model, lambda: cancelled.is_set() or title_cancel.is_set() or busy()) as backend:
-                draft = meeting.metadata.get("title") if meeting.metadata.get("titleGeneration") == "instant" else ""
-                title = local_summary.standalone_title(backend, source, draft or "")
+                title = local_summary.standalone_title(backend, source, draft)
         if title:
             publish({"title": title})
         return ""

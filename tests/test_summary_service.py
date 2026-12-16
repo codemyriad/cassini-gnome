@@ -342,6 +342,23 @@ def test_normal_title_job_without_summary(ready, monkeypatch, response, expected
     assert meeting.metadata["titleGeneration"] == ("instant" if expected == "Atlas release" else "refined")
 
 
+@pytest.mark.parametrize(
+    "title,generation",
+    [(None, None), ("Atlas release", "refined"), ("2026-12-16", "instant"), ("Room A · 2026-12-16", "instant")],
+)
+def test_normal_title_requires_topic_draft(ready, monkeypatch, title, generation):
+    directory, fake = ready
+    monkeypatch.delenv(service.PREVIEW)
+    models = service.summary_models
+    (directory / models.TITLE_ID / models.PINS[models.TITLE_ID]["source_sha256"]).mkdir(parents=True)
+    if title:
+        update_metadata(directory, title=title, titleGeneration=generation, titleSource="meeting-window")
+    monkeypatch.setattr(models, "title_status", lambda *_: pytest.fail("unexpected model lookup"))
+    service.generate(directory, directory, models.TITLE_ID, True, Event(), lambda: False, lambda: None, "dev")
+    assert not fake.calls
+    assert read_metadata(directory)["title"] == title
+
+
 def test_normal_title_protects_received_and_user(ready, monkeypatch):
     directory, fake = ready
     monkeypatch.delenv(service.PREVIEW)
