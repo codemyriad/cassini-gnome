@@ -19,12 +19,12 @@ from browser_fixture import Tap, remote
 from durable import DURABLE_BOUND, saved
 from test_recorder import spin_until
 
-from cassini_talk import library_publication
-from cassini_talk.browser_capture import BrowserCapture
-from cassini_talk.library import LibraryScanner
-from cassini_talk.library_location import capture_busy
-from cassini_talk.library_v2 import finalize
-from cassini_talk.native_recorder import NativeRecorder
+from zirmeto import library_publication
+from zirmeto.browser_capture import BrowserCapture
+from zirmeto.library import LibraryScanner
+from zirmeto.library_location import capture_busy
+from zirmeto.library_v2 import finalize
+from zirmeto.native_recorder import NativeRecorder
 
 
 def recording(recorder):
@@ -39,7 +39,7 @@ def recording(recorder):
 
 
 def test_native_stop_keeps_main_loop_responsive_and_lease_until_published(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path / "Library"))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path / "Library"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     entered, release = threading.Event(), threading.Event()
     original = finalize.finalize
@@ -80,7 +80,7 @@ def test_native_stop_keeps_main_loop_responsive_and_lease_until_published(tmp_pa
 
 def test_browser_stop_ack_does_not_wait_for_encoder_and_keeps_saving_owner(tmp_path, monkeypatch):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     entered, release = threading.Event(), threading.Event()
     original = finalize.finalize
@@ -129,7 +129,7 @@ def test_browser_stop_ack_does_not_wait_for_encoder_and_keeps_saving_owner(tmp_p
 def test_quit_cancels_native_publish_queued_behind_another_capture(tmp_path, monkeypatch):
     from concurrent.futures import CancelledError
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path / "Library"))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path / "Library"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     entered, release = threading.Event(), threading.Event()
     executor = ThreadPoolExecutor(max_workers=1)
@@ -171,11 +171,11 @@ def test_quit_cancels_native_publish_queued_behind_another_capture(tmp_path, mon
 def test_browser_rpc_stop_acknowledges_pcm_and_returns_saving_paths_for_quit(tmp_path, monkeypatch):
     from browser_fixture import asked_audio
 
-    from cassini_talk.browser_service import BrowserService, request
-    from cassini_talk.capture_activity import read_browser_activity
+    from zirmeto.browser_service import BrowserService, request
+    from zirmeto.capture_activity import read_browser_activity
 
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     entered, release, ready = threading.Event(), threading.Event(), threading.Event()
     original = finalize.finalize
@@ -220,9 +220,9 @@ def test_browser_rpc_stop_acknowledges_pcm_and_returns_saving_paths_for_quit(tmp
 def test_native_publication_failure_is_distinct_from_a_capture_start_failure(tmp_path, monkeypatch):
     import errno
 
-    from cassini_talk.publication_state import failure_notice
+    from zirmeto.publication_state import failure_notice
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path / "Library"))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path / "Library"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     failure = OSError(errno.ENOSPC, "Synthetic full disk after Stop")
 
@@ -251,12 +251,12 @@ def test_browser_stop_queued_during_opus_publication_starts_transcription_when_p
     from browser_fixture import asked_audio
     from durable import Finished
 
-    from cassini_talk.browser_service import BrowserService, request
-    from cassini_talk.meeting_store import read_metadata
-    from cassini_talk.transcription import TranscriptionQueue
+    from zirmeto.browser_service import BrowserService, request
+    from zirmeto.meeting_store import read_metadata
+    from zirmeto.transcription import TranscriptionQueue
 
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     entered, release, ready = threading.Event(), threading.Event(), threading.Event()
     original = finalize.finalize
@@ -344,12 +344,12 @@ def test_real_publication_finishing_after_prepared_checks_resume_does_not_strand
     from durable import Finished, durable
     from test_library import capture
 
-    from cassini_talk.library_publication import capture_parent, publish_stopped
-    from cassini_talk.meeting_store import read_metadata
-    from cassini_talk.transcription import TranscriptionQueue
+    from zirmeto.library_publication import capture_parent, publish_stopped
+    from zirmeto.meeting_store import read_metadata
+    from zirmeto.transcription import TranscriptionQueue
 
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     session = capture(capture_parent(root))
     lock_released, allow_after_release = threading.Event(), threading.Event()
     finished = Finished()

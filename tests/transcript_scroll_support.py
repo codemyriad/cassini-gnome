@@ -5,7 +5,7 @@
 import importlib.util
 from pathlib import Path
 
-from cassini_talk import portable, portable_writer
+from zirmeto import portable, portable_writer
 
 
 def hour_meeting(root, *, mixed=False, hours=1):

@@ -43,7 +43,7 @@ def fetch(cache, name, url, digest):
 def prepare(output, cache):
     output = output.resolve()
     identity = dict(version=VERSION, sha256=SHA256, fuseSHA256=FUSE_SHA256, prefix=str(output))
-    marker = output / "cassini-test-tool.json"
+    marker = output / "zirmeto-test-tool.json"
     if (
         marker.exists()
         and json.loads(marker.read_text()) == identity
@@ -54,7 +54,7 @@ def prepare(output, cache):
     archive = fetch(cache, f"xdg-desktop-portal-{VERSION}.tar.xz", URL, SHA256)
     fuse = fetch(cache, f"fuse-{FUSE_VERSION}.tar.gz", FUSE_URL, FUSE_SHA256)
     output.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="cassini-portal-build-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="zirmeto-portal-build-") as temporary:
         root = Path(temporary)
         for packed in (fuse, archive):
             with tarfile.open(packed) as source:
@@ -118,7 +118,7 @@ def main():
     parser.add_argument(
         "--cache",
         type=Path,
-        default=Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "cassini/portal-test-tool",
+        default=Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "zirmeto/portal-test-tool",
     )
     args = parser.parse_args()
     prepare(args.output, args.cache)

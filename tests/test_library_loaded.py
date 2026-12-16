@@ -12,8 +12,8 @@ try:
     gi.require_version("Adw", "1")
 except ValueError:
     pytest.skip("GTK/Adwaita window integration runs in distro jobs", allow_module_level=True)
-from cassini_talk.library import LibrarySnapshot, Meeting  # noqa: E402
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
+from zirmeto.library import LibrarySnapshot, Meeting  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
 
 
 def meeting(directory, title, instant):
@@ -59,11 +59,11 @@ def test_real_direct_open_survives_an_unrelated_incremental_monitor_scan(
     from gi.repository import Gio, GLib
     from test_library import capture, write_metadata
 
-    from cassini_talk.library_monitor import LibraryMonitor
-    from cassini_talk.meeting_store import atomic_json
+    from zirmeto.library_monitor import LibraryMonitor
+    from zirmeto.meeting_store import atomic_json
 
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     target, other = capture(root), capture(root)
     write_metadata(target.directory, title="Old title", titleSource="user")
@@ -565,8 +565,8 @@ def playback(tmp_path):
     Gst.init(None)
     if Gst.ElementFactory.find("playbin") is None:
         pytest.skip("GStreamer playbin unavailable")
-    from cassini_talk.listen import ListenController
-    from cassini_talk.player import Player
+    from zirmeto.listen import ListenController
+    from zirmeto.player import Player
 
     path = tmp_path / "Untitled.wav"
     with wave.open(str(path), "wb") as out:

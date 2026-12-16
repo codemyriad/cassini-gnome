@@ -6,8 +6,8 @@ import wave
 import pytest
 
 np = pytest.importorskip("numpy")
-from cassini_talk import recognition_fallback as fallback  # noqa: E402
-from cassini_talk import speech_pipeline as pipeline  # noqa: E402
+from zirmeto import recognition_fallback as fallback  # noqa: E402
+from zirmeto import speech_pipeline as pipeline  # noqa: E402
 
 RATE = 16000
 
@@ -316,7 +316,7 @@ def test_seam_does_not_trust_a_lone_match_beyond_two_hundred_ms():
     previous = [word("yes", 14550, 14700)]
     following = [word("yes", 14900, 15000)]
     merged = fallback.merge_seam(previous, following, 14500, 500)
-    # As in gocassini: two quick "yes" may be real, so the midpoint keeps each side's own.
+    # As in the Go recorder: two quick "yes" may be real, so the midpoint keeps each side's own.
     assert merged == previous + following
 
 
@@ -441,9 +441,9 @@ def test_prepare_tracks_sends_presence_once_as_session_sample_ranges(tmp_path):
     import json
     from dataclasses import replace
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.library import LibraryScanner
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.transcription import prepare_tracks
 
     session = RecordingSession(tmp_path)
     session.add_track("a", "Guest", "remote", 48000, 1)
@@ -483,9 +483,9 @@ def test_presence_of_a_fractional_track_starts_at_its_d55_placement(tmp_path, mo
     # start presence at 19753, leaving track sample 0 outside it.
     import json
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.library import LibraryScanner
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.transcription import prepare_tracks
 
     samples = speech(40)
     session = RecordingSession(tmp_path / "library")
@@ -514,8 +514,8 @@ def test_presence_of_each_fractional_span_starts_at_its_own_d55_placement(tmp_pa
     # their raw offsets would give [19753, 35753) and [48001, 64001).
     import json
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.library import LibraryScanner
+    from zirmeto.transcription import prepare_tracks
 
     directory = tmp_path / "library" / "Recording-05200000-0000-4000-8000-0000000000e8"
     directory.mkdir(parents=True)
@@ -550,9 +550,9 @@ def test_presence_of_a_clock_anchored_fractional_track_starts_at_its_d55_placeme
     # 19753 and map from frame(1234.51875, 48000) = 59257, ending at ceil(155260 / 3) = 51754.
     import json
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.transcription import session_presence
+    from zirmeto.library import LibraryScanner
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.transcription import session_presence
 
     session = RecordingSession(tmp_path / "library")
     session.add_track("a", "Me", "microphone", RATE, 1)
@@ -581,9 +581,9 @@ def test_the_child_shifts_presence_by_the_one_d55_placement():
 def test_prepare_tracks_sends_many_gap_ranges_once(tmp_path):
     import json
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.library import LibraryScanner
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.transcription import prepare_tracks
 
     session = RecordingSession(tmp_path)
     session.add_track("a", "Guest", "remote", 48000, 1)

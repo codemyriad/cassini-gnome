@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """D-1354: GNOME's own code against the shared transcription parity vectors.
 
-cassini-ux `contract/TRANSCRIPTION-PARITY.md` (D-1353) pins one final transcript
-for the same recording and settings in every Cassini app. Its offline vectors
+zirmeto-ux `contract/TRANSCRIPTION-PARITY.md` (D-1353) pins one final transcript
+for the same recording and settings in every Zirmeto app. Its offline vectors
 (`vectors/transcription-parity/`, plus the desktop cache vectors of
 `vectors/head-start/`) are vendored byte for byte in tests/ux and pinned in
 tests/ux/UPSTREAM.json; each case runs here through the GNOME function that
-does that stage in production, never through the cassini-ux reference:
+does that stage in production, never through the zirmeto-ux reference:
 
 * Stage 1.4 D56 silent tracks: `silent_tracks.silent` on real WAV files.
 * Stage 2.3 SpeechGate: `speech_pipeline.segment_ranges` on scripted Silero
@@ -33,8 +33,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk import recognition_cache, silent_tracks
-from cassini_talk.transcript import normalize_quote_items
+from zirmeto import recognition_cache, silent_tracks
+from zirmeto.transcript import normalize_quote_items
 
 UX = Path(__file__).parent / "ux"
 PARITY = UX / "transcription-parity"
@@ -114,7 +114,7 @@ class ScriptedDetector:
 @by_id(VAD["speechGateCases"])
 def test_speech_gate_vectors(case):
     np = pytest.importorskip("numpy")
-    from cassini_talk.speech_pipeline import SpeechGate, segment_ranges
+    from zirmeto.speech_pipeline import SpeechGate, segment_ranges
 
     probabilities = [run["prob"] for run in case["probRuns"] for _ in range(run["count"])]
     detector = ScriptedDetector(probabilities)
@@ -140,7 +140,7 @@ def ownership_presence(offset_ms, ownership, audio_end_ms):
     """GNOME's sessionPresence for a placed track with ownership windows (transcription.session_presence)."""
     if ownership is None:
         return None
-    from cassini_talk.source_ownership import presence, samples
+    from zirmeto.source_ownership import presence, samples
 
     found = presence(dict(offsetMs=offset_ms, sampleRate=RATE, frames=audio_end_ms * 16), ownership)
     merged = []
@@ -155,7 +155,7 @@ def ownership_presence(offset_ms, ownership, audio_end_ms):
 
 
 def finalize(case, raw_cache):
-    pipeline = pytest.importorskip("cassini_talk.speech_pipeline")
+    pipeline = pytest.importorskip("zirmeto.speech_pipeline")
 
     model = case["modelIdentity"]
     entries = recognition_cache.parse(json.dumps(raw_cache).encode(), model) if raw_cache is not None else {}
@@ -206,7 +206,7 @@ def test_desktop_segment_cache_vectors(case):
     assert (raw is not None) is expected["cacheHit"], expected["rejectReason"]
     if raw is None or query["r71Fallback"] is not None:
         return  # R71's energy gate needs the window PCM; tests/test_recognition_fallback.py covers it.
-    pipeline = pytest.importorskip("cassini_talk.speech_pipeline")
+    pipeline = pytest.importorskip("zirmeto.speech_pipeline")
     offset = 0 if query["offsetMs"] is None else query["offsetMs"]
     value, words, language = pipeline.place_words(raw, query["segment"], count, offset, query["audioEndMs"])
     kept = pipeline.present_words(words, query["sessionPresence"])
@@ -217,8 +217,8 @@ def test_desktop_segment_cache_vectors(case):
 
 @by_id(PARAKEET["tokenAssemblyCases"])
 def test_parakeet_d16_token_assembly_vectors(case):
-    pipeline = pytest.importorskip("cassini_talk.speech_pipeline")
-    from cassini_talk.parakeet import words_from_tokens
+    pipeline = pytest.importorskip("zirmeto.speech_pipeline")
+    from zirmeto.parakeet import words_from_tokens
 
     def f32(value):  # the engine's c_float arrays
         return struct.unpack("<f", struct.pack("<f", value))[0]
@@ -246,12 +246,12 @@ def test_parakeet_d16_token_assembly_vectors(case):
 @by_id(COHERE["profileSelectionCases"])
 def test_cohere_profile_selection_vectors(case, monkeypatch):
     pytest.importorskip("numpy")
-    from cassini_talk.speech_pipeline import process_tracks
+    from zirmeto.speech_pipeline import process_tracks
 
     if case["rawProfile"] is None:
-        monkeypatch.delenv("CASSINI_COHERE_FINAL_PROFILE", raising=False)
+        monkeypatch.delenv("ZIRMETO_COHERE_FINAL_PROFILE", raising=False)
     else:
-        monkeypatch.setenv("CASSINI_COHERE_FINAL_PROFILE", case["rawProfile"])
+        monkeypatch.setenv("ZIRMETO_COHERE_FINAL_PROFILE", case["rawProfile"])
     result = process_tracks(
         None, [], None, lambda *a, **k: None, detector=SimpleNamespace(runtime={}), cohere_final=True
     )
@@ -261,7 +261,7 @@ def test_cohere_profile_selection_vectors(case, monkeypatch):
 @by_id(COHERE["spanCases"])
 def test_cohere_span_vectors(case, monkeypatch, tmp_path):
     pytest.importorskip("numpy")
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import speech_pipeline as pipeline
 
     spans = case["spans"]
     path = tmp_path / "source.wav"
@@ -314,7 +314,7 @@ class ScriptedLabels:
 
 @pytest.fixture
 def lid(monkeypatch):
-    import cassini_talk.cohere_language as module
+    import zirmeto.cohere_language as module
 
     real = module.classifier
     real.cache_clear()
@@ -367,8 +367,8 @@ def test_lid_aggregation_vectors(case, lid, monkeypatch):
 
 @by_id(FORMATTING["quoteNormalizationCases"])
 def test_d47_quote_normalization_and_turn_vectors(case):
-    from cassini_talk.portable import Word
-    from cassini_talk.transcript import build_turns
+    from zirmeto.portable import Word
+    from zirmeto.transcript import build_turns
 
     items = normalize_quote_items(case["items"])
     assert items == case["expectedItems"]

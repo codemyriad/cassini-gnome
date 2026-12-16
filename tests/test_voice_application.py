@@ -10,7 +10,7 @@ import pytest
 from test_speakers import meeting  # noqa: F401
 from test_voice_store import RECORDING, VoiceStore, enrol
 
-from cassini_talk.library import LibrarySnapshot
+from zirmeto.library import LibrarySnapshot
 
 
 @pytest.fixture(scope="module")
@@ -27,20 +27,20 @@ def application_class(tmp_path_factory):
     if compiler is None:
         pytest.skip("The application resource compiler is unavailable")
     source = Path(__file__).parents[1] / "src"
-    resource = tmp_path_factory.mktemp("voice-resources") / "cassini.gresource"
+    resource = tmp_path_factory.mktemp("voice-resources") / "zirmeto.gresource"
     subprocess.run(
         [
             compiler,
-            str(source / "cassini-talk.gresource.xml"),
+            str(source / "zirmeto.gresource.xml"),
             "--sourcedir=" + str(source),
             "--target=" + str(resource),
         ],
         check=True,
     )
     Gio.resources_register(Gio.Resource.load(str(resource)))
-    from cassini_talk.main import CassiniApplication
+    from zirmeto.main import ZirmetoApplication
 
-    return CassiniApplication
+    return ZirmetoApplication
 
 
 def test_unavailable_library_preserves_voice_meeting_lists_until_a_valid_scan(application_class, tmp_path):
@@ -124,8 +124,8 @@ def test_undo_recomputes_the_actual_popped_pair_even_after_navigating_back(appli
 
     from test_library_monitor import spin_until
 
-    from cassini_talk.meeting_page import MeetingPage
-    from cassini_talk.speaker_edits import current_meeting, merge_into
+    from zirmeto.meeting_page import MeetingPage
+    from zirmeto.speaker_edits import current_meeting, merge_into
 
     directory = meeting.directory
     merge_into(directory, "a", "b")
@@ -203,7 +203,7 @@ def test_removed_meeting_paths_cannot_be_resaved_by_hidden_callbacks(application
     application_class.write_down(app, gone)
     application_class.recompute_voices(app, gone, {"a"})
     # Even a stale browser poll cannot put the removed path back in hidden saves.
-    from cassini_talk.capture_guard import remember_capture_paths
+    from zirmeto.capture_guard import remember_capture_paths
 
     window._activity_source.paths["stale"] = gone_path
     assert remember_capture_paths(app) == {kept_path}
@@ -213,10 +213,10 @@ def test_native_finished_resumes_the_queue_intent_saved_by_a_background_close(ap
     from durable import Finished
     from test_library import capture
 
-    from cassini_talk import meeting_store
-    from cassini_talk.transcription import TranscriptionQueue
+    from zirmeto import meeting_store
+    from zirmeto.transcription import TranscriptionQueue
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     session = capture(tmp_path)
     meeting_store.update_metadata(session.directory, transcript=dict(status="queued", reference=None))
     finished = Finished()
@@ -263,10 +263,10 @@ def test_browser_stop_and_saved_recording_callbacks_resume_queued_intent(applica
     from gi.repository import GLib
     from test_library import capture
 
-    from cassini_talk import capture_guard, meeting_store
-    from cassini_talk.transcription import TranscriptionQueue
+    from zirmeto import capture_guard, meeting_store
+    from zirmeto.transcription import TranscriptionQueue
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
 
     class Client:
         def __init__(self, *_args, **_kwargs):
@@ -346,7 +346,7 @@ def test_browser_stop_and_saved_recording_callbacks_resume_queued_intent(applica
 def test_published_queued_work_starts_when_saving_clears_even_if_file_was_seen(application_class, status, phase):
     from pathlib import Path
 
-    from cassini_talk.library import Meeting
+    from zirmeto.library import Meeting
 
     directory = Path("/Library/.cassini/sessions/Recording-12345678-1234-1234-1234-123456789abc")
     row = Meeting(
@@ -374,7 +374,7 @@ def test_published_queued_work_starts_when_saving_clears_even_if_file_was_seen(a
 
 
 def test_both_library_refresh_paths_keep_recovery_and_stopping_activity(application_class):
-    from cassini_talk.library_window import LibraryWindow
+    from zirmeto.library_window import LibraryWindow
 
     ids = [f"12345678-1234-1234-1234-123456789ab{n}" for n in range(3)]
     app = SimpleNamespace(
@@ -417,9 +417,9 @@ def test_record_only_keeps_every_capture_stop_path_audio_only(application_class,
     from gi.repository import GLib
     from test_library import capture
 
-    from cassini_talk import capture_guard
+    from zirmeto import capture_guard
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     session = capture(tmp_path)
     path = str(session.directory)
     written = []

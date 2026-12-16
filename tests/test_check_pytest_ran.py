@@ -27,7 +27,7 @@ def module():
 
 def entry(shard, build="/build/src/obj-x86_64-linux-gnu", **changes):
     value = dict(
-        name=f"cassini-talk:pytest-{shard}",
+        name=f"zirmeto:pytest-{shard}",
         result="OK",
         command=[
             "/usr/bin/python3",
@@ -35,7 +35,7 @@ def entry(shard, build="/build/src/obj-x86_64-linux-gnu", **changes):
             f"--junitxml={build}/meson-logs/pytest-{shard}.junit.xml",
             "/build/src/tests",
         ],
-        env=dict(CASSINI_TEST_SHARD=f"{shard}/{SHARDS}", CASSINI_TEST_REQUIRE_GTK="1", CASSINI_TEST_TIMINGS="1"),
+        env=dict(ZIRMETO_TEST_SHARD=f"{shard}/{SHARDS}", ZIRMETO_TEST_REQUIRE_GTK="1", ZIRMETO_TEST_TIMINGS="1"),
     )
     value.update(changes)
     return value
@@ -62,7 +62,7 @@ def logs(tmp_path, entries=None, cases=None, runs=None, name="deb-debian-testing
     directory = tmp_path / "logs" / name
     directory.mkdir(parents=True)
     entries = [entry(i) for i in range(1, SHARDS + 1)] if entries is None else entries
-    other = dict(name="cassini-talk:browser-protocol-conformance", result="OK", command=["x"], env={})
+    other = dict(name="zirmeto:browser-protocol-conformance", result="OK", command=["x"], env={})
     (directory / "testlog.json").write_text("\n".join(json.dumps(e) for e in [other, *entries]) + "\n")
     for shard in range(1, SHARDS + 1):
         (directory / f"pytest-{shard}.junit.xml").write_text(junit((cases or {}).get(shard, passing(shard))))
@@ -96,8 +96,8 @@ BAD_RUNS = {
     "one file instead of tests": replace(1, command=entry(1)["command"][:-1] + ["/build/src/tests/test_x.py"]),
     "--deselect added": replace(2, command=entry(2)["command"] + ["--deselect", "tests/test_x.py"]),
     "-p added": replace(2, command=entry(2)["command"][:1] + ["-p", "no:cacheprovider"] + entry(2)["command"][1:]),
-    "wrong shard env": replace(1, env=dict(entry(1)["env"], CASSINI_TEST_SHARD="2/4")),
-    "no GTK guard": replace(4, env={k: v for k, v in entry(4)["env"].items() if k != "CASSINI_TEST_REQUIRE_GTK"}),
+    "wrong shard env": replace(1, env=dict(entry(1)["env"], ZIRMETO_TEST_SHARD="2/4")),
+    "no GTK guard": replace(4, env={k: v for k, v in entry(4)["env"].items() if k != "ZIRMETO_TEST_REQUIRE_GTK"}),
     "PYTEST_ADDOPTS": replace(3, env=dict(entry(3)["env"], PYTEST_ADDOPTS="-k nothing")),
 }
 
@@ -166,9 +166,9 @@ def test_a_skip_meson_runs_instead_needs_that_meson_test_to_pass_in_the_same_log
     skipped = {1: passing(1) + [case(file, name, '<skipped message="Meson runs it"/>')]}
     directory = logs(tmp_path, cases=skipped)
     log = directory / "testlog.json"
-    entries = [e for e in map(json.loads, log.read_text().splitlines()) if e["name"] != f"cassini-talk:{test}"]
+    entries = [e for e in map(json.loads, log.read_text().splitlines()) if e["name"] != f"zirmeto:{test}"]
     if meson is not None:
-        entries.append(dict(name=f"cassini-talk:{test}", result=meson, command=["x"], env={}))
+        entries.append(dict(name=f"zirmeto:{test}", result=meson, command=["x"], env={}))
     log.write_text("\n".join(map(json.dumps, entries)) + "\n")
     found = check.problems(directory, SHARDS, {**EXPECTED, 1: EXPECTED[1] | {file}}, DIGEST)
     assert found == ([] if meson == "OK" else [f"{directory.name}: pytest-1 skipped {skip}, but {test} did not pass"])
@@ -778,7 +778,7 @@ def test_test_process_cannot_forge_alpine_infra_skip_in_writable_logs(tmp_path):
 
     try:
         meson_bin = shutil.which("meson")
-        if os.environ.get("CASSINI_TEST_SHARD"):
+        if os.environ.get("ZIRMETO_TEST_SHARD"):
             assert meson_bin is not None, "meson must be installed in CI shard runs"
         if meson_bin is not None:
             proj = tmp_path / "meson_forger"
@@ -900,12 +900,12 @@ PROGRESS"""
         env = dict(
             os.environ,
             PATH=f"{bin_dir}:{os.environ['PATH']}",
-            CASSINI_INSTALL_DEPS=str(installer),
+            ZIRMETO_INSTALL_DEPS=str(installer),
             ALPINE_REPOS_FILE=str(repos),
             ALPINE_APK_CACHE=str(cache_dir),
             ALPINE_INSTALL_OUTCOME_DIR=str(outcome_dir),
             ALPINE_OS_RELEASE=str(os_rel),
-            CASSINI_ALPINE_FALLBACK_MIRROR="https://mirrors.edge.kernel.org/alpine",
+            ZIRMETO_ALPINE_FALLBACK_MIRROR="https://mirrors.edge.kernel.org/alpine",
         )
         proc = subprocess.run(
             ["sh", str(ROOT / "build-aux/ci/alpine_edge_install.sh")],
@@ -1001,8 +1001,8 @@ exit 1
 {apk_progress}
 cat >&2 <<'EOF'
 ERROR: unable to select packages:
-  cassini-typo-pkg (no such package):
-    required by: world[cassini-typo-pkg]
+  zirmeto-typo-pkg (no such package):
+    required by: world[zirmeto-typo-pkg]
 EOF
 exit 2
 """,

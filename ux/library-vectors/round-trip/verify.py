@@ -6,11 +6,9 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
-import io
 import json
 from pathlib import Path
 import re
-import struct
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -26,37 +24,7 @@ UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 LEGACY_MOMENT_AT_RE = re.compile(r"^Moment at \d+:\d{2}(?::\d{2})?$")
 
 
-def read_opus_tags_bytes(data: bytes, label: str = "<bytes>") -> dict[str, str]:
-    packets: list[bytes] = []
-    partial = bytearray()
-    with io.BytesIO(data) as stream:
-        while len(packets) < 2:
-            header = stream.read(27)
-            assert len(header) == 27 and header[:4] == b"OggS", label
-            lacing = stream.read(header[26])
-            payload = stream.read(sum(lacing))
-            offset = 0
-            for length in lacing:
-                partial.extend(payload[offset : offset + length])
-                offset += length
-                if length < 255:
-                    packets.append(bytes(partial))
-                    partial.clear()
-    pkt = packets[1]
-    assert pkt[:8] == b"OpusTags", label
-    vendor_len, = struct.unpack_from("<I", pkt, 8)
-    offset = 12 + vendor_len
-    count, = struct.unpack_from("<I", pkt, offset)
-    offset += 4
-    tags: dict[str, str] = {}
-    for _ in range(count):
-        size, = struct.unpack_from("<I", pkt, offset)
-        offset += 4
-        key, value = pkt[offset : offset + size].decode("utf-8").split("=", 1)
-        offset += size
-        assert key not in tags, f"duplicate tag {key}"
-        tags[key] = value
-    return tags
+read_opus_tags_bytes = rt_build.read_opus_tags_bytes
 
 
 def read_opus_tags(path: Path) -> dict[str, str]:
@@ -493,6 +461,68 @@ def verify_schema_offset_pattern() -> None:
         assert RFC3339_OFFSET_RE.fullmatch(good), f"must accept {good}"
 
 
+def read_identity(tags: dict[str, str]) -> tuple[str, dict, dict]:
+    """D124 reference selection for these v1 single-transcript fixtures."""
+    for family in ("ZIRMETO_", "CASSINI_"):
+        if tags.get(family + "FORMAT") != "org.cassini.portable-meeting/1":
+            continue
+        try:
+            manifest = decode_chunk_set(tags, family + "PAYLOAD_")
+            ref = manifest["transcripts"][0]["payloadRef"]
+            prefix = family + "TX_MAIN_PAYLOAD_"
+            if ref["prefix"] != prefix or ref["sha256"] != tags[prefix + "SHA256"]:
+                continue
+            if manifest["integrity"]["opusAudioSha256"] != tags[family + "AUDIO_OPUS_SHA256"]:
+                continue
+            words = decode_chunk_set(tags, prefix)
+        except (KeyError, ValueError, AssertionError, OSError, EOFError):
+            continue
+        return family, manifest, words
+    raise ValueError("No complete metadata family")
+
+
+def verify_identity() -> None:
+    old = read_opus_tags(HERE / "identity-legacy.opus")
+    new = read_opus_tags(HERE / "identity-zirmeto.opus")
+    assert not any(key.startswith("ZIRMETO_") for key in old)
+    assert not any(key.startswith("CASSINI_") for key in new)
+    legacy, original, words = read_identity(old)
+    current, manifest, translated = read_identity(new)
+    assert (legacy, current) == ("CASSINI_", "ZIRMETO_")
+    assert words == translated
+    assert [item["text"] for item in words["items"]] == ["Ciao, José!", "Bonjour, ça va ?"]
+    # All other fields, including provenance, timestamps, ID and audio digest, survive.
+    manifest["transcripts"][0]["payloadRef"]["prefix"] = "CASSINI_TX_MAIN_PAYLOAD_"
+    assert manifest == original
+    assert rebuild_meeting_json(manifest) == json.loads((HERE / "background-voice.meeting.json").read_bytes())
+
+    edited = read_opus_tags(HERE / "identity-edited.opus")
+    assert set(edited) == set(old)
+    assert rt_build.strip_identity({current + "PRIVATE": "x", legacy.lower() + "unknown": "y",
+                                    "ARTIST": "Sam"}) == {"ARTIST": "Sam"}
+    family, updated, corrected = read_identity(edited)
+    assert family == legacy
+    assert updated["integrity"] == original["integrity"]
+    assert updated["meeting"]["title"] == edited["TITLE"] == "Revised schedule"
+    assert rebuild_meeting_json(updated)["title"] == "Revised schedule"
+    assert [item["text"] for item in corrected["items"]] == ["Buongiorno, José!", "Bonjour, ça va ?"]
+
+    # Different valid legacy text exposes accidental selection by comment order.
+    other = read_opus_tags(HERE / "background-voice.opus")
+    for mixed in (other | new, new | other):
+        assert read_identity(mixed)[2] == words
+    incomplete = new.copy()
+    del incomplete["ZIRMETO_TX_MAIN_PAYLOAD_000"]
+    assert read_identity(old | incomplete)[0] == legacy
+    assert read_identity(old | new | {"ZIRMETO_PAYLOAD_SHA256": "0" * 64})[0] == legacy
+    try:
+        read_identity(incomplete | {"CASSINI_TX_MAIN_PAYLOAD_000": old["CASSINI_TX_MAIN_PAYLOAD_000"]})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Reader spliced incompatible families")
+
+
 def main() -> None:
     # Determinism: build.py must reproduce exact committed bytes
     rebuilt_files = rt_build.build_all()
@@ -504,6 +534,7 @@ def main() -> None:
         assert len(actual_bytes) == sha_manifest[name]["bytes"]
         assert hashlib.sha256(actual_bytes).hexdigest() == sha_manifest[name]["sha256"]
 
+    verify_identity()
     verify_schema_offset_pattern()
     verify_received_summary()
     verify_background_voice()
@@ -513,7 +544,7 @@ def main() -> None:
     verify_marked_moments_passthrough()
     verify_mark_moment_rules()
     print(
-        "Verified 7 round-trip & behaviour vectors (D112: background-voice, user-started-at, "
+        "Verified D124 identity pair and legacy rewrite and 7 round-trip & behaviour vectors (D112: background-voice, user-started-at, "
         "legacy-import-time-date; D116: marked-moments + marked-moments.md, marked-moments-passthrough, "
         "mark-moment.json; D123: received-summary), strict Q17 offset bounds, byte-identical builds and SHA256 pins"
     )

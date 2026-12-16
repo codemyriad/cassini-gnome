@@ -10,7 +10,7 @@ from pathlib import Path
 
 shot, lang = Path(sys.argv[1]), sys.argv[2]
 catalog = {
-    e["id"]: e for e in json.loads((Path(__file__).parents[2] / "src/cassini_talk/strings.json").read_text())["entries"]
+    e["id"]: e for e in json.loads((Path(__file__).parents[2] / "src/zirmeto/strings.json").read_text())["entries"]
 }
 state = json.loads(shot.with_suffix(".json").read_text())
 assert state["uiLanguage"] == lang, state

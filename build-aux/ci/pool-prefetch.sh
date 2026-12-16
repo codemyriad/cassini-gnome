@@ -11,18 +11,18 @@
 #     models        $RUNNER_TEMP/{parakeet-models,nemotron-models,voice-models,diarization-fixtures}
 #     build-caches  .whistle-cache .sherpa-cache
 #     flatpak       .desktop-flatpak-cache       a Flatpak user installation with org.gnome.Platform//50
-#     harness:NAME  the harness image tests/harness-image.sh tag NAME names (needs CASSINI_HARNESS_EPOCH and
-#                   CASSINI_HARNESS_BASES, as set by harness-cache.sh key)
+#     harness:NAME  the harness image tests/harness-image.sh tag NAME names (needs ZIRMETO_HARNESS_EPOCH and
+#                   ZIRMETO_HARNESS_BASES, as set by harness-cache.sh key)
 #     audio         the Recording audio-server image tests/recording/audio-image.sh tag names
 #
 # The host's copies sit in a private copy-on-write overlay of the tool cache, so the job may write into them.
 # They are checked like CI's own caches: models and build pins by sha256 in the prepare scripts (a stale copy
 # is re-downloaded), images by a tag that hashes their inputs and the ISO week (a stale host has no image of
 # that tag, so the job builds it), Playwright by its own browser revision check, and the Flatpak runtime is
-# installed again by tests/desktop/run.sh. PREFETCH.json records the cassini-gnome commit the host used.
+# installed again by tests/desktop/run.sh. PREFETCH.json records the zirmeto-gnome commit the host used.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-tc=${RUNNER_TOOL_CACHE:-/nonexistent}/cassini
+tc=${RUNNER_TOOL_CACHE:-/nonexistent}/zirmeto
 store=${GHA_IMAGE_STORE:-}
 link() {  # host-dir job-path: use the host's copy at the job's path
   [ -d "$1" ] || return 1

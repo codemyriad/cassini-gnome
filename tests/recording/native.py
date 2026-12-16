@@ -11,7 +11,7 @@ import traceback
 import wave
 from pathlib import Path
 
-if not os.environ.get("CASSINI_ISOLATED_AUDIO") or os.environ.get("WAYLAND_DISPLAY"):
+if not os.environ.get("ZIRMETO_ISOLATED_AUDIO") or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use tests/recording/run.sh to isolate desktop and audio")
 import gi
 
@@ -22,12 +22,12 @@ from readiness import PCMProgress, wait_until  # noqa: E402
 from signal_power import stereo_tones  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from cassini_talk.library_publication import capture_parent  # noqa: E402
-from cassini_talk.native_recorder import NativeRecorder  # noqa: E402
-from cassini_talk.recording_session import RecordingSession  # noqa: E402
+from zirmeto.library_publication import capture_parent  # noqa: E402
+from zirmeto.native_recorder import NativeRecorder  # noqa: E402
+from zirmeto.recording_session import RecordingSession  # noqa: E402
 
 Gst.init(None)
-artifacts = Path(os.environ.get("CASSINI_TEST_ARTIFACTS", str(Path(__file__).parent / "artifacts" / "native")))
+artifacts = Path(os.environ.get("ZIRMETO_TEST_ARTIFACTS", str(Path(__file__).parent / "artifacts" / "native")))
 artifacts.mkdir(parents=True, exist_ok=True)
 # Also bound C-level state changes and retain traces in the failure artifact.
 fault_log = (artifacts / "threads.log").open("w")
@@ -81,7 +81,7 @@ def sources_ready():
 
 try:
     checkpoint("starting-producers")
-    for device, frequency in (("cassini_microphone", 440), ("cassini_desktop", 880)):
+    for device, frequency in (("zirmeto_microphone", 440), ("zirmeto_desktop", 880)):
         pipeline = Gst.parse_launch(
             f"audiotestsrc is-live=true freq={frequency} volume=0.2 ! audioconvert ! audioresample ! pulsesink device={device}"
         )

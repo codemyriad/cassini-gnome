@@ -79,12 +79,12 @@ def test_failed_build_preserves_exit_status_and_names_the_build_and_mirror(build
 @pytest.mark.parametrize(
     "name,limit",
     [
-        ("CASSINI_HARNESS_BUILD_TIMEOUT", "0"),
-        ("CASSINI_HARNESS_BUILD_TIMEOUT", "901"),
-        ("CASSINI_HARNESS_BUILD_TIMEOUT", "-1"),
-        ("CASSINI_HARNESS_BUILD_TIMEOUT", "1s"),
-        ("CASSINI_HARNESS_BUILD_STALL_TIMEOUT", "301"),
-        ("CASSINI_HARNESS_BUILD_STALL_TIMEOUT", "0"),
+        ("ZIRMETO_HARNESS_BUILD_TIMEOUT", "0"),
+        ("ZIRMETO_HARNESS_BUILD_TIMEOUT", "901"),
+        ("ZIRMETO_HARNESS_BUILD_TIMEOUT", "-1"),
+        ("ZIRMETO_HARNESS_BUILD_TIMEOUT", "1s"),
+        ("ZIRMETO_HARNESS_BUILD_STALL_TIMEOUT", "301"),
+        ("ZIRMETO_HARNESS_BUILD_STALL_TIMEOUT", "0"),
     ],
 )
 def test_invalid_budget_does_not_start_a_build(builder, name, limit):

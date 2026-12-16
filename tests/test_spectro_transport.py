@@ -18,7 +18,7 @@ from gi.repository import GLib
 from test_recorder import spin_until
 from test_spectro_analysis import tone
 
-from cassini_talk.spectro_transport import MeterClient, decode_columns
+from zirmeto.spectro_transport import MeterClient, decode_columns
 
 
 @pytest.fixture(autouse=True)
@@ -201,7 +201,7 @@ def test_window_mapping_controls_real_broker_feed_without_stopping_capture(servi
     from recording.readiness import wait_until
     from test_spectro_views import Strip, Window
 
-    from cassini_talk.spectro_views import BrokerFeed, WindowSpectrograms
+    from zirmeto.spectro_views import BrokerFeed, WindowSpectrograms
 
     path = service.path
     proxy = asked_audio(service, path, "mapped-feed", microphone=False)
@@ -271,8 +271,8 @@ def test_a_stalled_view_keeps_its_meter_feed_and_then_gets_the_newest_columns():
 
     from recording.readiness import wait_until
 
-    from cassini_talk.spectro_source import SpectroSource
-    from cassini_talk.spectro_transport import serve_meter
+    from zirmeto.spectro_source import SpectroSource
+    from zirmeto.spectro_transport import serve_meter
 
     class Rounds(threading.Event):
         """Counts the meter loop's rounds: it checks for shutdown on each."""

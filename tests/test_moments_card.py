@@ -11,7 +11,7 @@ import pytest
 
 gi = pytest.importorskip("gi")
 gi.require_version("Gtk", "4.0")
-from cassini_talk.moments_card import MomentsModel, changed_span  # noqa: E402
+from zirmeto.moments_card import MomentsModel, changed_span  # noqa: E402
 
 
 @pytest.mark.parametrize(

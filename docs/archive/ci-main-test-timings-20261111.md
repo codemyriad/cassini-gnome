@@ -56,4 +56,4 @@ modes, audio assertions or intermediate publication checks are removed. Cases
 that test per-track wire ACK durability are unchanged.
 
 The complete pair JUnit files and logs are retained at
-`/mnt/ai/cassini/dev/evidence/gnome-d82-main-steps-20261111/`.
+`/mnt/ai/zirmeto/dev/evidence/gnome-d82-main-steps-20261111/`.

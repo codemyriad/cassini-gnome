@@ -1,0 +1,110 @@
+diff --git a/PARITY.md b/PARITY.md
+index 941f7df..30b9f76 100644
+--- a/PARITY.md
++++ b/PARITY.md
+@@ -305,2 +305,10 @@ Binding Wave 0 contract: [`contract/TRANSCRIPTION-PARITY.md`](contract/TRANSCRIP
+
++### Adjacent Han and kana items (D-1481, D47)
++
++All readers, copy, Find and text and subtitle exports use the same separator between nonempty items in a speaker run. Ignore Unicode punctuation (P*) at both facing edges for this decision only. If both remaining edge characters are Han or kana under §3.3, concatenate the original items directly. Otherwise use one space. Preserve punctuation, item indices and timing. Apply this to existing files without rewriting them. Pair quotes at publication as usual.
++
++See [alignment and display vectors](vectors/auto-cjk/cases.json). Deploy the reader rule across apps before enabling new writers.
++
++### Transcription agreement
++
+ The same recording with the same settings (STT model + recognition profile + speaker options) MUST produce the same final `cassini.words.v1` transcript (`(text, startMs, endMs, speaker)`), final `language`, turn grouping (`D84`), and `recordingDetails.writingDown` metadata across **GNOME**, **macOS**, **iOS**, **Android**, and **Nextcloud (`gocassini`)**, regardless of whether live head-start transcription (`transcribeWhileRecording`), `afterStop`, or `recordOnly` → manual transcription ran.
+diff --git a/contract/TRANSCRIPTION-PARITY.md b/contract/TRANSCRIPTION-PARITY.md
+index e535a8a..ccc3b34 100644
+--- a/contract/TRANSCRIPTION-PARITY.md
++++ b/contract/TRANSCRIPTION-PARITY.md
+@@ -145,2 +145,10 @@ Promoted from `cassini-gnome@c5557713` `docs/cohere-final.md` as the cross-app s
+
++#### Automatic Han and kana alignment revision (D-1481)
++
++For the pinned runtime with the Zirmeto automatic alignment patch, use recognition profile `cohere-vad-final-v1-cjk1` in place of the unpatched profile above. Keep the model, SpeechGate spans, automatic language prompt and placement unchanged. Include the patched binary identity in recognition cache keys.
++
++In automatic mode decode each whitespace group before splitting. Between consecutive letters or numbers, split when either belongs to the ranges below. Keep Ps/Pi and paired opening straight quotes with the following unit and closing punctuation with the preceding unit. Normalize and encode each unit for CTC. If a split unit has no labels, realign the original group intact. Retain the actual aligned times. Never subdivide saved times.
++
++Use Unicode ranges 3005–3007, 3040–30FF, 31F0–31FF, 3400–4DBF, 4E00–9FFF, F900–FAFF, FF66–FF9F, 20000–2A6DF, 2A700–2CEAF and 2F800–2FA1F (hex, inclusive). See [vectors](../vectors/auto-cjk/cases.json) for decoded groups, aligned units before D47 and display after D47.
++
+ ---
+diff --git a/vectors/auto-cjk/cases.json b/vectors/auto-cjk/cases.json
+new file mode 100644
+index 0000000..9a45759
+--- /dev/null
++++ b/vectors/auto-cjk/cases.json
+@@ -0,0 +1,74 @@
++[
++  {
++    "decodedGroup": "北京，您好！",
++    "units": [
++      "北",
++      "京，",
++      "您",
++      "好！"
++    ],
++    "display": "北京，您好！"
++  },
++  {
++    "decodedGroup": "读《红楼梦》",
++    "units": [
++      "读",
++      "《红",
++      "楼",
++      "梦》"
++    ],
++    "display": "读《红楼梦》"
++  },
++  {
++    "decodedGroup": "你好(北京)",
++    "units": [
++      "你",
++      "好",
++      "(北",
++      "京)"
++    ],
++    "display": "你好(北京)"
++  },
++  {
++    "decodedGroup": "他说\"你好\"",
++    "units": [
++      "他",
++      "说",
++      "\"你",
++      "好\""
++    ],
++    "display": "他说“你好”"
++  },
++  {
++    "decodedGroup": "人々は",
++    "units": [
++      "人",
++      "々",
++      "は"
++    ],
++    "display": "人々は"
++  },
++  {
++    "decodedGroup": "ｶﾀㇰ〇〆",
++    "units": [
++      "ｶ",
++      "ﾀ",
++      "ㇰ",
++      "〇",
++      "〆"
++    ],
++    "display": "ｶﾀㇰ〇〆"
++  },
++  {
++    "decodedGroup": "2024年用iPhone北京",
++    "units": [
++      "2024",
++      "年",
++      "用",
++      "iPhone",
++      "北",
++      "京"
++    ],
++    "display": "2024 年用 iPhone 北京"
++  }
++]

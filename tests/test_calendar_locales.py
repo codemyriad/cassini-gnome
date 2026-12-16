@@ -16,9 +16,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from cassini_talk import calendar_formats, i18n, strings
-from cassini_talk import ux_formats as fmt
-from cassini_talk.capture_details import _counter
+from zirmeto import calendar_formats, i18n, strings
+from zirmeto import ux_formats as fmt
+from zirmeto.capture_details import _counter
 
 ROOT = Path(__file__).parents[1]
 SUNDAY = int(datetime(2026, 11, 1, 9, tzinfo=ZoneInfo("Europe/Rome")).timestamp() * 1000)
@@ -116,14 +116,14 @@ def test_vendored_cldr_bytes_and_license_are_pinned():
     for name, expected in source["vendoredSha256"].items():
         assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == expected
     assert set(calendar_formats.CALENDARS) == set(i18n.LANGUAGES)
-    assert "UNICODE LICENSE V3" in (ROOT / "src/cassini_talk/CLDR-LICENSE.txt").read_text()
+    assert "UNICODE LICENSE V3" in (ROOT / "src/zirmeto/CLDR-LICENSE.txt").read_text()
 
 
 def test_ui_words_decode_as_utf8_even_with_an_ascii_formatting_environment():
     code = r"""
 from datetime import date
-from cassini_talk.calendar_formats import full_date
-from cassini_talk.strings import text
+from zirmeto.calendar_formats import full_date
+from zirmeto.strings import text
 assert '\u00e9' in full_date(date(2026, 12, 1))
 assert '\u00e9' in text('firstRun.body')
 print('ok')

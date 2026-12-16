@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.retiring_executor import RetiringExecutor
+from zirmeto.retiring_executor import RetiringExecutor
 
-SOURCE = Path(__file__).resolve().parents[1] / "src/cassini_talk"
+SOURCE = Path(__file__).resolve().parents[1] / "src/zirmeto"
 COMM = 15  # TASK_COMM_LEN - 1: pthread_setname_np and faulthandler cut the rest.
 # The two computed names: a native tap and a recorder side, per source kind.
 KINDS = ("microphone", "system")

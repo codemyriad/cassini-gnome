@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -24,11 +24,11 @@ gi.require_version("Gst", "1.0")
 from dispatch_wait import dispatch_until, drain_app_workers, finish_worker  # noqa: E402
 from gi.repository import Gio, GLib  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.browser_connection import BrowserConnection  # noqa: E402
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.settings_dialog import SettingsDialog  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.browser_connection import BrowserConnection  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.settings_dialog import SettingsDialog  # noqa: E402
 
 
 def until(check):
@@ -39,16 +39,14 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     tmp = Path(temporary)
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     fixtures = tmp / "fixtures"
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(fixtures)], check=True)
     os.environ.update(
-        FLATPAK_ID="io.codemyriad.CassiniTalk",
+        FLATPAK_ID="io.codemyriad.Zirmeto",
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(fixtures / "empty/root"),
+        ZIRMETO_LIBRARY_DIR=str(fixtures / "empty/root"),
     )
     tick_status = []
     original_tick = LibraryWindow._activity_tick
@@ -64,11 +62,11 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
 
     with (
         patch(
-            "cassini_talk.browser_service.ensure_service",
+            "zirmeto.browser_service.ensure_service",
             side_effect=AssertionError("Sandbox tried unusable browser bridge"),
         ),
         patch.object(LibraryWindow, "_activity_tick", activity_tick),
-        patch("cassini_talk.companion_bundle.store_listing_public", return_value=True),
+        patch("zirmeto.companion_bundle.store_listing_public", return_value=True),
     ):
         app = window = first_connection = None
         settings_dialogs = []
@@ -85,7 +83,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
             drain_app_workers(app, windows=(window,), settings_dialogs=settings_dialogs)
 
         cleanup.callback(teardown)
-        app = CassiniApplication("com.gocassini.CompanionSandboxTest", "test", "development")
+        app = ZirmetoApplication("com.gozirmeto.CompanionSandboxTest", "test", "development")
         app.register(None)
         first_connection = app.browser_connection
         app.activate()
@@ -137,7 +135,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
         until(lambda: native.pipeline is None and not native.stopping)
         assert native.session.manifest["state"] == "completed"
         window.back_to_library()
-        os.environ["CASSINI_LIBRARY_DIR"] = str(fixtures / "main/root")
+        os.environ["ZIRMETO_LIBRARY_DIR"] = str(fixtures / "main/root")
         window.monitor.refresh_now()
         until(lambda: not window._pending and any(m.title == "Budget review" for m in window.snapshot.meetings))
         meeting = next(m for m in window.snapshot.meetings if m.title == "Budget review")
@@ -147,7 +145,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
         assert not window.meeting_page._companion.get_visible()
         # An external host probe can be slow and fail transiently. It runs
         # off GTK; controls stay hidden until a later successful retry.
-        from cassini_talk import flatpak_bridge as bridge
+        from zirmeto import flatpak_bridge as bridge
 
         entered, release = threading.Event(), threading.Event()
         threads, beats = [], []
@@ -172,7 +170,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
                 patch.object(
                     bridge,
                     "deployment",
-                    return_value=bridge.Deployment("io.codemyriad.CassiniTalk", "x86_64", "master"),
+                    return_value=bridge.Deployment("io.codemyriad.Zirmeto", "x86_64", "master"),
                 ),
                 patch.object(bridge, "host_info", side_effect=host_info),
                 # The new bounded desktop inventory runs against this private

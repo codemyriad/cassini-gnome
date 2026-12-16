@@ -11,11 +11,11 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 
 ROOT = Path(__file__).resolve().parents[2]
-build = Path(os.environ["CASSINI_TEST_BUILD"]).resolve()
+build = Path(os.environ["ZIRMETO_TEST_BUILD"]).resolve()
 sys.path.insert(0, str(ROOT / "src"))
 import gi  # noqa: E402
 
@@ -25,12 +25,12 @@ gi.require_version("Gst", "1.0")
 from dispatch_wait import dispatch_until  # noqa: E402
 from gi.repository import Adw, Gio, Gst, Gtk, Pango  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(build / "src/cassini-talk.gresource")))
-from cassini_talk.folder_player import FolderPlayer  # noqa: E402
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.player import Player  # noqa: E402
-from cassini_talk.strings import text  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(build / "src/zirmeto.gresource")))
+from zirmeto.folder_player import FolderPlayer  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.player import Player  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
 
 
 def until(check):
@@ -59,17 +59,20 @@ def menu_actions(model):
 with tempfile.TemporaryDirectory() as tmp:
     fixtures = Path(tmp) / "fixtures"
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(fixtures)], check=True)
-    os.environ["CASSINI_LIBRARY_DIR"] = str(fixtures / "main/root")
-    os.environ["CASSINI_SCREENSHOT_ACTIVITY"] = str(fixtures / "main/activity.json")
-    os.environ["CASSINI_SCREENSHOT_NOW"] = "1793107080000"
+    os.environ.pop("ZIRMETO_LIBRARY_DIR", None)
+    link = Path.home() / "Music/Cassini"
+    link.parent.mkdir(exist_ok=True)
+    target = fixtures / "main/root"
+    disconnected = target.rename(target.with_name("disconnected"))
+    link.symlink_to(target, target_is_directory=True)
+    os.environ["ZIRMETO_SCREENSHOT_ACTIVITY"] = str(fixtures / "main/activity.json")
+    os.environ["ZIRMETO_SCREENSHOT_NOW"] = "1793107080000"
     schema_dir = Path(tmp) / "schemas"
     schema_dir.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schema_dir / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schema_dir / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schema_dir)], check=True)
     os.environ["GSETTINGS_SCHEMA_DIR"] = str(schema_dir)
-    app = CassiniApplication("com.gocassini.LibraryTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.LibraryTest", "test", "development")
     app.register(None)
     assert app._watchdog is not None and app._watchdog._thread is None
     assert not app._startup_finished
@@ -78,12 +81,17 @@ with tempfile.TemporaryDirectory() as tmp:
             assert not model._inspect_started
     app.activate()
     window = next(w for w in app.get_windows() if isinstance(w, LibraryWindow))
-    until(lambda: not window._pending and app._startup_finished)
+    until(lambda: window.get_mapped() and window.offline.get_mapped() and app._startup_finished)
+    assert window.root_box.get_visible_child_name() == "offline"
+    assert window.offline.get_text() == text("errors.libraryOffline.line")
+    assert not (link.parent / "Zirmeto").exists()
+    disconnected.rename(target)
+    until(lambda: window.root_box.get_visible_child_name() == "library" and len(window.snapshot.meetings) == 9)
     assert app._watchdog._thread is not None and app._watchdog._thread.is_alive()
     for model in (app.speech_models, app.diarization_models, app.voice_models):
         if model is not None:
             until(lambda model=model: not model.snapshot()["busy"])
-    assert window.get_title() == text("app.name") == "Cassini talk"
+    assert window.get_title() == text("app.name") == "Zirmeto"
     assert len(window.snapshot.meetings) == 9
     assert window.selected.title == "Budget review"
     assert window.selected.words and window.meeting_page is not None
@@ -94,7 +102,7 @@ with tempfile.TemporaryDirectory() as tmp:
     from painted import painted_node
     from PIL import Image
 
-    from cassini_talk.tokens import token
+    from zirmeto.tokens import token
 
     until(lambda: window.live_stop.get_width() > 20)
     node = painted_node(window)
@@ -300,8 +308,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert reopened.root_box.get_visible_child_name() == "library"
     assert reopened.selected.key == kept_key and len(reopened.snapshot.meetings) == 9
     reopened.close()
-    os.environ["CASSINI_LIBRARY_DIR"] = str(fixtures / "received-only/root")
-    os.environ["CASSINI_SCREENSHOT_ACTIVITY"] = str(fixtures / "received-only/activity.json")
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(fixtures / "received-only/root")
+    os.environ["ZIRMETO_SCREENSHOT_ACTIVITY"] = str(fixtures / "received-only/activity.json")
     app.activate()
     single = next(w for w in app.get_windows() if isinstance(w, LibraryWindow))
     until(lambda: not single._pending)
@@ -320,7 +328,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copytree(source, offline_root / source.name)
     link = Path(tmp) / "library-link"
     link.symlink_to(offline_root, target_is_directory=True)
-    os.environ["CASSINI_LIBRARY_DIR"] = str(link)
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(link)
     app.activate()
     offline = next(w for w in app.get_windows() if isinstance(w, LibraryWindow))
     until(lambda: not offline._pending)
@@ -333,8 +341,8 @@ with tempfile.TemporaryDirectory() as tmp:
     until(lambda: offline.root_box.get_visible_child_name() == "offline")
     assert not offline.player.playing and offline._preview_key is None
     offline.close()
-    os.environ["CASSINI_LIBRARY_DIR"] = str(fixtures / "empty/root")
-    os.environ["CASSINI_SCREENSHOT_ACTIVITY"] = str(fixtures / "empty/activity.json")
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(fixtures / "empty/root")
+    os.environ["ZIRMETO_SCREENSHOT_ACTIVITY"] = str(fixtures / "empty/activity.json")
     app.activate()
     empty = next(w for w in app.get_windows() if isinstance(w, LibraryWindow))
     until(lambda: not empty._pending)
@@ -353,7 +361,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # D-1162: a narrow window wraps the headline instead of cutting it.
     assert empty.hero_title.get_wrap() and empty.hero_title.get_ellipsize() == Pango.EllipsizeMode.NONE
     # D105 §4: "Transcribed on this computer, kept in {folder}", no full stop, the folder a link.
-    from cassini_talk.library_location import folder_caption
+    from zirmeto.library_location import folder_caption
 
     privacy = text("firstRun.privacy.computer", folder=folder_caption(fixtures / "empty/root"))
     assert empty.privacy_line.get_text() == privacy and not privacy.endswith("."), empty.privacy_line.get_text()
@@ -363,7 +371,7 @@ with tempfile.TemporaryDirectory() as tmp:
     type(empty)._open_library_folder = lambda self: opened.append(self) or True
     try:
         assert 'title="' + text("firstRun.openFolder.tooltip") + '"' in empty.privacy_line.get_label()
-        assert empty.privacy_line.emit("activate-link", "cassini:library-folder")
+        assert empty.privacy_line.emit("activate-link", "zirmeto:library-folder")
     finally:
         type(empty)._open_library_folder = real_open
     assert opened == [empty], "the folder link opens the Library folder in Files"
@@ -396,8 +404,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert empty.first_run_heading.get_accessible_role() == Gtk.AccessibleRole.HEADING
     assert empty.first_run_heading.get_visible() and empty.first_run_heading.get_opacity() == 0.0
     # D105 §4: the mark and the grey waveform on one row; the big Record pill on its own row.
-    from cassini_talk.brand_mark import NAV_MARK_RESOURCE, BrandMark
-    from cassini_talk.first_run_hero import HeroWave
+    from zirmeto.brand_mark import NAV_MARK_RESOURCE, BrandMark
+    from zirmeto.first_run_hero import HeroWave
 
     mark_row = empty.hero_wave.get_parent()
     assert isinstance(mark_row.get_first_child(), BrandMark) and isinstance(empty.hero_wave, HeroWave)
@@ -432,16 +440,16 @@ with tempfile.TemporaryDirectory() as tmp:
         ok, bounds = widget.compute_bounds(empty)
         assert ok and round(bounds.get_x()) == round(column), (widget, bounds.get_x(), column)
     # A sandbox fallback is the initial Library too: the line names that folder,
-    # never Music/Cassini. Settings/Show in Files use the actual primary path.
-    from cassini_talk import library_location
+    # never Music/Zirmeto. Settings/Show in Files use the actual primary path.
+    from zirmeto import library_location
 
-    fallback = Path(tmp) / "private-data/cassini/Library"
+    fallback = Path(tmp) / "private-data/zirmeto/Library"
     with (
         patch.dict(os.environ),
         patch.object(library_location, "initial_root", return_value=fallback),
         patch.object(library_location, "primary", return_value=fallback),
     ):
-        os.environ.pop("CASSINI_LIBRARY_DIR", None)
+        os.environ.pop("ZIRMETO_LIBRARY_DIR", None)
         empty._updated(empty.snapshot)
         assert empty.privacy_line.get_text() == text("firstRun.privacy.computer", folder=folder_caption(fallback))
     empty._updated(empty.snapshot)
@@ -449,11 +457,11 @@ with tempfile.TemporaryDirectory() as tmp:
     app.on_about()
     until(lambda: isinstance(empty.get_visible_dialog(), Adw.AboutDialog))
     about = empty.get_visible_dialog()
-    assert about.get_application_name() == "Cassini talk"
+    assert about.get_application_name() == "Zirmeto"
     assert about.get_application_icon() == "saturn-mid"
-    # L-65 (D103 §6): one line saying what the app does, cassini.talk, and no format link.
+    # L-65 (D103 §6): one line saying what the app does, zirmeto.talk, and no format link.
     assert about.get_comments() == text("about.tagline.computer")
-    assert about.get_website() == "https://cassini.talk" and not about.get_support_url()
+    assert about.get_website() == "https://zirmeto.talk" and not about.get_support_url()
     assert about.get_issue_url() == "https://github.com/codemyriad/cassini-gnome/issues"
     about.close()
     until(lambda: empty.get_visible_dialog() is None)

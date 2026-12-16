@@ -1,9 +1,9 @@
 # Recording validation
 
-The strategy follows the `../gocassini` Nextcloud Talk harness: use generated
+The strategy follows the Go recorder Nextcloud Talk harness: use generated
 media, validate saved artifacts rather than UI success messages, and keep
 repeatable browser tests separate from the larger meeting-service integration.
-The browser protocol and source format are shared with Cassini for Mac.
+The browser protocol and source format are shared with Zirmeto for Mac.
 
 ## Layers
 
@@ -40,7 +40,7 @@ its bounded queue and loss counters are observed directly, without sleeps.
 | Native Linux E2E | Actual PulseAudio capture from distinct virtual microphone/desktop sources through `NativeRecorder`; check each track's expected frequency, cross-channel leakage, and published Opus |
 | Chromium E2E | Actual extension invocation, MAIN hook, isolated relay, service worker, Chrome Native Messaging, Python host; real peer connections with different tones; mute, replacement offsets, navigation interruption, and mixed-tab fallback |
 | GTK E2E | Recording controls, validation, quit finalization, opening a session, playing and pausing a source |
-| Nextcloud Talk | Optional two-guest real meeting against the Go Cassini harness, with Chromium-generated fake devices |
+| Nextcloud Talk | Optional two-guest real meeting against the Go recorder harness, with Chromium-generated fake devices |
 
 Tests must fail when a required dependency or capture path is unavailable.
 The regular pytest suite skips GStreamer-only tests on machines without GI;
@@ -81,15 +81,15 @@ removed on exit; the cached test image may be reused.
 
 ## Nextcloud Talk
 
-Reuse a separate project in the adjacent Go Cassini harness; do not reset an
+Set `RECORDER_CLI` to the Go recorder executable. Use a separate project to avoid resetting an
 existing developer stack. A core Talk stack is sufficient for two local peers:
 
 ```sh
-PROJECT_NAME=cassini-gnome-recording NEXTCLOUD_HOST_PORT=28880 \
-  ../gocassini/bin/cassini dev stack up --services core --recording-backend none
-PROJECT_NAME=cassini-gnome-recording NEXTCLOUD_HOST_PORT=28880 \
-  ../gocassini/bin/cassini dev room create --name 'Recording test'
-CASSINI_TALK_ONLY=1 TALK_CALL_URL=http://127.0.0.1:28880/call/ROOM_TOKEN \
+PROJECT_NAME=zirmeto-gnome-recording NEXTCLOUD_HOST_PORT=28880 \
+  "$RECORDER_CLI" dev stack up --services core --recording-backend none
+PROJECT_NAME=zirmeto-gnome-recording NEXTCLOUD_HOST_PORT=28880 \
+  "$RECORDER_CLI" dev room create --name 'Recording test'
+ZIRMETO_TALK_ONLY=1 TALK_CALL_URL=http://127.0.0.1:28880/call/ROOM_TOKEN \
   tests/recording/run.sh node tests/recording/browser.mjs
 ```
 
@@ -118,7 +118,7 @@ is distinct from the continuously active remote/replacement source timelines.
 
 ## App-driven browser recording
 
-`CASSINI_TEST_BUILD=$PWD/_build tests/recording/run.sh node tests/recording/app-control.mjs`
+`ZIRMETO_TEST_BUILD=$PWD/_build tests/recording/run.sh node tests/recording/app-control.mjs`
 runs the real extension, production native audio/control hosts, private broker and actual
 Library widgets. It records two generated WebRTC calls while both tabs and the
 private output sink are muted, checks separate remote tones and native microphone
@@ -138,11 +138,11 @@ bleed thresholds, stopping one copy and keeping the other growing. Hosted
 Recording runs this in its own private Pulse container. The app-control muted-sink
 proof also requires `pactl` (`pulseaudio-utils`), always given the explicit private
 socket. It refuses the default desktop server.
-`CASSINI_TEST_EXTENSION` can select an exact upstream checkout for cross-app PR review.
+`ZIRMETO_TEST_EXTENSION` can select an exact upstream checkout for cross-app PR review.
 
 ## Shared live folder (shared test 2, D68)
 
-`CASSINI_RUN_TIMEOUT=360 CASSINI_TEST_BUILD=$PWD/_build tests/recording/run.sh node tests/recording/live-folder.mjs`
+`ZIRMETO_RUN_TIMEOUT=360 ZIRMETO_TEST_BUILD=$PWD/_build tests/recording/run.sh node tests/recording/live-folder.mjs`
 runs the protocol's shared driver (`browser-protocol/scenarios/live-folder.mjs`) through
 the real app, its production audio and control hosts and the vendored extension: a 60 s
 `replaceTrack(null)` mute with A the only open source, a late remote B, a connected slot
@@ -263,7 +263,7 @@ not the producers, is fixed. The > 0.08 wanted and < 0.01 bleed bounds stay.
 ## Verified automatic Talk admission (D80.5)
 
 With a separate disposable Nextcloud 34/Talk 24 full-profile harness, run
-`CASSINI_TEST_TALK_URL=http://127.0.0.1:PORT/call/ROOM CASSINI_TEST_BUILD=BUILD tests/recording/run.sh node tests/recording/app-control.mjs`.
+`ZIRMETO_TEST_TALK_URL=http://127.0.0.1:PORT/call/ROOM ZIRMETO_TEST_BUILD=BUILD tests/recording/run.sh node tests/recording/app-control.mjs`.
 Only loopback room URLs are accepted. The pinned 0.2.26 extension and real GNOME
 broker/native hosts run unchanged. Listen-only Talk must expose truthful received
 RTP while automatic Start stays absent. Unmuting the captured fake microphone

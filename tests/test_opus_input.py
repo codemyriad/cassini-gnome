@@ -15,7 +15,7 @@ except ValueError:
     pytest.skip("The Opus reader needs GStreamer", allow_module_level=True)
 from gi.repository import Gst
 
-from cassini_talk.opus_input import pcm_blocks
+from zirmeto.opus_input import pcm_blocks
 
 Gst.init(None)
 SECONDS = 2

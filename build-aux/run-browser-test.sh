@@ -3,11 +3,11 @@
 # Run a separate browser profile; no extension installation or browser popup needed.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-profile=${CASSINI_BROWSER_PROFILE:-$HOME/cassini-ext-test/profile}
-recordings=${CASSINI_BROWSER_RECORDINGS:-$HOME/cassini-ext-test/recordings}
+profile=${ZIRMETO_BROWSER_PROFILE:-$HOME/zirmeto-ext-test/profile}
+recordings=${ZIRMETO_BROWSER_RECORDINGS:-$HOME/zirmeto-ext-test/recordings}
 python3 "$root/build-aux/prepare-browser-profile.py" --profile "$profile" --recordings "$recordings"
-if [ -n "${CASSINI_CHROMIUM:-}" ]; then
-    browser=$CASSINI_CHROMIUM
+if [ -n "${ZIRMETO_CHROMIUM:-}" ]; then
+    browser=$ZIRMETO_CHROMIUM
 else
     browser=$(python3 - <<'PY'
 import os,re
@@ -20,7 +20,7 @@ PY
 )
 fi
 [ -x "$browser" ] || { echo "Install the test browser: npm ci --prefix tests/recording && tests/recording/node_modules/.bin/playwright install chromium" >&2; exit 1; }
-echo "Open Cassini to see and record meetings. Restart this test browser after extension updates."
+echo "Open Zirmeto to see and record meetings. Restart this test browser after extension updates."
 exec "$browser" --user-data-dir="$profile" --no-first-run --no-default-browser-check \
     --load-extension="$root/browser-extension" --disable-extensions-except="$root/browser-extension" \
     --ozone-platform-hint=auto "$@"

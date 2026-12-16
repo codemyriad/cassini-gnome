@@ -2,10 +2,10 @@
 <!--
   SPDX-License-Identifier: GPL-3.0-or-later
 
-  L-66: exactly the GNOME column of cassini-ux contract/HARMONY.md section 8,
+  L-66: exactly the GNOME column of zirmeto-ux contract/HARMONY.md section 8,
   grouped as General and Listening (D107 §2), each group in table order
   (vendored in tests/ux; tests/test_shortcuts_dialog.py). Titles, including
-  the two group titles, come from the shared catalog (cassini_talk/shortcuts_table.py).
+  the two group titles, come from the shared catalog (zirmeto/shortcuts_table.py).
 -->
 <interface>
   <requires lib="Adw" version="1.0"/>

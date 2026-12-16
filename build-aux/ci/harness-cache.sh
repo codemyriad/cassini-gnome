@@ -15,17 +15,17 @@ case "${1:-}" in
   key)
     shift
     # One epoch for the whole job, so that run.sh asks for the tags this key holds.
-    export CASSINI_HARNESS_EPOCH=${CASSINI_HARNESS_EPOCH:-$(date -u +%G-W%V)}
+    export ZIRMETO_HARNESS_EPOCH=${ZIRMETO_HARNESS_EPOCH:-$(date -u +%G-W%V)}
     # One resolution of each base's digest for the whole job, so that run.sh builds
     # from the base this key names: a base moving mid-job cannot split them.
-    export CASSINI_HARNESS_BASES
-    CASSINI_HARNESS_BASES=$("$root/tests/harness-image.sh" pin "$@")
+    export ZIRMETO_HARNESS_BASES
+    ZIRMETO_HARNESS_BASES=$("$root/tests/harness-image.sh" pin "$@")
     if [ -n "${GITHUB_ENV:-}" ]; then
-      printf 'CASSINI_HARNESS_EPOCH=%s\nCASSINI_HARNESS_BASES=%s\n' "$CASSINI_HARNESS_EPOCH" "$CASSINI_HARNESS_BASES" >>"$GITHUB_ENV"
+      printf 'ZIRMETO_HARNESS_EPOCH=%s\nZIRMETO_HARNESS_BASES=%s\n' "$ZIRMETO_HARNESS_EPOCH" "$ZIRMETO_HARNESS_BASES" >>"$GITHUB_ENV"
     fi
     tags=$(for name in "$@"; do "$root/tests/harness-image.sh" tag "$name"; done)
     names=$(IFS=-; echo "$*")
-    echo "key=harness-$names-$CASSINI_HARNESS_EPOCH-$(printf '%s\n' "$tags" | sha256sum | cut -c1-16)"
+    echo "key=harness-$names-$ZIRMETO_HARNESS_EPOCH-$(printf '%s\n' "$tags" | sha256sum | cut -c1-16)"
     echo "path=${RUNNER_TEMP:-/tmp}/harness-images"
     ;;
   load)

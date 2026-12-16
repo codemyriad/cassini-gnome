@@ -81,7 +81,7 @@ def test_record_stops_what_records_and_names_it(application_class, caplog, where
         native=[busy if where == "native" else idle_recorder()],
         starting=object() if where == "starting" else None,
     )
-    with caplog.at_level(logging.INFO, logger="cassini.lifecycle"):
+    with caplog.at_level(logging.INFO, logger="zirmeto.lifecycle"):
         app.on_record()
     assert events == ["stop"]
     assert f"Record stops the current recording ({reason})" in caplog.text

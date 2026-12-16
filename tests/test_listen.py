@@ -21,11 +21,11 @@ from gi.repository import GLib, Gst  # noqa: E402
 
 Gst.init(None)
 
-from cassini_talk.folder_player import FolderPlayer  # noqa: E402
-from cassini_talk.library import CaptureTrack  # noqa: E402
-from cassini_talk.listen import LEAD_IN_MS, TAIL_MS, ListenController  # noqa: E402
-from cassini_talk.meeting_text import SpeakerTurn  # noqa: E402
-from cassini_talk.player import Player  # noqa: E402
+from zirmeto.folder_player import FolderPlayer  # noqa: E402
+from zirmeto.library import CaptureTrack  # noqa: E402
+from zirmeto.listen import LEAD_IN_MS, TAIL_MS, ListenController  # noqa: E402
+from zirmeto.meeting_text import SpeakerTurn  # noqa: E402
+from zirmeto.player import Player  # noqa: E402
 
 RATE = 16000
 DURATION_MS = 20000

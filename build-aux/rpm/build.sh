@@ -19,7 +19,7 @@ case "$#:${1:-}" in
 esac
 BASE=${1:-fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e}
 VERSION=$(sed -n "s/^ *version: *'\([^']*\)'.*/\1/p" meson.build | head -n1)
-SPEC_VERSION=$(sed -n 's/^Version: *//p' build-aux/rpm/cassini-talk.spec)
+SPEC_VERSION=$(sed -n 's/^Version: *//p' build-aux/rpm/zirmeto.spec)
 if [ "$VERSION" != "$SPEC_VERSION" ]; then
   echo "error: meson.build says $VERSION but the spec says $SPEC_VERSION" >&2
   exit 1
@@ -43,10 +43,10 @@ build_image=$(build-aux/ci/ci-image.sh use rpm "$BASE")
 # shellcheck disable=SC2086 # PKG_CACHE_MOUNTS is a list of run options
 container_run $PKG_CACHE_MOUNTS -e VERSION="$VERSION" -e NAME_FILE="$name_file" -e NOCHECK="$NOCHECK" -v "$PWD":/in:ro$Z -v "$PWD/dist":/out:rw$Z ${logs:+-v "$logs:/logs:rw$Z"} "$build_image" sh -ec '
   . /in/build-aux/ci/retry.sh
-  top=/build/rpmbuild src=/build/cassini-talk-$VERSION
+  top=/build/rpmbuild src=/build/zirmeto-$VERSION
   # Keep the Meson test logs (test_log_dir). After a successful build rpm
   # >= 4.20 removes the build directory, so %check copies them itself
-  # (cassini_test_logs); this covers a failed %check.
+  # (zirmeto_test_logs); this covers a failed %check.
   save_logs() {
     [ -d /logs ] || return 0
     find $top/BUILD -type d -name meson-logs -exec cp -a {}/. /logs/ \;
@@ -55,19 +55,19 @@ container_run $PKG_CACHE_MOUNTS -e VERSION="$VERSION" -e NAME_FILE="$name_file" 
   }
   trap "save_logs || true" EXIT
   set --
-  [ ! -d /logs ] || set -- --define "cassini_test_logs /logs"
+  [ ! -d /logs ] || set -- --define "zirmeto_test_logs /logs"
   [ "$NOCHECK" != 1 ] || set -- "$@" --nocheck
   mkdir -p $top/SOURCES $top/SPECS "$src"
-  spec=$top/SPECS/cassini-talk.spec
-  install -m 644 /in/build-aux/rpm/cassini-talk.spec "$spec"
+  spec=$top/SPECS/zirmeto.spec
+  install -m 644 /in/build-aux/rpm/zirmeto.spec "$spec"
   if command -v dnf >/dev/null 2>&1; then
     # The minimal Fedora image otherwise installs only en_US translations.
     mkdir -p /etc/rpm
-    printf "%%_install_langs en:it:fr:es:pt_BR:pt_PT\n" > /etc/rpm/macros.zz-cassini-languages
+    printf "%%_install_langs en:it:fr:es:pt_BR:pt_PT\n" > /etc/rpm/macros.zz-zirmeto-languages
     # Keep downloaded packages in the shared cache for the clean-install step (pkg_cache_init).
     printf "keepcache=True\n" >> /etc/dnf/dnf.conf
   fi
-  if [ -f /etc/cassini-rpm-deps-installed ]; then
+  if [ -f /etc/zirmeto-rpm-deps-installed ]; then
     echo "BuildRequires preinstalled in this image (build-aux/ci/ci-image.sh)"
   elif command -v dnf >/dev/null 2>&1; then
     retry dnf -y install rpm-build tar xz "dnf-command(builddep)"
@@ -99,11 +99,11 @@ for info in pins[\"onnxruntime\"][\"wheels\"].values():
   cp -a /in/. "$src"
   cd "$src"
   rm -rf .whistle-cache .sherpa-cache .git _build* _install _flatpak build builddir dist repo .flatpak-builder .venv obj-* \
-    .pytest_cache .ruff_cache debian/.debhelper debian/cassini-talk debian/tmp \
+    .pytest_cache .ruff_cache debian/.debhelper debian/zirmeto debian/tmp \
     tests/recording/node_modules tests/recording/artifacts *.flatpak
   find . -name __pycache__ -prune -exec rm -rf {} +
   cd /build
-  tar -cJf $top/SOURCES/cassini-talk-$VERSION.tar.xz cassini-talk-$VERSION
+  tar -cJf $top/SOURCES/zirmeto-$VERSION.tar.xz zirmeto-$VERSION
 
   # openSUSE defines no %{dist}; tag its RPMs with the distro so they do not
   # clash in dist/ with builds for other distros.
@@ -114,12 +114,12 @@ for info in pins[\"onnxruntime\"][\"wheels\"].values():
   fi
   rpmbuild -ba --define "_topdir $top" --define "dist $dist" "$@" "$spec"
   if command -v rpmlint >/dev/null 2>&1; then
-    rpmlint -r /in/build-aux/rpm/cassini-talk-rpmlintrc $top/RPMS/x86_64/*.rpm $top/SRPMS/*.rpm || true
+    rpmlint -r /in/build-aux/rpm/zirmeto-rpmlintrc $top/RPMS/x86_64/*.rpm $top/SRPMS/*.rpm || true
   fi
 
-  CASSINI_TEST_PACKAGE_MIGRATION=1 python3 -I /in/build-aux/ci/package_migration.py rpm $top/RPMS/x86_64/*.rpm
-  test -x /usr/bin/cassini-talk
-  head -n1 /usr/bin/cassini-talk | grep -qx "#!/usr/bin/python3"
+  ZIRMETO_TEST_PACKAGE_MIGRATION=1 python3 -I /in/build-aux/ci/package_migration.py rpm $top/RPMS/x86_64/*.rpm
+  test -x /usr/bin/zirmeto
+  head -n1 /usr/bin/zirmeto | grep -qx "#!/usr/bin/python3"
   python3 -I /in/build-aux/smoke-installed.py
   python3 -I /in/build-aux/ci/validate_installed.py "$VERSION"
 
@@ -138,7 +138,7 @@ container_offline_smoke "$base_image" '
   . /ci/retry.sh
   if command -v dnf >/dev/null 2>&1; then
     mkdir -p /etc/rpm
-    printf "%%_install_langs en:it:fr:es:pt_BR:pt_PT\n" > /etc/rpm/macros.zz-cassini-languages
+    printf "%%_install_langs en:it:fr:es:pt_BR:pt_PT\n" > /etc/rpm/macros.zz-zirmeto-languages
     # Without weak deps: this checks that Requires alone are enough.
     retry dnf -y -q --setopt=install_weak_deps=False install "/d/$RPM"
     dnf clean all >/dev/null

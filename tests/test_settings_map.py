@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = {
-    name: (ROOT / "src/cassini_talk" / name).read_text()
+    name: (ROOT / "src/zirmeto" / name).read_text()
     for name in (
         "settings_dialog.py",
         "settings_map.py",
@@ -176,7 +176,7 @@ def used_ids():
 
 
 def test_every_d103_id_is_used_and_catalogued_in_all_six_languages():
-    entries = {e["id"]: e for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_text())["entries"]}
+    entries = {e["id"]: e for e in json.loads((ROOT / "src/zirmeto/strings.json").read_text())["entries"]}
     used = used_ids()
     for identifier in D103_IDS:
         assert identifier in used, identifier
@@ -188,7 +188,7 @@ def test_every_d103_id_is_used_and_catalogued_in_all_six_languages():
 
 
 def test_every_d104_id_is_used_and_catalogued_in_all_six_languages():
-    entries = {e["id"]: e for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_text())["entries"]}
+    entries = {e["id"]: e for e in json.loads((ROOT / "src/zirmeto/strings.json").read_text())["entries"]}
     used = {m for name in D104_SOURCES for m in re.findall(r'"([a-zA-Z]+(?:\.[a-zA-Z0-9]+)+)"', SOURCES[name])}
     for identifier in D104_IDS:
         assert identifier in used, identifier
@@ -199,7 +199,7 @@ def test_every_d104_id_is_used_and_catalogued_in_all_six_languages():
 
 
 def test_every_d105_id_is_used_and_catalogued_in_all_six_languages():
-    entries = {e["id"]: e for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_text())["entries"]}
+    entries = {e["id"]: e for e in json.loads((ROOT / "src/zirmeto/strings.json").read_text())["entries"]}
     used = used_ids()
     for identifier in D105_IDS:
         assert identifier in used, identifier
@@ -211,8 +211,8 @@ def test_every_d105_id_is_used_and_catalogued_in_all_six_languages():
 
 
 def test_apple_permission_prompt_lines_are_not_shipped():
-    entries = {e["id"]: e for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_text())["entries"]}
-    sources = "".join(path.read_text() for path in (ROOT / "src/cassini_talk").rglob("*.py"))
+    entries = {e["id"]: e for e in json.loads((ROOT / "src/zirmeto/strings.json").read_text())["entries"]}
+    sources = "".join(path.read_text() for path in (ROOT / "src/zirmeto").rglob("*.py"))
     for identifier in D105_APPLE_ONLY:
         assert entries[identifier]["status"] == "drawn", identifier
         assert set(entries[identifier]["platforms"]) <= {"mac", "ios"}, identifier
@@ -223,7 +223,7 @@ def test_apple_permission_prompt_lines_are_not_shipped():
 
 def test_the_process_is_transcribe_in_english_l69():
     # D105 §1: "written down" stays only in the first-run hero; the process is "transcribe" everywhere else.
-    entries = {e["id"]: e for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_text())["entries"]}
+    entries = {e["id"]: e for e in json.loads((ROOT / "src/zirmeto/strings.json").read_text())["entries"]}
     english = {
         "settings.transcription.speech.heading": "Transcription",
         "settings.transcription.speech.description": (
@@ -235,14 +235,14 @@ def test_the_process_is_transcribe_in_english_l69():
         "details.writing.title": "Transcribing",
         "errors.transcribeFailed.line": "Could not transcribe this meeting. The audio is fine.",
         "settings.transcription.privacyLine": (
-            "Transcribed on this computer. Cassini goes online only to download a model you ask for,"
+            "Transcribed on this computer. Zirmeto goes online only to download a model you ask for,"
             " and each file is checked first."
         ),
     }
     for identifier, value in english.items():
         assert entries[identifier]["en"] == value, identifier
     # Every catalog id any GNOME source uses (not just these screens) is checked.
-    sources = "".join(path.read_text() for path in (ROOT / "src/cassini_talk").rglob("*.py"))
+    sources = "".join(path.read_text() for path in (ROOT / "src/zirmeto").rglob("*.py"))
     used = set(re.findall(r'"([a-zA-Z]+(?:\.[a-zA-Z0-9]+)+)"', sources)) & set(entries)
     process = re.compile(r"\bwrit(?:e|es|ten|ing)\b(?: [a-z]+){0,2} down\b", re.IGNORECASE)
     leftovers = sorted(i for i in used if i != "firstRun.hero.title" and process.search(entries[i]["en"]))
@@ -250,8 +250,8 @@ def test_the_process_is_transcribe_in_english_l69():
 
 
 def test_every_d107_id_is_used_and_catalogued_in_all_six_languages():
-    entries = {e["id"]: e for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_text())["entries"]}
-    sources = {name: (ROOT / "src/cassini_talk" / name).read_text() for name in D107_SOURCES}
+    entries = {e["id"]: e for e in json.loads((ROOT / "src/zirmeto/strings.json").read_text())["entries"]}
+    sources = {name: (ROOT / "src/zirmeto" / name).read_text() for name in D107_SOURCES}
     used = {m for source in sources.values() for m in re.findall(r'"([a-zA-Z]+(?:\.[a-zA-Z0-9]+)+)"', source)}
     milestone = {i for i, e in entries.items() if e.get("milestone") == D107_MILESTONE}
     assert milestone - set(D107_IDS) == {"test.refused.sound"}, sorted(milestone - set(D107_IDS))
@@ -262,7 +262,7 @@ def test_every_d107_id_is_used_and_catalogued_in_all_six_languages():
         for lang in ("it", "fr", "es", "pt-BR", "pt-PT"):
             localized = entry["l10n"][lang]
             assert localized.get("text", "").strip() or localized.get("plural"), (identifier, lang)
-    every = "".join(path.read_text() for path in (ROOT / "src/cassini_talk").rglob("*.py"))
+    every = "".join(path.read_text() for path in (ROOT / "src/zirmeto").rglob("*.py"))
     for identifier in D107_NOT_GNOME:
         assert f'"{identifier}"' not in every, identifier
     for identifier in D107_REPORT_PROBLEM:
@@ -286,23 +286,23 @@ def test_gnome_keeps_its_in_app_trash_words_in_preferences():
 def test_about_links():
     about = SOURCES["main.py"][SOURCES["main.py"].index("def on_about") :]
     about = about[: about.index("about.present(")]
-    assert 'website="https://cassini.talk"' in about
-    assert 'about.add_link(text("about.help"), "https://cassini.talk/help")' in about
+    assert 'website="https://zirmeto.talk"' in about
+    assert 'about.add_link(text("about.help"), "https://zirmeto.talk/help")' in about
     assert 'comments=text("about.tagline.computer")' in about
     assert "support_url" not in about and "format.gocassini.com" not in about
     assert "issue_url=" in about
 
 
 def test_installed_speaker_models_read_on_with_their_size():
-    from cassini_talk import i18n
-    from cassini_talk.settings_map import on_with_size
+    from zirmeto import i18n
+    from zirmeto.settings_map import on_with_size
 
     with i18n.using_language("en"):
         assert on_with_size(62 * 1048576) == "On · 62 MB"
 
 
 def test_library_size_skips_hidden_state_and_symlinks(tmp_path):
-    from cassini_talk.settings_map import library_usage
+    from zirmeto.settings_map import library_usage
 
     (tmp_path / "a.opus").write_bytes(b"x" * 100)
     session = tmp_path / "Recording-1"
@@ -319,7 +319,7 @@ def test_library_size_skips_hidden_state_and_symlinks(tmp_path):
 
 
 def test_library_size_counts_v2_working_folders(tmp_path):
-    from cassini_talk.settings_map import library_usage
+    from zirmeto.settings_map import library_usage
 
     # Published v2 meeting: the root .opus plus the tracks kept in its working folder.
     (tmp_path / "Standup.opus").write_bytes(b"x" * 100)
@@ -340,7 +340,7 @@ def test_library_size_counts_v2_working_folders(tmp_path):
 
 
 def test_library_size_skips_symlinked_sessions(tmp_path):
-    from cassini_talk.settings_map import library_usage
+    from zirmeto.settings_map import library_usage
 
     elsewhere = tmp_path / "elsewhere"
     (elsewhere / "Recording-1").mkdir(parents=True)
@@ -356,10 +356,10 @@ def test_library_size_skips_symlinked_sessions(tmp_path):
 
 
 def test_folder_caption_reads_like_the_board(monkeypatch, tmp_path):
-    from cassini_talk.library_location import folder_caption
+    from zirmeto.library_location import folder_caption
 
     monkeypatch.setenv("HOME", str(tmp_path))
-    assert folder_caption(tmp_path / "Music/Cassini") == "Music/Cassini"
+    assert folder_caption(tmp_path / "Music/Zirmeto") == "Music/Zirmeto"
     assert folder_caption("/srv/library") == "/srv/library"
 
 
@@ -404,9 +404,9 @@ D106_SUPERSEDED_VOICES = (
 
 
 def test_every_d106_gnome_id_is_used_and_superseded_copy_is_gone():
-    entries = {e["id"]: e for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_text())["entries"]}
-    export_src = (ROOT / "src/cassini_talk/export_dialog.py").read_text()
-    voices_src = (ROOT / "src/cassini_talk/saved_voices_page.py").read_text()
+    entries = {e["id"]: e for e in json.loads((ROOT / "src/zirmeto/strings.json").read_text())["entries"]}
+    export_src = (ROOT / "src/zirmeto/export_dialog.py").read_text()
+    voices_src = (ROOT / "src/zirmeto/saved_voices_page.py").read_text()
     export_used = set(re.findall(r'"([a-zA-Z]+(?:\.[a-zA-Z0-9]+)+)"', export_src))
     voices_used = set(re.findall(r'"([a-zA-Z]+(?:\.[a-zA-Z0-9]+)+)"', voices_src))
     for identifier in D106_EXPORT_IDS:

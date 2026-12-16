@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
@@ -26,13 +26,13 @@ from model_removal_ui import answer, assert_low_prominence  # noqa: E402
 from painted import painted_node  # noqa: E402
 from test_model_download import remote  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk import parakeet_model  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.model_download import ModelStore  # noqa: E402
-from cassini_talk.parakeet_model import MODEL_ID, REVISION  # noqa: E402
-from cassini_talk.settings_dialog import SettingsDialog  # noqa: E402
-from cassini_talk.speech_models import SpeechModels  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto import parakeet_model  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.model_download import ModelStore  # noqa: E402
+from zirmeto.parakeet_model import MODEL_ID, REVISION  # noqa: E402
+from zirmeto.settings_dialog import SettingsDialog  # noqa: E402
+from zirmeto.speech_models import SpeechModels  # noqa: E402
 
 
 def until(check, message="Model GUI did not settle"):
@@ -56,7 +56,7 @@ def until(check, message="Model GUI did not settle"):
 
 
 def capture(window, suffix):
-    target = Path(os.environ["CASSINI_SCREENSHOT_OUT"])
+    target = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"])
     target.parent.mkdir(parents=True, exist_ok=True)
     ticks = []
     window.add_tick_callback(lambda *_: (ticks.append(True), len(ticks) < 3)[1])
@@ -73,15 +73,13 @@ try:
         tmp = Path(temporary)
         schemas = tmp / "schemas"
         schemas.mkdir()
-        shutil.copyfile(
-            ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-        )
+        shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
         subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
-        os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), CASSINI_LIBRARY_DIR=str(tmp / "library"))
+        os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), ZIRMETO_LIBRARY_DIR=str(tmp / "library"))
         Gtk.Settings.get_default().props.gtk_enable_animations = False
         Adw.StyleManager.get_default().set_color_scheme(
             Adw.ColorScheme.FORCE_DARK
-            if os.environ.get("CASSINI_SCREENSHOT_SCHEME") == "dark"
+            if os.environ.get("ZIRMETO_SCREENSHOT_SCHEME") == "dark"
             else Adw.ColorScheme.FORCE_LIGHT
         )
         server.manifest["models"][0].update(id=MODEL_ID, source_sha256=REVISION)
@@ -90,7 +88,7 @@ try:
             "FILES",
             {"weights.onnx": (len(server.data), hashlib.sha256(server.data).hexdigest(), len(server.compressed))},
         ):
-            app = CassiniApplication("com.gocassini.SpeechModelsTest", "test", "development")
+            app = ZirmetoApplication("com.gozirmeto.SpeechModelsTest", "test", "development")
             app.register(None)
             app.activate()
             window = app.get_active_window()
@@ -143,7 +141,7 @@ try:
             from durable import Finished
             from test_library import capture as make_capture
 
-            from cassini_talk.transcription import TranscriptionQueue
+            from zirmeto.transcription import TranscriptionQueue
 
             class Starter:
                 def __init__(self, *_args, **_kwargs):
@@ -284,7 +282,7 @@ try:
             app.begin_exit()
             window.close()
             app.do_shutdown()
-            assert "onnxruntime" not in sys.modules and "cassini_talk.parakeet" not in sys.modules
+            assert "onnxruntime" not in sys.modules and "zirmeto.parakeet" not in sys.modules
             print("PASS speech models: Download/retry/selection/two-step Remove, persisted fallback, no engine in GTK")
 finally:
     fixture.close()

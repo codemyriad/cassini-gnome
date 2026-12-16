@@ -7,12 +7,12 @@ import pytest
 from durable import Finished
 from test_library import capture, fingerprint, write_metadata
 
-from cassini_talk.capture_facts import record_end, separation_result, separation_unavailable
-from cassini_talk.library import LibraryScanner
-from cassini_talk.library_schema import valid
-from cassini_talk.meeting_store import read_metadata, update_metadata
-from cassini_talk.nemotron_model import MODEL_ID, MODEL_TAG, REVISION
-from cassini_talk.transcription import REFERENCE, TranscriptionQueue
+from zirmeto.capture_facts import record_end, separation_result, separation_unavailable
+from zirmeto.library import LibraryScanner
+from zirmeto.library_schema import valid
+from zirmeto.meeting_store import read_metadata, update_metadata
+from zirmeto.nemotron_model import MODEL_ID, MODEL_TAG, REVISION
+from zirmeto.transcription import REFERENCE, TranscriptionQueue
 
 
 def test_manual_end_is_app_owned_exact_and_preserves_metadata(tmp_path):
@@ -64,7 +64,7 @@ FALLBACK = dict(
 
 def spoken_capture(root):
     """capture() with 1.1 s and 1.2 s of sound, so neither track is D56 silent."""
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.recording_session import RecordingSession
 
     session = RecordingSession(root, "Capture title")
     session.add_track("mic", "Not a person", "microphone", 48000, 1)
@@ -182,7 +182,7 @@ def test_successful_job_records_this_attempt_wall_time_and_skip_reason(
             **({"offsetsAssumedZero": True} if unknown_offset else {}),
         )
         assert valid(metadata)
-        from cassini_talk.capture_details import read_details
+        from zirmeto.capture_details import read_details
 
         report = read_details(LibraryScanner(tmp_path).scan().meetings[0])
         assert ("Overlapping audio was kept as separate speakers." in report.plain_text()) == overlap
@@ -248,7 +248,7 @@ def test_optional_details_schema_rejects_false_measurements_but_accepts_absence(
     ],
 )
 def test_malformed_fallback_reports_are_not_stored(value):
-    from cassini_talk.capture_facts import recognition_fallback
+    from zirmeto.capture_facts import recognition_fallback
 
     assert recognition_fallback(value) is None
     assert recognition_fallback(FALLBACK) == FALLBACK

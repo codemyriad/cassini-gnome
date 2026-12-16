@@ -92,7 +92,7 @@ def test_automatic_handoff_is_held_before_activate_or_open(application_class):  
 def test_explicit_browser_stop_checks_build_even_when_no_update_known(application_class, monkeypatch):  # noqa: F811
     from test_library_monitor import spin_until
 
-    from cassini_talk import capture_guard
+    from zirmeto import capture_guard
 
     app, held, finished, _windows = application()
     app._browser_stops = set()
@@ -114,7 +114,7 @@ def test_explicit_browser_stop_checks_build_even_when_no_update_known(applicatio
 
 
 def test_real_restart_banner_uses_broker_busy_state(application_class):  # noqa: F811
-    from cassini_talk.library_window import LibraryWindow
+    from zirmeto.library_window import LibraryWindow
 
     app, _held, _finished, _windows = application()
     app.build_refresh, _clock = controller(app, SimpleNamespace(changed=lambda: True, restart=None))
@@ -130,7 +130,7 @@ def test_real_restart_banner_uses_broker_busy_state(application_class):  # noqa:
 
 
 def test_library_activity_tick_releases_stale_capture_guard(application_class):  # noqa: F811
-    from cassini_talk.library_window import LibraryWindow
+    from zirmeto.library_window import LibraryWindow
 
     app, _held, _finished, windows = application()
     updates = []
@@ -155,7 +155,7 @@ def test_second_explicit_stop_is_not_lost_while_previous_stop_result_is_pending(
 
     from test_library_monitor import spin_until
 
-    from cassini_talk import capture_guard
+    from zirmeto import capture_guard
 
     app, held, _finished, _windows = application()
     app._browser_stops = set()

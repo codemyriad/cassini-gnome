@@ -17,8 +17,8 @@ from uuid import uuid4
 import pytest
 from test_voice_store import RECORDING, embedding, enrol
 
-from cassini_talk import voice_enroll
-from cassini_talk.voice_enroll import (
+from zirmeto import voice_enroll
+from zirmeto.voice_enroll import (
     FRAME,
     MAX_ENROL_MS,
     MIN_ENROL_MS,
@@ -34,8 +34,8 @@ from cassini_talk.voice_enroll import (
     voice_question_due,
     voice_setup_step,
 )
-from cassini_talk.voice_store import VoiceStore
-from cassini_talk.voices_logic import EDGE_TRIM_MS, MAX_WINDOW_MS, REVISION
+from zirmeto.voice_store import VoiceStore
+from zirmeto.voices_logic import EDGE_TRIM_MS, MAX_WINDOW_MS, REVISION
 
 ROOT = Path(__file__).parents[1]
 
@@ -95,9 +95,9 @@ def test_quiet_room_is_too_short_even_when_long():
 def test_speech_rule_matches_the_test_recording_meter():
     # Not importorskip(exc_type=...): that needs pytest 8.2, Ubuntu 24.04 has 7.4.
     try:
-        from cassini_talk import sound_check
+        from zirmeto import sound_check
     except ImportError as error:
-        pytest.skip(f"cassini_talk.sound_check needs GStreamer: {error}")
+        pytest.skip(f"zirmeto.sound_check needs GStreamer: {error}")
     assert (voice_enroll.ACTIVE_DBFS, voice_enroll.FRAME_MS, voice_enroll.MIN_RUN_FRAMES) == (
         sound_check.ACTIVE_DBFS,
         sound_check.FRAME_MS,
@@ -127,7 +127,7 @@ def test_speech_measure_is_linear_in_cpu_time():
 
 
 def test_private_sample_is_0600_little_endian_and_always_deleted(tmp_path):
-    root = tmp_path / "cassini-talk" / "enrol"
+    root = tmp_path / "zirmeto" / "enrol"
     with private_sample([0.5, -0.25], root) as path:
         assert path.parent == root
         assert path.stat().st_mode & 0o777 == 0o600
@@ -142,9 +142,9 @@ def test_private_sample_is_0600_little_endian_and_always_deleted(tmp_path):
 def test_private_sample_refuses_a_linked_folder(tmp_path):
     real = tmp_path / "elsewhere"
     real.mkdir()
-    (tmp_path / "cassini-talk").mkdir()
-    (tmp_path / "cassini-talk" / "enrol").symlink_to(real)
-    with pytest.raises(ValueError), private_sample([0.1], tmp_path / "cassini-talk" / "enrol"):
+    (tmp_path / "zirmeto").mkdir()
+    (tmp_path / "zirmeto" / "enrol").symlink_to(real)
+    with pytest.raises(ValueError), private_sample([0.1], tmp_path / "zirmeto" / "enrol"):
         pass
     assert list(real.iterdir()) == []
 
@@ -163,9 +163,9 @@ def test_sweep_deletes_only_left_behind_samples(tmp_path):
 
 def test_sample_folder_is_private_cache_not_library_or_data(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    assert voice_enroll.samples_root() == tmp_path / "cache" / "cassini-talk" / "enrol"
+    assert voice_enroll.samples_root() == tmp_path / "cache" / "zirmeto" / "enrol"
     monkeypatch.setenv("XDG_CACHE_HOME", "relative")
-    assert voice_enroll.samples_root() == Path.home() / ".cache" / "cassini-talk" / "enrol"
+    assert voice_enroll.samples_root() == Path.home() / ".cache" / "zirmeto" / "enrol"
 
 
 def test_extract_print_deletes_the_take_and_passes_only_windows(monkeypatch, tmp_path):
@@ -186,8 +186,8 @@ def test_extract_print_deletes_the_take_and_passes_only_windows(monkeypatch, tmp
             seen.update(path=path, exists=path.exists(), frames=frames, windows=windows)
             return dict(embedding=embedding(), seconds=5.0)
 
-    import cassini_talk.transcription as transcription
-    import cassini_talk.voice_models as voice_models
+    import zirmeto.transcription as transcription
+    import zirmeto.voice_models as voice_models
 
     monkeypatch.setattr(voice_models, "VoiceJobClient", Client)
     monkeypatch.setattr(transcription, "bundle_path", lambda: tmp_path)
@@ -318,7 +318,7 @@ def fake_extractor(monkeypatch):
         def close(self):
             calls.append(("close",))
 
-    import cassini_talk.campplus as campplus
+    import zirmeto.campplus as campplus
 
     monkeypatch.setattr(campplus, "SpeakerExtractor", Extractor)
     return calls
@@ -332,7 +332,7 @@ def write_take(path, frames):
 
 
 def run_child(message):
-    from cassini_talk.worker_voices import enrol_sample
+    from zirmeto.worker_voices import enrol_sample
 
     out = []
     enrol_sample(message, lambda kind, **values: out.append(dict(type=kind, **values)))
@@ -375,7 +375,7 @@ def test_child_rejects_a_changed_or_linked_take(tmp_path, fake_extractor):
 
 
 def client_with(replies):
-    from cassini_talk.voice_models import VoiceJobClient
+    from zirmeto.voice_models import VoiceJobClient
 
     client = object.__new__(VoiceJobClient)
     written = []
@@ -527,7 +527,7 @@ def settings_dialog_class():
     except ValueError:
         pytest.skip("GTK introspection is unavailable")
     try:
-        from cassini_talk.settings_dialog import SettingsDialog
+        from zirmeto.settings_dialog import SettingsDialog
     except (ImportError, ValueError) as error:
         pytest.skip(f"Settings dialog is unavailable: {error}")
     return SettingsDialog
@@ -569,14 +569,14 @@ def test_settings_cancel_and_remove_end_remember_voices(row):
 
 
 def test_voice_setup_answer_is_a_settings_key_defaulting_to_unanswered():
-    schema = (ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml").read_text()
+    schema = (ROOT / "data/io.codemyriad.Zirmeto.gschema.xml").read_text()
     block = re.search(r'<key name="voice-setup" type="s">(.*?)</key>', schema, re.S).group(1)
     assert "<default>'unanswered'</default>" in block
     assert re.findall(r'<choice value="([^"]+)"', block) == ["unanswered", "enabled", "declined"]
 
 
 def test_remember_voices_default_is_a_settings_key_defaulting_on():
-    schema = (ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml").read_text()
+    schema = (ROOT / "data/io.codemyriad.Zirmeto.gschema.xml").read_text()
     block = re.search(r'<key name="remember-voices" type="b">(.*?)</key>', schema, re.S).group(1)
     assert "<default>true</default>" in block  # Today's Name a speaker default until answered.
 
@@ -604,12 +604,12 @@ def test_voices_question_is_due_once_over_the_first_meeting_with_speakers(
 
 
 def test_voices_question_left_saved_voices_and_sets_the_remember_default():
-    page = (ROOT / "src/cassini_talk/saved_voices_page.py").read_text()
+    page = (ROOT / "src/zirmeto/saved_voices_page.py").read_text()
     assert "voices.setup.title" not in page and "answer_voice_setup" not in page
-    main = (ROOT / "src/cassini_talk/main.py").read_text()
+    main = (ROOT / "src/zirmeto/main.py").read_text()
     answer = main[main.index("    def answer_voice_setup") : main.index("    def offer_voice_question")]
     assert 'set_boolean("remember-voices", bool(enable))' in answer
-    dialog = (ROOT / "src/cassini_talk/speakers_dialog.py").read_text()
+    dialog = (ROOT / "src/zirmeto/speakers_dialog.py").read_text()
     assert 'get_boolean("remember-voices")' in dialog and "active=True" not in dialog
 
 
@@ -653,17 +653,17 @@ def test_upgrading_a_declined_voice_setup_turns_remember_voices_off(tmp_path):
     import subprocess
 
     gio = pytest.importorskip("gi.repository.Gio")
-    from cassini_talk.identity import settings
+    from zirmeto.identity import settings
 
     schemas = tmp_path / "schemas"
     schemas.mkdir()
-    source = ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml"
+    source = ROOT / "data/io.codemyriad.Zirmeto.gschema.xml"
     (schemas / source.name).write_bytes(source.read_bytes())
     subprocess.run(["glib-compile-schemas", "--strict", str(schemas)], check=True)
     schema_source = gio.SettingsSchemaSource.new_from_directory(str(schemas), None, False)
     # The dconf state a v0.4.3 `Not now` left behind: only voice-setup was written.
     keyfile = tmp_path / "preferences.ini"
-    keyfile.write_text("[io/codemyriad/CassiniTalk]\nvoice-setup='declined'\n")
+    keyfile.write_text("[io/codemyriad/Zirmeto]\nvoice-setup='declined'\n")
     backend = gio.keyfile_settings_backend_new(str(keyfile), "/", None)
     current = settings(source=schema_source, backend=backend)
     assert current.get_user_value("remember-voices") is None and current.get_boolean("remember-voices")
@@ -672,7 +672,7 @@ def test_upgrading_a_declined_voice_setup_turns_remember_voices_off(tmp_path):
 
 
 def test_app_settings_carry_the_stored_voice_answer_on_first_use():
-    main = (ROOT / "src/cassini_talk/main.py").read_text()
+    main = (ROOT / "src/zirmeto/main.py").read_text()
     prop = main[main.index("    def recording_settings") : main.index("    def recorder(self)")]
     assert "carry_voice_answer(self._recording_settings)" in prop
 
@@ -727,9 +727,9 @@ WAVE6_IDS = [
 
 
 def test_every_wave6_id_is_vendored_for_gnome_and_used():
-    entries = {e["id"]: e for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_text())["entries"]}
+    entries = {e["id"]: e for e in json.loads((ROOT / "src/zirmeto/strings.json").read_text())["entries"]}
     sources = "".join(
-        (ROOT / "src/cassini_talk" / name).read_text()
+        (ROOT / "src/zirmeto" / name).read_text()
         for name in (
             "saved_voices_page.py",
             "voice_enroll_dialog.py",
@@ -753,7 +753,7 @@ def test_every_wave6_id_is_vendored_for_gnome_and_used():
 
 
 def test_desktop_privacy_copy_claims_no_upload_and_no_export():
-    entries = {e["id"]: e["en"] for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_text())["entries"]}
+    entries = {e["id"]: e["en"] for e in json.loads((ROOT / "src/zirmeto/strings.json").read_text())["entries"]}
     footnote = entries["savedVoices.footnote.computer"]
     assert "this computer" in footnote and "names only" in footnote
     assert "backup" not in footnote.lower() and "iCloud" not in footnote
@@ -766,8 +766,8 @@ def test_d106_saved_voices_helpers_format_meta_and_stale_notice():
     gi = pytest.importorskip("gi")
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from cassini_talk import i18n
-    from cassini_talk.saved_voices_page import stale_notice_text, voice_row_meta
+    from zirmeto import i18n
+    from zirmeto.saved_voices_page import stale_notice_text, voice_row_meta
 
     with i18n.using_language("en"):
         assert voice_row_meta({"meetings": ["a"] * 31, "seconds": 4 * 3600 + 12 * 60}) == "31 meetings · 4 h 12 min"
@@ -786,13 +786,13 @@ def test_d106_saved_voices_helpers_format_meta_and_stale_notice():
 
 def test_enrollment_modules_import_neither_numpy_nor_the_engine():
     for name in ("voice_enroll.py", "phrase_recorder.py", "voice_enroll_dialog.py", "saved_voices_page.py"):
-        source = (ROOT / "src/cassini_talk" / name).read_text()
-        assert not re.search(r"^\s*(import numpy|from \.campplus|import cassini_talk\.campplus)", source, re.M), name
-    assert "socket" not in (ROOT / "src/cassini_talk/voice_enroll.py").read_text()
+        source = (ROOT / "src/zirmeto" / name).read_text()
+        assert not re.search(r"^\s*(import numpy|from \.campplus|import zirmeto\.campplus)", source, re.M), name
+    assert "socket" not in (ROOT / "src/zirmeto/voice_enroll.py").read_text()
 
 
 def test_voice_sample_take_bound_fits_the_child_budget():
-    from cassini_talk.voices_logic import MAX_SECONDS
+    from zirmeto.voices_logic import MAX_SECONDS
 
     assert MAX_ENROL_MS <= MAX_SECONDS * 1000
     assert os.path.basename(str(voice_enroll.samples_root())) == "enrol"
@@ -812,7 +812,7 @@ def run_recorder(source, *, stop_after_level=False):
     Gst.init(None)
     if Gst.ElementFactory.find("audiotestsrc") is None or Gst.ElementFactory.find("appsink") is None:
         pytest.skip("audiotestsrc/appsink are unavailable")
-    from cassini_talk.phrase_recorder import PhraseRecorder
+    from zirmeto.phrase_recorder import PhraseRecorder
 
     recorder = PhraseRecorder(source)
     done, levels = [], []
@@ -911,7 +911,7 @@ def run_blocked_take(monkeypatch, blocked_state, on_enter=None, prepare=None, *,
     Gst.init(None)
     if Gst.ElementFactory.find("audiotestsrc") is None or Gst.ElementFactory.find("appsink") is None:
         pytest.skip("audiotestsrc/appsink are unavailable")
-    from cassini_talk.phrase_recorder import PhraseRecorder
+    from zirmeto.phrase_recorder import PhraseRecorder
 
     recorder = PhraseRecorder(
         source or "audiotestsrc is-live=true samplesperbuffer=1600 ! audio/x-raw,rate=16000",
@@ -1022,7 +1022,7 @@ def test_microphone_that_fails_to_open_reports_unavailable_not_too_short(monkeyp
     Gst.init(None)
     if Gst.ElementFactory.find("audiotestsrc") is None or Gst.ElementFactory.find("appsink") is None:
         pytest.skip("audiotestsrc/appsink are unavailable")
-    from cassini_talk.phrase_recorder import PhraseRecorder
+    from zirmeto.phrase_recorder import PhraseRecorder
 
     real = Gst.Pipeline.set_state
 
@@ -1048,7 +1048,7 @@ def test_desktop_draws_no_phone_backup_or_transfer_copy():
         r'"(backup\.[\w.]+|firstRun\.hero\.(phoneBackupQualifier|subtitlePhoneNote)|'
         r'privacy\.onDevice\.(phone|iphone|ipad)[\w.]*|settings\.transfer[\w.]*)"'
     )
-    for path in (ROOT / "src/cassini_talk").glob("*.py"):
+    for path in (ROOT / "src/zirmeto").glob("*.py"):
         assert not phone_only.search(path.read_text(encoding="utf-8")), path.name
 
 
@@ -1073,16 +1073,16 @@ def _voices_question_and_preferences(preferences_closed=False):
 
     dialog_class = settings_dialog_class()
     try:
-        from cassini_talk.main import CassiniApplication
-        from cassini_talk.voice_question import VoiceQuestion
+        from zirmeto.main import ZirmetoApplication
+        from zirmeto.voice_question import VoiceQuestion
     except (ImportError, ValueError) as error:
         pytest.skip(f"Application is unavailable: {error}")
     settings, tell, voices = _VoiceSettings(), FakeModels(), FakeModels()
     app = SimpleNamespace(
         recording_settings=settings, diarization_models=tell, voice_models=voices, voice_setup=VoiceSetup()
     )
-    app.answer_voice_setup = partial(CassiniApplication.answer_voice_setup, app)
-    app.close_voice_question = partial(CassiniApplication.close_voice_question, app)
+    app.answer_voice_setup = partial(ZirmetoApplication.answer_voice_setup, app)
+    app.close_voice_question = partial(ZirmetoApplication.close_voice_question, app)
     switch = SimpleNamespace(active=True)
     switch.get_active = lambda: switch.active
     prefs = SimpleNamespace(app=app, settings=settings, remember_default=switch, closed=preferences_closed, renders=0)

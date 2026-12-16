@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """D116 (D-1292) marked moments: Mark a moment while recording, Mark this moment on the player bar,
 the turn menu and Ctrl+Shift+M, the card above the transcript (seek, collapse, remove) and the
-Library row count. Writes the light or dark board to CASSINI_SCREENSHOT_OUT."""
+Library row count. Writes the light or dark board to ZIRMETO_SCREENSHOT_OUT."""
 
 import json
 import os
@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 if "--gtk-child" not in sys.argv:
     result = subprocess.run([sys.executable, __file__, "--gtk-child"], capture_output=True, text=True, timeout=120)
@@ -34,12 +34,12 @@ from dispatch_wait import dispatch_until  # noqa: E402
 from gi.repository import Gio, Gtk  # noqa: E402
 from painted import apply_screenshot_scheme, painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk import moments  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_store import read_metadata  # noqa: E402
-from cassini_talk.moments_card import MomentsCard  # noqa: E402
-from cassini_talk.strings import plural, text  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto import moments  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_store import read_metadata  # noqa: E402
+from zirmeto.moments_card import MomentsCard  # noqa: E402
+from zirmeto.strings import plural, text  # noqa: E402
 
 
 def until(check, message="Marked moments UI condition timed out"):
@@ -76,19 +76,17 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(root / "fixtures")], check=True)
     schemas = root / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(root / "fixtures/main/root"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(root / "fixtures/main/root"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     apply_screenshot_scheme()
-    app = CassiniApplication("com.gocassini.MomentsTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.MomentsTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -176,7 +174,7 @@ with tempfile.TemporaryDirectory() as temporary:
     until(lambda: len(ticks) >= 4, "frame ticks did not advance")
     node = painted_node(window)
     texture = window.get_renderer().render_texture(node, node.get_bounds())
-    assert texture.save_to_png(os.environ["CASSINI_SCREENSHOT_OUT"])
+    assert texture.save_to_png(os.environ["ZIRMETO_SCREENSHOT_OUT"])
 
     # Remove keys by id; the last one hides the card and the row count.
     for _ in range(len(expected)):

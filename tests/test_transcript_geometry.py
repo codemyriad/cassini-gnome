@@ -7,7 +7,7 @@ from random import Random
 
 import pytest
 
-from cassini_talk.transcript_geometry import DisplayPrefix
+from zirmeto.transcript_geometry import DisplayPrefix
 
 
 def test_display_prefix_matches_full_remeasurement_after_corrections_and_growth():

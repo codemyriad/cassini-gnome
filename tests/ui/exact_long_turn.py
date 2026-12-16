@@ -15,7 +15,7 @@ from exact_budgets import (
 from gi.repository import GLib
 from transcript_long_turn import long_turn_words
 
-from cassini_talk.meeting_text import reading_turns, speaker_turns
+from zirmeto.meeting_text import reading_turns, speaker_turns
 
 
 def long_turn_meeting(model):

@@ -22,15 +22,15 @@ labels and audio boundaries. Latin subwords stay together. The same patch can
 be applied to other builds at this pin without changing the C API, language
 prompt, or speech segments. Existing transcripts keep their saved precision.
 
-The patched runtime reports a `+cassini-cjk1` suffix through
+The patched runtime reports a `+zirmeto-cjk1` suffix through
 `transcribe_version_commit()`. The worker uses that marker to select the
 saved profile. If splitting leaves any unit without CTC labels, the runtime
 aligns the original group intact. Opening brackets and quotes seek with the
 following character. The reader, Find, copy, SRT and WebVTT skip punctuation
 when deciding whether adjacent Han or kana items need a space.
 
-The [proposed shared amendment](cassini-ux-auto-cjk.patch) applies to
-`cassini-ux@9a53764d` and includes Stage 3c, the D47 reader rule and vectors.
+The [proposed shared amendment](zirmeto-ux-auto-cjk.patch) applies to
+`zirmeto-ux@9a53764d` and includes Stage 3c, the D47 reader rule and vectors.
 Other apps need the reader rule before rollout of the patched bundle.
 
 CI runs `bash build-aux/check-auto-cjk.sh "$src"` on a fresh patched source

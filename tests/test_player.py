@@ -11,7 +11,7 @@ from gi.repository import GLib, Gst  # noqa: E402
 
 Gst.init(None)
 
-from cassini_talk.player import Player  # noqa: E402
+from zirmeto.player import Player  # noqa: E402
 
 
 def until(predicate, what, timeout_s=10):

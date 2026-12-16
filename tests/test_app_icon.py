@@ -1,4 +1,4 @@
-"""D-1176: the GNOME app icon is cassini.talk's Saturn on the dark tile.
+"""D-1176: the GNOME app icon is zirmeto.talk's Saturn on the dark tile.
 
 The scalable icon embeds the vendored ``saturn-nav.svg`` unchanged (not
 ``saturn-mid``/``saturn-full``), and the symbolic icon stays a single
@@ -11,8 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ICONS = ROOT / "data" / "icons" / "hicolor"
-APP_ICON = ICONS / "scalable" / "apps" / "io.codemyriad.CassiniTalk.svg"
-SYMBOLIC = ICONS / "symbolic" / "apps" / "io.codemyriad.CassiniTalk-symbolic.svg"
+APP_ICON = ICONS / "scalable" / "apps" / "io.codemyriad.Zirmeto.svg"
+SYMBOLIC = ICONS / "symbolic" / "apps" / "io.codemyriad.Zirmeto-symbolic.svg"
 SATURN_NAV = ROOT / "ux" / "brand" / "mark" / "saturn-nav.svg"
 SVG = "{http://www.w3.org/2000/svg}"
 

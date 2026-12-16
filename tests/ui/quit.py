@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 TEST_RECORDING_MODES = ("test-recording-quit", "test-recording-close", "test-recording-reactivate")
@@ -72,7 +72,7 @@ def test_recording_exit(mode):
             if child.poll() is None:
                 child.kill()
                 child.wait()
-        root = Path(cache) / "cassini-talk/test"
+        root = Path(cache) / "zirmeto/test"
         left = sorted(str(p.relative_to(root)) for p in root.rglob("*")) if root.exists() else []
         assert not left, f"{mode}: the exited process left {left}"
         assert child.returncode == 0, f"{mode}: exit {child.returncode}: {output!r}"
@@ -118,15 +118,15 @@ gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
 from gi.repository import Adw, Gio, GLib, Gst  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
 sys.path.insert(0, str(ROOT / "tests"))
 from desktop_services import DesktopServices  # noqa: E402
 
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_store import read_metadata  # noqa: E402
-from cassini_talk.recording_session import RecordingSession  # noqa: E402
-from cassini_talk.transcription import TranscriptionQueue  # noqa: E402
-from cassini_talk.whistle_client import WhistleClient  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_store import read_metadata  # noqa: E402
+from zirmeto.recording_session import RecordingSession  # noqa: E402
+from zirmeto.transcription import TranscriptionQueue  # noqa: E402
+from zirmeto.whistle_client import WhistleClient  # noqa: E402
 
 services = DesktopServices()
 mode = sys.argv[1]
@@ -155,7 +155,7 @@ class BusyClient(WhistleClient):
         # process that is busy for much longer than a permitted UI shutdown.
         from unittest.mock import patch
 
-        with patch("cassini_talk.whistle_client.verify_bundle", lambda path: path):
+        with patch("zirmeto.whistle_client.verify_bundle", lambda path: path):
             super().__init__(*args, **kwargs)
 
     def start(self):
@@ -177,15 +177,13 @@ threading.Event().wait()
 
 
 with tempfile.TemporaryDirectory() as tmp:
-    os.environ["CASSINI_LIBRARY_DIR"] = tmp
+    os.environ["ZIRMETO_LIBRARY_DIR"] = tmp
     schemas = Path(tmp) / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ["GSETTINGS_SCHEMA_DIR"] = str(schemas)
-    app = CassiniApplication("com.gocassini.QuitTest" + mode.replace("-", ""), "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.QuitTest" + mode.replace("-", ""), "test", "development")
     app.background_recording.request = lambda callback: callback(True)
     app.transcription_enabled = mode != "stop-after-finish" and (
         not mode.startswith("keep-")
@@ -282,8 +280,8 @@ with tempfile.TemporaryDirectory() as tmp:
         RecordingSession.finish = slow_finish
 
     if mode in TEST_RECORDING_MODES:
-        from cassini_talk import sound_check
-        from cassini_talk.native_recorder import NativeRecorder
+        from zirmeto import sound_check
+        from zirmeto.native_recorder import NativeRecorder
 
         def exit_now():
             global closing_at, closing_cpu_at
@@ -339,7 +337,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 browser_session.add_track("remote", "Remote", "remote", 48000, 1)
                 browser_session.append("remote", bytes(19200), 0)
                 app.test_browser_session = browser_session
-                from cassini_talk.capture_activity import BrowserActivity
+                from zirmeto.capture_activity import BrowserActivity
 
                 window._activity_source = BrowserActivity(lambda: None)
                 # The service pushes its state; the app snapshot is the only truth.
@@ -373,7 +371,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert app._capture_background and not window.get_visible()
                 app.test_hidden_window = window
                 if mode in ("keep-browser-player", "keep-browser-companion"):
-                    from cassini_talk.capture_guard import refresh_capture_background
+                    from zirmeto.capture_guard import refresh_capture_background
 
                     assert refresh_capture_background(app)
                     assert window in app.get_windows(), "Only browser observer was orphaned"
@@ -398,7 +396,7 @@ with tempfile.TemporaryDirectory() as tmp:
             return False
         elif phase == 0:
             if mode == "prepare-failed":
-                from cassini_talk.native_recorder import NativeRecorder
+                from zirmeto.native_recorder import NativeRecorder
 
                 def fail(_parent):
                     raise OSError("Synthetic preparation failure")
@@ -406,7 +404,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 NativeRecorder._prepare = staticmethod(fail)
             app.start_native(test=True)
             if mode in ("keep-two-windows", "keep-reopen-two"):
-                from cassini_talk.library_window import LibraryWindow
+                from zirmeto.library_window import LibraryWindow
 
                 LibraryWindow(app).present()
             phase = 1
@@ -466,7 +464,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 window.close()
                 return False
         elif phase == 5:
-            from cassini_talk.library_window import LibraryWindow
+            from zirmeto.library_window import LibraryWindow
 
             visible = [w for w in app.get_windows() if w.get_visible()]
             if len(app.get_windows()) == 1 and isinstance(visible[0], LibraryWindow):
@@ -543,7 +541,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 original_begin = app.recorder._begin_finish
                 app.recorder._begin_finish = lambda problem=None: original_begin("Synthetic interrupted finalization")
             if mode == "stop-secondary-close":
-                from cassini_talk.library_window import LibraryWindow
+                from zirmeto.library_window import LibraryWindow
 
                 LibraryWindow(app).present()
                 secondary = app.get_active_window()
@@ -604,7 +602,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert result == 0 and closing_at is not None
     exit_seconds = exited_at - closing_at  # Diagnostic only.
     exit_cpu_seconds = exited_cpu_at - closing_cpu_at
-    if mode not in BACKGROUND_COMPLETION_MODES and os.environ.get("CASSINI_PERF_GATE") == "1":
+    if mode not in BACKGROUND_COMPLETION_MODES and os.environ.get("ZIRMETO_PERF_GATE") == "1":
         # Retain the direct-close work budget on the GTK thread, excluding
         # time descheduled or waiting for another thread/process (D88).
         assert exit_cpu_seconds < 0.8, (mode, "main-thread CPU", exit_cpu_seconds)

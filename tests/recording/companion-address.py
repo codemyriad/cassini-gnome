@@ -7,7 +7,7 @@ import os
 import sys
 import time
 
-if os.environ.get("CASSINI_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Private display required")
 import gi
 

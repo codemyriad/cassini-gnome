@@ -9,9 +9,9 @@ gi = pytest.importorskip("gi")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
-from cassini_talk.meeting_page import MeetingPage  # noqa: E402
-from cassini_talk.meeting_text import reading_turns, speaker_turns  # noqa: E402
-from cassini_talk.portable import Word  # noqa: E402
+from zirmeto.meeting_page import MeetingPage  # noqa: E402
+from zirmeto.meeting_text import reading_turns, speaker_turns  # noqa: E402
+from zirmeto.portable import Word  # noqa: E402
 
 
 def test_one_listening_turn_highlights_every_split_reading_paragraph():
@@ -56,8 +56,8 @@ def test_folded_reply_listening_highlights_host_and_header_listens_to_host_speak
 def test_external_file_keeps_source_indices_for_competing_and_folded_speakers(tmp_path, monkeypatch):
     from pathlib import Path
 
-    from cassini_talk import portable
-    from cassini_talk.open_meeting import load_open_meeting
+    from zirmeto import portable
+    from zirmeto.open_meeting import load_open_meeting
 
     # A valid portable file may store words in speaker-turn order. Exercise the
     # external loader's handoff to both projections, with one folded reply and

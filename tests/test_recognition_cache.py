@@ -13,9 +13,9 @@ import pytest
 from durable import Finished
 from test_library import capture
 
-from cassini_talk import recognition_cache as cache
-from cassini_talk.library import LibraryScanner
-from cassini_talk.transcription import (
+from zirmeto import recognition_cache as cache
+from zirmeto.library import LibraryScanner
+from zirmeto.transcription import (
     TranscriptionMode,
     TranscriptionQueue,
     auto_write_enabled,
@@ -38,7 +38,7 @@ def entry(*words, count=16000):
 
 @pytest.fixture(autouse=True)
 def configured_library(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
 
 
 def test_key_is_the_domain_separated_digest_of_model_pcm_and_sample_count():
@@ -147,7 +147,7 @@ def test_parse_reads_only_this_model_and_format_and_drops_bad_segments():
     assert cache.parse(raw.replace(b"400", b"NaN"), MODEL) == {}, "non-finite JSON"
     assert cache.parse(b"[]", MODEL) == {}
     # D51: v1 (placed words keyed on placement) is an unrecognised version.
-    v1 = dict(format="cassini.recognition-cache.v1", model=MODEL, segments={"a" * 64: good})
+    v1 = dict(format="zirmeto.recognition-cache.v1", model=MODEL, segments={"a" * 64: good})
     assert cache.parse(json.dumps(v1).encode(), MODEL) == {}
     oversized = b" " * (cache.MAX_BYTES + 1)
     assert cache.parse(oversized, MODEL) == {}
@@ -167,11 +167,11 @@ def test_read_never_follows_links_and_tolerates_missing_files(tmp_path):
 
 
 def test_model_identity_names_the_checkpoint_or_bundle(tmp_path):
-    import cassini_talk
-    from cassini_talk.parakeet_model import MODEL_ID, MODEL_TAG, REVISION
+    import zirmeto
+    from zirmeto.parakeet_model import MODEL_ID, MODEL_TAG, REVISION
 
     parakeet = recognition_cache_model(MODEL_ID, tmp_path)
-    runtime = (Path(cassini_talk.__file__).with_name("sherpa-pins.json")).read_bytes()
+    runtime = (Path(zirmeto.__file__).with_name("sherpa-pins.json")).read_bytes()
     assert parakeet == f"{MODEL_TAG}+sherpa@{hashlib.sha256(runtime).hexdigest()}" and REVISION in parakeet
     assert recognition_cache_model("whistle", tmp_path) is None, "an unidentified bundle caches nothing"
     (tmp_path / "pins.json").write_text('{"installed": {"whistle.cact": "1"}}')
@@ -224,7 +224,7 @@ def test_application_default_is_transcribe_while_recording():
     import ast
     from pathlib import Path
 
-    source = (Path(__file__).resolve().parents[1] / "src/cassini_talk/main.py").read_text()
+    source = (Path(__file__).resolve().parents[1] / "src/zirmeto/main.py").read_text()
     default = next(
         node.value.value
         for node in ast.walk(ast.parse(source))

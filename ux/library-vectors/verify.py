@@ -216,7 +216,7 @@ def main():
             for row in group['meetings']:
                 assert set(row)==FIELDS,(case['id'],set(row)^FIELDS)
                 assert all(set(s)=={'id','name','colourIndex'} for s in row['speakers'])
-    with tempfile.TemporaryDirectory(prefix='cassini-library-vectors-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='zirmeto-library-vectors-') as temporary:
         a,b=Path(temporary)/'a',Path(temporary)/'b'
         for out in (a,b):subprocess.run([sys.executable,str(HERE/'make.py'),str(out)],check=True)
         assert tree(a)==tree(b),'Fixture generation is nondeterministic'

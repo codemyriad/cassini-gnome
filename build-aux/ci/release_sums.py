@@ -9,8 +9,8 @@ sha256sum's own format, one line per package by file name, so downloaders
 run `sha256sum -c SHA256SUMS` next to what they fetched.
 
 GitHub renames an uploaded asset whose name has other characters than
-letters, digits and `._-` (v0.4.0's `cassini-talk_0.4.0~ubuntu26.04_amd64.deb`
-was published as `cassini-talk_0.4.0.ubuntu26.04_amd64.deb`, so its SHA256SUMS
+letters, digits and `._-` (v0.4.0's `zirmeto_0.4.0~ubuntu26.04_amd64.deb`
+was published as `zirmeto_0.4.0.ubuntu26.04_amd64.deb`, so its SHA256SUMS
 line named a file the release did not have). So every package is staged under
 the name GitHub publishes, and SHA256SUMS names those. Prints the staged files
 to attach, one per line, the checksum file last.

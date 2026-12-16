@@ -11,13 +11,13 @@ import pytest
 from test_broker_identity import BOUND, close_broker, private, protocol2  # noqa: F401
 from test_installed_build import application, controller, payload
 
-from cassini_talk import broker_identity, broker_lifecycle, browser_service, browser_wire
+from zirmeto import broker_identity, broker_lifecycle, browser_service, browser_wire
 
 
 def test_native_manifest_cannot_publish_a_mixed_payload_identity(tmp_path):
     _, root, _ = payload(tmp_path, text="old")
     newer, _, _ = payload(tmp_path, text="new")
-    module = root / "cassini_talk/example.py"
+    module = root / "zirmeto/example.py"
     module.write_text("old")
     with pytest.raises(OSError, match="still being installed"):
         broker_identity.expected(root)

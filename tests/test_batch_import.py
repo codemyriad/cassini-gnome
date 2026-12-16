@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import archive_import, batch_import, received
-from cassini_talk.library import LibraryScanner
+from zirmeto import archive_import, batch_import, received
+from zirmeto.library import LibraryScanner
 
 FIXTURES = Path(__file__).parent / "conformance/opus"
 ONE = FIXTURES / "001-minimal-v1.opus"
@@ -318,7 +318,7 @@ def test_corrupted_existing_copy_does_not_win_digest_dedup(tmp_path):
 
 
 def test_one_import_does_not_rebuild_unrelated_published_transcripts(tmp_path, monkeypatch):
-    from cassini_talk.library_v2_index import PublishedIndex
+    from zirmeto.library_v2_index import PublishedIndex
 
     root = tmp_path / "Library"
     root.mkdir()
@@ -524,7 +524,7 @@ def test_data_descriptor_streamed_zip_and_long_utf8_member_names_and_nested_only
 
 
 def test_bulk_dedup_metadata_reads_scale_linearly_instead_of_quadratically(tmp_path, monkeypatch):
-    from cassini_talk.portable_writer import rewrite_tags
+    from zirmeto.portable_writer import rewrite_tags
 
     def make_files(folder, prefix, count):
         folder.mkdir(parents=True, exist_ok=True)

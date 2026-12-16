@@ -12,7 +12,7 @@ except ValueError:
     pytest.skip("GTK introspection is unavailable", allow_module_level=True)
 from gi.repository import Gdk, Graphene, Gsk  # noqa: E402
 
-from cassini_talk.cairo_shadows import CairoShadows  # noqa: E402
+from zirmeto.cairo_shadows import CairoShadows  # noqa: E402
 
 
 @pytest.fixture

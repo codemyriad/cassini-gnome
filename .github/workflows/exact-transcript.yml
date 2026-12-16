@@ -11,7 +11,7 @@ concurrency:
   group: exact-transcript-${{ github.event_name == 'pull_request' && (github.event.action == 'labeled' && format('{0}-label-{1}', github.event.pull_request.number, github.run_id) || github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
 env:
-  CASSINI_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
+  ZIRMETO_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
 jobs:
   native-gtk:
     if: ${{ github.event.action != 'labeled' || github.event.label.name == 'full-ci' }}
@@ -26,20 +26,20 @@ jobs:
       - name: Compile resources and schemas
         run: |
           mkdir -p _exact-build _exact-schemas exact-results
-          glib-compile-resources --sourcedir=src src/cassini-talk.gresource.xml --target=_exact-build/cassini-talk.gresource
-          cp data/io.codemyriad.CassiniTalk.gschema.xml _exact-schemas/
+          glib-compile-resources --sourcedir=src src/zirmeto.gresource.xml --target=_exact-build/zirmeto.gresource
+          cp data/io.codemyriad.Zirmeto.gschema.xml _exact-schemas/
           glib-compile-schemas _exact-schemas
       - name: ListView memory baseline and exact renderer parity and budgets
         env:
-          CASSINI_CUSTOM_BUILD: ${{ github.workspace }}/_exact-build
+          ZIRMETO_CUSTOM_BUILD: ${{ github.workspace }}/_exact-build
           GSETTINGS_SCHEMA_DIR: ${{ github.workspace }}/_exact-schemas
-          CASSINI_RUN_TIMEOUT: "900"
+          ZIRMETO_RUN_TIMEOUT: "900"
         run: |
-          if [ "${CASSINI_PERF_GATE:-}" = "1" ]; then
-            CASSINI_TRANSCRIPT_RENDER=listview CASSINI_CUSTOM_OUT="$PWD/exact-results/listview.json" build-aux/ux-screenshot.sh tests/ui/exact-transcript.py exact-results/listview.png
+          if [ "${ZIRMETO_PERF_GATE:-}" = "1" ]; then
+            ZIRMETO_TRANSCRIPT_RENDER=listview ZIRMETO_CUSTOM_OUT="$PWD/exact-results/listview.json" build-aux/ux-screenshot.sh tests/ui/exact-transcript.py exact-results/listview.png
           fi
-          CASSINI_CUSTOM_OUT="$PWD/exact-results/exact.json" build-aux/ux-screenshot.sh tests/ui/exact-transcript.py exact-results/exact.png
-          if [ "${CASSINI_PERF_GATE:-}" = "1" ]; then
+          ZIRMETO_CUSTOM_OUT="$PWD/exact-results/exact.json" build-aux/ux-screenshot.sh tests/ui/exact-transcript.py exact-results/exact.png
+          if [ "${ZIRMETO_PERF_GATE:-}" = "1" ]; then
             python3 - <<'PY'
           import json
           from pathlib import Path

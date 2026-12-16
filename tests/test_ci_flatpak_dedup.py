@@ -42,7 +42,7 @@ def test_the_trash_portal_is_restored_built_and_saved_from_main_only_at_one_path
     restore = index(lambda s: "uses: actions/cache/restore@" in s and "_ci-trash-portal" in s)
     prepare = index(lambda s: "prepare_trash_portal.py --output" in s)
     save = index(lambda s: "uses: actions/cache/save@" in s and "_ci-trash-portal" in s)
-    devel = index(lambda s: "smoke.sh cassini-talk-devel.flatpak" in s)
+    devel = index(lambda s: "smoke.sh zirmeto-devel.flatpak" in s)
     assert restore + 1 == prepare and prepare + 1 == save and save < devel
     assert field(all_steps[restore], "id") == "trash-portal"
     # The same tree everywhere: restored, built (or kept) and saved at the path
@@ -159,10 +159,10 @@ def test_a_restored_portal_is_used_as_built_and_anything_else_is_rebuilt(portal,
     output = workspace / "_ci-trash-portal"
     builds = [["meson", "setup"], ["meson", "compile"], ["meson", "install"]] * 2
     assert prepare(output) == builds  # a cache miss: nothing there, so it builds
-    marker = json.loads((output / "cassini-test-tool.json").read_text())
+    marker = json.loads((output / "zirmeto-test-tool.json").read_text())
     assert marker["prefix"] == str(output.resolve())
     built = snapshot(output)
-    assert {"libexec/xdg-desktop-portal", "lib/libfuse3.so.4", "cassini-test-tool.json"} <= set(built)
+    assert {"libexec/xdg-desktop-portal", "lib/libfuse3.so.4", "zirmeto-test-tool.json"} <= set(built)
     # A hit: the same tree at the same path, and prepare runs no build at all.
     cache_round_trip(output)
     assert snapshot(output) == built
@@ -177,8 +177,8 @@ def test_a_restored_portal_is_used_as_built_and_anything_else_is_rebuilt(portal,
     for change in ("pins", "binary"):
         cache_round_trip(elsewhere)
         if change == "pins":
-            stale = dict(json.loads((elsewhere / "cassini-test-tool.json").read_text()), version="0.0.0")
-            (elsewhere / "cassini-test-tool.json").write_text(json.dumps(stale))
+            stale = dict(json.loads((elsewhere / "zirmeto-test-tool.json").read_text()), version="0.0.0")
+            (elsewhere / "zirmeto-test-tool.json").write_text(json.dumps(stale))
         else:
             (elsewhere / "libexec/xdg-desktop-portal").unlink()
         assert prepare(elsewhere) == builds, change
@@ -191,15 +191,15 @@ def test_a_restored_portal_is_used_as_built_and_anything_else_is_rebuilt(portal,
 
 def test_only_the_devel_smoke_skips_the_goldens_and_the_stable_one_runs_them_on_the_cached_model():
     all_steps = steps()
-    devel = all_steps[index(lambda s: "smoke.sh cassini-talk-devel.flatpak" in s)]
-    stable = all_steps[index(lambda s: "smoke.sh cassini-talk.flatpak" in s)]
+    devel = all_steps[index(lambda s: "smoke.sh zirmeto-devel.flatpak" in s)]
+    stable = all_steps[index(lambda s: "smoke.sh zirmeto.flatpak" in s)]
     assert field(devel, "run") == (
-        "build-aux/flatpak/smoke.sh cassini-talk-devel.flatpak io.codemyriad.CassiniTalk.Devel --without-goldens"
+        "build-aux/flatpak/smoke.sh zirmeto-devel.flatpak io.codemyriad.Zirmeto.Devel --without-goldens"
     )
-    assert "build-aux/flatpak/smoke.sh cassini-talk.flatpak io.codemyriad.CassiniTalk\n" in stable + "\n"
+    assert "build-aux/flatpak/smoke.sh zirmeto.flatpak io.codemyriad.Zirmeto\n" in stable + "\n"
     model = field(all_steps[index(lambda s: "key: parakeet-ultra-" in s)], "path")
-    assert field(stable, "CASSINI_PARAKEET_TEST_CACHE") == model
-    assert "CASSINI_PARAKEET_TEST_CACHE" not in devel
+    assert field(stable, "ZIRMETO_PARAKEET_TEST_CACHE") == model
+    assert "ZIRMETO_PARAKEET_TEST_CACHE" not in devel
     # Nothing else drops the goldens: not local builds, not another workflow.
     users = [
         str(path.relative_to(ROOT))
@@ -212,10 +212,10 @@ def test_only_the_devel_smoke_skips_the_goldens_and_the_stable_one_runs_them_on_
 def test_the_devel_and_stable_manifests_differ_only_in_the_id_and_the_profile():
     devel, stable = (
         json.loads((ROOT / f"build-aux/flatpak/{name}.json").read_text())
-        for name in ("io.codemyriad.CassiniTalk.Devel", "io.codemyriad.CassiniTalk")
+        for name in ("io.codemyriad.Zirmeto.Devel", "io.codemyriad.Zirmeto")
     )
-    assert (devel.pop("id"), stable.pop("id")) == ("io.codemyriad.CassiniTalk.Devel", "io.codemyriad.CassiniTalk")
-    (app,) = [module for module in devel["modules"] if module["name"] == "cassini-talk"]
+    assert (devel.pop("id"), stable.pop("id")) == ("io.codemyriad.Zirmeto.Devel", "io.codemyriad.Zirmeto")
+    (app,) = [module for module in devel["modules"] if module["name"] == "zirmeto"]
     options = app["config-opts"]
     options[options.index("-Dprofile=development")] = "-Dprofile=default"
     assert devel == stable
@@ -238,12 +238,12 @@ def test_the_only_code_that_branches_on_the_profile_is_checked_on_both_bundles()
         if PROFILE_BRANCH.search(line)
     )
     assert found == [
-        'src/cassini_talk/registration.py: return os.environ.get("FLATPAK_ID") != "io.codemyriad.CassiniTalk"',
-        'src/cassini_talk/registration.py: return value.get("profile") != "default" or value.get("bindir") '
+        'src/zirmeto/registration.py: return os.environ.get("FLATPAK_ID") != "io.codemyriad.Zirmeto"',
+        'src/zirmeto/registration.py: return value.get("profile") != "default" or value.get("bindir") '
         'not in ("/usr/bin", "/usr/local/bin")',
     ]
     assert "protected_build" not in "".join(
-        (ROOT / f"src/cassini_talk/{name}.py").read_text()
+        (ROOT / f"src/zirmeto/{name}.py").read_text()
         for name in ("whistle_worker", "parakeet_worker", "whistle_client", "parakeet_client", "transcription")
     )
 
@@ -277,7 +277,7 @@ def smoke(tmp_path, *extra):
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "LOG": str(log),
         "HOME": str(tmp_path),
-        "CASSINI_PARAKEET_TEST_CACHE": str(tmp_path / "models"),
+        "ZIRMETO_PARAKEET_TEST_CACHE": str(tmp_path / "models"),
     }
     result = subprocess.run(
         ["sh", str(ROOT / "build-aux/flatpak/smoke.sh"), "app.flatpak", "io.example.App", *extra],
@@ -310,7 +310,7 @@ def test_smoke_without_goldens_runs_every_check_but_the_golden_decodes(tmp_path)
         "flatpak run --unshare=network --no-documents-portal --filesystem=$ROOT/build-aux:ro"
         " --filesystem=$ROOT/tests:ro"
     )
-    smoke_installed = "--command=python3 io.example.App -I $ROOT/build-aux/smoke-installed.py /app/share/cassini-talk"
+    smoke_installed = "--command=python3 io.example.App -I $ROOT/build-aux/smoke-installed.py /app/share/zirmeto"
     assert full_calls == [
         *shared,
         "python3 tests/parakeet/prepare_model.py --cache $TMP/models",
@@ -359,7 +359,7 @@ def test_the_engines_smoke_checks_numpy_in_the_installed_bundle():
     assert "verify_numpy" in calls
 
 
-def fake_wheel(site, name="cassini_fake"):
+def fake_wheel(site, name="zirmeto_fake"):
     package = site / name
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("VALUE = 1\n")
@@ -374,7 +374,7 @@ def fake_wheel(site, name="cassini_fake"):
             f"{path.relative_to(site).as_posix()},sha256={base64.urlsafe_b64encode(digest).rstrip(b'=').decode()},1"
         )
     # A console script the manifest's cleanup removes: outside site-packages.
-    rows.append("../../../bin/cassini-fake,sha256=AAAA,1")
+    rows.append("../../../bin/zirmeto-fake,sha256=AAAA,1")
     # A static library the manifests' "*.a" cleanup deletes inside site-packages.
     rows.append(f"{name}/lib/libfake.a,sha256=AAAA,1")
     rows.append(f"{info.name}/RECORD,,")
@@ -393,16 +393,16 @@ def test_verify_record_checks_every_installed_file_of_a_wheel(damage, tmp_path, 
     elif damage == "no-record":
         (info / "RECORD").unlink()
     elif damage == "md5":
-        record = (info / "RECORD").read_text().replace("cassini_fake/core.so,sha256=", "cassini_fake/core.so,md5=")
+        record = (info / "RECORD").read_text().replace("zirmeto_fake/core.so,sha256=", "zirmeto_fake/core.so,md5=")
         (info / "RECORD").write_text(record)
     monkeypatch.syspath_prepend(str(site))
     verify_record = smoke_installed_functions("verify_record")["verify_record"]
     if damage is None:
-        distribution = verify_record("cassini_fake")
-        assert Path(distribution.locate_file("cassini_fake")) == package
+        distribution = verify_record("zirmeto_fake")
+        assert Path(distribution.locate_file("zirmeto_fake")) == package
     else:
-        with pytest.raises(SystemExit, match="cassini_fake"):
-            verify_record("cassini_fake")
+        with pytest.raises(SystemExit, match="zirmeto_fake"):
+            verify_record("zirmeto_fake")
 
 
 def test_verify_record_excuses_exactly_the_manifests_unrooted_cleanup_globs():
@@ -410,7 +410,7 @@ def test_verify_record_excuses_exactly_the_manifests_unrooted_cleanup_globs():
     # them), so a RECORD row they match is not a missing file; rooted patterns
     # (/include, /lib/pkgconfig) never reach site-packages.
     default = smoke_installed_functions("verify_record")["verify_record"].__defaults__[0]
-    for name in ("io.codemyriad.CassiniTalk", "io.codemyriad.CassiniTalk.Devel"):
+    for name in ("io.codemyriad.Zirmeto", "io.codemyriad.Zirmeto.Devel"):
         manifest = json.loads((ROOT / f"build-aux/flatpak/{name}.json").read_text())
         unrooted = [glob for glob in manifest["cleanup"] if not glob.startswith("/")]
         assert sorted(unrooted) == sorted(default), name

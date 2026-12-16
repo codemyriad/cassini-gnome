@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from durable import DURABLE_BOUND
 
-from cassini_talk import library_move
+from zirmeto import library_move
 
 NAME = "Recording-10000000-0000-4000-8000-000000000001"
 SECOND = "Received-20000000-0000-4000-8000-000000000002"
@@ -127,7 +127,7 @@ def test_real_cross_device_move_publishes_identical_bytes(tmp_path):
         pytest.skip("A separate writable temporary filesystem is unavailable")
     source = folder(tmp_path / "source")
     expected = {p.name: p.read_bytes() for p in source.iterdir()}
-    with tempfile.TemporaryDirectory(prefix="cassini-move-test-", dir=shared) as temporary:
+    with tempfile.TemporaryDirectory(prefix="zirmeto-move-test-", dir=shared) as temporary:
         target = Path(temporary)
         result = library_move.move_meetings(source.parent, target)
         assert len(result.moved) == 1 and not result.failed
@@ -168,7 +168,7 @@ def test_cross_device_copy_does_not_hold_the_metadata_lock_or_block_quit(tmp_pat
     import threading
     from concurrent.futures import ThreadPoolExecutor
 
-    from cassini_talk.meeting_store import LOCK
+    from zirmeto.meeting_store import LOCK
 
     source = folder(tmp_path / "source")
     target = tmp_path / "target"

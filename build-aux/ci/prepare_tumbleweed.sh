@@ -5,10 +5,10 @@
 # Align the complete container instead of forcing individual dependencies.
 set -eu
 # shellcheck source=/dev/null
-. "${CASSINI_OS_RELEASE:-/etc/os-release}"
+. "${ZIRMETO_OS_RELEASE:-/etc/os-release}"
 [ "${ID:-}" = opensuse-tumbleweed ] || exit 0
 
-repos_dir=${CASSINI_ZYPP_REPOS_DIR:-/etc/zypp/repos.d}
+repos_dir=${ZIRMETO_ZYPP_REPOS_DIR:-/etc/zypp/repos.d}
 
 # MirrorCache can send repomd.xml and its content-addressed indexes to
 # different mirrors during snapshot publication. Prefer openSUSE's origin

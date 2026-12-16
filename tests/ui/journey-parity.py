@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 if "--gtk-child" not in sys.argv:
     result = subprocess.run([sys.executable, __file__, "--gtk-child"], capture_output=True, text=True, timeout=100)
@@ -33,15 +33,15 @@ from desktop_services import DesktopServices  # noqa: E402
 from gi.repository import GdkX11, Gio, GLib, Gst, Gtk  # noqa: E402
 from painted import apply_screenshot_scheme, painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk import companion  # noqa: E402
-from cassini_talk.browser_connection import BrowserConnection  # noqa: E402
-from cassini_talk.companion_setup import CompanionSetup  # noqa: E402
-from cassini_talk.global_shortcut import GlobalShortcut  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_store import update_metadata  # noqa: E402
-from cassini_talk.received import import_received  # noqa: E402
-from cassini_talk.strings import plural  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto import companion  # noqa: E402
+from zirmeto.browser_connection import BrowserConnection  # noqa: E402
+from zirmeto.companion_setup import CompanionSetup  # noqa: E402
+from zirmeto.global_shortcut import GlobalShortcut  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_store import update_metadata  # noqa: E402
+from zirmeto.received import import_received  # noqa: E402
+from zirmeto.strings import plural  # noqa: E402
 
 
 def until(check):
@@ -146,14 +146,12 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(root / "fixtures")], check=True)
     schemas = root / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
-    os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), CASSINI_LIBRARY_DIR=str(root / "fixtures/main/root"))
+    os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), ZIRMETO_LIBRARY_DIR=str(root / "fixtures/main/root"))
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     apply_screenshot_scheme()
-    app = CassiniApplication("com.gocassini.JourneyParityTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.JourneyParityTest", "test", "development")
     app.transcription_enabled = False
     app.register(None)
     app.activate()
@@ -285,7 +283,7 @@ with tempfile.TemporaryDirectory() as temporary:
     node = painted_node(window)
     texture = window.get_renderer().render_texture(node, node.get_bounds())
     assert (texture.get_width(), texture.get_height()) == (1120, 720)
-    assert texture.save_to_png(os.environ["CASSINI_SCREENSHOT_OUT"])
+    assert texture.save_to_png(os.environ["ZIRMETO_SCREENSHOT_OUT"])
     consent.close()
     until(lambda: app.record_first is None)
     app.on_record()

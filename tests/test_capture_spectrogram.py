@@ -10,7 +10,7 @@ import pytest
 from browser_fixture import Tap
 from test_spectro_analysis import tone
 
-from cassini_talk.browser_capture import BrowserCapture
+from zirmeto.browser_capture import BrowserCapture
 
 
 @pytest.fixture(autouse=True)

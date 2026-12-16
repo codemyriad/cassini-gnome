@@ -32,7 +32,7 @@ One Linux build job produces the distinct configurations without conflating them
 | Product | Configuration | Consumers |
 | --- | --- | --- |
 | `ci-core` | Default profile, no bundled engines, normal `/usr/local` prefix | Staged install; Recording uses its compiled resource |
-| `ci-boards` | Development profile, engines disabled, `/tmp/cassini-ci-boards` | Light/dark boards and all native GUI flows |
+| `ci-boards` | Development profile, engines disabled, `/tmp/zirmeto-ci-boards` | Light/dark boards and all native GUI flows |
 | `ci-offline` | Default profile, `/usr`, bundled Whistle/Silero/private Python ORT and sherpa | Both engines, goldens, ABI and real queue/GTK proofs |
 
 The source-validation environment stays an Ubuntu 26.04 container without GI.
@@ -75,7 +75,7 @@ in a fresh container, on every run. Ubuntu 24.04 has no
 `ubuntu:26.04` runs them.
 
 The deb and rpm builds have the GTK and libadwaita typelibs as check
-dependencies, and every recipe runs its check with `CASSINI_TEST_REQUIRE_GTK=1`.
+dependencies, and every recipe runs its check with `ZIRMETO_TEST_REQUIRE_GTK=1`.
 pytest then stops with a usage error if a typelib is missing, instead of
 skipping the GTK application tests that only the Source job used to run there.
 
@@ -84,7 +84,7 @@ Those package jobs are required: the debian:testing build no longer has
 `green_main.py`). After each build, `build-aux/ci/check_pytest_ran.py` proves
 from its Meson logs what pytest ran: pytest-1 .. pytest-N each once and passed,
 with the command `src/meson.build` registers, their shard,
-`CASSINI_TEST_REQUIRE_GTK=1` and no `PYTEST_ADDOPTS`; each shard read the
+`ZIRMETO_TEST_REQUIRE_GTK=1` and no `PYTEST_ADDOPTS`; each shard read the
 source's `pyproject.toml`, deselected nothing and tested a `tests/` tree
 identical to the checkout (`tests/conftest.py` records these per shard);
 every test file is in the shard `tests/shard_plan.py` gives it; and no skip
@@ -119,10 +119,10 @@ Its base is the image the Dockerfile's `ARG BASE` names, pinned to the digest
 of the runner platform's manifest (`tests/harness-image.sh pin`/`base`, one
 Docker Hub pull: a single GET of the raw index): the harness stage is built
 `FROM` that pin, never the bare tag, and a base that cannot be resolved fails
-the run. `CASSINI_HARNESS_BASES=IMAGE@sha256:...` (the `linux/ARCH` entry of
+the run. `ZIRMETO_HARNESS_BASES=IMAGE@sha256:...` (the `linux/ARCH` entry of
 `docker buildx imagetools inspect --raw IMAGE`) only skips that lookup, for
 tests or Docker Hub's rate limit; the build still pulls the digest and every run
-still runs `apt-get`, so neither is offline. A `CASSINI_BROWSER_TEST_BASE` that
+still runs `apt-get`, so neither is offline. A `ZIRMETO_BROWSER_TEST_BASE` that
 names its own digest is resolved itself, never replaced by a pin of the same image. The stage is tagged with a hash of every input, the pinned base and
 the ISO week, and rebuilt with `--pull` whenever that tag is new, so it never
 outlives its Dockerfile, the control file, its base or a week. The cache only
@@ -253,8 +253,8 @@ plus two builds cut off by the former 180 s total bound; a local pinned cold bui
 took 160.6 s. These are a small, heterogeneous sample, not a p95. Cache-hit refresh
 measurements do not establish cold-bootstrap cost. The new bounds allow normal
 progress across a cold install while still bounding mirror stalls and total work.
-`CASSINI_HARNESS_BUILD_STALL_TIMEOUT` accepts 1–300 seconds (default 180) and
-`CASSINI_HARNESS_BUILD_TIMEOUT` accepts 1–900 seconds (default 900) for bounded
+`ZIRMETO_HARNESS_BUILD_STALL_TIMEOUT` accepts 1–300 seconds (default 180) and
+`ZIRMETO_HARNESS_BUILD_TIMEOUT` accepts 1–900 seconds (default 900) for bounded
 diagnostics. No build or test retry is added, and test/job timeouts are unchanged.
 
 ## Container image pins

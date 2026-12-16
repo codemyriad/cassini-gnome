@@ -17,14 +17,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from cassini_talk import portable
-from cassini_talk.export_audio import limited_pcm
-from cassini_talk.export_model import encode_choice, file_stem, markdown
-from cassini_talk.exporting import export_meeting
-from cassini_talk.library import LibraryScanner
-from cassini_talk.open_meeting import load_open_meeting
-from cassini_talk.received import import_received
-from cassini_talk.recording_session import RecordingSession
+from zirmeto import portable
+from zirmeto.export_audio import limited_pcm
+from zirmeto.export_model import encode_choice, file_stem, markdown
+from zirmeto.exporting import export_meeting
+from zirmeto.library import LibraryScanner
+from zirmeto.open_meeting import load_open_meeting
+from zirmeto.received import import_received
+from zirmeto.recording_session import RecordingSession
 
 HERE = Path(__file__).parent / "export"
 ASSETS = Path(__file__).parents[1] / "ux/library-vectors/assets"
@@ -47,8 +47,8 @@ def test_shared_markdown_golden(case, monkeypatch):
     monkeypatch.setattr(locale, "getlocale", lambda _category: ("en_US" if us else "en_GB", "UTF-8"))
     expected = case["expected"]
     if "{DATE_LINE}" in expected:
-        from cassini_talk.i18n import using_language
-        from cassini_talk.ux_formats import meeting_duration
+        from zirmeto.i18n import using_language
+        from zirmeto.ux_formats import meeting_duration
 
         value = case["input"]
         local = datetime.fromtimestamp(value["startMs"] / 1000, ZoneInfo(value["tz"]))
@@ -108,7 +108,7 @@ def test_limiter_exact_peak_release_tail_and_chunk_boundaries(chunk_size):
 
 
 def check_portable(path):
-    independent = runpy.run_path(str(HERE / "cassini-read-pure.py"))["read_file"]
+    independent = runpy.run_path(str(HERE / "zirmeto-read-pure.py"))["read_file"]
     result, size = independent(path)
     assert result["state"] == "unverified" and size == path.stat().st_size
     jsonschema = pytest.importorskip("jsonschema")
@@ -124,7 +124,7 @@ def check_portable(path):
 
 def test_empty_round_trip_is_writable_preserves_notes_private_data_and_deduplicates(tmp_path, monkeypatch):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     source = ASSETS / "plain-title.opus"
     before = source.read_bytes()
     original = load_open_meeting(source, root)
@@ -182,12 +182,12 @@ def test_concurrent_exports_never_replace_existing_files_and_cancel_leaves_no_pa
     cancel.set()
     with pytest.raises(CancelledError):
         export_meeting(model, directory, cancel=cancel)
-    assert not list(directory.glob(".cassini-*"))
+    assert not list(directory.glob(".zirmeto-*"))
 
 
 def test_changed_received_copy_is_not_silently_deduplicated(tmp_path, monkeypatch):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     first = import_received(ASSETS / "plain-title.opus", root)
     first.audio_file.write_bytes(b"Changed by another program")
     second = import_received(ASSETS / "plain-title.opus", root)
@@ -310,7 +310,7 @@ def test_header_page_shared_with_audio_is_rewritten_without_changing_packets(tmp
 
 
 def test_null_words_import_as_none_and_remain_writable(tmp_path, monkeypatch):
-    from cassini_talk import portable_writer
+    from zirmeto import portable_writer
 
     original = portable_writer.chunk_set
 
@@ -326,8 +326,8 @@ def test_null_words_import_as_none_and_remain_writable(tmp_path, monkeypatch):
 
 
 def test_empty_default_does_not_claim_all_transcripts_are_empty(tmp_path, monkeypatch):
-    from cassini_talk import exporting
-    from cassini_talk.portable_writer import MANIFEST_MIME, WORDS_MIME, chunk_set
+    from zirmeto import exporting
+    from zirmeto.portable_writer import MANIFEST_MIME, WORDS_MIME, chunk_set
 
     original = exporting.descriptors
 
@@ -375,7 +375,7 @@ def test_received_import_normalizes_copy_names_and_paths_without_changing_bytes(
 
 
 def test_received_import_rejects_oversized_notes_before_publication(tmp_path, monkeypatch):
-    from cassini_talk import received
+    from zirmeto import received
 
     source = ASSETS / "plain-title.opus"
     original = received.load_open_meeting
@@ -388,7 +388,7 @@ def test_received_import_rejects_oversized_notes_before_publication(tmp_path, mo
 
 
 def test_received_import_cleans_published_folder_if_first_scan_fails(tmp_path, monkeypatch):
-    from cassini_talk import received
+    from zirmeto import received
 
     def fail(directory):
         raise ValueError("Synthetic scan failure")
@@ -455,7 +455,7 @@ def test_recovered_session_exports_without_inventing_date_or_alignment(tmp_path,
 def test_export_stamp_is_current_and_known_meeting_start_has_recording_provenance(tmp_path, sealed_at):
     from datetime import datetime
 
-    from cassini_talk.portable_writer import descriptors
+    from zirmeto.portable_writer import descriptors
 
     meeting = replace(
         load_open_meeting(ASSETS / "plain-title.opus"),
@@ -474,7 +474,7 @@ def test_export_stamp_is_current_and_known_meeting_start_has_recording_provenanc
 
 
 def test_reexport_keeps_explicit_recording_label_and_never_promotes_import_date(tmp_path):
-    from cassini_talk.portable_writer import descriptors, rewrite_tags
+    from zirmeto.portable_writer import descriptors, rewrite_tags
 
     model = replace(load_open_meeting(ASSETS / "plain-title.opus"), started_at_ms=1730611800000)
     with model.audio_file.open("rb") as audio:
@@ -524,7 +524,7 @@ def test_received_dot_only_stem_is_rejected_before_library_creation(tmp_path):
     source = tmp_path / "..opus"
     source.write_bytes((ASSETS / "plain-title.opus").read_bytes())
     root = tmp_path / "Library"
-    from cassini_talk.received import UnsupportedImport
+    from zirmeto.received import UnsupportedImport
 
     with pytest.raises(UnsupportedImport):
         import_received(source, root)
@@ -556,8 +556,8 @@ def test_stored_and_legacy_markdown_use_identical_s5_safety(spoken, expected, st
 
 
 def test_markdown_speaker_header_is_chronological_but_words_remain_in_stored_order(monkeypatch):
-    from cassini_talk import export_model
-    from cassini_talk.meeting_text import reading_turns
+    from zirmeto import export_model
+    from zirmeto.meeting_text import reading_turns
 
     captured = []
 
@@ -619,7 +619,7 @@ def test_opus_share_preserves_stored_order_and_audio_bound_provenance(tmp_path, 
         else ()
     )
     if not speakers:
-        from cassini_talk.library import LibrarySpeaker
+        from zirmeto.library import LibrarySpeaker
 
         speakers = tuple(
             LibrarySpeaker(s, name, "named", 0, i) for i, (s, name) in enumerate((("a", "Ada"), ("b", "Ben")))
@@ -632,7 +632,7 @@ def test_opus_share_preserves_stored_order_and_audio_bound_provenance(tmp_path, 
         True if bounded else None
     )
     opened = load_open_meeting(first, tmp_path / "Library")
-    from cassini_talk.meeting_text import reading_turns
+    from zirmeto.meeting_text import reading_turns
 
     held = next(row for row in reading_turns(opened.words) if any(word.text == "Held." for word in row.words))
     assert held.end_ms == (3000 if bounded else 2500)

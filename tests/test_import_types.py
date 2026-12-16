@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import audio_import, batch_import, import_feedback, import_types, received
-from cassini_talk.i18n import using_language
-from cassini_talk.library import LibraryScanner
-from cassini_talk.meeting_state import import_entry_badge
-from cassini_talk.strings import text
+from zirmeto import audio_import, batch_import, import_feedback, import_types, received
+from zirmeto.i18n import using_language
+from zirmeto.library import LibraryScanner
+from zirmeto.meeting_state import import_entry_badge
+from zirmeto.strings import text
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = ROOT / "tests/ux/UPSTREAM.json"
@@ -30,11 +30,11 @@ OPUS = Path(__file__).parent / "conformance/opus/002-plain-audio.opus"
 
 def test_contract_is_vendored_whole_at_the_pinned_commit():
     pins = json.loads(UPSTREAM.read_text())
-    assert pins["paths"]["import-types.json"] == "src/cassini_talk/import-types.json"
+    assert pins["paths"]["import-types.json"] == "src/zirmeto/import-types.json"
     assert pins["sourcePaths"]["import-types.json"] == "contract/import-types.json"
     data = import_types.CONTRACT.read_bytes()
     assert hashlib.sha256(data).hexdigest() == pins["sha256"]["import-types.json"]
-    # One merged cassini-ux commit for every vendored file, brand included.
+    # One merged zirmeto-ux commit for every vendored file, brand included.
     brand = json.loads((ROOT / "ux/brand/UPSTREAM.json").read_text())
     assert re.fullmatch(r"[0-9a-f]{40}", pins["commit"]) and brand["commit"] == pins["commit"]
     assert import_types.contract()["schema"] == "cassini-ux/import-types@1"
@@ -43,14 +43,14 @@ def test_contract_is_vendored_whole_at_the_pinned_commit():
 def test_contract_file_is_installed_with_the_module():
     sources = (ROOT / "src/meson.build").read_text()
     for name in ("import_types.py", "import-types.json", "audio_import.py"):
-        assert f"'cassini_talk/{name}'" in sources
+        assert f"'zirmeto/{name}'" in sources
 
 
 # ---- decided list and picker filters ------------------------------------------
 
 
 def test_every_entry_is_decided_and_native_flac_is_offered():
-    # D102 (cassini-ux import-types 2026-11-14.3): native FLAC is decided; no open entries remain.
+    # D102 (zirmeto-ux import-types 2026-11-14.3): native FLAC is decided; no open entries remain.
     assert import_types.contract()["version"] == "2026-11-14.3"
     assert import_types.extensions() == (".opus", ".ogg", ".mp3", ".m4a", ".wav", ".flac")
     assert import_types.labels() == ("Opus/Ogg", "MP3", "M4A/AAC", "WAV", "FLAC")
@@ -76,17 +76,17 @@ def test_picker_uses_safe_mime_types_only_never_compatibility_or_video():
 
 
 def test_gtk_open_dialog_and_open_with_declarations_follow_the_contract():
-    source = (ROOT / "src/cassini_talk/main.py").read_text()
+    source = (ROOT / "src/zirmeto/main.py").read_text()
     body = source[source.index("    def on_open(") : source.index("    def _on_open_chosen(")]
     assert "picker_mime_types()" in body
     # GtkFileFilter subclass matching: no broad Ogg MIME and no audio suffix globs.
     for broad in ('"audio/ogg"', '"application/ogg"', 'add_suffix("ogg")', 'add_suffix("opus")'):
         assert broad not in body
     desktop = configparser.RawConfigParser(strict=False)
-    desktop.read_string((ROOT / "data/io.codemyriad.CassiniTalk.desktop.in").read_text())
+    desktop.read_string((ROOT / "data/io.codemyriad.Zirmeto.desktop.in").read_text())
     declared = tuple(m for m in desktop["Desktop Entry"]["MimeType"].split(";") if m)
-    assert declared == import_types.picker_mime_types()
-    metainfo = (ROOT / "data/io.codemyriad.CassiniTalk.metainfo.xml.in").read_text()
+    assert declared == (*import_types.picker_mime_types(), "x-scheme-handler/zirmeto")
+    metainfo = (ROOT / "data/io.codemyriad.Zirmeto.metainfo.xml.in").read_text()
     assert tuple(re.findall(r"<mediatype>([^<]+)</mediatype>", metainfo)) == import_types.picker_mime_types()
 
 
@@ -125,12 +125,12 @@ def test_open_dialog_offers_one_catalogued_filter_naming_audio(monkeypatch, lang
     # D-1061: the default filter admits audio, so its name says so, in every UI
     # language; no uncatalogued developer-only "Recording Session" filter.
     pytest.importorskip("gi")
-    from cassini_talk import main
-    from cassini_talk.strings import CATALOG, ENTRIES
+    from zirmeto import main
+    from zirmeto.strings import CATALOG, ENTRIES
 
     monkeypatch.setattr(main.Gtk, "FileDialog", _FakeFileDialog)
     with using_language(lang):
-        main.CassiniApplication.on_open(_FakeApp())
+        main.ZirmetoApplication.on_open(_FakeApp())
         expected = text("import.filter.supported")
         localized = {entry.get("l10n", {}).get(lang, {}).get("text", entry["en"]) for entry in ENTRIES.values()}
     dialog = _FakeFileDialog.last
@@ -138,7 +138,7 @@ def test_open_dialog_offers_one_catalogued_filter_naming_audio(monkeypatch, lang
     assert len(dialog.filters) == 1 and dialog.default is dialog.filters[0]
     assert dialog.filters[0].get_name() == expected
     if lang == "en":
-        assert expected == CATALOG["import.filter.supported"] == "Audio, Cassini files and ZIP archives"
+        assert expected == CATALOG["import.filter.supported"] == "Audio, Zirmeto files and ZIP archives"
     else:
         assert expected != CATALOG["import.filter.supported"]
     assert dialog.title in localized
@@ -146,10 +146,10 @@ def test_open_dialog_offers_one_catalogued_filter_naming_audio(monkeypatch, lang
 
 
 def test_open_dialog_source_has_no_session_filter():
-    source = (ROOT / "src/cassini_talk/main.py").read_text()
+    source = (ROOT / "src/zirmeto/main.py").read_text()
     body = source[source.index("    def on_open(") : source.index("    def _on_open_chosen(")]
     assert "Recording Session" not in body and "add_pattern" not in body
-    assert 'text("import.filter.supported")' in body and "cassiniAndZip" not in body
+    assert 'text("import.filter.supported")' in body and "zirmetoAndZip" not in body
 
 
 @pytest.mark.parametrize(
@@ -770,7 +770,7 @@ def test_drop_error_names_the_file_and_the_contract_formats(locale):
         assert import_feedback.cant_import_detail() == text("import.drop.cantImport.detail", formats=formats)
     with using_language("en"):
         assert import_feedback.accepted_formats() == "Opus/Ogg, MP3, M4A/AAC, WAV and FLAC"
-        assert import_feedback.cant_import_detail() == "Cassini imports Opus/Ogg, MP3, M4A/AAC, WAV and FLAC."
+        assert import_feedback.cant_import_detail() == "Zirmeto imports Opus/Ogg, MP3, M4A/AAC, WAV and FLAC."
 
 
 @pytest.mark.parametrize(

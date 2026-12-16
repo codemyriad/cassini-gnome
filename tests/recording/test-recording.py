@@ -22,7 +22,7 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-if not os.environ.get("CASSINI_ISOLATED_AUDIO") or os.environ.get("WAYLAND_DISPLAY"):
+if not os.environ.get("ZIRMETO_ISOLATED_AUDIO") or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use tests/recording/run.sh")
 parser = argparse.ArgumentParser()
 parser.add_argument("--build", required=True)
@@ -31,8 +31,8 @@ build = Path(args.build).resolve()
 schema_dir = build / "recording-test-schemas"
 schema_dir.mkdir(exist_ok=True)
 shutil.copyfile(
-    Path(__file__).resolve().parents[2] / "data/io.codemyriad.CassiniTalk.gschema.xml",
-    schema_dir / "io.codemyriad.CassiniTalk.gschema.xml",
+    Path(__file__).resolve().parents[2] / "data/io.codemyriad.Zirmeto.gschema.xml",
+    schema_dir / "io.codemyriad.Zirmeto.gschema.xml",
 )
 subprocess.run(["glib-compile-schemas", str(schema_dir)], check=True)
 os.environ["GSETTINGS_SCHEMA_DIR"] = str(schema_dir)
@@ -48,13 +48,13 @@ from teardown import recording_app_teardown  # noqa: E402
 sys.path[:0] = [str(Path(__file__).resolve().parents[2] / name) for name in ("src", "tests")]
 from desktop_services import DesktopServices  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(build / "src/cassini-talk.gresource")))
-from cassini_talk.capture_activity import application_activity  # noqa: E402
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.sound_check import REFUSED, SILENT, WORKING, folders_root  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(build / "src/zirmeto.gresource")))
+from zirmeto.capture_activity import application_activity  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.sound_check import REFUSED, SILENT, WORKING, folders_root  # noqa: E402
 
-artifacts = Path(os.environ["CASSINI_TEST_ARTIFACTS"])
+artifacts = Path(os.environ["ZIRMETO_TEST_ARTIFACTS"])
 artifacts.mkdir(parents=True, exist_ok=True)
 evidence = {"passed": False, "cases": {}}
 callback_errors = []
@@ -73,7 +73,7 @@ leftover = folders_root() / str(uuid4())
 (leftover / "Recording-x").mkdir(mode=0o700, parents=True)
 (leftover / "Recording-x/track-system.wav").write_bytes(b"left by a crash")
 services = DesktopServices()
-app = CassiniApplication("com.gocassini.TestRecordingTest", "test", "development")
+app = ZirmetoApplication("com.gozirmeto.TestRecordingTest", "test", "development")
 # Recording-state hooks: none may run for a test recording.
 seen = []
 for name in ("start_native", "_native_started", "_native_finished", "_native_error", "write_down", "inhibit"):
@@ -228,25 +228,25 @@ try:
 
     with recording_app_teardown(
         app,
-        prefix="cassini-test-recording-",
+        prefix="zirmeto-test-recording-",
         on_error=lambda: evidence.setdefault("readiness", diagnostics()),
         stop_active=_stop_active,
     ) as library:
-        os.environ["CASSINI_LIBRARY_DIR"] = library
+        os.environ["ZIRMETO_LIBRARY_DIR"] = library
         window = next(w for w in app.get_windows() if isinstance(w, LibraryWindow))
         window.monitor.refresh_now()
         wait_until(lambda: not window._pending, "Library ready", diagnostics=diagnostics)
 
         # Nothing plays: audio arrives on both streams, none above the floor.
-        heard(("cassini_microphone", "cassini_desktop"), sound=False)
+        heard(("zirmeto_microphone", "zirmeto_desktop"), sound=False)
         outcomes, files = test("silent", window, library)
         assert outcomes == dict(microphone=(SILENT, None), system=(SILENT, None)), outcomes
         assert files == ["session.json", "track-microphone.wav", "track-system.wav"], files  # No meeting.json.
 
         # A tone on the microphone and on this computer's sound.
-        play("cassini_microphone", 440)
-        play("cassini_desktop", 880)
-        heard(("cassini_microphone", "cassini_desktop"), sound=True)
+        play("zirmeto_microphone", 440)
+        play("zirmeto_desktop", 880)
+        heard(("zirmeto_microphone", "zirmeto_desktop"), sound=True)
         outcomes, _files = test("tones", window, library)
         assert outcomes == dict(microphone=(WORKING, None), system=(WORKING, None)), outcomes
 
@@ -257,13 +257,13 @@ try:
             def emit(self, record):
                 logs.append(record.getMessage())
 
-        logging.getLogger("cassini_talk.native_recorder").addHandler(Refusals(logging.WARNING))
+        logging.getLogger("zirmeto.native_recorder").addHandler(Refusals(logging.WARNING))
         parse = Gst.parse_bin_from_description
         with patch.object(
             Gst,
             "parse_bin_from_description",
             side_effect=lambda description, ghost: parse(
-                description.replace("device=@DEFAULT_SOURCE@", "device=cassini-device-does-not-exist"), ghost
+                description.replace("device=@DEFAULT_SOURCE@", "device=zirmeto-device-does-not-exist"), ghost
             ),
         ):
             outcomes, files = test("missing-microphone", window, library)

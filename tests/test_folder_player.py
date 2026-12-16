@@ -13,8 +13,8 @@ gi.require_version("Gst", "1.0")
 from gi.repository import Gst  # noqa: E402
 
 Gst.init(None)
-from cassini_talk.folder_player import FolderPlayer  # noqa: E402
-from cassini_talk.library import CaptureTrack  # noqa: E402
+from zirmeto.folder_player import FolderPlayer  # noqa: E402
+from zirmeto.library import CaptureTrack  # noqa: E402
 
 
 def tone(path, frequency, seconds=2, rate=48000, channels=1):
@@ -110,7 +110,7 @@ def test_main_fixture_plays_and_seeks_without_decoding_the_whole_meeting(tmp_pat
     import sys
     from pathlib import Path
 
-    from cassini_talk.library import scan_library
+    from zirmeto.library import scan_library
 
     root = Path(__file__).resolve().parents[1]
     subprocess.run([sys.executable, str(root / "ux/library-vectors/make.py"), str(tmp_path / "fixture")], check=True)
@@ -246,7 +246,7 @@ def test_folder_shutdown_during_a_blocked_preroll_closes_sources_after_null(tmp_
 @pytest.mark.parametrize("kind", ["folder", "file"])
 @pytest.mark.parametrize("end", [500, 12000])
 def test_voice_sample_has_a_real_stop_boundary_and_normal_playback_recovers(tmp_path, kind, end):
-    from cassini_talk.player import Player
+    from zirmeto.player import Player
 
     path = tmp_path / "voice.wav"
     frames = tone(path, 440, seconds=12)
@@ -290,7 +290,7 @@ def test_voice_sample_has_a_real_stop_boundary_and_normal_playback_recovers(tmp_
 
 @pytest.mark.parametrize("kind", ["folder", "file"])
 def test_voice_sample_waits_for_preroll_and_does_not_play_if_seek_fails(tmp_path, monkeypatch, kind):
-    from cassini_talk.player import Player
+    from zirmeto.player import Player
 
     path = tmp_path / "voice.wav"
     frames = tone(path, 440)
@@ -321,9 +321,9 @@ def test_rotated_spans_are_read_only_inside_their_d55_placement(tmp_path):
     from dataclasses import replace
     from types import SimpleNamespace
 
-    from cassini_talk.folder_player import PCMSource
-    from cassini_talk.library_v2.mixdown import Mapping
-    from cassini_talk.placement import frame
+    from zirmeto.folder_player import PCMSource
+    from zirmeto.library_v2.mixdown import Mapping
+    from zirmeto.placement import frame
 
     # A 48 kHz span at 0, then a 16 kHz span at 1001.28125 ms: 48061.5 frames at 48 kHz
     # (D55: 48062) and 16020.5 at 16 kHz (16021, so 48063 at the span's own rate).

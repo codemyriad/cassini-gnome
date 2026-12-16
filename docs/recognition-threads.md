@@ -9,7 +9,7 @@ CPUs. Missing/unreadable/malformed limits are ignored; if every source is
 unavailable, the usable count falls back to one before applying the minimum.
 A Python CPU-count override remains an upper bound. Counts are sampled during
 worker setup, without restarting an active recognizer. Whistle's explicit
-`CASSINI_WHISTLE_THREADS` override remains 1–32. Silero stays at 1/1 threads;
+`ZIRMETO_WHISTLE_THREADS` override remains 1–32. Silero stays at 1/1 threads;
 Nemotron and CAM++ stay at 2. No model, decoder, audio or golden changes.
 
 ## Live recording policy
@@ -46,7 +46,7 @@ For the measured cases `PYTHON_CPU_COUNT=8` makes Python match the host, without
 changing production code or adding a Parakeet override. These historical timing
 receipts predate the usable-CPU correction. Receipts assert native
 Parakeet count 2/6 and Whistle child environment 2/6. The candidate Whistle case
-has no `CASSINI_WHISTLE_THREADS` override. Earlier eight-thread diagnostics are
+has no `ZIRMETO_WHISTLE_THREADS` override. Earlier eight-thread diagnostics are
 excluded.
 
 A GTK spinner paints throughout recognition on the main thread. On the first
@@ -65,7 +65,7 @@ signals/futures, not sleeps or wall-time pass bounds. Frame intervals and elapse
 inference durations are diagnostic only.
 
 Raw scripts, word/timing arrays, events and captures:
-`/mnt/ai/cassini/dev/evidence/gnome-d92-six-20261110/` on roy. Run
+`/mnt/ai/zirmeto/dev/evidence/gnome-d92-six-20261110/` on roy. Run
 `python3 .../locked-launch.py` there to reproduce with its existing pinned local
 bundle/model mounts. Snapshots differ only in native thread count and a native
 count receipt; production policy is unchanged by instrumentation. The worker

@@ -13,8 +13,8 @@
     "en-GB.json": "4fe598c72479e96d52e03868a1427a3238d6295e515616c6c16a385c2ad4b2c3"
   },
   "vendoredSha256": {
-    "src/cassini_talk/cldr-dates.json": "85501123c2eb0e72d6eeef26c72d7b9a186e5f1cc91a8e516784db479aee5a19",
-    "src/cassini_talk/CLDR-LICENSE.txt": "220ba0e1c43b99530d2d5bdb892a99dca0989414f51ab695ecd90163eaa1ec3b"
+    "src/zirmeto/cldr-dates.json": "85501123c2eb0e72d6eeef26c72d7b9a186e5f1cc91a8e516784db479aee5a19",
+    "src/zirmeto/CLDR-LICENSE.txt": "220ba0e1c43b99530d2d5bdb892a99dca0989414f51ab695ecd90163eaa1ec3b"
   },
   "languageSources": {
     "en": "en-GB",

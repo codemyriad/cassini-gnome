@@ -83,5 +83,5 @@ index 4056786..6cb9ff5 100644
 @@ -140,3 +140,3 @@ extern "C" const char * transcribe_version(void) {
  extern "C" const char * transcribe_version_commit(void) {
 -    return TRANSCRIBE_COMMIT;
-+    return TRANSCRIBE_COMMIT "+cassini-cjk1";
++    return TRANSCRIBE_COMMIT "+zirmeto-cjk1";
  }

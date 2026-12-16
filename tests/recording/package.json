@@ -1,5 +1,5 @@
 {
-  "name": "cassini-recording-harness",
+  "name": "zirmeto-recording-harness",
   "private": true,
   "type": "module",
   "scripts": {"test": "node browser.mjs"},

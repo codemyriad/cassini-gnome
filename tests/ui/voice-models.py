@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
@@ -27,12 +27,12 @@ from model_removal_ui import answer, assert_low_prominence  # noqa: E402
 from test_model_download import remote  # noqa: E402
 from test_voice_models import Probe  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk import campplus_model  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.model_download import ModelStore  # noqa: E402
-from cassini_talk.settings_dialog import SettingsDialog  # noqa: E402
-from cassini_talk.voice_models import VoiceModels  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto import campplus_model  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.model_download import ModelStore  # noqa: E402
+from zirmeto.settings_dialog import SettingsDialog  # noqa: E402
+from zirmeto.voice_models import VoiceModels  # noqa: E402
 
 
 def retry_with_delayed_ready_notification(app, dialog):
@@ -80,15 +80,13 @@ try:
         tmp = Path(temporary)
         schemas = tmp / "schemas"
         schemas.mkdir()
-        shutil.copyfile(
-            ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-        )
+        shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
         subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
-        os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), CASSINI_LIBRARY_DIR=str(tmp / "library"))
+        os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), ZIRMETO_LIBRARY_DIR=str(tmp / "library"))
         Gtk.Settings.get_default().props.gtk_enable_animations = False
         Adw.StyleManager.get_default().set_color_scheme(
             Adw.ColorScheme.FORCE_DARK
-            if os.environ.get("CASSINI_SCREENSHOT_SCHEME") == "dark"
+            if os.environ.get("ZIRMETO_SCREENSHOT_SCHEME") == "dark"
             else Adw.ColorScheme.FORCE_LIGHT
         )
         server.manifest["models"][0].update(
@@ -104,7 +102,7 @@ try:
             patch.object(campplus_model, "FILES", {"weights.onnx": (pin["size"], pin["sha256"], pin["downloadBytes"])}),
             patch.object(campplus_model, "PIN", dict(license="Apache-2.0", files={"weights.onnx": pin})),
         ):
-            app = CassiniApplication("com.gocassini.VoiceModelsTest", "test", "development")
+            app = ZirmetoApplication("com.gozirmeto.VoiceModelsTest", "test", "development")
             app.register(None)
             app.activate()
             window = app.get_active_window()
@@ -199,7 +197,7 @@ try:
             app.begin_exit()
             window.close()
             app.do_shutdown()
-            assert "onnxruntime" not in sys.modules and "cassini_talk.campplus" not in sys.modules
+            assert "onnxruntime" not in sys.modules and "zirmeto.campplus" not in sys.modules
             print("PASS CAM++ GTK: Download/Cancel/failure/Try again/On/two-step Remove; no engine in GTK")
 finally:
     fixture.close()

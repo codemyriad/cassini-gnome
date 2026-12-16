@@ -21,7 +21,7 @@ except ValueError:
 from durable import DURABLE_BOUND  # noqa: E402
 from gi.repository import GLib, Gst  # noqa: E402
 
-from cassini_talk.native_recorder import START_FAILURE, NativeRecorder  # noqa: E402
+from zirmeto.native_recorder import START_FAILURE, NativeRecorder  # noqa: E402
 
 Gst.init(None)
 FRAME = bytes(960)  # 10 ms of mono S16LE at 48 kHz.
@@ -57,7 +57,7 @@ def wake_native_wait():
 class RefusingBin(Gst.Bin):
     """A device whose state change fails without posting a bus error."""
 
-    __gtype_name__ = "CassiniTestRefusingBin"
+    __gtype_name__ = "ZirmetoTestRefusingBin"
 
     def do_change_state(self, transition):
         if transition == Gst.StateChange.READY_TO_PAUSED:
@@ -72,7 +72,7 @@ class BlockingBin(Gst.Bin):
     the whole time, so anything that changes its state waits too.
     """
 
-    __gtype_name__ = "CassiniTestBlockingBin"
+    __gtype_name__ = "ZirmetoTestBlockingBin"
 
     def do_change_state(self, transition):
         if transition == Gst.StateChange.NULL_TO_READY:
@@ -269,7 +269,7 @@ REASONS = {
     [(b, r) for b in ("fail", "error", "never") for r in ("microphone", "system") if (b, r) != ("never", "system")],
 )
 def test_one_refused_side_gets_no_track_while_the_other_records(tmp_path, caplog, refused, behaviour):
-    caplog.set_level(logging.WARNING, logger="cassini_talk.native_recorder")
+    caplog.set_level(logging.WARNING, logger="zirmeto.native_recorder")
     opened = OTHER[refused]
     # A failed state change is refused at once, not at the shared deadline.
     recorder, sides, signals = start(tmp_path, {refused: (behaviour, 0.5), opened: ("ok", 0.1)})
@@ -312,7 +312,7 @@ def test_one_refused_side_gets_no_track_while_the_other_records(tmp_path, caplog
 
 
 def test_both_sides_open_and_record(tmp_path, caplog):
-    caplog.set_level(logging.WARNING, logger="cassini_talk.native_recorder")
+    caplog.set_level(logging.WARNING, logger="zirmeto.native_recorder")
     recorder, sides, signals = start(tmp_path, {"microphone": ("ok", 0.2), "system": ("ok", 0.3)})
     try:
         session = recorder.session
@@ -349,7 +349,7 @@ CAUSES = {"microphone": "Fake microphone is held by another application", "syste
     ],
 )
 def test_both_sides_refused_leaves_no_folder_and_shows_the_cause(tmp_path, caplog, plan, problem):
-    caplog.set_level(logging.WARNING, logger="cassini_talk.native_recorder")
+    caplog.set_level(logging.WARNING, logger="zirmeto.native_recorder")
     recorder, _sides, signals = start(tmp_path, plan, CAUSES)
     try:
         wait_native(
@@ -371,7 +371,7 @@ def test_both_sides_refused_leaves_no_folder_and_shows_the_cause(tmp_path, caplo
 
 
 def test_a_first_buffer_after_the_bound_is_refused_and_never_becomes_a_track(tmp_path, caplog):
-    caplog.set_level(logging.WARNING, logger="cassini_talk.native_recorder")
+    caplog.set_level(logging.WARNING, logger="zirmeto.native_recorder")
     recorder, sides, signals = start(tmp_path, {"microphone": ("ok", BOUND + 0.5), "system": ("ok", 0.1)})
     try:
         session = recorder.session
@@ -389,7 +389,7 @@ def test_a_first_buffer_after_the_bound_is_refused_and_never_becomes_a_track(tmp
 
 @pytest.mark.parametrize(("delay", "opens"), [(BOUND - 0.001, True), (BOUND, False), (BOUND + 0.1, False)])
 def test_a_first_buffer_is_judged_by_its_admission_time_against_the_bound(tmp_path, caplog, delay, opens):
-    caplog.set_level(logging.WARNING, logger="cassini_talk.native_recorder")
+    caplog.set_level(logging.WARNING, logger="zirmeto.native_recorder")
     recorder = NativeRecorder()
     sides = Sides(recorder, {"microphone": ("ok", delay), "system": ("ok", 0.1)}, notify_pcm=True)
     # The open wait wakes late: the microphone's first buffer is admitted at
@@ -415,7 +415,7 @@ def test_a_first_buffer_is_judged_by_its_admission_time_against_the_bound(tmp_pa
 @pytest.mark.parametrize("stop", ["opening", "started"])
 @pytest.mark.parametrize("blocked", ["microphone", "system"])
 def test_a_side_stuck_in_its_state_change_blocks_neither_the_other_side_nor_stop(tmp_path, caplog, blocked, stop):
-    caplog.set_level(logging.WARNING, logger="cassini_talk.native_recorder")
+    caplog.set_level(logging.WARNING, logger="zirmeto.native_recorder")
     healthy = OTHER[blocked]
     recorder = NativeRecorder()
     sides = Sides(recorder, {blocked: ("block", 0), healthy: ("ok", 0.1)}, notify_pcm=True)
@@ -583,7 +583,7 @@ def test_slow_sides_open_in_parallel_within_one_bound(tmp_path):
 
 @pytest.mark.parametrize("refused", ["microphone", "system"])
 def test_a_refused_side_can_be_turned_off_and_on_again(tmp_path, refused):
-    from cassini_talk.session_events import source_state
+    from zirmeto.session_events import source_state
 
     opened = OTHER[refused]
     recorder, sides, _signals = start(tmp_path, {refused: ("fail", 0), opened: ("ok", 0.1)})
@@ -657,7 +657,7 @@ class Taps:
 
 
 def browser_start(tmp_path, taps, *, microphone=True, others_source="browser", prepare=None):
-    from cassini_talk.browser_capture import BrowserCapture
+    from zirmeto.browser_capture import BrowserCapture
 
     changes = []
     capture = BrowserCapture(lambda _capture, change: changes.append(change), parent=tmp_path, tap_factory=taps)
@@ -683,7 +683,7 @@ def native_pcm(capture, kind):
 def test_a_refused_microphone_tap_leaves_browser_audio_recording(tmp_path, caplog):
     from test_capture_record import declare, pcm
 
-    caplog.set_level(logging.WARNING, logger="cassini_talk.browser_capture")
+    caplog.set_level(logging.WARNING, logger="zirmeto.browser_capture")
     taps = Taps(refuse={"microphone": 99})
     capture, result, changes = browser_start(tmp_path, taps)
     try:
@@ -733,7 +733,7 @@ def test_a_refused_microphone_tap_can_be_turned_off_and_on_again(tmp_path):
 
 
 def test_a_refused_system_tap_leaves_the_microphone_recording(tmp_path, caplog):
-    caplog.set_level(logging.WARNING, logger="cassini_talk.browser_capture")
+    caplog.set_level(logging.WARNING, logger="zirmeto.browser_capture")
     taps = Taps(refuse={"system": 1})
     capture, _result, changes = browser_start(tmp_path, taps, others_source="system")
     try:
@@ -843,9 +843,9 @@ def test_browser_native_taps_open_in_parallel(tmp_path):
 
 
 def test_every_refused_browser_native_tap_leaves_no_folder(tmp_path, caplog):
-    from cassini_talk.refusals import NothingOpened
+    from zirmeto.refusals import NothingOpened
 
-    caplog.set_level(logging.WARNING, logger="cassini_talk.browser_capture")
+    caplog.set_level(logging.WARNING, logger="zirmeto.browser_capture")
     taps = Taps(refuse={"microphone": 1, "system": 1})
     with pytest.raises(NothingOpened, match="Fake microphone refused") as raised:
         browser_start(tmp_path, taps, others_source="system")

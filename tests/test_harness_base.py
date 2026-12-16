@@ -151,7 +151,7 @@ def docker(tmp_path):
             "FAKE_DOCKER_STATE": str(state),
             "FAKE_BROWSER": str(browser),
             "HOME": str(tmp_path),
-            "CASSINI_HARNESS_EPOCH": EPOCH,
+            "ZIRMETO_HARNESS_EPOCH": EPOCH,
         }
 
         @staticmethod
@@ -175,21 +175,21 @@ def docker(tmp_path):
 def test_a_moved_base_alone_changes_the_tag_and_the_cache_key(docker):
     # The review's finding: ubuntu:26.04 moved within a week, and a pull request
     # restored the harness built on the old base. Only the digest changes here.
-    a = {**docker.env, "CASSINI_HARNESS_BASES": f"ubuntu:26.04@{DIGEST_A}"}
-    b = {**docker.env, "CASSINI_HARNESS_BASES": f"ubuntu:26.04@{DIGEST_B}"}
+    a = {**docker.env, "ZIRMETO_HARNESS_BASES": f"ubuntu:26.04@{DIGEST_A}"}
+    b = {**docker.env, "ZIRMETO_HARNESS_BASES": f"ubuntu:26.04@{DIGEST_B}"}
     for name in HARNESS_IMAGES:
         assert harness("tag", name, **a) == harness("tag", name, **a)
         assert harness("tag", name, **a) != harness("tag", name, **b), name
-        assert re.fullmatch(rf"cassini-harness-{name}:[0-9a-f]{{16}}-{EPOCH}", harness("tag", name, **b))
+        assert re.fullmatch(rf"zirmeto-harness-{name}:[0-9a-f]{{16}}-{EPOCH}", harness("tag", name, **b))
     for names in (["desktop"], ["whistle"], ["build-refresh", "browser-setup"]):
         assert cache_key(*names, **a) == cache_key(*names, **a)
         assert cache_key(*names, **a) != cache_key(*names, **b), names
     # browser-setup's own base: its pin, and only its pin, moves its tag.
-    debian = {**docker.env, "CASSINI_BROWSER_TEST_BASE": "debian:testing"}
-    tag = harness("tag", "browser-setup", **debian, CASSINI_HARNESS_BASES=f"debian:testing@{DIGEST_A}")
-    assert tag != harness("tag", "browser-setup", **debian, CASSINI_HARNESS_BASES=f"debian:testing@{DIGEST_B}")
+    debian = {**docker.env, "ZIRMETO_BROWSER_TEST_BASE": "debian:testing"}
+    tag = harness("tag", "browser-setup", **debian, ZIRMETO_HARNESS_BASES=f"debian:testing@{DIGEST_A}")
+    assert tag != harness("tag", "browser-setup", **debian, ZIRMETO_HARNESS_BASES=f"debian:testing@{DIGEST_B}")
     both = pinned(f"ubuntu:26.04@{DIGEST_B}", f"debian:testing@{DIGEST_A}")
-    assert tag == harness("tag", "browser-setup", **debian, CASSINI_HARNESS_BASES=both)
+    assert tag == harness("tag", "browser-setup", **debian, ZIRMETO_HARNESS_BASES=both)
     # A pinned base is never looked up.
     assert docker.lookups() == [] and not any(call[:1] == ["version"] for call in docker.calls())
 
@@ -201,12 +201,12 @@ def test_an_unpinned_base_is_this_platforms_digest_or_an_error(docker):
     assert harness("base", "desktop", **docker.env, FAKE_DOCKER_PLATFORM="linux/arm64").endswith(
         [m for m in docker.lookups()[-1]["manifests"] if m["platform"]["architecture"] == "arm64"][0]["digest"]
     )
-    assert harness("base", "browser-setup", **docker.env, CASSINI_BROWSER_TEST_BASE="debian:testing").startswith(
+    assert harness("base", "browser-setup", **docker.env, ZIRMETO_BROWSER_TEST_BASE="debian:testing").startswith(
         "debian:testing@sha256:"
     )
-    # pin: what CASSINI_HARNESS_BASES held, plus each new image once.
+    # pin: what ZIRMETO_HARNESS_BASES held, plus each new image once.
     extra = f"registry.example/other:1@{DIGEST_A}"
-    pins = harness("pin", "desktop", "whistle", "browser-setup", **docker.env, CASSINI_HARNESS_BASES=extra).split(" ")
+    pins = harness("pin", "desktop", "whistle", "browser-setup", **docker.env, ZIRMETO_HARNESS_BASES=extra).split(" ")
     assert pins[0] == extra and len(pins) == 2 and pins[1] == docker.amd64(docker.lookups()[-1])
     # No digest, no tag: never a silent fallback to the bare tag.
     for env in ({"FAKE_REGISTRY_DOWN": "1"}, {"FAKE_REGISTRY_PLATFORMS": "arm-only"}):
@@ -223,10 +223,10 @@ def test_an_unpinned_base_is_this_platforms_digest_or_an_error(docker):
     for bad in ("ubuntu:26.04", "ubuntu:26.04@sha256:abc", f"ubuntu:26.04@{DIGEST_A.upper()}", f"@{DIGEST_A}"):
         failed = run(
             ["bash", str(ROOT / "tests/harness-image.sh"), "tag", "desktop"],
-            {**docker.env, "CASSINI_HARNESS_BASES": bad},
+            {**docker.env, "ZIRMETO_HARNESS_BASES": bad},
             check=False,
         )
-        assert failed.returncode == 2 and "CASSINI_HARNESS_BASES" in failed.stderr, bad
+        assert failed.returncode == 2 and "ZIRMETO_HARNESS_BASES" in failed.stderr, bad
 
 
 def test_every_harness_stage_builds_from_the_base_the_tag_pins():
@@ -242,19 +242,19 @@ def test_every_harness_stage_builds_from_the_base_the_tag_pins():
         root = re.search(r'"\$(\w+)/tests/harness-image\.sh" tag ', text)[1]
         tool = f'"${root}/tests/harness-image.sh"'
         # Pinned once, exported so the tag and the prune see the same pin, and only then named.
-        pin = f"export CASSINI_HARNESS_BASES\nCASSINI_HARNESS_BASES=$({tool} pin {name})\nbase=$({tool} base {name})\n"
+        pin = f"export ZIRMETO_HARNESS_BASES\nZIRMETO_HARNESS_BASES=$({tool} pin {name})\nbase=$({tool} base {name})\n"
         assert f"{pin}harness=$({tool} tag {name})\n" in text, script
         builds = [line for line in text.splitlines() if re.search(r"(^|[\s(])docker build\s", line)]
         stage = [line for line in builds if "--target harness" in line]
         assert len(stage) == 1 and '--build-arg BASE="$base"' in stage[0], script
         assert not any("--build-arg BASE" in line for line in builds if line not in stage), script
-        assert "imagetools" not in text and "CASSINI_BROWSER_TEST_BASE:-" not in text, script
+        assert "imagetools" not in text and "ZIRMETO_BROWSER_TEST_BASE:-" not in text, script
 
 
 def fixture_args(script, tmp_path):
     """Arguments run.sh accepts, all made up: the harness build is what is under test."""
     tree = tmp_path / "fixture"
-    modules = tree / "share/cassini_talk"
+    modules = tree / "share/zirmeto"
     bundle, stage, out = tree / "share/whistle", tree / "stage", tmp_path / "out"
     for directory in (bundle, modules, stage / "ort/onnxruntime", stage / "sherpa", tree / "models"):
         directory.mkdir(parents=True, exist_ok=True)
@@ -290,7 +290,7 @@ def test_each_run_builds_the_harness_from_one_resolution_of_its_base(script, tmp
     (lookup,) = docker.lookups()
     tag, base = harness_build(docker.calls())
     assert base == f"BASE={docker.amd64(lookup)}"
-    assert tag == harness("tag", name, **docker.env, CASSINI_HARNESS_BASES=docker.amd64(lookup))
+    assert tag == harness("tag", name, **docker.env, ZIRMETO_HARNESS_BASES=docker.amd64(lookup))
     # In CI: the cache key's step pins the job's bases, and run.sh looks nothing up.
     shutil.rmtree(tmp_path / "docker-state")
     (tmp_path / "docker-state").mkdir()
@@ -298,11 +298,11 @@ def test_each_run_builds_the_harness_from_one_resolution_of_its_base(script, tmp
     key = cache_key(name, **docker.env, GITHUB_ENV=str(github_env))
     (lookup,) = docker.lookups()
     job = dict(line.split("=", 1) for line in github_env.read_text().splitlines())
-    assert job == {"CASSINI_HARNESS_EPOCH": EPOCH, "CASSINI_HARNESS_BASES": docker.amd64(lookup)}
+    assert job == {"ZIRMETO_HARNESS_EPOCH": EPOCH, "ZIRMETO_HARNESS_BASES": docker.amd64(lookup)}
     run(["bash", str(ROOT / script), *args], {**docker.env, **job})
     assert len(docker.lookups()) == 1, "run.sh looked the base up again"
     tag, base = harness_build(docker.calls())
-    assert base == f"BASE={job['CASSINI_HARNESS_BASES']}"
+    assert base == f"BASE={job['ZIRMETO_HARNESS_BASES']}"
     tags = harness("tag", name, **{**docker.env, **job})
     assert tag == tags
     assert key.endswith(hashlib.sha256(f"{tags}\n".encode()).hexdigest()[:16])
@@ -314,7 +314,7 @@ def test_the_cache_key_resolves_each_base_once_for_the_whole_job(docker, tmp_pat
     cache_key("build-refresh", "browser-setup", **docker.env, GITHUB_ENV=str(github_env))
     (lookup,) = docker.lookups()
     job = dict(line.split("=", 1) for line in github_env.read_text().splitlines())
-    assert job["CASSINI_HARNESS_BASES"] == docker.amd64(lookup)
+    assert job["ZIRMETO_HARNESS_BASES"] == docker.amd64(lookup)
     # Saving after the run names the same tags, with no further lookup.
     for name in ("build-refresh", "browser-setup"):
         harness("tag", name, **{**docker.env, **job})
@@ -337,28 +337,28 @@ def test_a_lookup_is_one_get_of_the_raw_manifest(docker):
 
 def test_a_base_named_by_digest_is_never_replaced_by_a_pin(docker):
     # Review of the fix: a pin was matched by image name alone, so a job's pin of
-    # ubuntu:26.04 replaced the digest CASSINI_BROWSER_TEST_BASE asked for.
+    # ubuntu:26.04 replaced the digest ZIRMETO_BROWSER_TEST_BASE asked for.
     asked = f"ubuntu:26.04@{DIGEST_B}"
-    browser = {**docker.env, "CASSINI_BROWSER_TEST_BASE": asked}
-    job = {**browser, "CASSINI_HARNESS_BASES": f"ubuntu:26.04@{DIGEST_A}"}
+    browser = {**docker.env, "ZIRMETO_BROWSER_TEST_BASE": asked}
+    job = {**browser, "ZIRMETO_HARNESS_BASES": f"ubuntu:26.04@{DIGEST_A}"}
     base = harness("base", "browser-setup", **job)
     (lookup,) = docker.lookups()
     assert lookup["reference"] == asked and base == docker.amd64(lookup).replace(f"@{DIGEST_B}", "", 1)
     assert base == harness("base", "browser-setup", **browser), "a digest reference is immutable"
     assert harness("tag", "browser-setup", **job) == harness("tag", "browser-setup", **browser)
     assert harness("tag", "browser-setup", **job) != harness(
-        "tag", "browser-setup", **{**docker.env, "CASSINI_HARNESS_BASES": f"ubuntu:26.04@{DIGEST_A}"}
+        "tag", "browser-setup", **{**docker.env, "ZIRMETO_HARNESS_BASES": f"ubuntu:26.04@{DIGEST_A}"}
     )
     # Pinning a job never turns that digest into the pin of the other harnesses' image.
     for order in (["desktop", "browser-setup"], ["browser-setup", "desktop"]):
         pins = harness("pin", *order, **browser).split(" ")
         assert len(pins) == 1 and pins[0] != base, order
-        assert harness("base", "desktop", **browser, CASSINI_HARNESS_BASES=pins[0]) == pins[0]
+        assert harness("base", "desktop", **browser, ZIRMETO_HARNESS_BASES=pins[0]) == pins[0]
     assert harness("pin", "desktop", "browser-setup", **job) == f"ubuntu:26.04@{DIGEST_A}"
     # Two pins of one image are ambiguous: refused, never the first one silently.
     twice = run(
         ["bash", str(ROOT / "tests/harness-image.sh"), "tag", "desktop"],
-        {**docker.env, "CASSINI_HARNESS_BASES": pinned(f"ubuntu:26.04@{DIGEST_A}", f"ubuntu:26.04@{DIGEST_B}")},
+        {**docker.env, "ZIRMETO_HARNESS_BASES": pinned(f"ubuntu:26.04@{DIGEST_A}", f"ubuntu:26.04@{DIGEST_B}")},
         check=False,
     )
     assert twice.returncode == 2 and "ubuntu:26.04 more than once" in twice.stderr and twice.stdout == ""
@@ -372,13 +372,13 @@ def test_pins_are_not_sold_as_an_offline_build(docker):
         {**docker.env, "FAKE_REGISTRY_DOWN": "1"},
         check=False,
     )
-    assert "skip the registry lookup, set CASSINI_HARNESS_BASES=ubuntu:26.04@sha256:" in failed.stderr
+    assert "skip the registry lookup, set ZIRMETO_HARNESS_BASES=ubuntu:26.04@sha256:" in failed.stderr
     assert "offline" not in failed.stderr
     script = (ROOT / "tests/harness-image.sh").read_text()
     assert "offline" not in script.split("set -euo pipefail", 1)[0]
     assert "only skips the lookup" in script
     docs = (ROOT / "docs/ci.md").read_text()
-    paragraph = next(block for block in docs.split("\n\n") if "CASSINI_HARNESS_BASES" in block)
+    paragraph = next(block for block in docs.split("\n\n") if "ZIRMETO_HARNESS_BASES" in block)
     assert "offline, set" not in paragraph and "only skips that lookup" in paragraph
     for runner in RUNNERS:
         assert "docker build --pull" in (ROOT / runner).read_text(), runner
@@ -391,7 +391,7 @@ REFRESH = ROOT / "tests/whistle/refresh-image.sh"
 def test_one_job_refresh_serves_every_offline_check_without_rebuilding_or_removing_it(docker, tmp_path):
     job = "12345-1-offline"
     image = run(["bash", str(REFRESH), "build", "cached-harness", job], docker.env).stdout.strip()
-    shared = {**docker.env, "CASSINI_OFFLINE_HARNESS_IMAGE": image, "CASSINI_OFFLINE_HARNESS_JOB": job}
+    shared = {**docker.env, "ZIRMETO_OFFLINE_HARNESS_IMAGE": image, "ZIRMETO_OFFLINE_HARNESS_JOB": job}
     for script in OFFLINE_RUNNERS:
         args = [str(value) for value in fixture_args(script, tmp_path / Path(script).parent.name)]
         run(["bash", str(ROOT / script), *args], shared)
@@ -418,7 +418,7 @@ def test_shared_images_from_another_job_are_neither_used_nor_removed(docker, tmp
     args = [str(value) for value in fixture_args(script, tmp_path)]
     result = run(
         ["bash", str(ROOT / script), *args],
-        {**docker.env, "CASSINI_OFFLINE_HARNESS_IMAGE": image, "CASSINI_OFFLINE_HARNESS_JOB": "job-two"},
+        {**docker.env, "ZIRMETO_OFFLINE_HARNESS_IMAGE": image, "ZIRMETO_OFFLINE_HARNESS_JOB": "job-two"},
         check=False,
     )
     assert result.returncode != 0

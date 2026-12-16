@@ -5,8 +5,8 @@ The offline probe supplies its verified model directory and runtime explicitly;
 normal app acquisition/default policy remains in SpeechModels.
 """
 
-from cassini_talk.parakeet_client import ParakeetClient
-from cassini_talk.parakeet_model import MODEL_ID
+from zirmeto.parakeet_client import ParakeetClient
+from zirmeto.parakeet_model import MODEL_ID
 
 
 class Models:

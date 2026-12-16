@@ -17,7 +17,7 @@ def hero():
         gi.require_version("Gtk", "4.0")
     except ValueError:
         pytest.skip("GTK 4 introspection is unavailable")
-    from cassini_talk import first_run_hero
+    from zirmeto import first_run_hero
 
     return first_run_hero
 
@@ -71,7 +71,7 @@ def test_narrow_wave_keeps_whole_bars_and_the_fade_out(hero):
 
 
 def test_hero_copy_comes_from_the_pinned_catalog():
-    catalog = json.loads((ROOT / "src/cassini_talk/strings.json").read_text())
+    catalog = json.loads((ROOT / "src/zirmeto/strings.json").read_text())
     by_id = {e["id"]: e for e in catalog["entries"]}
     # L-70 (D105 §2): "written down" stays only here, as brand voice.
     assert by_id["firstRun.hero.title"]["en"] == "Every word written down."
@@ -86,7 +86,7 @@ def test_hero_copy_comes_from_the_pinned_catalog():
 
 
 def test_first_run_view_follows_harmony_section_10():
-    source = (ROOT / "src/cassini_talk/library_window.py").read_text()
+    source = (ROOT / "src/zirmeto/library_window.py").read_text()
     block = source[
         source.index("    def _first_run_header(self):") : source.index('self.root_box.add_named(view, "empty")')
     ]
@@ -130,10 +130,10 @@ def test_first_run_view_follows_harmony_section_10():
 
 
 def test_preferences_and_first_run_share_one_move_flow():
-    settings = (ROOT / "src/cassini_talk/settings_dialog.py").read_text()
+    settings = (ROOT / "src/zirmeto/settings_dialog.py").read_text()
     assert "self.app.choose_library_folder(self)" in settings
     assert "select_folder(" not in settings, "the folder chooser lives once, on the application"
-    main = (ROOT / "src/cassini_talk/main.py").read_text()
+    main = (ROOT / "src/zirmeto/main.py").read_text()
     flow = main[main.index("    def choose_library_folder(") : main.index("    def move_library(")]
     assert "self.move_library(" in flow and "select_folder(" in flow
 
@@ -145,8 +145,8 @@ def test_privacy_line_splits_the_folder_out_of_any_word_order(monkeypatch, tmp_p
         gi.require_version("Adw", "1")
     except ValueError:
         pytest.skip("GTK 4 introspection is unavailable")
-    from cassini_talk import i18n, library_location
-    from cassini_talk.library_window import LIBRARY_FOLDER_LINK, LibraryWindow
+    from zirmeto import i18n, library_location
+    from zirmeto.library_window import LIBRARY_FOLDER_LINK, LibraryWindow
 
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(library_location, "primary", lambda: tmp_path / "Music/Cass & <ini>")
@@ -176,7 +176,7 @@ def test_hero_styles_read_brand_roles_only():
 
 
 def test_wave_can_shrink_below_its_drawn_width(hero):
-    source = (ROOT / "src/cassini_talk/first_run_hero.py").read_text()
+    source = (ROOT / "src/zirmeto/first_run_hero.py").read_text()
     assert "set_size_request" not in source, "a size request would make the drawn width a minimum"
     assert hero.bar_count(hero.MIN_WAVE_WIDTH_PX) == hero.MIN_WAVE_BARS
     assert hero.MIN_WAVE_WIDTH_PX < hero.WAVE_WIDTH_PX

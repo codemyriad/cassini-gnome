@@ -7,8 +7,8 @@ from dataclasses import replace
 import pytest
 from details_fixture import build_library, write_json
 
-from cassini_talk.capture_details import UNKNOWN, read_details, timeline
-from cassini_talk.library import LibraryScanner
+from zirmeto.capture_details import UNKNOWN, read_details, timeline
+from zirmeto.library import LibraryScanner
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ def test_fallback_streams_are_audio_not_people_and_do_not_invent_page_reasons(me
         ("Computer sound", 1870000, 2825000),
     ]
     assert others[0].method == "3 audio streams"
-    assert others[1].reason == "Separate voices stopped unexpectedly. Cassini recorded all computer sound instead."
+    assert others[1].reason == "Separate voices stopped unexpectedly. Zirmeto recorded all computer sound instead."
     assert report.ended == UNKNOWN and report.ended_plain is None
     copied = report.plain_text()
     assert "participants" not in copied and "reloaded" not in copied and "tab was closed" not in copied
@@ -44,7 +44,7 @@ def test_reader_only_end_record_and_large_dc_offset_are_factual_and_do_not_write
     # D-1162: the dialog says it in plain words; Copy details keeps the line above.
     assert report.ended_plain == ("Stopped", "You stopped it at 1:23")
     assert dict(report.health)["Microphone offset"] == (
-        "The microphone adds a steady offset (-2060). Cassini corrects for it when finding speech; "
+        "The microphone adds a steady offset (-2060). Zirmeto corrects for it when finding speech; "
         "the saved audio is unchanged."
     )
     assert any(s.source == "Not recorded" and s.side == "The others" for s in report.spans)
@@ -119,7 +119,7 @@ def test_reports_are_whitelisted_and_do_not_read_private_voice_stores(meetings):
     assert dict(report.writing)["Speaker separation"] == "Tell speakers apart was not installed"
     # New explicit facts are authoritative; an old cached sidecar alone does
     # not establish whether this writing attempt ran or reused separation.
-    from cassini_talk.nemotron_model import MODEL_ID, REVISION
+    from zirmeto.nemotron_model import MODEL_ID, REVISION
 
     details = dict(
         writingDown=dict(
@@ -235,8 +235,8 @@ def test_new_writing_facts_do_not_get_inferred_for_older_meetings(meetings):
 
 
 def test_every_schema_separation_reason_has_its_details_copy(meetings):
-    from cassini_talk.library_schema import SCHEMA
-    from cassini_talk.strings import text
+    from zirmeto.library_schema import SCHEMA
+    from zirmeto.strings import text
 
     writing = SCHEMA["properties"]["recordingDetails"]["properties"]["writingDown"]["properties"]
     reasons = writing["speakerSeparation"]["properties"]["reason"]["enum"]
@@ -294,7 +294,7 @@ def test_end_only_history_keeps_unknown_source_timeline_and_accepts_over_24_hour
 
 
 def test_end_reader_obeys_order_and_first_terminal_event(meetings):
-    from cassini_talk.capture_details import _end
+    from zirmeto.capture_details import _end
 
     meeting = replace(meetings["no-events"], metadata={})
     malformed = dict(
@@ -309,7 +309,7 @@ def test_end_reader_obeys_order_and_first_terminal_event(meetings):
 
 
 def test_only_observed_output_mute_facts_appear_in_details(meetings):
-    from cassini_talk.strings import text
+    from zirmeto.strings import text
 
     meeting = meetings["fallback"]
     metadata = dict(
@@ -336,7 +336,7 @@ def test_only_observed_output_mute_facts_appear_in_details(meetings):
     ],
 )
 def test_details_saved_loss_cause_explains_only_committed_computer_fallback(meetings, cause):
-    from cassini_talk.strings import text
+    from zirmeto.strings import text
 
     meeting = meetings["fallback"]
     session = json.loads((meeting.directory / "session.json").read_text())
@@ -359,8 +359,8 @@ def test_details_saved_loss_cause_explains_only_committed_computer_fallback(meet
 @pytest.mark.parametrize("status", ["completed", "partial"])
 def test_plain_separation_keeps_the_partial_result_warning(meetings, status):
     """D-1162 review: "On · N voices told apart" alone hides that some audio was not separated."""
-    from cassini_talk.nemotron_model import MODEL_ID, REVISION
-    from cassini_talk.strings import text
+    from zirmeto.nemotron_model import MODEL_ID, REVISION
+    from zirmeto.strings import text
 
     meeting = meetings["microphone"]
     separation = dict(status=status, modelId=MODEL_ID, modelRevision=REVISION, speakersFound=5)
@@ -376,7 +376,7 @@ def test_plain_separation_keeps_the_partial_result_warning(meetings, status):
 
 def test_silent_sources_stay_on_their_own_side(meetings):
     """R13 (D67.1): the "no speech heard" line has a side, so the dialog can keep it in that card."""
-    from cassini_talk.source_report import SourceFact
+    from zirmeto.source_report import SourceFact
 
     def source(identity, kind, label):
         return SourceFact(identity, kind, label, "captured", 2000, None, None, True, track_ids=(identity,))

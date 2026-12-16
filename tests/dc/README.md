@@ -86,7 +86,7 @@ segments are unchanged. GNOME and Mac land this bump together.
   - Meter: compute from the appsink buffers (native_recorder/native_tap, recording_details), not the GStreamer
     `level` element.
 - **Mac:** `SpeechPipeline.swift` `SpeechDetector`: add the state in `reset()` and filter in `probability()` before
-  `cassini_vad_probability`. `mono.f32` stays raw. Meter: `RecordingSink.swift` levels.
+  `zirmeto_vad_probability`. `mono.f32` stays raw. Meter: `RecordingSink.swift` levels.
 - **iOS:** the VAD threshold is 0.30 (0.18 before D11.6), and the VAD runs through sherpa's wrapper (SpeechFeed).
   - Put the same filter, with state carried across the 28 s windows, on the samples fed to the VAD only.
   - WordGate measures raw sample magnitude, so a DC as small as 0.0005 counts every sample as active. Give it AC

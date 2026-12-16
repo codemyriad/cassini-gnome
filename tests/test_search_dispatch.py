@@ -9,7 +9,7 @@ gi = pytest.importorskip("gi")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
-from cassini_talk import search_page  # noqa: E402
+from zirmeto import search_page  # noqa: E402
 
 
 def test_stale_completion_cancels_debounce_before_dispatching_latest_query(monkeypatch):
@@ -23,7 +23,7 @@ def test_stale_completion_cancels_debounce_before_dispatching_latest_query(monke
 
 
 def test_result_speaker_uses_the_matched_chip_word_and_keeps_old_hits_compatible():
-    from cassini_talk.search_index import SearchHit
+    from zirmeto.search_index import SearchHit
 
     page = SimpleNamespace(
         _meetings={"m": SimpleNamespace(speaker_for=lambda speaker: speaker)},
@@ -35,7 +35,7 @@ def test_result_speaker_uses_the_matched_chip_word_and_keeps_old_hits_compatible
 
 
 def test_title_result_has_no_speaker_even_without_any_transcript_rows():
-    from cassini_talk.search_index import SearchHit
+    from zirmeto.search_index import SearchHit
 
     page = SimpleNamespace(_meetings={}, _turns={})
     hit = SearchHit("audio-only", -1, "", 0, "", "", "", title_markup="Interview")
@@ -46,7 +46,7 @@ def test_playability_change_refreshes_the_snapshot_when_other_search_fields_are_
     from dataclasses import replace
     from pathlib import Path
 
-    from cassini_talk.library import CaptureTrack, LibrarySnapshot, Meeting
+    from zirmeto.library import CaptureTrack, LibrarySnapshot, Meeting
 
     track = CaptureTrack(Path("/fixture/track.wav"), 48000, 48000, 0, True)
     meeting = Meeting(

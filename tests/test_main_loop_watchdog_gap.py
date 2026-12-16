@@ -8,7 +8,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
-from cassini_talk import main_loop_watchdog
+from zirmeto import main_loop_watchdog
 
 
 class _Script:
@@ -105,12 +105,12 @@ def test_main_attribution_names_the_python_callback_under_the_gi_run_frame():
     def frame(name, filename, back=None, lineno=1):
         return SimpleNamespace(f_code=SimpleNamespace(co_name=name, co_filename=filename), f_lineno=lineno, f_back=back)
 
-    root = frame("main", "/app/cassini_talk/main.py")
+    root = frame("main", "/app/zirmeto/main.py")
     run = frame("run", "/usr/lib/python3/dist-packages/gi/overrides/Gio.py", root, 138)
     assert main_loop_watchdog.main_attribution(run).startswith("no Python callback")
-    tick = frame("_activity_tick", "/app/cassini_talk/library_window.py", run, 1720)
-    inner = frame("update_status", "/app/cassini_talk/recording_page.py", tick, 540)
+    tick = frame("_activity_tick", "/app/zirmeto/library_window.py", run, 1720)
+    inner = frame("update_status", "/app/zirmeto/recording_page.py", tick, 540)
     assert main_loop_watchdog.main_attribution(inner) == (
-        "in callback _activity_tick (/app/cassini_talk/library_window.py:1720)"
+        "in callback _activity_tick (/app/zirmeto/library_window.py:1720)"
     )
     assert main_loop_watchdog.main_attribution(root) is None

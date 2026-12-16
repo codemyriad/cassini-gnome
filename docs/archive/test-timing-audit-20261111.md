@@ -8,7 +8,7 @@ scanner reports 2,161 discovery sites: 85 delay candidates, 389 clock reads,
 conditions. These are candidates, not a count of D88 violations: sample clocks,
 injected clocks, CPU measurements, timer stimuli and hang guards also match.
 The complete path/line/expression evidence is retained at
-`/mnt/ai/cassini/dev/evidence/gnome-d88-main-audit-20261111/audit.csv`.
+`/mnt/ai/zirmeto/dev/evidence/gnome-d88-main-audit-20261111/audit.csv`.
 
 ## This area: Library and Preferences observations
 

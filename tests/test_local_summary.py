@@ -12,8 +12,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from cassini_talk import local_llm as llm
-from cassini_talk import local_summary as summary
+from zirmeto import local_llm as llm
+from zirmeto import local_summary as summary
 
 # codemyriad/cassini-ux contract/local-llm-tiers.json
 UX_COMMIT = "b41a146b84a3ea2b5ce7355ac63d7d71056791cf"
@@ -110,7 +110,7 @@ def test_server_dies_with_parent(tmp_path):
     # only after exec succeeds, and isolate any abandoned socket directory.
     script = """
 import signal, sys
-from cassini_talk import local_llm as llm
+from zirmeto import local_llm as llm
 from tempfile import TemporaryDirectory
 llm.TemporaryDirectory = lambda dir: TemporaryDirectory(dir=sys.argv[1])
 llm.command = lambda model, address: [sys.executable, "-c", "import signal; signal.pause()"]
@@ -173,7 +173,7 @@ def test_verify():
         [],
     )
     for bad in (
-        summary._CASSINI_TEMPLATE,
+        summary._ZIRMETO_TEMPLATE,
         VALID + "- Point 123",
         VALID + "## Decisions",
         VALID.replace("Atlas launches Friday.", "None."),
@@ -312,7 +312,7 @@ def test_repair():
     assert summary.summarize(fake, TRANSCRIPT, (), "en") == VALID.strip()
     assert "repetition loop" in fake.calls[1][1]
     assert fake.calls[1][2] == {"repeat_penalty": 1.12}
-    fake = Fake(summary._CASSINI_TEMPLATE, "incomplete")
+    fake = Fake(summary._ZIRMETO_TEMPLATE, "incomplete")
     with pytest.raises(ValueError):
         summary.summarize(fake, TRANSCRIPT, (), "en")
     assert len(fake.calls) == 2 and not fake.calls[1][2]

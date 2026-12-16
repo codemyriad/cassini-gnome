@@ -22,15 +22,15 @@ async function setup(sourceCount = 3, previous = {}, hostFeatures = [], nativeFa
     scripting:{getRegisteredContentScripts:async()=>[],registerContentScripts:async()=>{}},
     runtime: { id: 'extension', getManifest:()=>JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../manifest.json'),'utf8')), onConnect: event(), onMessage: event(), onInstalled: event(), onStartup: event(), getURL: name => 'chrome-extension://extension/' + name,
       getContexts: async () => [], connectNative(name) {
-        if (name === 'io.codemyriad.cassini' && nativeFactory) { const port = nativeFactory(); audio.push(port); return port; }
+        if (name === 'io.codemyriad.zirmeto' && nativeFactory) { const port = nativeFactory(); audio.push(port); return port; }
         const port = { name, sent: [], closed: false, onMessage: event(), onDisconnect: event(), onPost: event(),
           postMessage(packet) {
             this.sent.push(JSON.parse(JSON.stringify(packet)));
             this.onPost.emit();
-            if (name === 'io.codemyriad.cassini') queueMicrotask(() => this.onMessage.emit(packet.type === 'start' ? { type: 'started', path: '/test/Recording-example', features: hostFeatures.filter(x=>packet.features?.includes(x)) } : packet.type === 'stop' ? { type: 'stopped', path: '/test/Recording-example' } : { type: 'ack' }));
+            if (name === 'io.codemyriad.zirmeto') queueMicrotask(() => this.onMessage.emit(packet.type === 'start' ? { type: 'started', path: '/test/Recording-example', features: hostFeatures.filter(x=>packet.features?.includes(x)) } : packet.type === 'stop' ? { type: 'stopped', path: '/test/Recording-example' } : { type: 'ack' }));
           }, disconnect() { if (!this.closed) { this.closed = true; this.onDisconnect.emit(); } }
         };
-        (name === 'io.codemyriad.cassini.control' ? ports : audio).push(port); return port;
+        (name === 'io.codemyriad.zirmeto.control' ? ports : audio).push(port); return port;
       }
     },
     management: diagnostics.management || {async getSelf(){return {installType:'development'}}},
@@ -56,7 +56,7 @@ async function setup(sourceCount = 3, previous = {}, hostFeatures = [], nativeFa
   beforeReady?.({chrome, api:context.api, frame, tabs});
   await until(() => ports.length && ports[0].sent.some(m => m.type === 'status'));
   function frame(tabId = 2, count = sourceCount, frameId = 0, documentId) {
-    const port = { name: 'cassini-frame', sender: { id: 'extension', tab: tabs.get(tabId) || {id:tabId}, frameId, documentId:documentId || 'document-'+tabId+'-'+frameId,url:tabs.get(tabId)?.url }, onMessage: event(), onDisconnect: event(), sent: [],
+    const port = { name: 'zirmeto-frame', sender: { id: 'extension', tab: tabs.get(tabId) || {id:tabId}, frameId, documentId:documentId || 'document-'+tabId+'-'+frameId,url:tabs.get(tabId)?.url }, onMessage: event(), onDisconnect: event(), sent: [],
       postMessage(message) { this.sent.push(message); if (message.type === 'relayHello') { this.onMessage.emit({...message}); this.onMessage.emit({...message,type:'relayReady'}); } if (message.type === 'stop') queueMicrotask(() => this.onMessage.emit({ type: 'stopped' })); } };
     chrome.runtime.onConnect.emit(port); port.onMessage.emit({ type: 'discovery', sourceCount: count, callId:count ? 'call-'+tabId : null, title: 'Spoofed title', url: 'https://spoofed.invalid/' }); pages.push(port); return port;
   }

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import css_compat, runtime, shortcuts_table
+from zirmeto import css_compat, runtime, shortcuts_table
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"

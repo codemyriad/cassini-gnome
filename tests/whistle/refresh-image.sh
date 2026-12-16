@@ -9,7 +9,7 @@ action=${1:?build, check or remove}
 image=${2:?harness tag or refreshed image id}
 job=${3:?offline harness job identity}
 [[ $job =~ ^[a-zA-Z0-9_-]{1,128}$ ]] || { echo 'Invalid offline harness job identity' >&2; exit 2; }
-label=io.codemyriad.cassini.offline-job
+label=io.codemyriad.zirmeto.offline-job
 case "$action" in
   build)
     echo "Offline harness: refreshing current archive for $job" >&2

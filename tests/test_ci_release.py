@@ -247,14 +247,14 @@ def test_usage_api_minutes_are_separate_from_rounded_resource_estimates():
 @pytest.fixture
 def candidate(tmp_path):
     files = {
-        "meson.build": "project('cassini-talk',\n version: '7.8.9',\n)\n",
-        "debian/changelog": "cassini-talk (7.8.9+talk1) UNRELEASED; urgency=medium\n",
-        "build-aux/rpm/cassini-talk.spec": "Version: 7.8.9\n",
+        "meson.build": "project('zirmeto',\n version: '7.8.9',\n)\n",
+        "debian/changelog": "zirmeto (7.8.9+talk1) UNRELEASED; urgency=medium\n",
+        "build-aux/rpm/zirmeto.spec": "Version: 7.8.9\n",
         "build-aux/arch/PKGBUILD": "pkgver=7.8.9\n",
         "NEWS": "Version 7.8.9\n~~~~~~~~~~~~~\nNot released yet.\n",
-        "browser-extension/manifest.json": '{"version":"0.2.49"}\n',
-        "data/cassini-talk.1": '.TH CASSINI-TALK 1 "October 2026" "cassini-talk 7.8.9" "User Commands"\n',
-        "data/io.codemyriad.CassiniTalk.metainfo.xml.in": (
+        "browser-extension/manifest.json": '{"version":"0.2.50"}\n',
+        "data/zirmeto.1": '.TH ZIRMETO 1 "October 2026" "zirmeto 7.8.9" "User Commands"\n',
+        "data/io.codemyriad.Zirmeto.metainfo.xml.in": (
             '<component><releases><release version="7.8.9" date="2026-10-29"/></releases></component>'
         ),
     }
@@ -268,7 +268,7 @@ def candidate(tmp_path):
 def test_release_metadata_accepts_a_consistent_candidate_without_creating_a_tag(candidate):
     result = module("release_metadata").check(candidate, "v7.8.9")
     assert result["version"] == "7.8.9" and result["date"] == "2026-10-29"
-    assert result["extensionVersion"] == "0.2.49"
+    assert result["extensionVersion"] == "0.2.50"
     assert len(result["versions"]) == 7
     assert not (candidate / ".git").exists()
     with pytest.raises(ValueError, match="does not match"):
@@ -280,11 +280,11 @@ def test_release_metadata_accepts_a_consistent_candidate_without_creating_a_tag(
     [
         "meson.build",
         "debian/changelog",
-        "build-aux/rpm/cassini-talk.spec",
+        "build-aux/rpm/zirmeto.spec",
         "build-aux/arch/PKGBUILD",
         "NEWS",
-        "data/cassini-talk.1",
-        "data/io.codemyriad.CassiniTalk.metainfo.xml.in",
+        "data/zirmeto.1",
+        "data/io.codemyriad.Zirmeto.metainfo.xml.in",
     ],
 )
 def test_release_metadata_rejects_any_stale_package_or_notes_version(candidate, name):
@@ -296,7 +296,7 @@ def test_release_metadata_rejects_any_stale_package_or_notes_version(candidate, 
 
 @pytest.mark.parametrize("replacement", [' date="2026-02-30"', ""])
 def test_release_metadata_requires_a_real_metainfo_date(candidate, replacement):
-    path = candidate / "data/io.codemyriad.CassiniTalk.metainfo.xml.in"
+    path = candidate / "data/io.codemyriad.Zirmeto.metainfo.xml.in"
     path.write_text(path.read_text().replace(' date="2026-10-29"', replacement))
     with pytest.raises(ValueError):
         module("release_metadata").check(candidate)
@@ -304,24 +304,24 @@ def test_release_metadata_requires_a_real_metainfo_date(candidate, replacement):
 
 def test_release_metadata_rejects_the_old_browser_companion(candidate):
     (candidate / "browser-extension/manifest.json").write_text('{"version":"0.2.31"}\n')
-    with pytest.raises(ValueError, match="Browser companion version must be 0.2.49"):
+    with pytest.raises(ValueError, match="Browser companion version must be 0.2.50"):
         module("release_metadata").check(candidate)
 
 
 def test_installed_metadata_validation_checks_the_packaged_files_and_both_validators(tmp_path):
     prefix = tmp_path / "usr"
-    launcher = prefix / "bin/cassini-talk"
-    metainfo = prefix / "share/metainfo/io.codemyriad.CassiniTalk.metainfo.xml"
-    desktop = prefix / "share/applications/io.codemyriad.CassiniTalk.desktop"
-    extension = prefix / "share/cassini-talk/browser-extension/manifest.json"
+    launcher = prefix / "bin/zirmeto"
+    metainfo = prefix / "share/metainfo/io.codemyriad.Zirmeto.metainfo.xml"
+    desktop = prefix / "share/applications/io.codemyriad.Zirmeto.desktop"
+    extension = prefix / "share/zirmeto/browser-extension/manifest.json"
     for path in (launcher, metainfo, desktop, extension):
         path.parent.mkdir(parents=True, exist_ok=True)
     launcher.write_text('VERSION = "7.8.9"\n')
     metainfo.write_text(
-        '<component><id>io.codemyriad.CassiniTalk</id><releases><release version="7.8.9"/></releases></component>'
+        '<component><id>io.codemyriad.Zirmeto</id><releases><release version="7.8.9"/></releases></component>'
     )
     desktop.write_text("[Desktop Entry]\n")
-    extension.write_text('{"version":"0.2.49"}\n')
+    extension.write_text('{"version":"0.2.50"}\n')
     calls = []
 
     def run(command, *, check):
@@ -329,9 +329,9 @@ def test_installed_metadata_validation_checks_the_packaged_files_and_both_valida
         calls.append(command)
 
     policy = module("validate_installed")
-    result = policy.validate(prefix, "io.codemyriad.CassiniTalk", "7.8.9", run=run)
+    result = policy.validate(prefix, "io.codemyriad.Zirmeto", "7.8.9", run=run)
     assert result["version"] == "7.8.9" and result["appstream"] == result["desktop"] == "passed"
-    assert result["extensionVersion"] == "0.2.49"
+    assert result["extensionVersion"] == "0.2.50"
     assert calls == [
         ["appstreamcli", "validate", "--no-net", str(metainfo)],
         ["desktop-file-validate", str(desktop)],
@@ -340,12 +340,12 @@ def test_installed_metadata_validation_checks_the_packaged_files_and_both_valida
         original = path.read_text()
         path.write_text(original.replace("7.8.9", "7.8.8"))
         with pytest.raises(ValueError, match="version"):
-            policy.validate(prefix, "io.codemyriad.CassiniTalk", "7.8.9", run=run)
+            policy.validate(prefix, "io.codemyriad.Zirmeto", "7.8.9", run=run)
         path.write_text(original)
     calls.clear()
     extension.write_text('{"version":"0.2.31"}\n')
-    with pytest.raises(ValueError, match="Installed browser companion version must be 0.2.49"):
-        policy.validate(prefix, "io.codemyriad.CassiniTalk", "7.8.9", run=run)
+    with pytest.raises(ValueError, match="Installed browser companion version must be 0.2.50"):
+        policy.validate(prefix, "io.codemyriad.Zirmeto", "7.8.9", run=run)
     assert calls == []
 
 
@@ -355,13 +355,13 @@ def test_installed_appstream_validation_tolerates_only_an_old_spdx_list(tmp_path
     from types import SimpleNamespace
 
     policy = module("validate_installed")
-    metainfo = tmp_path / "io.codemyriad.CassiniTalk.metainfo.xml"
-    old_list = "W: io.codemyriad.CassiniTalk:6: spdx-license-unknown Unicode-3.0\n\n✘ Validation failed: warnings: 1\n"
+    metainfo = tmp_path / "io.codemyriad.Zirmeto.metainfo.xml"
+    old_list = "W: io.codemyriad.Zirmeto:6: spdx-license-unknown Unicode-3.0\n\n✘ Validation failed: warnings: 1\n"
     for output, tolerated in (
         (old_list, True),
-        (old_list + "E: io.codemyriad.CassiniTalk:9: tag-invalid summary\n", False),
-        ("W: io.codemyriad.CassiniTalk:6: spdx-license-unknown Made-Up-1.0\n", False),
-        ("I: io.codemyriad.CassiniTalk:3: description-first-para-too-short\n", False),
+        (old_list + "E: io.codemyriad.Zirmeto:9: tag-invalid summary\n", False),
+        ("W: io.codemyriad.Zirmeto:6: spdx-license-unknown Made-Up-1.0\n", False),
+        ("I: io.codemyriad.Zirmeto:3: description-first-para-too-short\n", False),
         ("", False),
     ):
 
@@ -410,7 +410,7 @@ def test_stable_release_notes_refuse_missing_placeholder_or_developer_text():
         "- Enforce D95 parity.",
         "- Keep CI green on rolling distros.",
         "- Please log out and back in.",
-        "- Update Cassini's panel menu.",
+        "- Update Zirmeto's panel menu.",
     ):
         news = f"Version 1.2.3\n~~~~~~~~~~~~~\nReleased: 2026-11-12\n\n{bad_body}\n"
         with pytest.raises(ValueError):
@@ -420,12 +420,12 @@ def test_stable_release_notes_refuse_missing_placeholder_or_developer_text():
 def test_release_sums_cover_exactly_the_six_packages_by_name(tmp_path):
     assets = module("release_sums")
     contents = {
-        "deb/cassini-talk_0.4.0~ubuntu26.04_amd64.deb": b"ubuntu",
-        "deb/cassini-talk_0.4.0~debian-testing_amd64.deb": b"debian",
-        "deb/cassini-talk_0.4.0~ubuntu24.04_amd64.deb": b"ubuntu-lts",
-        "rpm/cassini-talk-0.4.0-1.fc44.x86_64.rpm": b"fedora",
-        "rpm/cassini-talk-0.4.0-1.1.x86_64.rpm": b"opensuse",
-        "arch/cassini-talk-0.4.0-1-x86_64.pkg.tar.zst": b"arch",
+        "deb/zirmeto_0.4.0~ubuntu26.04_amd64.deb": b"ubuntu",
+        "deb/zirmeto_0.4.0~debian-testing_amd64.deb": b"debian",
+        "deb/zirmeto_0.4.0~ubuntu24.04_amd64.deb": b"ubuntu-lts",
+        "rpm/zirmeto-0.4.0-1.fc44.x86_64.rpm": b"fedora",
+        "rpm/zirmeto-0.4.0-1.1.x86_64.rpm": b"opensuse",
+        "arch/zirmeto-0.4.0-1-x86_64.pkg.tar.zst": b"arch",
         "other/notes.txt": b"not a package",
     }
     for name, data in contents.items():
@@ -511,15 +511,15 @@ def test_release_sums_name_each_package_as_github_publishes_it(tmp_path):
     # v0.4.0: GitHub published ...~ubuntu26.04... as ....ubuntu26.04..., so the
     # SHA256SUMS lines for both .debs named files the release did not have.
     sums = module("release_sums")
-    assert sums.asset_name("cassini-talk_0.4.0~ubuntu26.04_amd64.deb") == "cassini-talk_0.4.0.ubuntu26.04_amd64.deb"
-    assert sums.asset_name("cassini-talk-0.4.0-1.fc44.x86_64.rpm") == "cassini-talk-0.4.0-1.fc44.x86_64.rpm"
+    assert sums.asset_name("zirmeto_0.4.0~ubuntu26.04_amd64.deb") == "zirmeto_0.4.0.ubuntu26.04_amd64.deb"
+    assert sums.asset_name("zirmeto-0.4.0-1.fc44.x86_64.rpm") == "zirmeto-0.4.0-1.fc44.x86_64.rpm"
     names = {
-        "cassini-talk_0.4.0~ubuntu26.04_amd64.deb": b"u",
-        "cassini-talk_0.4.0~debian-testing_amd64.deb": b"d",
-        "cassini-talk_0.4.0~ubuntu24.04_amd64.deb": b"l",
-        "cassini-talk-0.4.0-1.fc44.x86_64.rpm": b"f",
-        "cassini-talk-0.4.0-1.opensuse_tumbleweed.x86_64.rpm": b"o",
-        "cassini-talk-0.4.0-1-x86_64.pkg.tar.zst": b"a",
+        "zirmeto_0.4.0~ubuntu26.04_amd64.deb": b"u",
+        "zirmeto_0.4.0~debian-testing_amd64.deb": b"d",
+        "zirmeto_0.4.0~ubuntu24.04_amd64.deb": b"l",
+        "zirmeto-0.4.0-1.fc44.x86_64.rpm": b"f",
+        "zirmeto-0.4.0-1.opensuse_tumbleweed.x86_64.rpm": b"o",
+        "zirmeto-0.4.0-1-x86_64.pkg.tar.zst": b"a",
     }
     for name, data in names.items():
         (tmp_path / name).write_bytes(data)
@@ -566,9 +566,9 @@ def run_create_release(
     artifacts.mkdir()
     for name in [
         *debs,
-        "cassini-talk-1-1.fc44.x86_64.rpm",
-        "cassini-talk-1-1.os.x86_64.rpm",
-        "cassini-talk-1-1-x86_64.pkg.tar.zst",
+        "zirmeto-1-1.fc44.x86_64.rpm",
+        "zirmeto-1-1.os.x86_64.rpm",
+        "zirmeto-1-1-x86_64.pkg.tar.zst",
     ]:
         (artifacts / name).write_bytes(name.encode())
     bin_dir = tmp_path / "bin"

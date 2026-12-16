@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -22,8 +22,8 @@ gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.main import CassiniApplication  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.main import ZirmetoApplication  # noqa: E402
 
 
 def until(check):
@@ -58,23 +58,21 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(root / "fixtures")], check=True)
     schemas = root / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(root / "fixtures/main/root"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(root / "fixtures/main/root"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     Adw.StyleManager.get_default().set_color_scheme(
         Adw.ColorScheme.FORCE_DARK
-        if os.environ.get("CASSINI_SCREENSHOT_SCHEME") == "dark"
+        if os.environ.get("ZIRMETO_SCREENSHOT_SCHEME") == "dark"
         else Adw.ColorScheme.FORCE_LIGHT
     )
-    app = CassiniApplication("com.gocassini.VoicesTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.VoicesTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -109,7 +107,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert not dialog.voice_prepared and dialog.voice_data is None
     assert (
         dialog.remember_description.get_label()
-        == "Cassini hasn’t prepared this meeting’s voices yet. You can still save the name."
+        == "Zirmeto hasn’t prepared this meeting’s voices yet. You can still save the name."
     )
     assert not dialog.voice_settings.get_visible()
     dialog.entry.set_text("Remembered after preparation")
@@ -140,7 +138,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert not dialog.remember.get_sensitive()
     assert (
         dialog.remember_description.get_label()
-        == "Cassini hasn’t prepared this meeting’s voices yet. You can still save the name."
+        == "Zirmeto hasn’t prepared this meeting’s voices yet. You can still save the name."
     )
     app.transcriber = real_transcriber
     dialog._validate()

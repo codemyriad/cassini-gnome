@@ -19,9 +19,9 @@ from test_ci_release import module
     ("path", "extra"),
     [
         ("docs/notes.md", set()),
-        ("src/cassini_talk/player.py", {"boards", "library", "offline"}),
-        ("src/cassini_talk/library.py", {"boards", "library", "offline"}),
-        ("src/cassini_talk/parakeet.py", {"boards", "library", "offline"}),
+        ("src/zirmeto/player.py", {"boards", "library", "offline"}),
+        ("src/zirmeto/library.py", {"boards", "library", "offline"}),
+        ("src/zirmeto/parakeet.py", {"boards", "library", "offline"}),
         ("tests/parakeet/queue_probe.py", {"offline"}),
         ("tests/diarization/queue_probe.py", {"offline"}),
         ("tests/test_diarization_models.py", {"boards", "offline"}),
@@ -41,7 +41,7 @@ from test_ci_release import module
         ("whistle/pins.json", {"boards", "offline"}),
         ("browser-extension/manifest.json", {"boards"}),
         ("build-aux/bounded-run.sh", {"boards", "library", "offline"}),
-        ("data/io.codemyriad.CassiniTalk.gschema.xml", {"boards", "library", "offline"}),
+        ("data/io.codemyriad.Zirmeto.gschema.xml", {"boards", "library", "offline"}),
         ("meson_options.txt", {"boards", "library", "offline"}),
         (".github/workflows/ci.yml", {"boards", "library", "offline"}),
         ("build-aux/ci/product.py", {"boards", "library", "offline"}),
@@ -91,7 +91,7 @@ def test_actual_git_rename_keeps_old_area_coverage(tmp_path):
     area_repo = tmp_path / "area"
     area_repo.mkdir()
     git_in(area_repo, "init", "--initial-branch=main")
-    source = area_repo / "src/cassini_talk/library.py"
+    source = area_repo / "src/zirmeto/library.py"
     source.parent.mkdir(parents=True)
     source.write_text("fixture\n")
     git_in(area_repo, "add", ".")
@@ -107,7 +107,7 @@ def test_actual_git_rename_keeps_old_area_coverage(tmp_path):
         "pull_request", payload, git=lambda command: subprocess.check_output(command, cwd=area_repo, env=env)
     )
     assert areas["library"] and areas["offline"] and areas["boards"]
-    assert set(paths) == {"src/cassini_talk/library.py", "notes.txt"}
+    assert set(paths) == {"src/zirmeto/library.py", "notes.txt"}
 
     # Moving a packaging recipe out of its directory also enables its leg on unlabeled PRs.
     pkg_repo = tmp_path / "pkg"
@@ -273,8 +273,8 @@ ALL_PACKAGE_LEGS = {"deb_testing", "rpm_opensuse", "arch", "flatpak", "extra_dis
     ("changed_path", "expected_legs"),
     [
         # Per-recipe contract checks on unlabeled PRs (Codex #387):
-        ("build-aux/flatpak/io.codemyriad.CassiniTalk.json", {"flatpak"}),
-        ("build-aux/flatpak/io.codemyriad.CassiniTalk.Devel.json", {"flatpak"}),
+        ("build-aux/flatpak/io.codemyriad.Zirmeto.json", {"flatpak"}),
+        ("build-aux/flatpak/io.codemyriad.Zirmeto.Devel.json", {"flatpak"}),
         ("build-aux/flatpak/smoke.sh", {"flatpak"}),
         ("tests/flatpak/trash.py", {"flatpak"}),
         ("tests/desktop/run.sh", {"flatpak"}),
@@ -284,23 +284,23 @@ ALL_PACKAGE_LEGS = {"deb_testing", "rpm_opensuse", "arch", "flatpak", "extra_dis
         ("debian/control", {"deb_testing"}),
         ("build-aux/deb/build.sh", {"deb_testing"}),
         ("build-aux/deb/Dockerfile", {"deb_testing"}),
-        ("build-aux/rpm/cassini-talk.spec", {"rpm_opensuse"}),
+        ("build-aux/rpm/zirmeto.spec", {"rpm_opensuse"}),
         ("build-aux/rpm/build.sh", {"rpm_opensuse"}),
         ("build-aux/check-distros.sh", {"extra_distros"}),
         ("build-aux/install-deps.sh", {"extra_distros"}),
         # Shared packaging inputs enable every affected package recipe:
         ("whistle/pins.json", {"deb_testing", "rpm_opensuse", "arch", "flatpak"}),
-        ("src/cassini_talk/sherpa-pins.json", {"deb_testing", "rpm_opensuse", "arch", "flatpak"}),
+        ("src/zirmeto/sherpa-pins.json", {"deb_testing", "rpm_opensuse", "arch", "flatpak"}),
         ("build-aux/smoke-installed.py", {"deb_testing", "rpm_opensuse", "arch", "flatpak"}),
         ("meson.build", ALL_PACKAGE_LEGS),
         (".github/workflows/flatpak.yml", ALL_PACKAGE_LEGS),
         ("build-aux/ci/prepare_tumbleweed.sh", ALL_PACKAGE_LEGS),
         # Non-packaging PRs stay on the fast two-distro default:
-        ("src/cassini_talk/player.py", set()),
+        ("src/zirmeto/player.py", set()),
         ("tests/test_transcript.py", set()),
         ("docs/ci.md", set()),
         ("po/it.po", set()),
-        ("data/io.codemyriad.CassiniTalk.gschema.xml", set()),
+        ("data/io.codemyriad.Zirmeto.gschema.xml", set()),
     ],
 )
 def test_unlabeled_packaging_pr_enables_affected_package_legs_per_recipe(tmp_path, changed_path, expected_legs):
@@ -313,7 +313,7 @@ def test_unlabeled_packaging_pr_enables_affected_package_legs_per_recipe(tmp_pat
     git_stub.write_text(
         "#!/bin/sh\n"
         f'test "$*" = "diff --name-only --no-renames -z {base}...{head} --" || exit 2\n'
-        'printf "%s\\0" "$CASSINI_TEST_CHANGED_PATH"\n'
+        'printf "%s\\0" "$ZIRMETO_TEST_CHANGED_PATH"\n'
     )
     git_stub.chmod(0o755)
     payload_file = tmp_path / "event.json"
@@ -322,7 +322,7 @@ def test_unlabeled_packaging_pr_enables_affected_package_legs_per_recipe(tmp_pat
     script = Path(__file__).parents[1] / "build-aux/ci/changes.py"
     clean_env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
     clean_env["PATH"] = f"{bin_dir}:{clean_env.get('PATH', '')}"
-    clean_env["CASSINI_TEST_CHANGED_PATH"] = changed_path
+    clean_env["ZIRMETO_TEST_CHANGED_PATH"] = changed_path
     subprocess.run(
         [
             sys.executable,
@@ -406,15 +406,15 @@ def test_product_rejects_traversal_before_extraction(tmp_path, name):
 @pytest.mark.parametrize(
     "path",
     [
-        "src/cassini_talk/model_download.py",
-        "src/cassini_talk/model_manifest.py",
-        "src/cassini_talk/zstd_stream.py",
-        "src/cassini_talk/strings.json",
-        "src/cassini_talk/portable_context.py",
-        "src/cassini_talk/meeting_store.py",
-        "src/cassini_talk/recording_session.py",
-        "src/cassini_talk/future_dependency.py",
-        "src/cassini-talk.gresource.xml",
+        "src/zirmeto/model_download.py",
+        "src/zirmeto/model_manifest.py",
+        "src/zirmeto/zstd_stream.py",
+        "src/zirmeto/strings.json",
+        "src/zirmeto/portable_context.py",
+        "src/zirmeto/meeting_store.py",
+        "src/zirmeto/recording_session.py",
+        "src/zirmeto/future_dependency.py",
+        "src/zirmeto.gresource.xml",
         "build-aux/whistle-cache.sh",
     ],
 )
@@ -443,7 +443,7 @@ def test_boards_pr_filter_matches_every_file_boards_reads():
         "tests/recording/readiness.py",
         "tests/spectro-vectors/spectro-v1.golden.json",
         "ux/library-vectors/make.py",
-        "src/cassini_talk/main.py",
+        "src/zirmeto/main.py",
         "whistle/pins.json",
     } <= set(files)
     policy = json.loads((Path(__file__).parents[1] / "build-aux/ci/pr-paths.json").read_text())

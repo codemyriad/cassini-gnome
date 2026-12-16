@@ -26,15 +26,15 @@ if [ "$VERSION" != "${DEB_VERSION%%[+-]*}" ]; then
 fi
 # dpkg-buildpackage names the package after debian/changelog. The package
 # carries the x86_64 writing-down engine, so it is amd64 only.
-DEB=cassini-talk_${DEB_VERSION}_amd64.deb
+DEB=zirmeto_${DEB_VERSION}_amd64.deb
 # Each base gets its own file name in dist/ and in the release:
-# ubuntu:26.04 -> cassini-talk_0.4.0~ubuntu26.04_amd64.deb,
-# ubuntu:24.04 -> cassini-talk_0.4.0~ubuntu24.04_amd64.deb,
-# debian:testing -> cassini-talk_0.4.0~debian-testing_amd64.deb.
+# ubuntu:26.04 -> zirmeto_0.4.0~ubuntu26.04_amd64.deb,
+# ubuntu:24.04 -> zirmeto_0.4.0~ubuntu24.04_amd64.deb,
+# debian:testing -> zirmeto_0.4.0~debian-testing_amd64.deb.
 BASE_NO_DIGEST=${BASE%@sha256:*}
 BASE_TAG=$(echo "${BASE_NO_DIGEST##*/}" | sed 's/:\([0-9]\)/\1/; s/[:@]/-/g')
-OUT=cassini-talk_${DEB_VERSION}~${BASE_TAG}_amd64.deb
-TAG=cassini-talk-deb:$(image_slug "$BASE")
+OUT=zirmeto_${DEB_VERSION}~${BASE_TAG}_amd64.deb
+TAG=zirmeto-deb:$(image_slug "$BASE")
 # The pinned writing-down artifacts; the package build itself is offline.
 build-aux/whistle-cache.sh
 build-aux/sherpa-cache.sh
@@ -68,7 +68,7 @@ container_run $PKG_CACHE_MOUNTS -v "$PWD:/in:ro$Z" -v "$PWD/dist:/out:rw$Z" ${lo
   tar -C /in -cf - --exclude=./.git --exclude=./.venv --exclude="./_build*" --exclude=./_install \
     --exclude=./_flatpak --exclude=./.flatpak-builder --exclude=./repo \
     --exclude=./dist --exclude="./obj-*" --exclude=./debian/.debhelper \
-    --exclude=./debian/cassini-talk --exclude=./debian/tmp --exclude=./tests/recording/node_modules \
+    --exclude=./debian/zirmeto --exclude=./debian/tmp --exclude=./tests/recording/node_modules \
     --exclude=./tests/recording/artifacts --exclude=./.pytest_cache --exclude=./.ruff_cache \
     --exclude=__pycache__ . | tar -xf -
   [ "$NOCHECK" != 1 ] || export DEB_BUILD_OPTIONS="${DEB_BUILD_OPTIONS:+$DEB_BUILD_OPTIONS }nocheck"
@@ -77,8 +77,8 @@ container_run $PKG_CACHE_MOUNTS -v "$PWD:/in:ro$Z" -v "$PWD/dist:/out:rw$Z" ${lo
   lintian --info --fail-on error "../$DEB"
   # package_migration.py installs the package with apt-install-bounded.sh, which
   # refreshes the indexes itself under the same wall-clock bound.
-  CASSINI_TEST_PACKAGE_MIGRATION=1 python3 -I /in/build-aux/ci/package_migration.py deb "../$DEB"
-  cassini-talk --help >/dev/null
+  ZIRMETO_TEST_PACKAGE_MIGRATION=1 python3 -I /in/build-aux/ci/package_migration.py deb "../$DEB"
+  zirmeto --help >/dev/null
   python3 -I /in/build-aux/smoke-installed.py
   python3 -I /in/build-aux/ci/validate_installed.py "$1"
   cp "../$DEB" "/out/$OUT"
@@ -92,7 +92,7 @@ container_run $PKG_CACHE_MOUNTS -v "$PWD:/in:ro$Z" -v "$PWD/dist:/out:rw$Z" ${lo
 # there with no network, writing the D11 goldens down offline.
 # shellcheck disable=SC2086 # PKG_CACHE_MOUNTS is a list of run options
 container_offline_smoke "$BASE" '
-  printf "path-include=/usr/share/locale/*/LC_MESSAGES/cassini-talk.mo\n" > /etc/dpkg/dpkg.cfg.d/zz-cassini-locales
+  printf "path-include=/usr/share/locale/*/LC_MESSAGES/zirmeto.mo\n" > /etc/dpkg/dpkg.cfg.d/zz-zirmeto-locales
   # Wall-clock bounded downloads with mirror fallback; the install itself is never retried.
   bash /ci/apt-install-bounded.sh -qq --no-install-recommends "/d/$OUT" >/dev/null
   rm -rf /var/lib/apt/lists/*

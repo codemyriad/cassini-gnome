@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
@@ -22,17 +22,17 @@ gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
 from gi.repository import Gio, GLib, Gst, Gtk  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
 from library_v2_support import simple_session  # noqa: E402
 
-from cassini_talk import portable  # noqa: E402
-from cassini_talk.library_edits import commit_metadata, transaction  # noqa: E402
-from cassini_talk.library_recovery import LibraryRecovery  # noqa: E402
-from cassini_talk.library_v2 import edit, finalize, xschema  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_store import read_metadata  # noqa: E402
-from cassini_talk.portable_writer import MANIFEST_MIME, chunk_set  # noqa: E402
-from cassini_talk.strings import text  # noqa: E402
+from zirmeto import portable  # noqa: E402
+from zirmeto.library_edits import commit_metadata, transaction  # noqa: E402
+from zirmeto.library_recovery import LibraryRecovery  # noqa: E402
+from zirmeto.library_v2 import edit, finalize, xschema  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_store import read_metadata  # noqa: E402
+from zirmeto.portable_writer import MANIFEST_MIME, chunk_set  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
 
 
 def until(predicate, description):
@@ -80,17 +80,15 @@ with tempfile.TemporaryDirectory() as temporary:
     tmp = Path(temporary)
     root = tmp / "Library"
     root.mkdir()
-    os.environ["CASSINI_LIBRARY_DIR"] = str(root)
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(root)
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ["GSETTINGS_SCHEMA_DIR"] = str(schemas)
     sid, directory = simple_session(root, 1.0)
     with patch.object(finalize, "finalize", side_effect=OSError(errno.ENOSPC, "Synthetic disk full")):
-        app = CassiniApplication("io.codemyriad.PublicationTest", "test", "development")
+        app = ZirmetoApplication("io.codemyriad.PublicationTest", "test", "development")
         app.register(None)
         app.activate()
         window = app.get_active_window()

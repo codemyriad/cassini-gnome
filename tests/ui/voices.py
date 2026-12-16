@@ -14,7 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -25,11 +25,11 @@ gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
 from gi.repository import Adw, Gio, GLib, Gst, Gtk  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_store import read_metadata, update_metadata  # noqa: E402
-from cassini_talk.settings_dialog import SettingsDialog  # noqa: E402
-from cassini_talk.voice_board import seed  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_store import read_metadata, update_metadata  # noqa: E402
+from zirmeto.settings_dialog import SettingsDialog  # noqa: E402
+from zirmeto.voice_board import seed  # noqa: E402
 
 
 def until(check):
@@ -64,23 +64,21 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(root / "fixtures")], check=True)
     schemas = root / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(root / "fixtures/main/root"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(root / "fixtures/main/root"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     Adw.StyleManager.get_default().set_color_scheme(
         Adw.ColorScheme.FORCE_DARK
-        if os.environ.get("CASSINI_SCREENSHOT_SCHEME") == "dark"
+        if os.environ.get("ZIRMETO_SCREENSHOT_SCHEME") == "dark"
         else Adw.ColorScheme.FORCE_LIGHT
     )
-    app = CassiniApplication("com.gocassini.VoicesTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.VoicesTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -226,7 +224,7 @@ with tempfile.TemporaryDirectory() as temporary:
     until(lambda: dialog.voice_data is not None)
     dialog.entry.set_text("Marta")
     assert dialog.duplicate.get_visible()
-    with patch("cassini_talk.speaker_edits.merge_into", side_effect=OSError("disk full")):
+    with patch("zirmeto.speaker_edits.merge_into", side_effect=OSError("disk full")):
         dialog._merge("marta")
         until(lambda: not dialog.busy and dialog.error.get_visible())
     assert dialog.duplicate.get_visible() and dialog.error.get_visible()
@@ -265,7 +263,7 @@ with tempfile.TemporaryDirectory() as temporary:
     first = next(iter(voices.rows))
     assert app.voice_store.snapshot()["voices"][0]["name"] == "Marta"
     assert voices.rows[first].play.get_sensitive()
-    from cassini_talk.folder_player import FolderPlayer
+    from zirmeto.folder_player import FolderPlayer
 
     original_init = FolderPlayer.__init__
 
@@ -287,7 +285,7 @@ with tempfile.TemporaryDirectory() as temporary:
         # The player's worker closes them once the pipeline is in NULL (D-1437).
         until(lambda: all(source.fd is None for source in sources))
     # A synchronous missing-plugin load error must also release its pipeline.
-    from cassini_talk.player import Player
+    from zirmeto.player import Player
 
     created = []
     original_player_init = Player.__init__
@@ -305,7 +303,7 @@ with tempfile.TemporaryDirectory() as temporary:
     )
     with (
         patch.object(Player, "__init__", track_player),
-        patch("cassini_talk.player.runtime.missing_gst_elements", return_value=["fixture-missing"]),
+        patch("zirmeto.player.runtime.missing_gst_elements", return_value=["fixture-missing"]),
     ):
         voices._play("broken")
     assert len(created) == 1 and created[0]._pipeline.get_state(0).state == Gst.State.NULL

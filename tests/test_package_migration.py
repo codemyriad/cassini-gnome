@@ -14,7 +14,7 @@ def test_native_migration_requires_both_explicit_opt_in_and_container_marker(tmp
     spec = importlib.util.spec_from_file_location("package_migration", ROOT / "build-aux/ci/package_migration.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    monkeypatch.setenv("CASSINI_TEST_PACKAGE_MIGRATION", "1" if opt_in else "0")
+    monkeypatch.setenv("ZIRMETO_TEST_PACKAGE_MIGRATION", "1" if opt_in else "0")
     original_exists = Path.exists
 
     def exists(path):

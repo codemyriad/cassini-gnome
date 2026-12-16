@@ -27,7 +27,7 @@ jobs:
         shell: bash
         env:
           PYTEST_ADDOPTS: '-vv -o faulthandler_timeout=60'
-          CASSINI_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
+          ZIRMETO_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
         run: |
           set -o pipefail
           # Keep Meson's individual limits; leave time to retain logs before
@@ -35,7 +35,7 @@ jobs:
           build-aux/bounded-run.sh 600 meson test -C _build-core --print-errorlogs --verbose --num-processes=2 2>&1 | tee _build-core/meson-tests-live.log
       - name: Validate POT generation
         run: |
-          meson compile -C _build-core cassini-talk-pot
+          meson compile -C _build-core zirmeto-pot
       - name: Test patched Cohere tokenizer without model weights
         run: |
           build-aux/ci/apt-install-bounded.sh --no-install-recommends cmake g++

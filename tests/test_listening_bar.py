@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk.listening_bar_model import bar_layout, bar_state, excerpt, merge_choices
+from zirmeto.listening_bar_model import bar_layout, bar_state, excerpt, merge_choices
 
 ORDER = ("ada", "ben", "cleo")
 
@@ -93,7 +93,7 @@ def test_staged_collapse_preserves_speaker_navigation_on_readonly_meetings(stage
 
 
 def meeting():
-    from cassini_talk.library import LibrarySpeaker, Meeting
+    from zirmeto.library import LibrarySpeaker, Meeting
 
     speakers = tuple(
         LibrarySpeaker(s, s.title(), "user", 0, i, talk_ms=t)
@@ -193,7 +193,7 @@ class NoToolkit(importlib.abc.MetaPathFinder):
         if fullname == "gi" or fullname.startswith("gi."):
             raise AssertionError("Bar decisions must not import GI")
 sys.meta_path.insert(0, NoToolkit())
-from cassini_talk.listening_bar_model import bar_layout
+from zirmeto.listening_bar_model import bar_layout
 assert bar_layout(3, editable=False).menu_actions == ("previous-speaker", "next-speaker")
 assert "gi" not in sys.modules
 """

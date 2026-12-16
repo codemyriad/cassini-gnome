@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests"), str(ROOT / "tests/recording")]
@@ -30,11 +30,11 @@ from readiness import wait_until  # noqa: E402
 from spectro_memory import render_state_bytes, source_digest  # noqa: E402
 from spectro_wm import WindowManager  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.recording_details import SilenceClock  # noqa: E402
-from cassini_talk.spectro_view_model import HOLE, OFF, SILENT  # noqa: E402
-from cassini_talk.spectrogram_strip import SpectrogramStrip  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.recording_details import SilenceClock  # noqa: E402
+from zirmeto.spectro_view_model import HOLE, OFF, SILENT  # noqa: E402
+from zirmeto.spectrogram_strip import SpectrogramStrip  # noqa: E402
 
 
 def descendants(widget):
@@ -77,7 +77,7 @@ def shot(window, name):
 
 def render_shot(window, name):
     scale = window.get_scale_factor()
-    assert scale == int(os.environ.get("CASSINI_SCREENSHOT_SCALE", "1"))
+    assert scale == int(os.environ.get("ZIRMETO_SCREENSHOT_SCALE", "1"))
     # Retain the paintable while GTK completes theme/layout invalidation.
     # Tick callbacks precede paint and cannot prove a snapshot is available.
     paintable = Gtk.WidgetPaintable.new(window)
@@ -98,7 +98,7 @@ def render_shot(window, name):
     assert (window.get_width(), window.get_height()) == (1120, 720), (window.get_width(), window.get_height())
     texture = window.get_renderer().render_texture(node, viewport)
     assert (texture.get_width(), texture.get_height()) == (1120 * scale, 720 * scale)
-    path = Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_name(name + ("@2x" if scale == 2 else "") + ".png")
+    path = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_name(name + ("@2x" if scale == 2 else "") + ".png")
     assert texture.save_to_png(str(path))
 
 
@@ -227,7 +227,7 @@ def measure(window, recorder, case):
     tick_before = window.spectrograms.tick_ns
     cpu_tick_before = window.spectrograms.tick_cpu_ns
     cpu_snapshots_before = sum(v.snapshot_cpu_ns for v in window.spectrograms.bindings)
-    profile = cProfile.Profile() if os.environ.get("CASSINI_SPECTRO_PROFILE") else None
+    profile = cProfile.Profile() if os.environ.get("ZIRMETO_SPECTRO_PROFILE") else None
     if profile:
         profile.enable()
     duration = 10 if profile else 60
@@ -242,7 +242,7 @@ def measure(window, recorder, case):
     elapsed, cpu = time.monotonic() - started, time.process_time() - cpu
     if profile:
         profile.disable()
-        profile.dump_stats(os.environ["CASSINI_SPECTRO_PROFILE"])
+        profile.dump_stats(os.environ["ZIRMETO_SPECTRO_PROFILE"])
     after = analysed(recorder.spectrogram)
     if handler:
         window.remove_tick_callback(handler)
@@ -274,7 +274,7 @@ def measure(window, recorder, case):
     assert source_digest() == source_hash, "source changed during spectrogram measurement"
     if case == "C":
         assert after == before and not window.spectrograms.tick_id, report
-    Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n")
+    Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report))
 
 
@@ -282,14 +282,12 @@ with tempfile.TemporaryDirectory() as temporary:
     tmp = Path(temporary)
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
-    os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), CASSINI_LIBRARY_DIR=str(tmp / "Library"))
+    os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), ZIRMETO_LIBRARY_DIR=str(tmp / "Library"))
     wm = WindowManager()
     services = DesktopServices()
-    app = CassiniApplication("io.codemyriad.SpectrogramLiveTest", "test", "development")
+    app = ZirmetoApplication("io.codemyriad.SpectrogramLiveTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -313,7 +311,7 @@ with tempfile.TemporaryDirectory() as temporary:
         # D-1162: the Library's recording pill is dot, time and Stop only; no level strip in it.
         assert "picture" not in window.capture_header._controls
         assert not any(isinstance(w, SpectrogramStrip) for w in descendants(window.capture_header))
-        case = os.environ.get("CASSINI_SPECTRO_MEASURE")
+        case = os.environ.get("ZIRMETO_SPECTRO_MEASURE")
         if case:
             measure(window, recorder, case)
         else:

@@ -13,11 +13,11 @@ from zoneinfo import ZoneInfo
 import pytest
 import test_library_vectors
 
-from cassini_talk import ux_formats as fmt
-from cassini_talk.i18n import using_language
-from cassini_talk.library import LibraryScanner, LibrarySnapshot
-from cassini_talk.portable import Word
-from cassini_talk.search_index import SearchIndex, date_range, marked_markup
+from zirmeto import ux_formats as fmt
+from zirmeto.i18n import using_language
+from zirmeto.library import LibraryScanner, LibrarySnapshot
+from zirmeto.portable import Word
+from zirmeto.search_index import SearchIndex, date_range, marked_markup
 
 NOW = 1793107080000
 shared_library = test_library_vectors.shared_library
@@ -164,8 +164,8 @@ def test_close_interrupts_large_fts_query(index):
 
 
 def test_received_named_speaker_without_sidecar_provenance_is_in_menu(index):
-    from cassini_talk import ux_formats as fmt
-    from cassini_talk.library import LibrarySpeaker
+    from zirmeto import ux_formats as fmt
+    from zirmeto.library import LibrarySpeaker
 
     meeting = next(iter(index.current.values()))
     meeting = replace(
@@ -182,7 +182,7 @@ def test_received_named_speaker_without_sidecar_provenance_is_in_menu(index):
 
 
 def test_long_turn_excerpt_keeps_hit_and_markup_bounded():
-    from cassini_talk.search_index import excerpt_markup
+    from zirmeto.search_index import excerpt_markup
 
     marked = "<unsafe> " * 10000 + "\x01budget & costs\x02" + " tail" * 10000
     excerpt = excerpt_markup(marked)
@@ -296,7 +296,7 @@ def test_corrupt_fts_shadow_tables_rebuild(index):
 
 def test_trash_erases_removed_text_from_search_cache_pages(index):
     meeting = next(iter(index.current.values()))
-    secret = "cassinitrashuniqueforensictext"
+    secret = "zirmetotrashuniqueforensictext"
     changed = replace(meeting, words=(Word(speaker="me", start_ms=0, end_ms=500, text=secret),))
     index.sync(LibrarySnapshot(meetings=(changed,)))
     assert secret.encode() in index.path.read_bytes()
@@ -320,9 +320,9 @@ def test_d38_rejoined_interrupted_turn_never_pairs_quotes_across_speakers(index,
     # overlapping interjection, and the preview and reader used to pair A's
     # two quotes across B into “yes then no”. Every surface pairs per
     # consecutive speaker run, so both unmatched quotes drop everywhere.
-    from cassini_talk import export_model
-    from cassini_talk.meeting_text import reading_markup, reading_turns
-    from cassini_talk.transcript import build_turns, visible_turns
+    from zirmeto import export_model
+    from zirmeto.meeting_text import reading_markup, reading_turns
+    from zirmeto.transcript import build_turns, visible_turns
 
     words = (
         Word("a", 0, 1000, 'He said "yes'),
@@ -394,7 +394,7 @@ def test_search_turns_split_at_the_speakers_own_gap_ranges(index):
 
 def test_a_source_id_ending_in_a_voice_suffix_keeps_its_phrases(index):
     # Codex #182 r2: only source s has a gap; the s~1 track's phrase across it still matches.
-    from cassini_talk.source_ownership import speaker_gap_ranges
+    from zirmeto.source_ownership import speaker_gap_ranges
 
     def row(identifier, source, gaps):
         span = dict(startOffsetMs=0, sampleRate=16000, frames=16 * 120000)
@@ -412,7 +412,7 @@ def test_a_source_id_ending_in_a_voice_suffix_keeps_its_phrases(index):
 
 def test_an_unreadable_track_and_a_merge_keep_a_voices_phrases(index):
     # An s~1 x track this reader drops, and a merge into s, leave s~1 and s~2 whole across s's and b's gaps.
-    from cassini_talk.library import turn_gaps
+    from zirmeto.library import turn_gaps
 
     def stored(identifier, source, at, **span):
         span = dict(dict(file=f"{identifier}.wav", sampleRate=16000, frames=1920000, startOffsetMs=0), **span)
@@ -437,7 +437,7 @@ def test_a_missing_tracks_reserved_lane_id_keeps_search_splitting_at_its_own_gap
     # Codex #183: the write-down's lane id for b is the gap map's, so its phrase never matches across its gap.
     from test_lane_reservation import lanes_meeting
 
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.transcription import prepare_tracks
 
     (tmp_path / "lanes").mkdir()
     lanes = lanes_meeting(tmp_path / "lanes")
@@ -487,7 +487,7 @@ def test_audio_only_meeting_is_found_by_title_and_has_no_fictitious_speaker(inde
 
 @pytest.mark.parametrize("word_count", [0, 100_000])
 def test_rename_refreshes_title_without_rebuilding_spoken_rows(index, monkeypatch, word_count):
-    from cassini_talk import search_index
+    from zirmeto import search_index
 
     meeting = replace(next(m for m in index.current.values() if m.words), title="Old name")
     if word_count:

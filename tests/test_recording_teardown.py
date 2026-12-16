@@ -30,7 +30,7 @@ def _load_recording_module(filename, module_name):
 def test_drain_recording_app_blocks_cleanup_until_encoder_and_workers_finish(monkeypatch):
     monkeypatch.setitem(sys.modules, "gi", None)
     monkeypatch.setitem(sys.modules, "gi.repository", None)
-    from cassini_talk import library_publication
+    from zirmeto import library_publication
 
     teardown = _load_recording_module("teardown.py", "recording_teardown")
 
@@ -204,7 +204,7 @@ def test_recording_app_teardown_orders_error_hook_before_drain_and_cleanup(monke
 def test_drain_recording_app_respects_shared_deadline_and_reports_outstanding_workers(monkeypatch):
     monkeypatch.setitem(sys.modules, "gi", None)
     monkeypatch.setitem(sys.modules, "gi.repository", None)
-    from cassini_talk import library_publication
+    from zirmeto import library_publication
 
     teardown = _load_recording_module("teardown.py", "recording_teardown")
 
@@ -285,7 +285,7 @@ def test_recording_app_teardown_retains_directory_when_worker_exceeds_deadline(m
             pytest.raises(TimeoutError, match="library_recovery.executor") as exc_info,
             teardown.recording_app_teardown(
                 app,
-                prefix="cassini-retained-timeout-",
+                prefix="zirmeto-retained-timeout-",
                 timeout=0,
                 clock=lambda: 50.0,
             ) as directory,
@@ -345,7 +345,7 @@ def test_recording_app_teardown_drains_when_stop_active_raises_and_preserves_bot
             pytest.raises(ExceptionGroup) as group_a,
             teardown.recording_app_teardown(
                 app_a,
-                prefix="cassini-stop-raises-a-",
+                prefix="zirmeto-stop-raises-a-",
                 stop_active=failing_stop,
                 timeout=5,
             ) as directory,
@@ -406,7 +406,7 @@ def test_recording_app_teardown_drains_when_stop_active_raises_and_preserves_bot
             pytest.raises(ExceptionGroup) as group_b,
             teardown.recording_app_teardown(
                 app_b,
-                prefix="cassini-stop-raises-b-",
+                prefix="zirmeto-stop-raises-b-",
                 stop_active=failing_stop,
                 timeout=0,
                 clock=lambda: 200.0,
@@ -450,13 +450,13 @@ def test_virtual_microphone_cli_and_tone_power_contracts(monkeypatch):
     _parser, defaults = vm.parse_args(["produce"])
     assert (defaults.mode, defaults.sink, defaults.hz, defaults.channels) == (
         "produce",
-        "cassini_microphone",
+        "zirmeto_microphone",
         660,
         1,
     )
 
-    _parser, desktop = vm.parse_args(["probe", "--sink", "cassini_desktop", "--hz", "440", "--channels", "2"])
-    assert (desktop.mode, desktop.sink, desktop.hz, desktop.channels) == ("probe", "cassini_desktop", 440, 2)
+    _parser, desktop = vm.parse_args(["probe", "--sink", "zirmeto_desktop", "--hz", "440", "--channels", "2"])
+    assert (desktop.mode, desktop.sink, desktop.hz, desktop.channels) == ("probe", "zirmeto_desktop", 440, 2)
 
     for bad_argv in (
         ["produce", "--sink", "default"],
@@ -479,11 +479,11 @@ def test_virtual_microphone_cli_and_tone_power_contracts(monkeypatch):
 
     # Both producer and readiness probe must disable Pulse ringbuffer clock provision so a
     # corked PAUSED->PLAYING preroll race on pulsesink sync=false never freezes audiotestsrc.
-    prod_desktop = vm.produce_pipeline(sink="cassini_desktop", hz=1210, channels=2)
-    assert "pulsesink device=cassini_desktop sync=false provide-clock=false" in prod_desktop
+    prod_desktop = vm.produce_pipeline(sink="zirmeto_desktop", hz=1210, channels=2)
+    assert "pulsesink device=zirmeto_desktop sync=false provide-clock=false" in prod_desktop
     assert "rate=48000,channels=2" in prod_desktop
-    probe_desktop = vm.probe_pipeline(sink="cassini_desktop")
-    assert "pulsesrc device=cassini_desktop.monitor provide-clock=false" in probe_desktop
+    probe_desktop = vm.probe_pipeline(sink="zirmeto_desktop")
+    assert "pulsesrc device=zirmeto_desktop.monitor provide-clock=false" in probe_desktop
 
 
 def test_every_js_recording_suite_probes_virtual_tones_instead_of_inline_audiotestsrc():

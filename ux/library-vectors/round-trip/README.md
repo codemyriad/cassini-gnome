@@ -4,12 +4,12 @@ Seven deterministic, CC0-1.0 vectors (`meeting.json` → `.opus` → `meeting.js
 
 1. **`background-voice`** (`L-86`): `speakers[].background: true`
    - `background-voice.meeting.json`: four speakers, two marked `background: true` (one named `"Marta"`, one unnamed), proving `name` is preserved when `background: true` is set.
-   - `background-voice.opus`: Library v2 Cassini `.opus` file with `x["codemyriad.io"].meeting.speakers` carrying `background: true` verbatim, manifest `speakers[]` keeping all four original speaker ids unchanged (`CASSINI_SPEAKER_COUNT=4`), and the transcript body unchanged.
+   - `background-voice.opus`: Library v2 Zirmeto `.opus` file with `x["codemyriad.io"].meeting.speakers` carrying `background: true` verbatim, manifest `speakers[]` keeping all four original speaker ids unchanged (`CASSINI_SPEAKER_COUNT=4`), and the transcript body unchanged.
    - `background-voice.expected.json`: exact rebuilt `meeting.json` plus expected visible speakers, row meta names, and folded consecutive background turn run (`count: 2`).
 
 2. **`user-started-at`** (`L-87`): `startedAt` + `startedAtSource: "user"`
    - `user-started-at.meeting.json`: a received recording originally imported with `namePrefixSource: "import-time"` whose recording start was set by the person (`startedAt: "2026-11-23T14:36:00+01:00"`, `startedAtSource: "user"`).
-   - `user-started-at.opus`: Library v2 Cassini `.opus` file carrying `startedAt` and `startedAtSource` in `x["codemyriad.io"].meeting` (never in `passthrough`), projecting `DATE` and manifest `meeting.startedAt` to `"2026-11-23T14:36:00+01:00"` and `meeting.recordedAtLocal` to `"2026-11-23T14:36:00"` (no offset, no zone, no fraction), while keeping `namePrefix`, `namePrefixSource` and `meeting.createdAtUtc` unchanged (setting a date never renames the file).
+   - `user-started-at.opus`: Library v2 Zirmeto `.opus` file carrying `startedAt` and `startedAtSource` in `x["codemyriad.io"].meeting` (never in `passthrough`), projecting `DATE` and manifest `meeting.startedAt` to `"2026-11-23T14:36:00+01:00"` and `meeting.recordedAtLocal` to `"2026-11-23T14:36:00"` (no offset, no zone, no fraction), while keeping `namePrefix`, `namePrefixSource` and `meeting.createdAtUtc` unchanged (setting a date never renames the file).
    - `user-started-at.expected.json`: exact rebuilt `meeting.json` and expected projected tags/manifest fields.
 
 3. **`legacy-import-time-date`** (`L-87`, supersedes S-12 §11 step-3a #8): legacy synthesized `DATE` exclusion
@@ -19,7 +19,7 @@ Seven deterministic, CC0-1.0 vectors (`meeting.json` → `.opus` → `meeting.js
 
 4. **`marked-moments`** (`D116`, `D-1289`; supersedes `D53.1` for marked moments): portable `moments` array + Markdown export exclusion
    - `marked-moments.meeting.json`: three marked moments sorted ascending by `atMs` (`0`, `4500`, `14000`), all with UUID `id`s, one with omitted `label`, unknown-field preservation (`futureMeta`), and a legacy `notes` entry alongside `moments`.
-   - `marked-moments.opus`: Library v2 Cassini `.opus` file carrying `moments` verbatim in `x["codemyriad.io"].meeting.moments` (never in `passthrough`), while leaving `x["gocassini.com"].notes` (`D32`) completely untouched.
+   - `marked-moments.opus`: Library v2 Zirmeto `.opus` file carrying `moments` verbatim in `x["codemyriad.io"].meeting.moments` (never in `passthrough`), while leaving `x["gocassini.com"].notes` (`D32`) completely untouched.
    - `marked-moments.md`: golden Markdown export (`vectors/export/MARKDOWN.md`) proving `## Notes` is exported while marked moments are completely excluded.
    - `marked-moments.expected.json`: exact rebuilt `meeting.json`, sorted `atMs` list, 1 s dedupe window, untouched legacy notes, and reference to `marked-moments.md`.
 
@@ -50,3 +50,19 @@ To regenerate (deterministic, stdlib only):
 ```bash
 python3 -I vectors/library-vectors/round-trip/build.py
 ```
+
+## D124 dual-reader gate
+
+Open both `identity-legacy.opus` and `identity-zirmeto.opus` under the
+[identity contract](../../../contract/IDENTITY.md). Both reuse the silent
+audio, speakers, provenance, timestamps and meeting ID of `background-voice`.
+Expect “Ciao, José!” (Sam, 1000–4000 ms) and “Bonjour, ça va ?” (Robin,
+4500–8000 ms). Verify the audio hash and the same rebuilt meeting in both.
+`verify_identity` also combines the tag sets with a different legacy transcript
+to test priority, corrupt metadata fallback and rejection of mixed chunks.
+The Zirmeto file is a reader test only. Writers still emit `CASSINI_*`.
+
+For the writer gate, edit the Zirmeto file to revision 5, title “Revised
+schedule” and first utterance “Buongiorno, José!”. Compare against
+`identity-edited.opus`. Only the legacy family may remain. Reopen with
+the dual reader and check both edits and unchanged audio.

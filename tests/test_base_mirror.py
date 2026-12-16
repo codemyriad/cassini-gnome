@@ -32,7 +32,7 @@ def test_mirrored_lists_agree_and_tumbleweed_is_pinned_to_its_amd64_manifest():
     shell = (ROOT / "build-aux/container.sh").read_text()
     listed = re.search(r'^BASE_MIRRORED="([^"]*)"$', shell, re.M).group(1).split()
     assert tuple(listed) == pin_images.MIRRORED_IMAGES == (TUMBLEWEED,)
-    assert re.search(r"^BASE_MIRROR=\$\{CASSINI_BASE_MIRROR:-" + re.escape(MIRROR) + r"\}", shell, re.M)
+    assert re.search(r"^BASE_MIRROR=\$\{ZIRMETO_BASE_MIRROR:-" + re.escape(MIRROR) + r"\}", shell, re.M)
     entry = pin_images.load_pins()["images"][TUMBLEWEED]
     assert entry["digest"] == entry["amd64_digest"]
 
@@ -91,7 +91,7 @@ def _stub_engine(tmp_path, script):
     engine.chmod(0o755)
     (bin_dir / "sleep").write_text("#!/bin/sh\n")  # retry's pauses
     (bin_dir / "sleep").chmod(0o755)
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CASSINI_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ZIRMETO_")}
     env |= {
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "CONTAINER_ENGINE": "docker",

@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import installed_build
-from cassini_talk.installed_build import log_formatter, source_revision
+from zirmeto import installed_build
+from zirmeto.installed_build import log_formatter, source_revision
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("source_revision_script", ROOT / "build-aux/source-revision.py")
@@ -49,8 +49,8 @@ def test_banner_names_the_revision_and_keeps_the_journey_match(tmp_path, monkeyp
     build.announce()
     (tmp_path / "source-revision").write_text("v0.4.4-beta.35-2-g08a45ee0abcd\n")
     build.announce()
-    assert lines[0].startswith("Cassini 0.4.3 build=")
-    assert lines[1].startswith("Cassini 0.4.3 (v0.4.4-beta.35-2-g08a45ee0abcd) build=")
+    assert lines[0].startswith("Zirmeto 0.4.3 build=")
+    assert lines[1].startswith("Zirmeto 0.4.3 (v0.4.4-beta.35-2-g08a45ee0abcd) build=")
     assert all(BANNER.search(line) for line in lines)
 
 

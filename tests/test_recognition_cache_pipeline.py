@@ -13,8 +13,8 @@ import wave
 import pytest
 
 np = pytest.importorskip("numpy")
-from cassini_talk import recognition_cache as cache  # noqa: E402
-from cassini_talk import speech_pipeline as pipeline  # noqa: E402
+from zirmeto import recognition_cache as cache  # noqa: E402
+from zirmeto import speech_pipeline as pipeline  # noqa: E402
 
 RATE = 16000
 WHISTLE = "whistle@" + "1" * 64
@@ -228,7 +228,7 @@ def test_damaged_cache_recomputes_safely(tmp_path, monkeypatch, damage):
     elif damage == "corrupted":
         cache_file.write_bytes(raw.replace(b'"segments"', b'"segments\x00"', 1))
     elif damage == "v1":
-        cache_file.write_bytes(raw.replace(cache.FORMAT.encode(), b"cassini.recognition-cache.v1"))
+        cache_file.write_bytes(raw.replace(cache.FORMAT.encode(), b"zirmeto.recognition-cache.v1"))
     else:
         broken = {
             key: dict(value, relativeWords=[dict(w, startMs=-1) for w in value["relativeWords"]])
@@ -294,8 +294,8 @@ def test_eleven_hour_plan_fits_and_scales_linearly():
 
 
 def test_cohere_live_independent_finalization(tmp_path):
-    from cassini_talk.cohere_model import FINAL_PROFILE, MODEL_TAG
-    from cassini_talk.transcript_publish import TranscriptPublisher
+    from zirmeto.cohere_model import FINAL_PROFILE, MODEL_TAG
+    from zirmeto.transcript_publish import TranscriptPublisher
 
     class Italian:
         def transcribe(self, samples, language, word_timestamps):
@@ -340,7 +340,7 @@ def test_cohere_live_independent_finalization(tmp_path):
 
 
 def test_cohere_default_keeps_original_decodes_and_spans(tmp_path):
-    from cassini_talk.cohere_model import FINAL_PROFILE
+    from zirmeto.cohere_model import FINAL_PROFILE
 
     job = [dict(id="track", path=str(write(tmp_path / "speech.wav", speech(10))), offsetMs=0)]
 

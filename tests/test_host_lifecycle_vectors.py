@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""cassini-browser-protocol host lifecycle vectors on GNOME's real client entry points (D-1406).
+"""zirmeto-browser-protocol host lifecycle vectors on GNOME's real client entry points (D-1406).
 
 Convergence, incumbent-wins and protocol-mismatch cases from
 browser-protocol/conformance/control/host-lifecycle-vectors.json, against a
@@ -19,7 +19,7 @@ import pytest
 from test_broker_identity import BOUND, close_broker, private  # noqa: F401
 from test_installed_build import application, controller
 
-from cassini_talk import (
+from zirmeto import (
     broker_identity,
     broker_lifecycle,
     broker_logging,
@@ -169,7 +169,7 @@ def test_incumbent_wins_a_second_start_while_listening(observed, monkeypatch):
     # it loses the election and exits without touching the endpoint.
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
     candidate = subprocess.run(
-        [sys.executable, "-m", "cassini_talk.browser_service", "--serve", str(path)],
+        [sys.executable, "-m", "zirmeto.browser_service", "--serve", str(path)],
         env=env,
         capture_output=True,
         timeout=BOUND,

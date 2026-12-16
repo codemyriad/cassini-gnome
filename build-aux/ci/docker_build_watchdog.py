@@ -53,7 +53,7 @@ class ProcessEvents:
         os.set_blocking(process.stdout.fileno(), False)
         self.selector.register(process.stdout, selectors.EVENT_READ, "output")
         self.selector.register(self.reader, selectors.EVENT_READ, "exit")
-        self.waiter = threading.Thread(target=self._exited, name="cassini-build-exit", daemon=True)
+        self.waiter = threading.Thread(target=self._exited, name="zirmeto-build-exit", daemon=True)
         self.waiter.start()
 
     def _exited(self):
@@ -175,8 +175,8 @@ def main(argv=None):
         return 2
     name = args[0]
     try:
-        stall = seconds("CASSINI_HARNESS_BUILD_STALL_TIMEOUT", 180, 300)
-        overall = seconds("CASSINI_HARNESS_BUILD_TIMEOUT", 900, 900)
+        stall = seconds("ZIRMETO_HARNESS_BUILD_STALL_TIMEOUT", 180, 300)
+        overall = seconds("ZIRMETO_HARNESS_BUILD_TIMEOUT", 900, 900)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
@@ -190,7 +190,7 @@ def main(argv=None):
     previous = {signum: signal.signal(signum, cancellation) for signum in (signal.SIGTERM, signal.SIGINT)}
     process, events, workspace = None, None, None
     try:
-        workspace = tempfile.TemporaryDirectory(prefix="cassini-build-", dir="/tmp")
+        workspace = tempfile.TemporaryDirectory(prefix="zirmeto-build-", dir="/tmp")
         receipt = Path(workspace.name) / "image"
         if cancellation.signum is not None:
             raise Interrupted(cancellation.signum)

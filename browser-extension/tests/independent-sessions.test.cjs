@@ -247,7 +247,7 @@ test('a frozen connect expires and the same tab can stop and restart with an unr
       app.command(command('stop', 'stop', 2)), app.command(command('retry', 'start', 2))
     ]);
     assert.ok(stop.ok && restart.ok);
-    assert.deepEqual(probes, [[2, 'cassini-connect', 0], [2, 'cassini-connect', 0]]);
+    assert.deepEqual(probes, [[2, 'zirmeto-connect', 0], [2, 'zirmeto-connect', 0]]);
     assert.equal(app.audio.length, 1);
     assert.ok((await app.command(command('finish', 'stop', 2))).ok);
   } finally { app.close(); }

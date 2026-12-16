@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-project('cassini-talk', 'c',
+project('zirmeto', 'c',
           version: '0.4.4',
     meson_version: '>= 1.3.0',
   default_options: [ 'warning_level=2', 'werror=false', ],
@@ -10,33 +10,33 @@ i18n = import('i18n')
 gnome = import('gnome')
 python = import('python')
 
-application_name = run_command(find_program('python3'), files('build-aux/product-name.py'), files('src/cassini_talk/strings.json'), check: true).stdout().strip()
+application_name = run_command(find_program('python3'), files('build-aux/product-name.py'), files('src/zirmeto/strings.json'), check: true).stdout().strip()
 
-base_id = 'io.codemyriad.CassiniTalk'
+base_id = 'io.codemyriad.Zirmeto'
 if get_option('profile') == 'development'
   application_id = base_id + '.Devel'
 else
   application_id = base_id
 endif
 
-pkgdatadir = get_option('prefix') / get_option('datadir') / 'cassini-talk'
-moduledir = pkgdatadir / 'cassini_talk'
+pkgdatadir = get_option('prefix') / get_option('datadir') / 'zirmeto'
+moduledir = pkgdatadir / 'zirmeto'
 # The pinned ONNX Runtime wheel, unpacked (-Dwhistle=enabled): native code,
 # private to the app, and loaded only by the recognition child.
 if get_option('whistle').enabled()
-  onnxruntime_dir = get_option('prefix') / get_option('libdir') / 'cassini-talk' / 'python'
+  onnxruntime_dir = get_option('prefix') / get_option('libdir') / 'zirmeto' / 'python'
 else
   onnxruntime_dir = ''
 endif
 
 sherpa_dir = ''
 if get_option('sherpa').enabled()
-  sherpa_dir = get_option('prefix') / get_option('libdir') / 'cassini-talk' / 'sherpa'
+  sherpa_dir = get_option('prefix') / get_option('libdir') / 'zirmeto' / 'sherpa'
 endif
 
 # Runtime requirements, checked by gi.require_version() at startup:
 # GTK >= 4.14, libadwaita >= 1.5, GStreamer >= 1.20 with the Opus plugin
-# (Ubuntu 24.04 LTS; src/cassini_talk/css_compat.py and adw_compat.py).
+# (Ubuntu 24.04 LTS; src/zirmeto/css_compat.py and adw_compat.py).
 
 subdir('data')
 subdir('po')

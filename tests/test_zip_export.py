@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import archive_import, batch_import, companion, portable, zip_export
-from cassini_talk.i18n import LANGUAGES, using_language
-from cassini_talk.library import LibraryScanner, LibrarySnapshot
-from cassini_talk.meeting_store import atomic_json, update_metadata
-from cassini_talk.received import import_received
-from cassini_talk.strings import plural, text
-from cassini_talk.transcription import REFERENCE
-from cassini_talk.zip_export import (
+from zirmeto import archive_import, batch_import, companion, portable, zip_export
+from zirmeto.i18n import LANGUAGES, using_language
+from zirmeto.library import LibraryScanner, LibrarySnapshot
+from zirmeto.meeting_store import atomic_json, update_metadata
+from zirmeto.received import import_received
+from zirmeto.strings import plural, text
+from zirmeto.transcription import REFERENCE
+from zirmeto.zip_export import (
     entry_stem,
     export_meetings_zip,
     exportable_meetings,
@@ -110,13 +110,13 @@ def test_stored_zip_unedited_round_trip_preserves_exact_bytes_and_deduplicates(t
         out_dir,
         progress=lambda done, total: progress_steps.append((done, total)),
     )
-    assert archive_path == out_dir / "Cassini.zip"
+    assert archive_path == out_dir / "Zirmeto.zip"
     assert progress_steps == [(1, 3), (2, 3), (3, 3)]
-    assert not list(out_dir.glob(".cassini-*"))
+    assert not list(out_dir.glob(".zirmeto-*"))
 
-    # Output collision publishes Cassini 2.zip without overwriting Cassini.zip.
+    # Output collision publishes Zirmeto 2.zip without overwriting Zirmeto.zip.
     second_archive = export_meetings_zip(meetings[:1], out_dir)
-    assert second_archive == out_dir / "Cassini 2.zip"
+    assert second_archive == out_dir / "Zirmeto 2.zip"
 
     with zipfile.ZipFile(archive_path) as zf:
         infos = zf.infolist()
@@ -136,7 +136,7 @@ def test_stored_zip_unedited_round_trip_preserves_exact_bytes_and_deduplicates(t
     same_result = batch_import.import_files([archive_path], source_lib)
     assert (same_result.imported, same_result.duplicates, same_result.failed, same_result.ignored) == (0, 3, 0, 0)
 
-    # Importing into a fresh Library recreates all 3, keeping plain audio plain and Cassini docs verified.
+    # Importing into a fresh Library recreates all 3, keeping plain audio plain and Zirmeto docs verified.
     dest_lib = tmp_path / "DestLibrary"
     fresh_result = batch_import.import_files([archive_path], dest_lib)
     assert (fresh_result.imported, fresh_result.duplicates, fresh_result.failed, fresh_result.ignored) == (3, 0, 0, 0)
@@ -154,7 +154,7 @@ def test_stored_zip_unedited_round_trip_preserves_exact_bytes_and_deduplicates(t
     assert {m.id for m in (one, two, onboarding)}  # distinct source IDs
 
 
-def test_edited_received_and_own_meetings_export_verified_cassini_documents_without_private_schema(tmp_path):
+def test_edited_received_and_own_meetings_export_verified_zirmeto_documents_without_private_schema(tmp_path):
     source_lib = tmp_path / "SourceLibrary"
     received_doc = import_received(ASSETS / "onboarding.opus", source_lib)
     plain_doc = import_received(ASSETS / "plain-title.opus", source_lib)
@@ -188,7 +188,7 @@ def test_edited_received_and_own_meetings_export_verified_cassini_documents_with
         speakers=[dict(id="s1", name="Marco", provenance="user", colourIndex=0)],
     )
 
-    from cassini_talk.library_v2 import xschema
+    from zirmeto.library_v2 import xschema
 
     scanned = {m.directory: m for m in LibraryScanner(source_lib).scan().meetings}
     edited_one = scanned[received_doc.directory]
@@ -241,7 +241,7 @@ def test_single_item_staging_never_accumulates_snapshots_on_disk(tmp_path, monke
     real_write = zip_export._write_stored_entry
 
     def spy_write(archive, stream, entry_name, item, size, crc, cancel):
-        items = list(out_dir.glob(".cassini-item-*"))
+        items = list(out_dir.glob(".zirmeto-item-*"))
         observed_item_counts.append(len(items))
         assert len(items) == 1 and items[0] == item
         return real_write(archive, stream, entry_name, item, size, crc, cancel)
@@ -250,7 +250,7 @@ def test_single_item_staging_never_accumulates_snapshots_on_disk(tmp_path, monke
     archive_path = export_meetings_zip(meetings, out_dir)
     assert archive_path.is_file()
     assert observed_item_counts == [1, 1, 1]
-    assert not list(out_dir.glob(".cassini-*"))
+    assert not list(out_dir.glob(".zirmeto-*"))
 
 
 def test_entry_and_byte_limits_refuse_export_and_clean_stage(tmp_path, monkeypatch):
@@ -311,7 +311,7 @@ def test_flatpak_unbacked_destination_and_nonregular_source_rejected(tmp_path, m
     lib = tmp_path / "Library"
     one = import_received(OPUS / "001-minimal-v1.opus", lib)
     monkeypatch.setattr(companion, "in_flatpak", lambda: True)
-    from cassini_talk import library_location
+    from zirmeto import library_location
 
     monkeypatch.setattr(library_location, "_host_storage", lambda _path: False)
     unbacked = tmp_path / "PrivateTmpfs"
@@ -333,7 +333,7 @@ def test_untrusted_and_zero_word_states_preserve_original_or_seal_edits(tmp_path
     stale_doc = import_received(OPUS / "010-stale-audio.opus", lib)
     broken_doc = import_received(OPUS / "006-missing-chunk.opus", lib)
 
-    # Build a true 0-word verified Cassini .opus document and import it into lib.
+    # Build a true 0-word verified Zirmeto .opus document and import it into lib.
     seed_lib = tmp_path / "SeedLibrary"
     seed_plain = import_received(OPUS / "002-plain-audio.opus", seed_lib)
     update_metadata(seed_plain.directory, title="Initial Silent Doc", titleSource="user")
@@ -431,8 +431,8 @@ def _write_published_v2_doc(
     speaker_merges=None,
     notes=None,
 ):
-    from cassini_talk import portable_writer
-    from cassini_talk.library_v2 import edit, xschema
+    from zirmeto import portable_writer
+    from zirmeto.library_v2 import edit, xschema
 
     root.mkdir(parents=True, exist_ok=True)
     source = ASSETS / "onboarding.opus"
@@ -456,7 +456,7 @@ def _write_published_v2_doc(
         else list(speakers)
     )
     merges = list(speaker_merges or [])
-    from cassini_talk.speaker_merges import resolve_merges
+    from zirmeto.speaker_merges import resolve_merges
 
     merge_map = resolve_merges(merges, [s["id"] for s in speaker_meta])
     label_by_id = {s["id"]: s["name"] or f"Speaker {idx + 1}" for idx, s in enumerate(speaker_meta)}
@@ -674,7 +674,7 @@ def test_stored_transcript_preserved_across_queued_running_and_failed_statuses(t
         assert zf.read("Running Retry.opus") == running_path.read_bytes()
         assert zf.read("Failed Retry.opus") == failed_path.read_bytes()
 
-    # 2. Locally edited published meetings AND v1 sidecar-referenced meetings preserve all 3 words via write_cassini_opus.
+    # 2. Locally edited published meetings AND v1 sidecar-referenced meetings preserve all 3 words via write_zirmeto_opus.
     v1_lib = tmp_path / "V1Library"
     v1_received = import_received(OPUS / "002-plain-audio.opus", v1_lib)
     atomic_json(

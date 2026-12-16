@@ -5,7 +5,7 @@ Released: 2026-12-10
 Highlights
 
 - Open Transcript so far during a recording to follow what people are saying.
-  When your computer has processing time to spare, Cassini writes down speech
+  When your computer has processing time to spare, Zirmeto writes down speech
   and labels speakers as they talk. It can show names from Saved voices.
 - Find a passage even when you remember the idea but forget the exact words.
   Download the EmbeddingGemma 2 model under Semantic search in Preferences.
@@ -19,9 +19,9 @@ Before you update
 
 Improvements
 
-- In Nextcloud Talk recordings, Cassini can label each participant’s audio
+- In Nextcloud Talk recordings, Zirmeto can label each participant’s audio
   with the name shown in the call.
-- Reopening the window shows your Library while Cassini checks for changes.
+- Reopening the window shows your Library while Zirmeto checks for changes.
 
 Fixes
 
@@ -35,7 +35,7 @@ Released: 2026-11-16
 
 Highlights
 
-- A refreshed Cassini, with paper and graphite surfaces, navy accents, clearer
+- A refreshed Zirmeto, with paper and graphite surfaces, navy accents, clearer
   status badges and six distinct speaker colours. The first window introduces
   recording with a new welcome screen, and the browser companion shares the look.
 - Read long meetings smoothly. Transcripts scroll without jumping, show short
@@ -71,7 +71,7 @@ Improvements
 - Browser recordings can capture your voice directly from the call’s microphone
   stream without opening another microphone. Automatic recording requires fresh,
   verified call evidence and respects Stop and Stop All.
-- Browse Trash inside Cassini, restore a meeting or delete it permanently. Help
+- Browse Trash inside Zirmeto, restore a meeting or delete it permanently. Help
   is available from the app menu, including offline, and Keyboard shortcuts lists
   the current controls.
 - Imported recordings show progress and useful failure messages. Unsupported
@@ -109,9 +109,9 @@ After upgrading, log out and back in so the new version takes effect.
   timeline. Keyboard navigation and Shift+Enter work with the transcript; the
   playback skip is ten seconds.
 - Nextcloud Talk discovery is fixed. Calls that previously failed to appear in
-  Cassini can now be discovered. The bundled browser companion is version
+  Zirmeto can now be discovered. The bundled browser companion is version
   0.2.25, with better recovery through reloads and temporary connection loss.
-- Clearer companion setup and health. Cassini explains when companion files
+- Clearer companion setup and health. Zirmeto explains when companion files
   are missing or out of date, and when a particular browser tab needs
   reloading. Idle browsers no longer cause misleading warnings. Recording
   details retain the reason browser sound stopped, even after the recording is
@@ -120,7 +120,7 @@ After upgrading, log out and back in so the new version takes effect.
   are preserved with the recorded audio sources, including through retries,
   and appear in Recording details.
 - An alert when recording switches to computer audio. If an automatic
-  recording loses browser sound and switches to the computer’s audio, Cassini
+  recording loses browser sound and switches to the computer’s audio, Zirmeto
   alerts you once and keeps the explanation visible. The alert also works when
   the Recording page is already open and after a temporary companion
   reconnect.
@@ -129,15 +129,15 @@ After upgrading, log out and back in so the new version takes effect.
   accurately. Browser reconnection timing is more reliable, and a rare crash
   while checking muted computer audio is fixed.
 - A cleaner panel indicator. Fixes duplicate recording timers caused by
-  AppIndicator discovery and relaunching Cassini.
-- Better background-service recovery and logs. Cassini detects an old browser
+  AppIndicator discovery and relaunching Zirmeto.
+- Better background-service recovery and logs. Zirmeto detects an old browser
   connection service after an upgrade and refreshes it when it is idle.
   Startup failures and connection problems now leave local diagnostic logs
   that remain available after the window closes.
 - Clean upgrades from cassini-viewer. The Debian, Ubuntu, Fedora, openSUSE and
   Arch packages replace older cassini-viewer packages properly. Your Library
   stays where it is.
-- Preparation for future call signals. Cassini can now use verified call-
+- Preparation for future call signals. Zirmeto can now use verified call-
   status information from the companion to manage automatic computer-audio
   recordings under your existing preference. No site provides verified call
   detection through this feature yet; WhatsApp remains unverified. Playing
@@ -164,19 +164,19 @@ Version 0.4.0
 ~~~~~~~~~~~~~
 Released: 2026-11-05
 
-Cassini is now called Cassini talk. Your Library stays in Music/Cassini.
+Existing Libraries stay in place.
 
 - Recording starts reliably when the computer is silent: the other people's
   side waits for the first sound instead of failing the start
-- When a microphone or the computer's sound cannot open, Cassini says why and
+- When a microphone or the computer's sound cannot open, Zirmeto says why and
   keeps recording what did open; if nothing opened, no empty meeting is left
   behind. Quit no longer waits for a microphone that never delivers audio
 - Silent sources are saved as exact silence, so writing down and speaker
   separation skip them instead of reading noise
-- Every part of Cassini places each track at the same start, so playback,
+- Every part of Zirmeto places each track at the same start, so playback,
   transcripts and speakers line up; words stay inside the time a person was
-  present, and a turn never spans a gap. Cassini for Mac passes the same check
-- Browser meetings: set up the companion from Cassini, connect in the
+  present, and a turn never spans a gap. Zirmeto for Mac passes the same check
+- Browser meetings: set up the companion from Zirmeto, connect in the
   background, keep recording through page reloads, record automatically only
   once a call has really started, and record with no window open. Browser and
   computer audio share one clock, even when the system clock is adjusted
@@ -189,7 +189,7 @@ Cassini is now called Cassini talk. Your Library stays in Music/Cassini.
   show what is being captured, a warning when muted output would silence the
   computer's sound, and a test recording to check your setup
 - Library: move meetings to Trash with five seconds to undo, rename with F2,
-  and keep each saved meeting as a portable Cassini file
+  and keep each saved meeting as a portable Zirmeto file
 - Writing down shows its progress before the first words, reads a track again
   without voice detection when it finds too few words there, and names the app
   version when it downloads models
@@ -202,7 +202,7 @@ Version 0.3.0
 ~~~~~~~~~~~~~
 Released: 2026-10-29
 
-- Reconnect the browser companion with Connect in Cassini after updating.
+- Reconnect the browser companion with Connect in Zirmeto after updating.
   Native host identifiers now use io.codemyriad; do not rerun install-host.py
   with an old extension ID
 - Keep recordings and received meetings in the Library, play their transcripts,
@@ -211,7 +211,7 @@ Released: 2026-10-29
   optionally record meetings automatically while the window is closed
 - Choose What is recorded during a meeting; keep recording this computer's sound
   if the browser connection is lost
-- Set up the browser companion from Cassini, including in the Flatpak
+- Set up the browser companion from Zirmeto, including in the Flatpak
 - Write meetings down locally with bundled Whistle, or download the optional
   Parakeet Ultra model; the packages include both engines on x86_64
 - Tell speakers apart with an optional model, name or clear their names, merge
@@ -247,7 +247,7 @@ Released: 2026-10-15
 
 First release.
 
-- Play Cassini portable meetings with a transcript that follows playback
+- Play Zirmeto portable meetings with a transcript that follows playback
 - Click words and timestamps to seek
 - Speaker filter, transcript chooser, search
 - Summary view with action items and topics

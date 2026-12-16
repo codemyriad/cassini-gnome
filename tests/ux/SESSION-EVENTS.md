@@ -95,7 +95,7 @@ The WhatIsRecorded choice (Me / The others / Both).
   - Sources and badges come from tracks, as today.
   - `events` adds the info line (fallback) and the "since" text where boards draw it.
   - A folder without `events` is a v1 folder: no fallback line, and nothing is inferred.
-- **Export (Cassini file):**
+- **Export (Zirmeto file):**
   - Mix tracks by offsets, as today. D19 rules apply when offsets are unknown.
   - `events` are not exported in wave 6.
 - **Recovery:** events after the last fully synced checkpoint may be lost. Readers must not infer events from track

@@ -11,7 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 if "--gtk-child" not in sys.argv:
     result = subprocess.run([sys.executable, __file__, "--gtk-child"], capture_output=True, text=True, timeout=70)
@@ -31,9 +31,9 @@ from desktop_services import DesktopServices  # noqa: E402
 from gi.repository import GdkX11, Gio, GLib, Gtk  # noqa: E402
 from painted import apply_screenshot_scheme, painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.background_recording import BackgroundRecording  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.background_recording import BackgroundRecording  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
 
 
 def until(check):
@@ -120,13 +120,13 @@ services.background_error = False
 
 # Native registration uses the actual desktop ID and the same dedicated
 # connection as its Background request, before that request is dispatched.
-registered = BackgroundRecording("io.codemyriad.CassiniTalk", native=True)
+registered = BackgroundRecording("io.codemyriad.Zirmeto", native=True)
 registered.request(answers.append)
 until(lambda: registered.granted)
 registration = next(c for c in services.calls if c["method"] == "Register")
 host_calls = [c for c in services.calls if c.get("sender") == registration["sender"]]
 assert [c["method"] for c in host_calls] == ["Register", "RequestBackground"]
-assert registration["values"] == ("io.codemyriad.CassiniTalk", {})
+assert registration["values"] == ("io.codemyriad.Zirmeto", {})
 assert registration["sender"] != services.bus.get_unique_name()
 registered.close()
 
@@ -134,14 +134,12 @@ with tempfile.TemporaryDirectory() as temporary:
     root = Path(temporary)
     schemas = root / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
-    os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), CASSINI_LIBRARY_DIR=str(root / "Library"))
+    os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), ZIRMETO_LIBRARY_DIR=str(root / "Library"))
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     apply_screenshot_scheme()
-    app = CassiniApplication("com.gocassini.BackgroundTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.BackgroundTest", "test", "development")
     app.transcription_enabled = False
     app.register(None)
     assert app.background_recording.application_id == app.get_application_id()
@@ -178,7 +176,7 @@ with tempfile.TemporaryDirectory() as temporary:
     node = painted_node(window)
     texture = window.get_renderer().render_texture(node, node.get_bounds())
     assert (texture.get_width(), texture.get_height()) == (1120, 720)
-    assert texture.save_to_png(os.environ["CASSINI_SCREENSHOT_OUT"])
+    assert texture.save_to_png(os.environ["ZIRMETO_SCREENSHOT_OUT"])
     xid = GdkX11.X11Surface.get_xid(window.get_surface())
     subprocess.run(["xdotool", "windowfocus", "--sync", str(xid)], check=True, timeout=3)
     until(window.is_active)
@@ -229,7 +227,7 @@ with tempfile.TemporaryDirectory() as temporary:
     until(lambda: app._capture_background and not window.get_visible() and "recording" in services.notifications)
     assert not services.background_pending
     notification = services.notifications["recording"]
-    assert notification["title"] == "Cassini is recording"
+    assert notification["title"] == "Zirmeto is recording"
     assert [b["label"] for b in notification["buttons"]] == ["Stop", "Show"]
     assert [b["action"] for b in notification["buttons"]] == ["app.stop-recording", "app.open-recording"]
     services.app_action(app, "open-recording")
@@ -256,9 +254,9 @@ with tempfile.TemporaryDirectory() as temporary:
         # publishes on the next one-second tick; run that tick here.
         app.comfort.tick()
     until(lambda: "background" in services.notifications)
-    assert services.notifications["background"]["title"] == "Cassini is still running"
+    assert services.notifications["background"]["title"] == "Zirmeto is still running"
     assert services.notifications["background"]["body"] == (
-        "It records browser meetings automatically. To open it, start Cassini again."
+        "It records browser meetings automatically. To open it, start Zirmeto again."
     )
     assert app.background_recording.last_status == "Ready to record browser meetings"
     first_notice_count = sum(item["id"] == "background" for item in services.history)

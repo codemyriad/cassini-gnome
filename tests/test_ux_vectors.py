@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import ux_formats as fmt
-from cassini_talk.i18n import LANGUAGES, using_language
-from cassini_talk.meeting_state import MeetingError, MeetingState, import_entry_badge
+from zirmeto import ux_formats as fmt
+from zirmeto.i18n import LANGUAGES, using_language
+from zirmeto.meeting_state import MeetingError, MeetingState, import_entry_badge
 
 ROOT = Path(__file__).resolve().parents[1]
 FORMATS = json.loads((ROOT / "tests/ux/format-vectors.json").read_bytes())
@@ -77,7 +77,7 @@ def test_entry_state_vector(case):
 
 @pytest.mark.parametrize("lang", LANGUAGES)
 def test_badge_labels_and_interrupted_position_follow_catalog_in_all_languages(lang):
-    catalog = {e["id"]: e for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_bytes())["entries"]}
+    catalog = {e["id"]: e for e in json.loads((ROOT / "src/zirmeto/strings.json").read_bytes())["entries"]}
 
     def expected_entry(entry_id, **kwargs):
         entry = catalog[entry_id]
@@ -206,7 +206,7 @@ def test_locale_clock_style_in_a_real_locale_process(locale_name, expected):
     code = """import locale,sys
 try: locale.setlocale(locale.LC_TIME,sys.argv[1])
 except locale.Error: sys.exit(77)
-from cassini_talk.ux_formats import row_time
+from zirmeto.ux_formats import row_time
 print(row_time(1793107080000,tz='Europe/Rome'))
 """
     import os

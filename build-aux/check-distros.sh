@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build, test and smoke-test Cassini talk on several distributions, each in
+# Build, test and smoke-test Zirmeto on several distributions, each in
 # a clean container, using build-aux/install-deps.sh to get the packages.
 #   build-aux/check-distros.sh [image ...]
 # Default images: see DEFAULT_IMAGES below. Example, a single distribution:
@@ -8,8 +8,8 @@
 # >= 4.14, libadwaita >= 1.5 and all playback and recording GStreamer elements
 # load from the installed tree. Prints a PASS/FAIL table; exits 1 if any failed.
 # Logs go to a temporary directory (printed at the end), not the source tree;
-# with CASSINI_TEST_LOGS set, each image's meson-logs also go there.
-# CASSINI_SKIP_PYTEST=1 leaves out only the pytest suite (CI, where a package
+# with ZIRMETO_TEST_LOGS set, each image's meson-logs also go there.
+# ZIRMETO_SKIP_PYTEST=1 leaves out only the pytest suite (CI, where a package
 # job runs it in the same image); every other step and Meson test still runs.
 set -eu
 case ${1:-} in -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
@@ -20,10 +20,10 @@ DEFAULT_IMAGES="debian:testing@sha256:2d46f43b677a047cfab870549eea0d83d0a9bea2f5
 registry.opensuse.org/opensuse/tumbleweed:latest@sha256:65d7630ee340fffc4d99e086481e22888231747b29b99681861aac962c70ab57 archlinux:latest@sha256:d4594bb2300cba11f41c2f27923eb56f63d9988909c402f9c95517d1e362c899 alpine:edge@sha256:020dfcbaaf4cc1078bf2d9c7ba31a8466e334061dcd2f248001d68f79e52c000"
 [ $# -gt 0 ] || set -- $DEFAULT_IMAGES
 
-LOGDIR=$(mktemp -d "${TMPDIR:-/tmp}/cassini-check-distros.XXXXXX")
-OUTCOME_ROOT=${CASSINI_INSTALL_OUTCOME:-$LOGDIR/install-outcome}
-ALPINE_INSTALL_CTR="cassini-distro-install-alpine-edge-$$"
-ALPINE_INSTALLED_IMG="cassini-distro-installed:alpine-edge-$$"
+LOGDIR=$(mktemp -d "${TMPDIR:-/tmp}/zirmeto-check-distros.XXXXXX")
+OUTCOME_ROOT=${ZIRMETO_INSTALL_OUTCOME:-$LOGDIR/install-outcome}
+ALPINE_INSTALL_CTR="zirmeto-distro-install-alpine-edge-$$"
+ALPINE_INSTALLED_IMG="zirmeto-distro-installed:alpine-edge-$$"
 
 cleanup_alpine_stage() {
   "$CONTAINER_ENGINE" rm -f "$ALPINE_INSTALL_CTR" >/dev/null 2>&1 || true
@@ -55,7 +55,7 @@ sh build-aux/ci/alpine_edge_install.sh || {
   fi
   exit "$status"
 }
-touch /etc/cassini-deps-installed
+touch /etc/zirmeto-deps-installed
 '
 
 # Runs inside the container, as root, with the source tree at /in (read-only).
@@ -76,9 +76,9 @@ step "copy source"
 mkdir -p /build/src
 cp -a /in/. /build/src
 cd /build/src
-rm -rf _build* _install _flatpak dist obj-* .flatpak-builder debian/.debhelper debian/cassini-talk \
+rm -rf _build* _install _flatpak dist obj-* .flatpak-builder debian/.debhelper debian/zirmeto \
   .git .venv tests/recording/node_modules tests/recording/artifacts
-rm -rf src/cassini_talk/__pycache__ tests/__pycache__
+rm -rf src/zirmeto/__pycache__ tests/__pycache__
 
 # Only these two steps reach the network: package installs, retried.
 step "align container snapshot"
@@ -89,7 +89,7 @@ step "install-deps"
 # source gate never uses. Keep every declared runtime/build dependency, the
 # full suite and the strict plugin/startup smoke below. Other images retain
 # their existing package selection.
-if [ ! -f /etc/cassini-deps-installed ]; then
+if [ ! -f /etc/zirmeto-deps-installed ]; then
   if command -v dnf >/dev/null 2>&1; then
     retry sh build-aux/install-deps.sh --all --yes --required-only
   else
@@ -105,7 +105,7 @@ step "meson test"
 # differs between Meson releases): pytest-1 .. pytest-N, conformance, Validate.
 meson introspect /build/b --tests > /build/tests.json
 python3 build-aux/ci/check_meson_tests.py /build/tests.json
-if [ "${CASSINI_SKIP_PYTEST:-}" = 1 ]; then
+if [ "${ZIRMETO_SKIP_PYTEST:-}" = 1 ]; then
   meson test -C /build/b --print-errorlogs --no-suite pytest
 else
   meson test -C /build/b --num-processes=2 --print-errorlogs
@@ -113,12 +113,12 @@ fi
 
 step "meson install"
 DESTDIR=/build/dest meson install -C /build/b --quiet
-for f in usr/bin/cassini-talk usr/bin/cassini-browser-host usr/bin/cassini-browser-control-host \
-         usr/share/cassini-talk/browser-extension/manifest.json usr/share/cassini-talk/cassini-talk.gresource \
-         usr/share/applications/io.codemyriad.CassiniTalk.desktop \
-         usr/share/metainfo/io.codemyriad.CassiniTalk.metainfo.xml \
-         usr/share/glib-2.0/schemas/io.codemyriad.CassiniTalk.gschema.xml \
-         usr/share/cassini-talk/cassini_talk/main.py; do
+for f in usr/bin/zirmeto usr/bin/zirmeto-browser-host usr/bin/zirmeto-browser-control-host \
+         usr/share/zirmeto/browser-extension/manifest.json usr/share/zirmeto/zirmeto.gresource \
+         usr/share/applications/io.codemyriad.Zirmeto.desktop \
+         usr/share/metainfo/io.codemyriad.Zirmeto.metainfo.xml \
+         usr/share/glib-2.0/schemas/io.codemyriad.Zirmeto.gschema.xml \
+         usr/share/zirmeto/zirmeto/main.py; do
   [ -e "/build/dest/$f" ] || { echo "not installed: /$f"; exit 1; }
 done
 
@@ -132,17 +132,17 @@ meson install -C /build/b --quiet
 
 step "runtime smoke test"
 cd /
-PYTHONPATH=/build/dest/usr/share/cassini-talk python3 - <<"EOF"
+PYTHONPATH=/build/dest/usr/share/zirmeto python3 - <<"EOF"
 import sys
 assert sys.version_info >= (3, 11), "Python %s < 3.11" % sys.version.split()[0]
-from cassini_talk import portable, runtime, summary, transcript  # GTK-free
+from zirmeto import portable, runtime, summary, transcript  # GTK-free
 import gi
 for ns, v in [("Gtk", "4.0"), ("Gdk", "4.0"), ("Adw", "1"), ("Gst", "1.0"),
               ("Graphene", "1.0"), ("Pango", "1.0")]:
     gi.require_version(ns, v)
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Graphene, Gst, Gtk, Pango
 Gst.init(None)
-Gio.Resource.load("/build/dest/usr/share/cassini-talk/cassini-talk.gresource")
+Gio.Resource.load("/build/dest/usr/share/zirmeto/zirmeto.gresource")
 gtk = (Gtk.get_major_version(), Gtk.get_minor_version(), Gtk.get_micro_version())
 adw = (Adw.get_major_version(), Adw.get_minor_version(), Adw.get_micro_version())
 fmt = lambda v: ".".join(map(str, v))
@@ -212,7 +212,7 @@ for image in "$@"; do
     fi
     if [ "$stage_ok" = 1 ]; then
       logs=$(test_log_dir "distro-$(image_slug "$image")")
-      if container_run -e DEBIAN_FRONTEND=noninteractive -e CASSINI_SKIP_PYTEST="${CASSINI_SKIP_PYTEST:-}" -v "$PWD":/in:ro$Z \
+      if container_run -e DEBIAN_FRONTEND=noninteractive -e ZIRMETO_SKIP_PYTEST="${ZIRMETO_SKIP_PYTEST:-}" -v "$PWD":/in:ro$Z \
            ${logs:+-v "$logs:/logs:rw$Z"} "$run_image" sh -c "$INNER"; then
         echo 0 > "$log.status"
       else

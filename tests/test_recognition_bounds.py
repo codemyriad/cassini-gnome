@@ -6,7 +6,7 @@ import hashlib
 import pytest
 
 np = pytest.importorskip("numpy")
-from cassini_talk.speech_pipeline import recognise_segment  # noqa: E402
+from zirmeto.speech_pipeline import recognise_segment  # noqa: E402
 
 
 class OverrunModel:
@@ -38,7 +38,7 @@ class Detector:
 
 
 def spy_audio_end(monkeypatch):
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import speech_pipeline as pipeline
 
     supplied = []
     original = pipeline.recognise_segment
@@ -133,7 +133,7 @@ def test_a_tracks_last_word_ends_where_mac_ends_it_within_the_source_end():
     # the track's D55 placement, that bound never cuts a segment that ends at the track's last
     # sample shorter than Mac does: 0.99 ms is session sample 15.84, so the track starts at 16
     # (1 ms) and its 16000 samples end at 1001 ms, not at floor(0.99 + 1000).
-    from cassini_talk.speech_pipeline import _source_end
+    from zirmeto.speech_pipeline import _source_end
 
     class Late:
         def transcribe(self, samples, **_options):
@@ -157,7 +157,7 @@ def test_a_tracks_last_word_ends_where_mac_ends_it_within_the_source_end():
 
 
 def test_process_tracks_uses_the_clock_mapped_source_end(tmp_path, monkeypatch):
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import speech_pipeline as pipeline
 
     path = tmp_path / "track-clocked.wav"
     write_wav(path, 16000)
@@ -191,7 +191,7 @@ def test_process_tracks_uses_the_clock_mapped_source_end(tmp_path, monkeypatch):
 
 
 def run_nominal(monkeypatch, track):
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import speech_pipeline as pipeline
 
     monkeypatch.setattr(pipeline, "SpeechDetector", Detector)
     supplied = spy_audio_end(monkeypatch)
@@ -215,7 +215,7 @@ def test_nominal_wav_is_bounded_by_its_inspected_frames(tmp_path, monkeypatch):
 
 
 def test_nominal_opus_is_bounded_by_decoded_pcm_not_source_metadata(tmp_path, monkeypatch):
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import speech_pipeline as pipeline
 
     # One extra decoded Opus frame (20 ms) past the 1 s of source metadata;
     # publication also uses the decoded length.

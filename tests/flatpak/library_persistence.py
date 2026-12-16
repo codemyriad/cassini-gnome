@@ -12,7 +12,7 @@ from pathlib import Path
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("application")
 parser.add_argument("--output", type=Path, required=True)
-parser.add_argument("--modules", type=Path, default=Path("/app/share/cassini-talk"))
+parser.add_argument("--modules", type=Path, default=Path("/app/share/zirmeto"))
 parser.add_argument(
     "--grant-for-local-proof",
     action="store_true",
@@ -21,7 +21,7 @@ parser.add_argument(
 args = parser.parse_args()
 permissions = subprocess.check_output(["flatpak", "info", "--user", "--show-permissions", args.application], text=True)
 assert "filesystems=home" not in permissions and ";home" not in permissions
-scoped = "xdg-music/Cassini:create" in permissions
+scoped = "~/Music/Zirmeto:create" in permissions
 assert scoped or args.grant_for_local_proof, "The installed manifest must declare the scoped persistent Library"
 location = subprocess.check_output(
     ["flatpak", "info", "--user", "--show-location", args.application], text=True
@@ -31,8 +31,8 @@ assert repository != location
 inside = """import hashlib,json,sys
 from pathlib import Path
 sys.path.insert(0,sys.argv[1])
-from cassini_talk.library_location import primary
-from cassini_talk.recording_session import RecordingSession
+from zirmeto.library_location import primary
+from zirmeto.recording_session import RecordingSession
 expected=Path(sys.argv[2]);root=primary()
 exports=Path(sys.argv[4])
 assert root == expected,(root,expected)
@@ -49,13 +49,13 @@ manifest=json.loads((folder/"session.json").read_text())
 assert manifest["state"] == "completed"
 assert {t["kind"] for t in manifest["tracks"]} == {"microphone","system"}
 assert all(t["frames"] == 9600 for t in manifest["tracks"])
-from cassini_talk.exporting import export_meeting
-from cassini_talk.open_meeting import load_open_meeting
-from cassini_talk import portable
+from zirmeto.exporting import export_meeting
+from zirmeto.open_meeting import load_open_meeting
+from zirmeto import portable
 if sys.argv[3] == "write":
     meeting=load_open_meeting(folder/"session.json")
-    unsafe=Path.home()/"Documents/Cassini-temporary-export"
-    try: export_meeting(meeting,unsafe,"cassini")
+    unsafe=Path.home()/"Documents/Zirmeto-temporary-export"
+    try: export_meeting(meeting,unsafe,"zirmeto")
     except PermissionError: pass
     else: raise AssertionError("Export accepted Flatpak's temporary private home")
     assert not unsafe.exists()
@@ -64,7 +64,7 @@ if sys.argv[3] == "write":
     except ValueError: pass
     else: raise AssertionError("Markdown exported without a completed transcript")
     assert not list(exports.iterdir())
-    export_meeting(meeting,exports,"cassini")
+    export_meeting(meeting,exports,"zirmeto")
 files=sorted(exports.iterdir())
 assert {p.suffix for p in files} == {".opus"}
 opus=next(p for p in files if p.suffix == ".opus")
@@ -74,7 +74,7 @@ print(json.dumps({"library":str(root),"folder":str(folder.relative_to(root)),"sh
 results = []
 for mode in ("localized-music", "unconfigured-music", "disabled-music", "revoked-music"):
     # Keep HOME under home: Flatpak may bind /var/tmp, which masks this bug.
-    with tempfile.TemporaryDirectory(prefix="cassini-flatpak-persistence-", dir=Path.home()) as temporary:
+    with tempfile.TemporaryDirectory(prefix="zirmeto-flatpak-persistence-", dir=Path.home()) as temporary:
         private = Path(temporary)
         config, home, music, exports = (private / name for name in ("config", "home", "Musica", "Exports"))
         for directory in (config, home, music, exports):
@@ -90,7 +90,7 @@ for mode in ("localized-music", "unconfigured-music", "disabled-music", "revoked
             XDG_CACHE_HOME=str(private / "cache"),
             FLATPAK_USER_DIR=repository,
         )
-        env.pop("CASSINI_LIBRARY_DIR", None)
+        env.pop("ZIRMETO_LIBRARY_DIR", None)
         command = [
             "flatpak",
             "run",
@@ -108,15 +108,15 @@ for mode in ("localized-music", "unconfigured-music", "disabled-music", "revoked
         # selected. The native FileDialog/portal call is covered by the GUI test.
         command.append(f"--filesystem={exports}:create")
         if args.grant_for_local_proof:
-            command.append("--filesystem=xdg-music/Cassini:create")
+            command.append("--filesystem=~/Music/Zirmeto:create")
         if mode == "revoked-music":
-            command.append("--nofilesystem=xdg-music/Cassini")
-        if args.modules != Path("/app/share/cassini-talk"):
+            command.append("--nofilesystem=~/Music/Zirmeto")
+        if args.modules != Path("/app/share/zirmeto"):
             command.append(f"--filesystem={args.modules.resolve()}:ro")
         expected = (
-            music / "Cassini"
-            if mode == "localized-music"
-            else home / ".var/app" / args.application / "data/cassini/Library"
+            home / "Music/Zirmeto"
+            if mode != "revoked-music"
+            else home / ".var/app" / args.application / "data/zirmeto/Library"
         )
         command += [args.application, "-I", "-c", inside, str(args.modules), str(expected)]
         reports = [
@@ -145,7 +145,7 @@ for mode in ("localized-music", "unconfigured-music", "disabled-music", "revoked
         )
 result = dict(
     installedManifestScope=scoped,
-    installedApplicationModules=args.modules == Path("/app/share/cassini-talk"),
+    installedApplicationModules=args.modules == Path("/app/share/zirmeto"),
     developmentGrant=args.grant_for_local_proof,
     cases=results,
 )

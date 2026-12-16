@@ -1,6 +1,6 @@
 # Parakeet Ultra engine (D16)
 
-The optional Linux glibc x86_64 engine uses the pinned Cassini sherpa C API in a
+The optional Linux glibc x86_64 engine uses the pinned Zirmeto sherpa C API in a
 fresh speech child for each job. GTK never loads sherpa. Whistle stays bundled
 and remains the default. Both engines use the same FIR, Silero model and
 SpeechGate segmentation; Parakeet starts ETA estimation at 0.3 times audio time.
@@ -12,13 +12,13 @@ D21 hands the sherpa additions in the package recipes to the GNOME agent.
 Debian, RPM, Arch and Flatpak enable this engine with the same pinned inputs:
 
 1. Fetch build inputs with `build-aux/sherpa-cache.sh`; set
-   `CASSINI_SHERPA_CACHE` to the retained build cache. This fetches **only**
+   `ZIRMETO_SHERPA_CACHE` to the retained build cache. This fetches **only**
    `libsherpa-onnx-c-api.so` and `libonnxruntime.so`, checking D16's hashes and
    the pinned fork's `CASSINI-SHA256SUMS`. It never fetches speech weights.
 2. Configure Meson with `-Dwhistle=enabled -Dsherpa=enabled` and absolute
    `-Dsherpa_cache=...` / `-Dwhistle_cache=...` cache directories. Configuration
    and installation are offline. The feature defaults to disabled.
-3. Include the private `${libdir}/cassini-talk/sherpa/` tree. Keep both
+3. Include the private `${libdir}/zirmeto/sherpa/` tree. Keep both
    libraries byte for byte: **do not strip** them. Do not package the C++ wrapper.
    Include its manifest, pins, NOTICE and Apache-2.0 / MIT licence files.
 4. Keep the existing private Python ONNX Runtime 1.31 wheel for Silero. The

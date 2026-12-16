@@ -24,10 +24,10 @@ except ValueError:
 
 from library_v2_support import simple_session
 
-from cassini_talk.library import LibraryScanner
-from cassini_talk.library_v2 import finalize, journal
-from cassini_talk.library_v2 import trash as storage
-from cassini_talk.meeting_trash import trash_meeting
+from zirmeto.library import LibraryScanner
+from zirmeto.library_v2 import finalize, journal
+from zirmeto.library_v2 import trash as storage
+from zirmeto.meeting_trash import trash_meeting
 
 
 class Crash(BaseException):
@@ -38,7 +38,7 @@ class Crash(BaseException):
 def managed(tmp_path, monkeypatch):
     root = tmp_path / "Library"
     root.mkdir()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     sid, directory = simple_session(root, 0.1)
     result = finalize.finalize(root, sid)

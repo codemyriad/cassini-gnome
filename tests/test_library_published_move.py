@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # ruff: noqa: E402 - fixture dependencies precede encoder imports.
-"""D15 moves the root Cassini file together with its optional working session."""
+"""D15 moves the root Zirmeto file together with its optional working session."""
 
 import shutil
 
@@ -16,15 +16,15 @@ except ValueError:
 from durable import DURABLE_BOUND, durable
 from library_v2_support import simple_session
 
-from cassini_talk import library_location as location
-from cassini_talk.library import LibraryCollectionScanner
-from cassini_talk.library_v2 import finalize
+from zirmeto import library_location as location
+from zirmeto.library import LibraryCollectionScanner
+from zirmeto.library_v2 import finalize
 
 
 def _setup(tmp_path, monkeypatch):
     old, new = tmp_path / "old", tmp_path / "new"
     old.mkdir()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(old))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(old))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     sid, directory = simple_session(old, 0.1)
     return old, new, sid, directory
@@ -65,9 +65,9 @@ def _crash_move(root, config, point, ready):
     import os
     import signal
 
-    from cassini_talk import library_move_pair
+    from zirmeto import library_move_pair
 
-    os.environ["CASSINI_LIBRARY_DIR"] = str(root)
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(root)
     os.environ["XDG_CONFIG_HOME"] = str(config)
 
     def checkpoint(name):
@@ -129,8 +129,8 @@ def test_sigkill_replays_each_paired_move_boundary_without_duplicate_rows(tmp_pa
 
 @pytest.mark.parametrize("interruption", ["file-published", "published"])
 def test_recovery_keeps_a_newer_destination_edit_and_rename(tmp_path, monkeypatch, interruption):
-    from cassini_talk import library_move_pair
-    from cassini_talk.meeting_store import read_metadata, update_metadata
+    from zirmeto import library_move_pair
+    from zirmeto.meeting_store import read_metadata, update_metadata
 
     class Interrupted(BaseException):
         pass
@@ -150,7 +150,7 @@ def test_recovery_keeps_a_newer_destination_edit_and_rename(tmp_path, monkeypatc
     if interruption == "published":
         assert location.owned_directory(directory) == target
     update_metadata(target, title="Edited at the destination", titleSource="user")
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     (edited,) = LibraryScanner(new).scan().meetings
     edited_bytes = edited.audio_file.read_bytes()
@@ -166,9 +166,9 @@ def test_editor_queued_on_old_library_lock_follows_the_completed_pair(tmp_path, 
     import threading
     from concurrent.futures import ThreadPoolExecutor
 
-    from cassini_talk import library_move_pair
-    from cassini_talk.library_v2 import journal
-    from cassini_talk.meeting_store import update_metadata
+    from zirmeto import library_move_pair
+    from zirmeto.library_v2 import journal
+    from zirmeto.meeting_store import update_metadata
 
     old, new, sid, directory = _setup(tmp_path, monkeypatch)
     finalize.finalize(old, sid)
@@ -211,9 +211,9 @@ def test_copy_is_outside_both_library_locks_and_a_changed_source_retries(tmp_pat
     import threading
     from concurrent.futures import ThreadPoolExecutor
 
-    from cassini_talk import library_move_pair
-    from cassini_talk.library_v2 import journal
-    from cassini_talk.meeting_store import update_metadata
+    from zirmeto import library_move_pair
+    from zirmeto.library_v2 import journal
+    from zirmeto.meeting_store import update_metadata
 
     old, new, sid, directory = _setup(tmp_path, monkeypatch)
     finalize.finalize(old, sid)
@@ -252,8 +252,8 @@ def test_copy_is_outside_both_library_locks_and_a_changed_source_retries(tmp_pat
 def test_unpublished_stage_is_discarded_and_originals_survive(tmp_path, monkeypatch, failure):
     import threading
 
-    from cassini_talk import library_move_pair
-    from cassini_talk.meeting_store import update_metadata
+    from zirmeto import library_move_pair
+    from zirmeto.meeting_store import update_metadata
 
     old, new, sid, directory = _setup(tmp_path, monkeypatch)
     result = finalize.finalize(old, sid)
@@ -298,7 +298,7 @@ def test_unpublished_stage_is_discarded_and_originals_survive(tmp_path, monkeypa
 def test_cross_filesystem_copy_verifies_bytes_and_same_filesystem_links_closed_audio(tmp_path, monkeypatch):
     import errno
 
-    from cassini_talk import library_move_pair
+    from zirmeto import library_move_pair
 
     old, new, sid, directory = _setup(tmp_path, monkeypatch)
     result = finalize.finalize(old, sid)
@@ -320,9 +320,9 @@ def test_old_path_editor_queued_across_published_move_crash_uses_destination(tmp
     import threading
     from concurrent.futures import ThreadPoolExecutor
 
-    from cassini_talk import library_move_pair
-    from cassini_talk.library_v2 import journal
-    from cassini_talk.meeting_store import read_metadata, update_metadata
+    from zirmeto import library_move_pair
+    from zirmeto.library_v2 import journal
+    from zirmeto.meeting_store import read_metadata, update_metadata
 
     class Interrupted(BaseException):
         pass

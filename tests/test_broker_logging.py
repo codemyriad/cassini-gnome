@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import broker_logging
+from zirmeto import broker_logging
 
 BOUND = 10
 
@@ -39,7 +39,7 @@ def test_startup_failure_is_retained_without_journald(tmp_path, monkeypatch):
         [sys.executable, "-c", "raise RuntimeError('Generated startup failure')"], env=environment(tmp_path)
     )
     assert process.wait(BOUND) == 1
-    path = tmp_path / "state/cassini/browser-service.log"
+    path = tmp_path / "state/zirmeto/browser-service.log"
     assert "Generated startup failure" in path.read_text()
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
@@ -49,26 +49,26 @@ def test_fallback_rotates_raw_stderr_and_keeps_the_final_diagnostic(tmp_path, mo
     code = "import os;[os.write(2,b'Generated diagnostic '+b'x'*4000+b'\\n') for _ in range(2200)];os.write(2,b'FINAL diagnostic\\n')"
     process = broker_logging.launch([sys.executable, "-c", code], env=environment(tmp_path))
     assert process.wait(BOUND) == 0
-    directory = tmp_path / "state/cassini"
+    directory = tmp_path / "state/zirmeto"
     paths = [directory / name for name in ("browser-service.log", "browser-service.log.1", "browser-service.log.2")]
     assert sorted(p.name for p in directory.iterdir()) == sorted([p.name for p in paths] + ["browser-service.log.lock"])
     assert stat.S_IMODE((directory / "browser-service.log.lock").stat().st_mode) == 0o600
     assert len(paths) == 3
     assert sum(path.stat().st_size for path in paths) <= (broker_logging.MAX_BYTES + 8192) * 3
     assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in paths)
-    assert "FINAL diagnostic" in (tmp_path / "state/cassini/browser-service.log").read_text()
+    assert "FINAL diagnostic" in (tmp_path / "state/zirmeto/browser-service.log").read_text()
 
 
 def test_real_broker_warning_reaches_the_persistent_fallback_sink(tmp_path, monkeypatch):
     from test_broker_identity import close_broker
 
-    from cassini_talk import browser_service
+    from zirmeto import browser_service
 
     env = environment(tmp_path)
     for name in ("HOME", "XDG_STATE_HOME"):
         monkeypatch.setenv(name, env[name])
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path / "Library"))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path / "Library"))
     monkeypatch.setattr(broker_logging, "journal_stream", lambda: None)
     launched, launch = [], broker_logging.launch
 
@@ -89,7 +89,7 @@ def test_real_broker_warning_reaches_the_persistent_fallback_sink(tmp_path, monk
         close_broker(path)
         for process in launched:
             assert process.wait(BOUND) == 0
-    diagnostic = (tmp_path / "state/cassini/browser-service.log").read_text()
+    diagnostic = (tmp_path / "state/zirmeto/browser-service.log").read_text()
     assert "Browser service started:" in diagnostic
     assert "Browser companion speaks control version 2" in diagnostic
 
@@ -198,13 +198,13 @@ def test_fifo_at_log_path_cannot_block_the_launcher(tmp_path):
 def test_collector_forwards_shutdown_and_real_broker_removes_its_socket(tmp_path, monkeypatch, number):
     from test_broker_identity import close_broker
 
-    from cassini_talk import browser_service
+    from zirmeto import browser_service
 
     env = environment(tmp_path)
     for name in ("HOME", "XDG_STATE_HOME"):
         monkeypatch.setenv(name, env[name])
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path / "Library"))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path / "Library"))
     monkeypatch.setattr(broker_logging, "journal_stream", lambda: None)
     launched, launch = [], broker_logging.launch
 
@@ -247,7 +247,7 @@ def test_fallback_collects_stderr_after_its_gui_launcher_has_exited(tmp_path):
         "import os\nos.write(2,b'Generated diagnostic AFTER GUI exit\\n')\n"
     )
     launcher = (
-        "import os,sys\nfrom cassini_talk import broker_logging\n"
+        "import os,sys\nfrom zirmeto import broker_logging\n"
         "broker_logging.journal_stream=lambda:None\n"
         f"print(broker_logging.launch([sys.executable,'-c',{child!r}],env=dict(os.environ)).pid)\n"
     )
@@ -262,7 +262,7 @@ def test_fallback_collects_stderr_after_its_gui_launcher_has_exited(tmp_path):
         # Only after the simulated GUI exits do we release the child's stderr.
         os.write(go_fd, b"G")
         assert select.select([pid_fd], [], [], BOUND)[0], "collector did not drain and exit"
-        path = tmp_path / "state/cassini/browser-service.log"
+        path = tmp_path / "state/zirmeto/browser-service.log"
         assert "Generated diagnostic AFTER GUI exit" in path.read_text()
     finally:
         os.close(ready_fd)
@@ -302,4 +302,4 @@ def test_pytest_defaults_keep_broker_state_private_and_never_probe_the_journal(t
         [sys.executable, "-c", "import os;os.write(2,b'Private pytest diagnostic\\n')"], env=env
     )
     assert process.wait(BOUND) == 0
-    assert "Private pytest diagnostic" in (tmp_path / "state/cassini/browser-service.log").read_text()
+    assert "Private pytest diagnostic" in (tmp_path / "state/zirmeto/browser-service.log").read_text()

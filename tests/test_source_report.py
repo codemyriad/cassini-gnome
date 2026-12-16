@@ -7,7 +7,7 @@ from fractions import Fraction
 
 import pytest
 
-from cassini_talk.source_report import sources
+from zirmeto.source_report import sources
 
 
 def session():
@@ -88,9 +88,9 @@ def test_portable_record_has_the_same_facts_after_cache_deletion(tmp_path):
         pytest.skip("Real publication requires GStreamer")
     from test_capture_report import captured
 
-    from cassini_talk.capture_details import read_details
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.library_publication import publish_stopped
+    from zirmeto.capture_details import read_details
+    from zirmeto.library import LibraryScanner
+    from zirmeto.library_publication import publish_stopped
 
     root = tmp_path / "Library"
     capture = captured(root)
@@ -121,11 +121,11 @@ def test_unselected_source_stays_neutral_through_actual_publication_and_cache_de
         pytest.skip("Real publication requires GStreamer")
     from test_capture_record import declare, pcm
 
-    from cassini_talk.capture_details import read_details
-    from cassini_talk.capture_sources import BrowserStreams
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.library_publication import capture_parent, publish_stopped
-    from cassini_talk.recording_session import BrowserHost
+    from zirmeto.capture_details import read_details
+    from zirmeto.capture_sources import BrowserStreams
+    from zirmeto.library import LibraryScanner
+    from zirmeto.library_publication import capture_parent, publish_stopped
+    from zirmeto.recording_session import BrowserHost
 
     root = tmp_path / "Library"
     host = BrowserHost(capture_parent(root))
@@ -173,7 +173,7 @@ def test_d52_catalog_entries_are_the_exact_approved_six_language_objects():
     import json
     from pathlib import Path
 
-    from cassini_talk import strings
+    from zirmeto import strings
 
     shared = Path(__file__).parent / "ux" / "d52" / "strings.json"
     assert (
@@ -182,7 +182,7 @@ def test_d52_catalog_entries_are_the_exact_approved_six_language_objects():
     )
     catalog = json.loads(Path(strings.__file__).with_name("strings.json").read_bytes())
     actual = {entry["id"]: entry for entry in catalog["entries"]}
-    approved = json.loads(shared.read_bytes())
+    approved = json.loads(shared.read_text().replace("Cassini talk", "Zirmeto").replace("Cassini", "Zirmeto"))
     assert len(approved) == 11
     for entry in approved:
         assert actual[entry["id"]] == entry
@@ -201,9 +201,9 @@ def test_source_rows_and_copy_text_survive_publication_and_cache_deletion(tmp_pa
         pytest.skip("Real publication requires GStreamer")
     from test_capture_report import captured
 
-    from cassini_talk.capture_details import read_details
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.library_publication import publish_stopped
+    from zirmeto.capture_details import read_details
+    from zirmeto.library import LibraryScanner
+    from zirmeto.library_publication import publish_stopped
 
     root = tmp_path / "Library"
     capture = captured(root)
@@ -219,11 +219,11 @@ def test_source_rows_and_copy_text_survive_publication_and_cache_deletion(tmp_pa
 
 @pytest.mark.parametrize("selected", [False, True])
 def test_real_host_source_failure_without_a_wav_reaches_live_worker_and_details(tmp_path, selected):
-    from cassini_talk.capture_details import read_details
-    from cassini_talk.capture_sources import BrowserStreams
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.recording_details import recording_observation
-    from cassini_talk.recording_session import BrowserHost
+    from zirmeto.capture_details import read_details
+    from zirmeto.capture_sources import BrowserStreams
+    from zirmeto.library import LibraryScanner
+    from zirmeto.recording_details import recording_observation
+    from zirmeto.recording_session import BrowserHost
 
     host = BrowserHost(tmp_path)
     host.handle(dict(type="start", features=["source-outcomes-v1"], captureId="live-report"))
@@ -253,9 +253,9 @@ def test_isolated_native_writer_failure_warns_while_healthy_browser_audio_contin
 
     from test_capture_record import declare, pcm
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.recording_details import recording_observation
-    from cassini_talk.recording_session import BrowserHost
+    from zirmeto.library import LibraryScanner
+    from zirmeto.recording_details import recording_observation
+    from zirmeto.recording_session import BrowserHost
 
     host = BrowserHost(tmp_path)
     host.handle(dict(type="start", features=["source-outcomes-v1"], captureId="native-failure"))
@@ -281,7 +281,7 @@ def test_isolated_native_writer_failure_warns_while_healthy_browser_audio_contin
 
 
 # D58.4 (Mac QA L1): Details durations are never rounded down to whole minutes.
-# The rule is Mac's detailsDuration (cassini-mac #150): talkTime of the floored
+# The rule is Mac's detailsDuration (zirmeto-mac #150): talkTime of the floored
 # seconds, with a positive amount under one second shown as 1 s, never 0 s.
 DETAILS_DURATIONS = (
     (0, "0 s"),
@@ -306,8 +306,8 @@ DETAILS_DURATIONS = (
 
 @pytest.mark.parametrize("ms, shown", DETAILS_DURATIONS, ids=lambda value: str(value))
 def test_details_durations_are_whole_seconds_under_a_minute_and_never_zero_when_positive(ms, shown):
-    from cassini_talk.i18n import using_language
-    from cassini_talk.ux_formats import details_duration
+    from zirmeto.i18n import using_language
+    from zirmeto.ux_formats import details_duration
 
     with using_language("en"):
         assert details_duration(float(ms) if isinstance(ms, Fraction) else ms) == shown
@@ -315,7 +315,7 @@ def test_details_durations_are_whole_seconds_under_a_minute_and_never_zero_when_
 
 @pytest.mark.parametrize("ms", (float("nan"), float("inf"), -1, None, "1000"))
 def test_details_duration_refuses_what_talk_time_refuses(ms):
-    from cassini_talk.ux_formats import details_duration
+    from zirmeto.ux_formats import details_duration
 
     with pytest.raises(ValueError):
         details_duration(ms)
@@ -338,8 +338,8 @@ def one_source(outcome, ms, tracks=None, **row):
 
 @pytest.mark.parametrize("ms", (1, 400, 500, 999, 999.9))
 def test_a_saved_low_audio_source_under_a_second_says_so_in_words(ms):
-    from cassini_talk.capture_details import audio_lines
-    from cassini_talk.i18n import using_language
+    from zirmeto.capture_details import audio_lines
+    from zirmeto.i18n import using_language
 
     with using_language("en"):
         (row,) = sources(one_source("lowAudio", ms), {}, live=False)
@@ -373,8 +373,8 @@ def test_a_saved_low_audio_source_under_a_second_says_so_in_words(ms):
     ),
 )
 def test_saved_source_lines_show_details_durations(outcome, ms, shown):
-    from cassini_talk.capture_details import audio_lines
-    from cassini_talk.i18n import using_language
+    from zirmeto.capture_details import audio_lines
+    from zirmeto.i18n import using_language
 
     with using_language("en"):
         (row,) = sources(one_source(outcome, ms), {}, live=False)
@@ -399,7 +399,7 @@ def test_a_low_audio_source_that_was_not_selected_keeps_the_neutral_line():
     ),
 )
 def test_the_line_id_names_the_line_shown(outcome, final, line_id, shown):
-    from cassini_talk.i18n import using_language
+    from zirmeto.i18n import using_language
 
     with using_language("en"):
         (row,) = sources(one_source(outcome, 2000), {}, live=not final)
@@ -417,7 +417,7 @@ def test_the_line_id_names_the_line_shown(outcome, final, line_id, shown):
     ),
 )
 def test_gap_and_dropped_lines_are_never_zero_or_whole_minutes(gap, dropped, shown):
-    from cassini_talk.i18n import using_language
+    from zirmeto.i18n import using_language
 
     track = dict(id="t", frames=48000 * 120, sampleRate=48000, gapFrames=gap, droppedFrames=dropped)
     with using_language("en"):
@@ -430,8 +430,8 @@ def test_under_second_line_is_the_shared_catalog_text_in_every_language(lang):
     import json
     from pathlib import Path
 
-    from cassini_talk import strings
-    from cassini_talk.i18n import using_language
+    from zirmeto import strings
+    from zirmeto.i18n import using_language
 
     catalog = json.loads(Path(strings.__file__).with_name("strings.json").read_bytes())
     (entry,) = [e for e in catalog["entries"] if e["id"] == "details.sources.lowAudio.underSecond"]

@@ -532,7 +532,7 @@ async function captureOnce({ stream, id, label, labelSource, kind, origin, workl
       await wait(remotePlayback.play(), "A participant’s audio did not start. Record the whole tab instead.").catch(classified("audioBlocked"));
     }
     source = context.createMediaStreamSource(stream);
-    node = new AudioWorkletNode(context, "cassini-pcm", {
+    node = new AudioWorkletNode(context, "zirmeto-pcm", {
       channelCount: channels, channelCountMode: "explicit", outputChannelCount: [channels],
       processorOptions: { channels }
     });

@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk.broker_lifecycle import BrokerIncompatible
-from cassini_talk.browser_connection import BrowserConnection, state_text
-from cassini_talk.strings import text
+from zirmeto.broker_lifecycle import BrokerIncompatible
+from zirmeto.browser_connection import BrowserConnection, state_text
+from zirmeto.strings import text
 
 
 def controller(changes):
@@ -33,7 +33,7 @@ def test_an_incompatible_service_is_broker_stale_until_a_compatible_one_answers(
 
 
 def test_a_setup_failure_keeps_its_retry_over_broker_stale():
-    from cassini_talk.companion import SetupError
+    from zirmeto.companion import SetupError
 
     connection = controller([])
     connection.mark_broker_stale()
@@ -45,7 +45,7 @@ def run_watch(monkeypatch, outcomes):
     """Drive BrowserWatch's real reconnect loop through `outcomes`: an exception
     is a failed link, anything else one that a compatible service accepted."""
     pytest.importorskip("gi")
-    from cassini_talk import browser_watch
+    from zirmeto import browser_watch
 
     instance = object.__new__(browser_watch.BrowserWatch)
     remaining = list(outcomes)
@@ -78,7 +78,7 @@ def test_watch_logs_a_missing_refused_or_incompatible_service_once_per_change(mo
         None,
         FileNotFoundError("gone"),
     ]
-    with caplog.at_level(logging.DEBUG, logger="cassini_talk.browser_watch"):
+    with caplog.at_level(logging.DEBUG, logger="zirmeto.browser_watch"):
         browser_watch, instance = run_watch(monkeypatch, outcomes)
     logged = [r for r in caplog.records if r.name == browser_watch.LOG.name and r.levelno > logging.DEBUG]
     assert len(logged) == 5, [r.getMessage() for r in logged]

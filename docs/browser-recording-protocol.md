@@ -3,6 +3,12 @@
 The canonical contract, schemas, shared extension and conformance vectors are
 vendored under [browser-protocol](../browser-protocol/README.md). Its exact Git
 revision is recorded in [PINNED_COMMIT](../browser-protocol/PINNED_COMMIT).
+GNOME packages version 0.2.50 with a D124 identity overlay. The original
+tree proof and the overlay digests are both verified by make lint. Remove
+the overlay when the shared D-1321 extension lands. Keep all four native
+registrations until the previous extension retires. Run the extension suite with
+`ZIRMETO_TEST_NATIVE_HOST_FIXTURE=$PWD/browser-protocol/tests/browser_host_fixture.py node --test browser-extension/tests/*.test.cjs`.
+
 The current pin, `4ac1eece`, ships companion 0.2.49: a remote receiver is captured only after fresh inbound
 audio packets prove it (`packetProof`, 0.2.49, #136, D-1452) and Start/Stop waits are bounded (0.2.48, #134,
 D-1440). 0.2.47 (#130) can start the popup's whole-tab recording as an independent service capture for an app that
@@ -21,19 +27,19 @@ Before it, `a29b6d5f` shipped companion 0.2.43: an open popup mirrors finalized 
 interrupted receivers drop the receive hold and counter continuity (0.2.42, #121, D-1279), and Google Meet calls
 whose microphone goes through a worker plus Teams calls through remote silence are detected (0.2.41, #120, D-1278).
 Before it, `37914d50` shipped companion 0.2.40 unchanged; on top of `f0927dc6` it only synced the vendored
-cassini-ux strings to `fa9713c` (#119, D-1266), made the 4-person Talk gate wait for all three receiving peers
+zirmeto-ux strings to `fa9713c` (#119, D-1266), made the 4-person Talk gate wait for all three receiving peers
 (#117, D-1246) and moved upstream CI to Node 24 actions (#118). Since `f0927dc6`, extension hooks stay out of security-challenge
 (Turnstile, reCAPTCHA) frames (#116, D-1217), lost meeting frames recover without a reload after an app Stop
 (0.2.39, #115), popups are notified immediately when record requests
 settle or expire (#113), the popup reports an active call whether or not the
-Cassini desktop app is connected (#109, D-1153), lists Talk participants before recording starts, asks
+Zirmeto desktop app is connected (#109, D-1153), lists Talk participants before recording starts, asks
 for a reload when a tab's relay arrived after the page and reconnects on open (#108), offers an explicit
-whole-tab fallback with connection details, and uses the reviewed cassini-ux translations (#107, D-1075).
-On top of `a5eee34` (companion 0.2.31), it keeps the cassini.talk Saturn mark and the
-cassini-ux brand tokens, with the `companion.privacy` footer (D-976). On top of `39f3d9b` (companion 0.2.30), it keeps
+whole-tab fallback with connection details, and uses the reviewed zirmeto-ux translations (#107, D-1075).
+On top of `a5eee34` (companion 0.2.31), it keeps the zirmeto.talk Saturn mark and the
+zirmeto-ux brand tokens, with the `companion.privacy` footer (D-976). On top of `39f3d9b` (companion 0.2.30), it keeps
 popup-initiated Start and Stop (`popup-record-v1`,
 D-983) routed through the connected app's own manual `start`/`stop` commands (this app does not opt in with
-`recordRequests` yet, so the popup's Start stays disabled with its "this Cassini version" reason), plus Nextcloud Talk
+`recordRequests` yet, so the popup's Start stays disabled with its "this Zirmeto version" reason), plus Nextcloud Talk
 live-room verification when a joined room predates the speaker's audio PC (`0.2.29`, D-982). On top of
 `572397f` (companion 0.2.28), it keeps microphone lineage through WebAudio and
 `MediaStream.clone()`, so automatic recording starts on Microsoft Teams and other sites that
@@ -137,7 +143,7 @@ app's control pings (0.2.9), adds the result codes (0.2.10), the resume `request
 the D61 track fields (0.2.12), real-time capture contexts (D68.1, 0.2.13) and the render-stall
 re-anchor (D61.1, 0.2.14) and steady-drift handling (D61.1, 0.2.15); see
 [call-lifecycle.md](call-lifecycle.md). Conformance
-runs give every case a private CASSINI_LIBRARY_DIR, which
+runs give every case a private ZIRMETO_LIBRARY_DIR, which
 tests/conformance_host.py requires.
 
 Selecting a browser category permanently includes already discovered sources,

@@ -9,10 +9,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT = Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_suffix(".json")
+OUTPUT = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_suffix(".json")
 
 
 def child():
@@ -28,22 +28,20 @@ def child():
     from gi.repository import Gio, GLib, Gst
 
     sys.path.insert(0, str(ROOT / "src"))
-    Gio.resources_register(
-        Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource"))
-    )
+    Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
     from dispatch_wait import drain_app_workers
     from progress_wait import until_context_progress
 
-    from cassini_talk.folder_player import FolderPlayer
-    from cassini_talk.library_window import LibraryWindow
-    from cassini_talk.main import CassiniApplication
-    from cassini_talk.player import Player
+    from zirmeto.folder_player import FolderPlayer
+    from zirmeto.library_window import LibraryWindow
+    from zirmeto.main import ZirmetoApplication
+    from zirmeto.player import Player
 
     sys.path.insert(0, str(ROOT / "tests"))
     from published_listening_support import published_opus
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.strings import text
+    from zirmeto.library import LibraryScanner
+    from zirmeto.strings import text
 
     events = []
     search_pages = []
@@ -76,16 +74,14 @@ def child():
         subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(tmp / "fixtures")], check=True)
         schemas = tmp / "schemas"
         schemas.mkdir()
-        shutil.copyfile(
-            ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-        )
+        shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
         subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
         os.environ.update(
             GSETTINGS_SCHEMA_DIR=str(schemas),
-            CASSINI_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
-            CASSINI_SCREENSHOT_NOW="1793107080000",
+            ZIRMETO_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
+            ZIRMETO_SCREENSHOT_NOW="1793107080000",
         )
-        os.environ.pop("CASSINI_SCREENSHOT_ACTIVITY", None)
+        os.environ.pop("ZIRMETO_SCREENSHOT_ACTIVITY", None)
         original_connect = LibraryWindow._connect_player
 
         def connect(window):
@@ -98,8 +94,8 @@ def child():
             original_connect(window)
 
         LibraryWindow._connect_player = connect
-        GLib.set_prgname("cassini-accessible-buttons-test")
-        app = CassiniApplication("com.gocassini.AccessibleButtonsTest", "test", "development")
+        GLib.set_prgname("zirmeto-accessible-buttons-test")
+        app = ZirmetoApplication("com.gozirmeto.AccessibleButtonsTest", "test", "development")
         app.transcription_enabled = False
         app.register(None)
         app.activate()
@@ -113,7 +109,7 @@ def child():
             temporary = OUTPUT.with_suffix(".tmp")
             temporary.write_text(json.dumps(dict(events=events)))
             temporary.replace(OUTPUT)
-            os.write(int(os.environ["CASSINI_TEST_EVENTS_FD"]), b"event\n")
+            os.write(int(os.environ["ZIRMETO_TEST_EVENTS_FD"]), b"event\n")
 
         live = replace(
             next(m for m in window.snapshot.meetings if m.title.startswith("Weekly sync")), lifecycle="recording"
@@ -242,7 +238,7 @@ def parent():
     from gi.repository import Atspi, GLib
 
     sys.path.insert(0, str(ROOT / "src"))
-    from cassini_talk.strings import plural, text
+    from zirmeto.strings import plural, text
 
     Atspi.set_timeout(1000, 1000)
 
@@ -365,7 +361,7 @@ def parent():
             stdout=log,
             stderr=log,
             pass_fds=(child_event_fd,),
-            env=dict(os.environ, CASSINI_TEST_EVENTS_FD=str(child_event_fd)),
+            env=dict(os.environ, ZIRMETO_TEST_EVENTS_FD=str(child_event_fd)),
         )
         os.close(child_event_fd)
         try:

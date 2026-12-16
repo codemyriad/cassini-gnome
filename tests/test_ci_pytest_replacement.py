@@ -25,7 +25,7 @@ FILES = (
     ".github/workflows/packages.yml",
     "debian/control",
     "debian/rules",
-    "build-aux/rpm/cassini-talk.spec",
+    "build-aux/rpm/zirmeto.spec",
     "build-aux/arch/PKGBUILD",
     "build-aux/deb/build.sh",
     "build-aux/rpm/build.sh",
@@ -66,16 +66,16 @@ CALLER_LEGS = {
 RULES_CHECK = [
     "override_dh_auto_test:",
     "ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))",
-    "\tCASSINI_TEST_REQUIRE_GTK=1 meson test -C obj-$(DEB_HOST_GNU_TYPE) --num-processes=2 --print-errorlogs",
+    "\tZIRMETO_TEST_REQUIRE_GTK=1 meson test -C obj-$(DEB_HOST_GNU_TYPE) --num-processes=2 --print-errorlogs",
     "endif",
 ]
-SPEC_CHECK = ["export CASSINI_TEST_REQUIRE_GTK=1", "%meson_test --num-processes=2"]
-ARCH_CHECK = ["check() {", "CASSINI_TEST_REQUIRE_GTK=1 meson test -C build --num-processes=2 --print-errorlogs", "}"]
+SPEC_CHECK = ["export ZIRMETO_TEST_REQUIRE_GTK=1", "%meson_test --num-processes=2"]
+ARCH_CHECK = ["check() {", "ZIRMETO_TEST_REQUIRE_GTK=1 meson test -C build --num-processes=2 --print-errorlogs", "}"]
 CHECK_STEP = """
       - name: Require the whole pytest suite to have run and passed
         id: pytest
         run: |
-          python3 build-aux/ci/check_pytest_ran.py "$CASSINI_TEST_LOGS" --export "$RUNNER_TEMP/pytest" \\
+          python3 build-aux/ci/check_pytest_ran.py "$ZIRMETO_TEST_LOGS" --export "$RUNNER_TEMP/pytest" \\
             --github-output "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
@@ -85,7 +85,7 @@ CHECK_STEP = """
 """
 SKIP_ENV = """
     env:
-      CASSINI_SKIP_PYTEST: ${{ matrix.pytest-in && '1' || '' }}
+      ZIRMETO_SKIP_PYTEST: ${{ matrix.pytest-in && '1' || '' }}
     steps:
 """
 SOURCE_STEP = """
@@ -100,8 +100,8 @@ SOURCE_STEP = """
         id: pytest
         run: |
           . build-aux/container.sh
-          python3 build-aux/ci/check_pytest_ran.py --source "$CASSINI_TEST_LOGS" \\
-            --install-outcome "$CASSINI_INSTALL_OUTCOME" --slug "$(image_slug "${{ matrix.image }}")" \\
+          python3 build-aux/ci/check_pytest_ran.py --source "$ZIRMETO_TEST_LOGS" \\
+            --install-outcome "$ZIRMETO_INSTALL_OUTCOME" --slug "$(image_slug "${{ matrix.image }}")" \\
             --export "$RUNNER_TEMP/pytest" --github-output "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
@@ -186,7 +186,7 @@ NOCHECK_CONTAINER = {
     ),
     "rpm": (
         "  set --\n"
-        '  [ ! -d /logs ] || set -- --define "cassini_test_logs /logs"\n'
+        '  [ ! -d /logs ] || set -- --define "zirmeto_test_logs /logs"\n'
         '  [ "$NOCHECK" != 1 ] || set -- "$@" --nocheck\n'
     ),
 }
@@ -411,17 +411,17 @@ def problems(files):
             break
     if len([line for line in code(source.splitlines()) if re.search(r'["\']?pytest-in["\']?\s*:', line)]) != 1:
         found.append("Source has a pytest-in outside the matrix expression")
-    if source.count("CASSINI_SKIP_PYTEST:") != 1 or SKIP_ENV not in source:
+    if source.count("ZIRMETO_SKIP_PYTEST:") != 1 or SKIP_ENV not in source:
         found.append("Source skips pytest other than through the job's pytest-in")
     if (
-        'echo "CASSINI_TEST_LOGS=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"' not in source
-        or 'echo "CASSINI_INSTALL_OUTCOME=$RUNNER_TEMP/install-outcome" >> "$GITHUB_ENV"' not in source
+        'echo "ZIRMETO_TEST_LOGS=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"' not in source
+        or 'echo "ZIRMETO_INSTALL_OUTCOME=$RUNNER_TEMP/install-outcome" >> "$GITHUB_ENV"' not in source
     ):
         found.append("Source does not isolate install outcome from test-writable logs")
     if not re.search(re.escape(SOURCE_STEP) + r"(?!        )", source):
         found.append("Source does not record from its own logs whether its pytest ran")
     distros = files["build-aux/check-distros.sh"]
-    if distros.count("CASSINI_SKIP_PYTEST") != 4 or 'if [ "${CASSINI_SKIP_PYTEST:-}" = 1 ]; then' not in distros:
+    if distros.count("ZIRMETO_SKIP_PYTEST") != 4 or 'if [ "${ZIRMETO_SKIP_PYTEST:-}" = 1 ]; then' not in distros:
         found.append("check-distros.sh decides on its own whether to skip pytest")
     for script in (
         "build-aux/check-distros.sh",
@@ -562,8 +562,8 @@ def problems(files):
             found.append(f"{kind}: the job does not run {call} unconditionally")
         if not re.search(re.escape(CHECK_STEP) + r"(?!        )", block):
             found.append(f"{kind}: no unconditional check_pytest_ran.py step and pytest-ran marker")
-        if 'echo "CASSINI_TEST_LOGS=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"' not in block:
-            found.append(f"{kind}: CASSINI_TEST_LOGS is not set")
+        if 'echo "ZIRMETO_TEST_LOGS=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"' not in block:
+            found.append(f"{kind}: ZIRMETO_TEST_LOGS is not set")
         text = files[script]
         if code(text.splitlines()).count("  " + command) != 1:
             found.append(f"{kind}: {script} does not run `{command}` exactly once")
@@ -577,7 +577,7 @@ def problems(files):
                 replacement = (
                     f"  {command}\n"
                     if kind == "deb"
-                    else '  set --\n  [ ! -d /logs ] || set -- --define "cassini_test_logs /logs"\n'
+                    else '  set --\n  [ ! -d /logs ] || set -- --define "zirmeto_test_logs /logs"\n'
                 )
                 checked_text = (
                     checked_text.replace(NOCHECK_ARG_PARSE, "\n", 1)
@@ -608,13 +608,13 @@ def problems(files):
     recipes = {
         "debian/rules": rules,
         "debian/clean": files["debian/clean"],
-        "build-aux/rpm/cassini-talk.spec": files["build-aux/rpm/cassini-talk.spec"],
+        "build-aux/rpm/zirmeto.spec": files["build-aux/rpm/zirmeto.spec"],
         "build-aux/arch/PKGBUILD": files["build-aux/arch/PKGBUILD"],
     }
     for name, text in recipes.items():
         if any(re.search(r"(^|[\s/'\"])tests\b", line) for line in code(text.splitlines())):
             found.append(f"{name}: touches tests/ outside the test command")
-    spec = files["build-aux/rpm/cassini-talk.spec"]
+    spec = files["build-aux/rpm/zirmeto.spec"]
     check = section(spec, r"^%check$", r"^%(files|changelog|install|build|prep|post|pre|clean)\b")
     if (
         len(re.findall(r"^%check$", spec, re.M)) != 1
@@ -623,7 +623,7 @@ def problems(files):
         or "||" in check
         or re.search(r"%(define|global)\s+(meson_test|__meson)|nocheck|without_check|bcond", spec)
     ):
-        found.append("cassini-talk.spec: %check is not the full %meson_test with GTK required")
+        found.append("zirmeto.spec: %check is not the full %meson_test with GTK required")
     pkgbuild = files["build-aux/arch/PKGBUILD"]
     check = section(pkgbuild, r"^check\(\) \{$", r"^\}$")
     if (
@@ -641,7 +641,7 @@ def problems(files):
     requires = spec_requires(spec)
     for branch, wanted in (("common", RPM_DEPS), ("openSUSE", SUSE_DEPS), ("Fedora", FEDORA_DEPS)):
         if missing := sorted(set(wanted) - requires[branch]):
-            found.append(f"cassini-talk.spec ({branch}): missing BuildRequires {missing}")
+            found.append(f"zirmeto.spec ({branch}): missing BuildRequires {missing}")
     arch = arch_array(pkgbuild, "depends") | arch_array(pkgbuild, "makedepends") | arch_array(pkgbuild, "checkdepends")
     if missing := sorted(set(ARCH_DEPS) - arch):
         found.append(f"PKGBUILD: missing dependencies {missing}")
@@ -660,8 +660,8 @@ def problems(files):
     # No mechanism that edits the sources (tests included) inside a build.
     if code(files["debian/patches/series"].splitlines()):
         found.append("debian/patches: the Debian build patches the sources")
-    if re.search(r"^Patch\d*:", files["build-aux/rpm/cassini-talk.spec"], re.M):
-        found.append("cassini-talk.spec: the RPM build patches the sources")
+    if re.search(r"^Patch\d*:", files["build-aux/rpm/zirmeto.spec"], re.M):
+        found.append("zirmeto.spec: the RPM build patches the sources")
     if any(re.search(r"(^|\s)patch\s", line) for line in code(files["build-aux/arch/PKGBUILD"].splitlines())):
         found.append("PKGBUILD: the Arch build patches the sources")
     return found
@@ -718,13 +718,13 @@ MUTATIONS = {
     "deb --no-suite pytest": ("debian/rules", "--print-errorlogs", "--print-errorlogs --no-suite pytest"),
     "deb --suite": ("debian/rules", "--print-errorlogs", "--print-errorlogs --suite conformance"),
     "deb one test": ("debian/rules", "--print-errorlogs", "--print-errorlogs pytest-1"),
-    "deb no GTK guard": ("debian/rules", "\tCASSINI_TEST_REQUIRE_GTK=1 meson", "\tmeson"),
-    "deb ignore errors": ("debian/rules", "\tCASSINI_TEST_REQUIRE_GTK=1 meson", "\t-CASSINI_TEST_REQUIRE_GTK=1 meson"),
+    "deb no GTK guard": ("debian/rules", "\tZIRMETO_TEST_REQUIRE_GTK=1 meson", "\tmeson"),
+    "deb ignore errors": ("debian/rules", "\tZIRMETO_TEST_REQUIRE_GTK=1 meson", "\t-ZIRMETO_TEST_REQUIRE_GTK=1 meson"),
     "deb || true": ("debian/rules", "--print-errorlogs\nendif", "--print-errorlogs || true\nendif"),
     "deb test emptied": (
         "debian/rules",
-        "\tCASSINI_TEST_REQUIRE_GTK=1 meson test",
-        "\t: CASSINI_TEST_REQUIRE_GTK=1 meson test",
+        "\tZIRMETO_TEST_REQUIRE_GTK=1 meson test",
+        "\t: ZIRMETO_TEST_REQUIRE_GTK=1 meson test",
     ),
     "deb second override": (
         "debian/rules",
@@ -750,7 +750,7 @@ MUTATIONS = {
     "deb gtk only in another profile": (
         "debian/control",
         "gir1.2-gtk-4.0 <!nocheck>",
-        "gir1.2-gtk-4.0 <pkg.cassini.never>",
+        "gir1.2-gtk-4.0 <pkg.zirmeto.never>",
     ),
     "deb image gone": (
         "deb.yml",
@@ -759,26 +759,26 @@ MUTATIONS = {
     ),
     "pr deb image gone": ("deb.yml", f"fromJSON('[\"{pinned_image('ubuntu:26.04')}\"]')", "fromJSON('[]')"),
     "rpm --no-suite": (
-        "build-aux/rpm/cassini-talk.spec",
+        "build-aux/rpm/zirmeto.spec",
         "%meson_test --num-processes=2\n",
         "%meson_test --num-processes=2 --no-suite pytest\n",
     ),
     "rpm || :": (
-        "build-aux/rpm/cassini-talk.spec",
+        "build-aux/rpm/zirmeto.spec",
         "%meson_test --num-processes=2\n",
         "%meson_test --num-processes=2 || :\n",
     ),
     "rpm unbounded workers": (
-        "build-aux/rpm/cassini-talk.spec",
+        "build-aux/rpm/zirmeto.spec",
         "%meson_test --num-processes=2\n",
         "%meson_test\n",
     ),
-    "rpm no GTK guard": ("build-aux/rpm/cassini-talk.spec", "export CASSINI_TEST_REQUIRE_GTK=1\n", ""),
-    "rpm meson_test redefined": ("build-aux/rpm/cassini-talk.spec", "%check\n", "%define meson_test true\n%check\n"),
+    "rpm no GTK guard": ("build-aux/rpm/zirmeto.spec", "export ZIRMETO_TEST_REQUIRE_GTK=1\n", ""),
+    "rpm meson_test redefined": ("build-aux/rpm/zirmeto.spec", "%check\n", "%define meson_test true\n%check\n"),
     "rpm --nocheck": ("build-aux/rpm/build.sh", '"$@" "$spec"', '"$@" --nocheck "$spec"'),
     "rpm extra args": ("build-aux/rpm/build.sh", "  set --\n", "  set -- --without check\n"),
-    "rpm suse without gtk": ("build-aux/rpm/cassini-talk.spec", "BuildRequires:  typelib-1_0-Gtk-4_0\n", ""),
-    "rpm fedora without adw": ("build-aux/rpm/cassini-talk.spec", "BuildRequires:  libadwaita\n", ""),
+    "rpm suse without gtk": ("build-aux/rpm/zirmeto.spec", "BuildRequires:  typelib-1_0-Gtk-4_0\n", ""),
+    "rpm fedora without adw": ("build-aux/rpm/zirmeto.spec", "BuildRequires:  libadwaita\n", ""),
     "rpm continue-on-error": ("packages.yml", "  rpm:\n    name:", "  rpm:\n    continue-on-error: true\n    name:"),
     "rpm check step dropped": ("packages.yml", CHECK_STEP, "\n", 0),
     "tumbleweed image gone": (
@@ -796,7 +796,7 @@ MUTATIONS = {
         "-C build --num-processes=2 --print-errorlogs",
         "-C build --num-processes=2 --print-errorlogs --no-suite pytest",
     ),
-    "arch no GTK guard": ("build-aux/arch/PKGBUILD", "  CASSINI_TEST_REQUIRE_GTK=1 meson", "  meson"),
+    "arch no GTK guard": ("build-aux/arch/PKGBUILD", "  ZIRMETO_TEST_REQUIRE_GTK=1 meson", "  meson"),
     "arch || true": (
         "build-aux/arch/PKGBUILD",
         "-C build --num-processes=2 --print-errorlogs\n}",
@@ -851,12 +851,12 @@ MUTATIONS = {
         ("debian/clean", "tests/test_record_toggle.py\n"),
     ),
     "rpm %prep deletes tests": (
-        "build-aux/rpm/cassini-talk.spec",
+        "build-aux/rpm/zirmeto.spec",
         "%autosetup -p1\n",
         "%autosetup -p1\nrm -f tests/test_record_toggle.py\n",
     ),
     "rpm numpy behind %if": (
-        "build-aux/rpm/cassini-talk.spec",
+        "build-aux/rpm/zirmeto.spec",
         "BuildRequires:  python3dist(numpy)\n",
         "%if 0%{?fedora}\nBuildRequires:  python3dist(numpy)\n%endif\n",
     ),
@@ -972,13 +972,13 @@ MUTATIONS = {
     ),
     "source omits --install-outcome": (
         "source.yml",
-        '            --install-outcome "$CASSINI_INSTALL_OUTCOME" --slug',
+        '            --install-outcome "$ZIRMETO_INSTALL_OUTCOME" --slug',
         "            --slug",
     ),
     "source shares meson-logs with install outcome": (
         "source.yml",
-        'echo "CASSINI_INSTALL_OUTCOME=$RUNNER_TEMP/install-outcome" >> "$GITHUB_ENV"',
-        'echo "CASSINI_INSTALL_OUTCOME=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"',
+        'echo "ZIRMETO_INSTALL_OUTCOME=$RUNNER_TEMP/install-outcome" >> "$GITHUB_ENV"',
+        'echo "ZIRMETO_INSTALL_OUTCOME=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"',
     ),
     "source continue-on-error": (
         "source.yml",
@@ -988,7 +988,7 @@ MUTATIONS = {
     "check-distros skips fedora on its own": (
         "build-aux/check-distros.sh",
         ". build-aux/container.sh\n",
-        '. build-aux/container.sh\ncase "$*" in *fedora*) CASSINI_SKIP_PYTEST=1 ;; esac\n',
+        '. build-aux/container.sh\ncase "$*" in *fedora*) ZIRMETO_SKIP_PYTEST=1 ;; esac\n',
     ),
     "deb Dockerfile ignores BASE": (
         "build-aux/deb/Dockerfile",
@@ -1026,7 +1026,7 @@ MUTATIONS = {
         ("debian/patches/series", "drop-record-tests.patch\n"),
     ),
     "rpm Patch": (
-        "build-aux/rpm/cassini-talk.spec",
+        "build-aux/rpm/zirmeto.spec",
         "BuildRequires:  meson >= 1.3\n",
         "Patch0:         drop-record-tests.patch\nBuildRequires:  meson >= 1.3\n",
     ),
@@ -1038,7 +1038,7 @@ MUTATIONS = {
     "source skips on its own": (
         "source.yml",
         '      - run: build-aux/check-distros.sh "${{ matrix.image }}"\n',
-        '      - run: build-aux/check-distros.sh "${{ matrix.image }}"\n        env:\n          CASSINI_SKIP_PYTEST: "1"\n',
+        '      - run: build-aux/check-distros.sh "${{ matrix.image }}"\n        env:\n          ZIRMETO_SKIP_PYTEST: "1"\n',
     ),
     "pyproject addopts": (
         "pyproject.toml",
@@ -1107,7 +1107,7 @@ D82_FILES = (
     "meson_options.txt",
     "src/meson.build",
     "debian/rules",
-    "build-aux/rpm/cassini-talk.spec",
+    "build-aux/rpm/zirmeto.spec",
     "build-aux/arch/PKGBUILD",
     "build-aux/check-distros.sh",
     ".github/workflows/meson-tests.yml",

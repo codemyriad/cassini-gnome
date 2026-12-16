@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import batch_import
-from cassini_talk import ux_formats as fmt
-from cassini_talk.i18n import LANGUAGES, using_language
-from cassini_talk.library import LibraryScanner
-from cassini_talk.strings import ENTRIES, text
+from zirmeto import batch_import
+from zirmeto import ux_formats as fmt
+from zirmeto.i18n import LANGUAGES, using_language
+from zirmeto.library import LibraryScanner
+from zirmeto.strings import ENTRIES, text
 
 ROOT = Path(__file__).resolve().parents[1]
 FORMATS = json.loads((ROOT / "tests/ux/format-vectors.json").read_bytes())
@@ -101,7 +101,7 @@ def _published(tmp_path, reference):
     import dataclasses
     import os
 
-    from cassini_talk.library_v2_index import PublishedIndex, root_audio
+    from zirmeto.library_v2_index import PublishedIndex, root_audio
 
     root = tmp_path / "Library"
     root.mkdir()
@@ -123,7 +123,7 @@ def _published(tmp_path, reference):
     return meeting
 
 
-def test_root_cassini_file_with_its_own_transcript_is_attributed_to_another_device(tmp_path):
+def test_root_zirmeto_file_with_its_own_transcript_is_attributed_to_another_device(tmp_path):
     meeting = _published(tmp_path, None)
     assert meeting.origin == "received" and meeting.transcript == "done"
     assert meeting.transcribed_elsewhere
@@ -143,7 +143,7 @@ def test_published_received_file_keeps_attribution_only_for_its_embedded_transcr
 
 
 def test_externally_opened_file_with_a_transcript_is_attributed_to_another_device():
-    from cassini_talk.open_meeting import load_open_meeting
+    from zirmeto.open_meeting import load_open_meeting
 
     assert load_open_meeting(ONE).transcribed_elsewhere
     assert not load_open_meeting(TWO).transcribed_elsewhere

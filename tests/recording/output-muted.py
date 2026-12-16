@@ -11,9 +11,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-if os.environ.get("CASSINI_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use tests/recording/run.sh; no desktop audio is allowed")
-if not os.environ.get("PULSE_SERVER", "").startswith("unix:/tmp/cassini-audio-"):
+if not os.environ.get("PULSE_SERVER", "").startswith("unix:/tmp/zirmeto-audio-"):
     raise SystemExit("A private Pulse socket is required")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -22,14 +22,14 @@ import gi  # noqa: E402
 gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst  # noqa: E402
 
-from cassini_talk import output_mute  # noqa: E402
-from cassini_talk.browser_capture import BrowserCapture  # noqa: E402
-from cassini_talk.meeting_store import read_metadata  # noqa: E402
-from cassini_talk.native_recorder import NativeRecorder  # noqa: E402
-from cassini_talk.output_mute import intervals  # noqa: E402
+from zirmeto import output_mute  # noqa: E402
+from zirmeto.browser_capture import BrowserCapture  # noqa: E402
+from zirmeto.meeting_store import read_metadata  # noqa: E402
+from zirmeto.native_recorder import NativeRecorder  # noqa: E402
+from zirmeto.output_mute import intervals  # noqa: E402
 
 Gst.init(None)
-artifacts = Path(os.environ["CASSINI_TEST_ARTIFACTS"])
+artifacts = Path(os.environ["ZIRMETO_TEST_ARTIFACTS"])
 errors = []
 
 
@@ -77,27 +77,27 @@ native = NativeRecorder()
 native.connect("error", lambda _recorder, message: errors.append(message))
 browser = None
 try:
-    pulse("set-sink-mute", "cassini_desktop", "1")
+    pulse("set-sink-mute", "zirmeto_desktop", "1")
     native.start(artifacts)
     until(lambda: native.pipeline is not None and native.output_muted, "muted-at-start native warning")
     assert facts(native)[0]["trackId"] == "system"
     # A new default is not necessarily the output already captured. Pin the
     # existing recording stream to its old monitor and mute only that output.
-    pulse("set-default-sink", "cassini_microphone")
+    pulse("set-default-sink", "zirmeto_microphone")
     sources = json.loads(pulse("--format=json", "list", "source-outputs"))
     system_source = pulse("list", "short", "sources")
-    source_index = next(line.split()[0] for line in system_source.splitlines() if "cassini_desktop.monitor" in line)
+    source_index = next(line.split()[0] for line in system_source.splitlines() if "zirmeto_desktop.monitor" in line)
     for row in sources:
         if str(row["source"]) == source_index:
-            pulse("move-source-output", str(row["index"]), "cassini_desktop.monitor")
-    pulse("set-sink-mute", "cassini_microphone", "0")
+            pulse("move-source-output", str(row["index"]), "zirmeto_desktop.monitor")
+    pulse("set-sink-mute", "zirmeto_microphone", "0")
     native._mute_observer.refresh()
-    until(lambda: native._output_sample()[1] == "cassini_desktop.monitor", "actual non-default monitor identity")
+    until(lambda: native._output_sample()[1] == "zirmeto_desktop.monitor", "actual non-default monitor identity")
     assert native.output_muted, "An unrelated default output cleared the warning"
-    pulse("set-sink-mute", "cassini_desktop", "0")
+    pulse("set-sink-mute", "zirmeto_desktop", "0")
     native._mute_observer.refresh()
     until(lambda: not native.output_muted and "endMs" in facts(native)[0], "native unmute interval end")
-    pulse("set-sink-mute", "cassini_desktop", "1")
+    pulse("set-sink-mute", "zirmeto_desktop", "1")
     native._mute_observer.refresh()
     until(lambda: native.output_muted and len(facts(native)) == 2, "native mute while recording")
     # Order a real stream lookup against actual pulsesrc context teardown.
@@ -131,7 +131,7 @@ try:
     until(lambda: not native.output_muted and "endMs" in facts(native)[-1], "disabled system span closes its fact")
     native.stop()
     until(lambda: native.pipeline is None and not native._finishing, "native Stop completes")
-    pulse("set-default-sink", "cassini_desktop")
+    pulse("set-default-sink", "zirmeto_desktop")
     browser = BrowserCapture(lambda *_: None, parent=artifacts)
     browser.start(
         dict(

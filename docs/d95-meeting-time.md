@@ -6,8 +6,8 @@ The format pin is `32f37a6200c88bdd4d23c1f44497f1761f3401da`. Conformance
 `meeting_time.selected()` chooses the manifest's `recordedAtUtc`, then an
 absolute DATE that differs from `createdAtUtc` as an instant, then the
 zone-less `recordedAtLocal` label. Mirror tags never override the manifest.
-An unreadable Cassini manifest cannot establish whether DATE is a seal time, so
-invalid and unknown-major Cassini files have no meeting start. Plain audio may
+An unreadable Zirmeto manifest cannot establish whether DATE is a seal time, so
+invalid and unknown-major Zirmeto files have no meeting start. Plain audio may
 still use its absolute DATE. The instant is rendered in the viewer's zone. A
 local label is formatted with its written calendar/time fields; it never
 acquires a fabricated instant.

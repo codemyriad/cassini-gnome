@@ -9,8 +9,8 @@ import time
 import pytest
 from durable import DURABLE_BOUND
 
-from cassini_talk import companion
-from cassini_talk.browser_connection import Backoff, BrowserConnection
+from zirmeto import companion
+from zirmeto.browser_connection import Backoff, BrowserConnection
 
 
 class Clock:
@@ -160,7 +160,7 @@ def test_trigger_during_io_is_single_flight_and_close_never_waits_for_host():
         # Preserve the original 50 ms synchronous-work ceiling as thread CPU;
         # event ordering detects joining/blocking; durable bounds only escape hangs.
         elapsed_cpu_ns = time.thread_time_ns() - before_cpu
-        if os.environ.get("CASSINI_PERF_GATE") == "1":
+        if os.environ.get("ZIRMETO_PERF_GATE") == "1":
             assert elapsed_cpu_ns < 50_000_000
         assert controller.closed and active.running() and not release.is_set()
         count = len(changes)
@@ -180,13 +180,13 @@ def test_startup_registers_both_hosts_preserves_mtime_and_repairs_an_updated_pat
     executable = tmp_path / "host"
     executable.write_text("#!/bin/sh\n")
     executable.chmod(0o700)
-    hosts = {"io.codemyriad.cassini": executable, "io.codemyriad.cassini.control": executable}
+    hosts = dict.fromkeys(companion.HOST_NAMES, executable)
     monkeypatch.setattr(companion, "probe", lambda: (True, False))
     monkeypatch.setattr(companion, "installed_browsers", lambda: [browser])
     monkeypatch.setattr(companion, "host_paths", lambda: hosts)
     monkeypatch.setattr(companion, "in_flatpak", lambda: False)
     clock = Clock()
-    from cassini_talk.browser_connection import setup
+    from zirmeto.browser_connection import setup
 
     controller = clock.connection(setup)
     try:
@@ -215,7 +215,7 @@ def test_startup_registers_both_hosts_preserves_mtime_and_repairs_an_updated_pat
 
 
 def test_no_browser_is_neutral_and_prior_connection_is_latched():
-    from cassini_talk.browser_connection import state_text
+    from zirmeto.browser_connection import state_text
 
     clock = Clock()
     controller = clock.connection(lambda: (_ for _ in ()).throw(companion.SetupError("noBrowser")))
@@ -238,7 +238,7 @@ def test_registration_failure_keeps_the_installed_browser_available_for_add(tmp_
     monkeypatch.setattr(companion, "probe", lambda: (True, False))
     monkeypatch.setattr(companion, "installed_browsers", lambda: [browser])
     monkeypatch.setattr(companion, "register", lambda **_: (_ for _ in ()).throw(PermissionError(13, "config")))
-    from cassini_talk.browser_connection import setup
+    from zirmeto.browser_connection import setup
 
     clock = Clock()
     controller = clock.connection(setup)
@@ -268,7 +268,7 @@ def test_identical_observations_do_not_render_again():
 
 
 def test_dead_build_failure_renders_the_published_reason_and_remains_retryable():
-    from cassini_talk.browser_connection import state_text
+    from zirmeto.browser_connection import state_text
 
     clock = Clock()
 
@@ -282,7 +282,7 @@ def test_dead_build_failure_renders_the_published_reason_and_remains_retryable()
         state = controller.snapshot()
         assert state["phase"] == "failed" and state["reason"] == "buildMissing"
         assert state_text(state) == (
-            "Couldn’t connect. The browser companion is set up for a version of Cassini that isn’t installed."
+            "Couldn’t connect. The browser companion is set up for a version of Zirmeto that isn’t installed."
         )
         assert controller.error.retryable and clock.timers
     finally:

@@ -1,6 +1,6 @@
 # Security
 
-Cassini opens files that other people send you, so bugs in the format reader
+Zirmeto opens files that other people send you, so bugs in the format reader
 matter. The reader bounds header size, chunk counts, decompressed size and
 JSON depth, as the format specification requires.
 

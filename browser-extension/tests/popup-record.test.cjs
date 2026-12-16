@@ -97,9 +97,9 @@ test('popup record: the app refusal reaches the popup; an accepted ask that neve
     await optIn(app);
     let reply = rpc(app, { type: 'recordRequest', action: 'start', tabId: 2 });
     let ask = await asked(app);
-    app.ports[0].onMessage.emit({ type: 'recordRequestResult', requestId: ask.requestId, ok: false, error: 'Choose what to record in Cassini first.', code: 'needsSetup' });
+    app.ports[0].onMessage.emit({ type: 'recordRequestResult', requestId: ask.requestId, ok: false, error: 'Choose what to record in Zirmeto first.', code: 'needsSetup' });
     reply = await reply;
-    assert.equal(reply.error, 'Choose what to record in Cassini first.'); assert.equal(reply.code, 'needsSetup');
+    assert.equal(reply.error, 'Choose what to record in Zirmeto first.'); assert.equal(reply.code, 'needsSetup');
     assert.equal((await rpc(app, { type: 'status', tabId: 2 })).recordRequest, undefined);
     reply = rpc(app, { type: 'recordRequest', action: 'start', tabId: 2 });
     ask = await asked(app, 2);
@@ -386,7 +386,7 @@ test('popup record: settling a rejected app command and 10 s expiry both notify 
   app.api.sessionTimers.later = (fn, ms) => { const id = ++timerId; timers.set(id, { fn, ms }); return id; };
   app.api.sessionTimers.cancel = id => { timers.delete(id); };
   const popupPort = {
-    name: 'cassini-popup',
+    name: 'zirmeto-popup',
     sender: { id: 'extension', url: app.chrome.runtime.getURL('popup.html') },
     onMessage: event(),
     onDisconnect: event(),

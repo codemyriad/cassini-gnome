@@ -10,7 +10,7 @@ permissions:
   contents: read
   actions: read
 env:
-  CASSINI_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
+  ZIRMETO_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
 jobs:
   current-window:
     runs-on: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CM_RUNNER_DESKTOP == 'hetzner' && fromJSON('["self-hosted","cm-hetzner"]') || 'ubuntu-26.04' }}
@@ -36,7 +36,7 @@ jobs:
         if: inputs.product == ''
         with:
           path: .sherpa-cache
-          key: sherpa-${{ hashFiles('src/cassini_talk/sherpa-pins.json') }}
+          key: sherpa-${{ hashFiles('src/zirmeto/sherpa-pins.json') }}
       - name: Build a local installation for standalone dispatch
         if: inputs.product == ''
         run: |
@@ -44,8 +44,8 @@ jobs:
           build-aux/sherpa-cache.sh
           meson setup _build-shot --prefix="$PWD/_install-shot" -Dprofile=development -Dwhistle=enabled -Dwhistle_cache="$PWD/.whistle-cache" -Dsherpa=enabled -Dsherpa_cache="$PWD/.sherpa-cache"
           meson install -C _build-shot
-          echo "BOARD_APP=$PWD/_install-shot/bin/cassini-talk" >> "$GITHUB_ENV"
-          echo "CASSINI_BOARD_BUILD=$PWD/_build-shot" >> "$GITHUB_ENV"
+          echo "BOARD_APP=$PWD/_install-shot/bin/zirmeto" >> "$GITHUB_ENV"
+          echo "ZIRMETO_BOARD_BUILD=$PWD/_build-shot" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
         if: inputs.product != ''
         with:
@@ -55,16 +55,16 @@ jobs:
         if: inputs.product != ''
         run: |
           python3 build-aux/ci/product.py unpack _ci-boards _ci-download/boards.tar --commit "$GITHUB_SHA" --profile boards
-          test ! -e /tmp/cassini-ci-boards
-          cp -a _ci-boards/install /tmp/cassini-ci-boards
-          echo "BOARD_APP=/tmp/cassini-ci-boards/bin/cassini-talk" >> "$GITHUB_ENV"
-          echo "CASSINI_BOARD_BUILD=$PWD/_ci-boards/build" >> "$GITHUB_ENV"
+          test ! -e /tmp/zirmeto-ci-boards
+          cp -a _ci-boards/install /tmp/zirmeto-ci-boards
+          echo "BOARD_APP=/tmp/zirmeto-ci-boards/bin/zirmeto" >> "$GITHUB_ENV"
+          echo "ZIRMETO_BOARD_BUILD=$PWD/_ci-boards/build" >> "$GITHUB_ENV"
       - name: Render the real current window in private Xvfb
         run: |
           env -u GITHUB_STEP_SUMMARY python3 -I build-aux/ci/pr-shots.py --self-test
           python3 -m pytest tests/test_ux_vectors.py -k locale_clock_style -q
-          build-aux/ux-shots.sh "$BOARD_APP" "$CASSINI_BOARD_BUILD" ux-artifacts
-          CASSINI_SNI_TEST_ISOLATED=1 dbus-run-session -- python3 tests/ui/status-notifier.py
+          build-aux/ux-shots.sh "$BOARD_APP" "$ZIRMETO_BOARD_BUILD" ux-artifacts
+          ZIRMETO_SNI_TEST_ISOLATED=1 dbus-run-session -- python3 tests/ui/status-notifier.py
           python3 - <<'PY'
           import json,struct
           from pathlib import Path

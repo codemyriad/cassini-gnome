@@ -13,16 +13,16 @@ except ValueError:
 
 from library_v2_support import simple_session
 
-from cassini_talk import meeting_store, portable
-from cassini_talk.library import LibraryScanner
-from cassini_talk.library_edits import commit_metadata, transaction
-from cassini_talk.library_v2 import finalize, xschema
-from cassini_talk.speaker_edits import restore_speakers, save_speakers
+from zirmeto import meeting_store, portable
+from zirmeto.library import LibraryScanner
+from zirmeto.library_edits import commit_metadata, transaction
+from zirmeto.library_v2 import finalize, xschema
+from zirmeto.speaker_edits import restore_speakers, save_speakers
 
 
 @pytest.fixture
 def published(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     sid, directory = simple_session(tmp_path, 0.1)
     result = finalize.finalize(tmp_path, sid, zone="Europe/Rome")

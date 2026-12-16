@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PINS_FILE = HERE.parent / "src/cassini_talk/sherpa-pins.json"
+PINS_FILE = HERE.parent / "src/zirmeto/sherpa-pins.json"
 PINS = json.loads(PINS_FILE.read_text())
 LINUX = PINS["sherpa-onnx-go-linux"]
 FILES = {Path(name).name: (name, pin) for name, pin in LINUX["files"].items() if not name.endswith("cxx-api.so")}
@@ -29,7 +29,7 @@ def sha(path):
 
 
 def download(cache, name, url, expected):
-    request = urllib.request.Request(url, headers={"Accept-Encoding": "identity", "User-Agent": "Cassini-build/0.2"})
+    request = urllib.request.Request(url, headers={"Accept-Encoding": "identity", "User-Agent": "Zirmeto-build/0.2"})
     for attempt in range(1, ATTEMPTS + 1):
         with tempfile.NamedTemporaryFile(dir=cache, delete=False) as output:
             temporary = Path(output.name)

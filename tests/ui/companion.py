@@ -13,12 +13,12 @@ import threading
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
-if os.environ.get("CASSINI_COMPANION_UI_CHILD") != "1":
+if os.environ.get("ZIRMETO_COMPANION_UI_CHILD") != "1":
     result = subprocess.run(
         [sys.executable, __file__],
-        env=dict(os.environ, CASSINI_COMPANION_UI_CHILD="1"),
+        env=dict(os.environ, ZIRMETO_COMPANION_UI_CHILD="1"),
         capture_output=True,
         text=True,
         check=False,
@@ -45,11 +45,11 @@ from dispatch_wait import dispatch_until, drain_app_workers  # noqa: E402
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 from painted import painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk import companion, companion_bundle  # noqa: E402
-from cassini_talk.browser_service import BrowserService, connect, request, send_packet  # noqa: E402
-from cassini_talk.companion_setup import CompanionSetup  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto import companion, companion_bundle  # noqa: E402
+from zirmeto.browser_service import BrowserService, connect, request, send_packet  # noqa: E402
+from zirmeto.companion_setup import CompanionSetup  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
 
 
 class _NotifyingBrowsers(dict):
@@ -80,7 +80,7 @@ def visible_labels(widget):
 
 
 def shot(window, suffix):
-    target = Path(os.environ["CASSINI_SCREENSHOT_OUT"])
+    target = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"])
     manager = Adw.StyleManager.get_default()
     try:
         for scheme, extra in ((Adw.ColorScheme.FORCE_LIGHT, ""), (Adw.ColorScheme.FORCE_DARK, "-dark")):
@@ -101,17 +101,15 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     tmp = Path(temporary)
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     fixtures = tmp / "fixtures"
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(fixtures)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(fixtures / "main/root"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(fixtures / "main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(fixtures / "main/root"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(fixtures / "main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     Gtk.Settings.get_default().props.gtk_font_name = "Cantarell 11"
@@ -152,10 +150,10 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
         launches.append((browser.name, companion.ADD_URL)),
         subprocess.Popen(["/bin/true"]),
     )[1]
-    app = CassiniApplication("com.gocassini.CompanionTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.CompanionTest", "test", "development")
     # Actual launch starts registration, with only private configs/executables.
     # Browser transport is supplied by the real private service below.
-    from cassini_talk.browser_watch import BrowserWatch
+    from zirmeto.browser_watch import BrowserWatch
 
     def private_watch():
         # The app's one pushed link, to the private service below (never the default one).
@@ -163,10 +161,10 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
             app.browser_watch = BrowserWatch(app._browser_changed, path=path, absent=app._browser_absent)
 
     app._start_browser_watch = private_watch
-    os.environ.pop("CASSINI_SCREENSHOT_ISOLATED")
-    with patch.dict(os.environ, {"CASSINI_ISOLATED_AUDIO": "1"}):
+    os.environ.pop("ZIRMETO_SCREENSHOT_ISOLATED")
+    with patch.dict(os.environ, {"ZIRMETO_ISOLATED_AUDIO": "1"}):
         app.register(None)
-    os.environ["CASSINI_SCREENSHOT_ISOLATED"] = "1"
+    os.environ["ZIRMETO_SCREENSHOT_ISOLATED"] = "1"
     app.activate()
     window = app.get_active_window()
     window.set_default_size(1130, 730)
@@ -174,10 +172,10 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     assert app.browser_connection.snapshot()["phase"] == "waiting"
     assert not window.browser_status.get_visible() and not window.first_browser_status.get_visible()
     assert not window.first_companion.get_visible()
-    files = list((tmp / "browser-config").rglob("io.codemyriad.cassini*.json"))
-    assert len(files) == 8, "Both hosts must be registered at launch without Connect"
+    files = list((tmp / "browser-config").rglob("io.codemyriad.*.json"))
+    assert len(files) == 16, "Both hosts must be registered at launch without Connect"
     before = {p: (p.read_bytes(), p.stat().st_mtime_ns, p.stat().st_ino) for p in files}
-    from cassini_talk.settings_dialog import SettingsDialog
+    from zirmeto.settings_dialog import SettingsDialog
 
     settings = app.settings_dialog = SettingsDialog(app, service_path=path)
     assert settings.browser.get_title() == "Not set up"  # D107 §1: never connected
@@ -187,18 +185,18 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     dialog.present(window)
     until(lambda: dialog.future is None)
     assert not dialog.done.get_sensitive() and not dialog.connect_button.get_visible()
-    expected_folder = Path(os.environ["XDG_DATA_HOME"]) / "cassini/browser-companion"
+    expected_folder = Path(os.environ["XDG_DATA_HOME"]) / "zirmeto/browser-companion"
     assert str(expected_folder) in visible_labels(dialog), "Waiting setup must show the actual extension folder"
     assert dialog.local_instructions.copy_button.get_sensitive()
     assert (expected_folder / "manifest.json").is_file()
     assert not launches, "Showing waiting help must never launch a browser"
     for line in (
         "Turn on Developer mode.",
-        "Click Load unpacked and choose the Cassini folder.",
+        "Click Load unpacked and choose the Zirmeto folder.",
         "In the folder chooser, press Ctrl+L and paste.",
     ):
         assert any(line in label for label in visible_labels(dialog))
-    assert "Remove any older Cassini Recorder first." in visible_labels(dialog)
+    assert "Remove any older Zirmeto Recorder first." in visible_labels(dialog)
     assert "Restart the browser." in visible_labels(dialog)
     copied_waiting = []
     dialog.local_instructions.copy_button.emit("clicked")
@@ -212,7 +210,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     companion_bundle.store_listing_public = lambda: False
     dialog.render()
     settings.render_browser()
-    assert dialog.add_button.get_label() == settings.browser_add.get_label() == "Add from Cassini"
+    assert dialog.add_button.get_label() == settings.browser_add.get_label() == "Add from Zirmeto"
     assert not dialog.local_add.get_visible() and not settings.browser_add_local.get_visible()
     with patch.object(companion_bundle, "prepare", side_effect=OSError("synthetic unwritable companion folder")):
         dialog.add_button.emit("clicked")
@@ -231,7 +229,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     assert not local.done.get_sensitive() and not dialog.done.get_sensitive()
     assert (local.folder / "manifest.json").is_file()
     assert str(local.folder) in visible_labels(local)
-    assert "Remove any older Cassini Recorder first." in visible_labels(local)
+    assert "Remove any older Zirmeto Recorder first." in visible_labels(local)
     assert "Restart the browser." in visible_labels(local)
     copy_values = []
     local.copy_button.emit("clicked")
@@ -336,7 +334,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
         until(lambda: dialog.done.get_sensitive())
         assert app.recording_settings.get_boolean("browser-ever-connected")
         assert window.browser_status.get_visible() and window.first_browser_status.get_visible()
-        assert dialog.add_caption.get_label() == "Done. Cassini is in Chrome."
+        assert dialog.add_caption.get_label() == "Done. Zirmeto is in Chrome."
         assert dialog.connect_caption.get_label() == "Connected to Chrome"
         assert settings.browser.get_title() == "Connected to Chrome"
         assert not settings.browser_setup.get_visible() and not settings.browser_add.get_visible()
@@ -360,7 +358,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
         until(dialog.get_mapped)
         assert dialog.local_dialog is None, "Outer Add must not open another installation dialog"
         assert dialog._future_action not in ("local", "store"), "Only background folder help may start before Add"
-        assert dialog.add_button.get_visible() and dialog.add_button.get_label() == "Add from Cassini"
+        assert dialog.add_button.get_visible() and dialog.add_button.get_label() == "Add from Zirmeto"
         dialog.add_button.emit("clicked")
         until(lambda: dialog.local_dialog is not None and not dialog.local_dialog.closed)
         assert dialog.local_dialog.done.get_sensitive(), "Only the real existing connection enables Done"
@@ -433,5 +431,5 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     teardown()
     assert pending.done() and finished.is_set(), "Registration writes must finish before fixture removal"
     print(
-        "PASS Companion setup: Add never fabricates installation; eight per-user manifests; failed/retry; Done requires hello/status; disconnect clears Done"
+        "PASS Companion setup: Add never fabricates installation; sixteen per-user manifests; failed/retry; Done requires hello/status; disconnect clears Done"
     )

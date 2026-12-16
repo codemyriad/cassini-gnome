@@ -11,14 +11,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk import tokens
+from zirmeto import tokens
 
 ROOT = Path(__file__).resolve().parents[1]
 VENDORED = ROOT / "ux/brand/tokens.json"
 UPSTREAM = ROOT / "ux/brand/UPSTREAM.json"
 TOKENS_CSS = ROOT / "src/tokens.css"
 STYLE_CSS = ROOT / "src/style.css"
-BRAND_TOKENS_PY = ROOT / "src/cassini_talk/_brand_tokens.py"
+BRAND_TOKENS_PY = ROOT / "src/zirmeto/_brand_tokens.py"
 GENERATOR_PY = ROOT / "build-aux/generate-brand-tokens.py"
 
 CSS_DECL_RE = re.compile(r"--([a-z0-9-]+)\s*:\s*([^;]+);")
@@ -147,9 +147,9 @@ def test_generator_check_fails_on_sha256_drift_generated_drift_or_source_literal
         "src/brand/mark/mark-flat.svg",
         "src/tokens.css",
         "src/style.css",
-        "src/cassini_talk/_brand_tokens.py",
-        "src/cassini_talk/tokens.py",
-        "src/cassini_talk/meeting_page.py",
+        "src/zirmeto/_brand_tokens.py",
+        "src/zirmeto/tokens.py",
+        "src/zirmeto/meeting_page.py",
     ):
         dst = tmp_path / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -167,22 +167,22 @@ def test_generator_check_fails_on_sha256_drift_generated_drift_or_source_literal
     shutil.copyfile(TOKENS_CSS, tmp_path / "src/tokens.css")
 
     # 2. Drift in generated Python fails.
-    (tmp_path / "src/cassini_talk/_brand_tokens.py").write_text(
-        (tmp_path / "src/cassini_talk/_brand_tokens.py").read_text(encoding="utf-8").replace("#093351", "#093350", 1),
+    (tmp_path / "src/zirmeto/_brand_tokens.py").write_text(
+        (tmp_path / "src/zirmeto/_brand_tokens.py").read_text(encoding="utf-8").replace("#093351", "#093350", 1),
         encoding="utf-8",
     )
-    with pytest.raises(ValueError, match="src/cassini_talk/_brand_tokens.py differs"):
+    with pytest.raises(ValueError, match="src/zirmeto/_brand_tokens.py differs"):
         gen.check_all(tmp_path)
-    shutil.copyfile(BRAND_TOKENS_PY, tmp_path / "src/cassini_talk/_brand_tokens.py")
+    shutil.copyfile(BRAND_TOKENS_PY, tmp_path / "src/zirmeto/_brand_tokens.py")
 
     # 3. Colour literal injected into a Python source file fails (while #230 in docstrings passes).
-    (tmp_path / "src/cassini_talk/probe.py").write_text(
+    (tmp_path / "src/zirmeto/probe.py").write_text(
         '"""Issue #230 docstring is allowed."""\nBAD = "#1c71d8"\n',
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="colour literal '#1c71d8'"):
         gen.check_all(tmp_path)
-    (tmp_path / "src/cassini_talk/probe.py").unlink()
+    (tmp_path / "src/zirmeto/probe.py").unlink()
 
     # 4. Fixed palette / rgb() literal injected into component CSS fails.
     (tmp_path / "src/extra.css").write_text(".bad { color: @red_3; background: rgb(1, 2, 3); }\n", encoding="utf-8")
@@ -277,7 +277,7 @@ def test_about_dialog_wires_saturn_mid_gresource_at_pinned_sha256():
     assert expected_sha == mark_upstream["files"]["saturn-mid.svg"]["sha256"]
     assert hashlib.sha256((ROOT / "src/brand/mark/saturn-mid.svg").read_bytes()).hexdigest() == expected_sha
 
-    gresource_tree = ET.parse(ROOT / "src/cassini-talk.gresource.xml")
+    gresource_tree = ET.parse(ROOT / "src/zirmeto.gresource.xml")
     files = {
         (el.attrib.get("alias") or (el.text or "").strip()): (el.text or "").strip()
         for el in gresource_tree.findall(".//file")
@@ -285,7 +285,7 @@ def test_about_dialog_wires_saturn_mid_gresource_at_pinned_sha256():
     assert files.get("brand/mark/saturn-mid.svg") == "brand/mark/saturn-mid.svg"
     assert files.get("icons/scalable/apps/saturn-mid.svg") == "brand/mark/saturn-mid.svg"
 
-    main_py = (ROOT / "src/cassini_talk/main.py").read_text(encoding="utf-8")
+    main_py = (ROOT / "src/zirmeto/main.py").read_text(encoding="utf-8")
     on_about_block = main_py.split("def on_about(", 1)[1].split("\ndef ", 1)[0]
     assert "application_icon=ensure_about_mark_icon()" in on_about_block
     assert "self.get_application_id()" not in on_about_block
@@ -302,13 +302,13 @@ def test_brand_mark_dimensions_resource_thresholds_and_wordmark(tmp_path):
         pytest.skip("GTK 4 introspection is unavailable")
     from gi.repository import Gio, Gtk
 
-    from cassini_talk import brand_mark
+    from zirmeto import brand_mark
 
-    assert brand_mark.WORDMARK_TEXT == "cassini.talk"
+    assert brand_mark.WORDMARK_TEXT == "zirmeto.talk"
     assert brand_mark.WORDMARK_FONT_PX == 18
     assert brand_mark.WORDMARK_FONT_WEIGHT == 500
     assert brand_mark.ABOUT_MARK_ICON_NAME == "saturn-mid"
-    assert brand_mark.ABOUT_MARK_ICON_RESOURCE == "/io/codemyriad/CassiniTalk/icons/scalable/apps/saturn-mid.svg"
+    assert brand_mark.ABOUT_MARK_ICON_RESOURCE == "/io/codemyriad/Zirmeto/icons/scalable/apps/saturn-mid.svg"
     assert brand_mark.mark_dimensions(26) == (40, 26)
     assert brand_mark.mark_dimensions(28) == (43, 28)
     assert brand_mark.mark_dimensions(56) == (86, 56)
@@ -327,10 +327,10 @@ def test_brand_mark_dimensions_resource_thresholds_and_wordmark(tmp_path):
 
     compiler = shutil.which("glib-compile-resources")
     if compiler is not None:
-        bundle = tmp_path / "cassini-talk.gresource"
+        bundle = tmp_path / "zirmeto.gresource"
         src_dir = ROOT / "src"
         subprocess.run(
-            [compiler, str(src_dir / "cassini-talk.gresource.xml"), f"--sourcedir={src_dir}", f"--target={bundle}"],
+            [compiler, str(src_dir / "zirmeto.gresource.xml"), f"--sourcedir={src_dir}", f"--target={bundle}"],
             check=True,
         )
         res = Gio.Resource.load(str(bundle))

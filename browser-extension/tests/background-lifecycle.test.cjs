@@ -41,7 +41,7 @@ async function setup({hold,previous,grantError,storageGetError=false}={}) {
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../background.js'),'utf8').replace(/^import .*\n/gm, '')+'\nglobalThis.api={start,stop,failure,status,recovery};',context);
   await context.api.recovery;
   return {api:context.api,stored,ports,advance,scheduled,entered:name=>signal(name).promise,release:name=>releases.get(name).resolve(),
-    removeTab(){chrome.tabs.onRemoved.emit(1)},connectFrame(){connect.emit({name:'cassini-frame',sender:{id:'test',tab:{id:1}},onMessage:event(),onDisconnect:event(),postMessage(m){if(m.type==='relayHello')queueMicrotask(()=>{this.onMessage.emit({...m});this.onMessage.emit({...m,type:'relayReady'})})}})},get offscreen(){return offscreen},get connections(){return nativeConnections},get badge(){return badge}};
+    removeTab(){chrome.tabs.onRemoved.emit(1)},connectFrame(){connect.emit({name:'zirmeto-frame',sender:{id:'test',tab:{id:1}},onMessage:event(),onDisconnect:event(),postMessage(m){if(m.type==='relayHello')queueMicrotask(()=>{this.onMessage.emit({...m});this.onMessage.emit({...m,type:'relayReady'})})}})},get offscreen(){return offscreen},get connections(){return nativeConnections},get badge(){return badge}};
 }
 test('native host waits for relay discovery', {timeout:10000}, async()=>{
  const app=await setup();const starting=app.api.start('tracks');

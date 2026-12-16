@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Usage: bounded-run.sh SECONDS COMMAND [ARG...]
-# E1: run COMMAND for at most SECONDS (TERM, then KILL CASSINI_BOUNDED_RUN_KILL_AFTER
+# E1: run COMMAND for at most SECONDS (TERM, then KILL ZIRMETO_BOUNDED_RUN_KILL_AFTER
 # seconds later, default 30; exit 124/137, else COMMAND's status; INT, TERM and HUP
 # are forwarded as TERM, exit 128 + that signal), then kill everything the run left
 # behind: a descendant that called setsid (browser_service.ensure_service does)
@@ -11,7 +11,7 @@
 #   run becomes its child, whatever its session, cgroup, environment, title or
 #   dumpability. When COMMAND returns it kills the process group, then its children
 #   and every process of this user whose environment carries this run's marker,
-#   CASSINI_BOUNDED_RUN_<id>=1, until none is left. Without python3 only the marker
+#   ZIRMETO_BOUNDED_RUN_<id>=1, until none is left. Without python3 only the marker
 #   scan remains: a process that leaves the group and clears or rewrites its
 #   environment (Chromium's title does) escapes it.
 # - scope, where a systemd --user scope works: COMMAND also runs in a transient
@@ -26,26 +26,26 @@
 #   the default where systemd --user works (roy), still ends everything left in
 #   the scope, though only at RuntimeMaxSec (SECONDS + 2 * kill-after + 10 s); a
 #   process that moved into a scope of its own (Chromium) survives in either mode.
-# CASSINI_BOUNDED_RUN_MECHANISM=auto (default: scope where it works) | scope | sweep.
+# ZIRMETO_BOUNDED_RUN_MECHANISM=auto (default: scope where it works) | scope | sweep.
 set -uo pipefail
 whole='^0*[1-9][0-9]{0,8}$'
 [ "$#" -ge 2 ] || { echo "Usage: $0 seconds command [args...]" >&2; exit 2; }
 limit=$1
 shift
 [[ $limit =~ $whole ]] || { echo "bounded-run.sh: SECONDS must be whole seconds, from 1 to 999999999" >&2; exit 2; }
-kill_after=${CASSINI_BOUNDED_RUN_KILL_AFTER:-30}
-[[ $kill_after =~ $whole ]] || { echo "CASSINI_BOUNDED_RUN_KILL_AFTER must be whole seconds, from 1 to 999999999" >&2; exit 2; }
+kill_after=${ZIRMETO_BOUNDED_RUN_KILL_AFTER:-30}
+[[ $kill_after =~ $whole ]] || { echo "ZIRMETO_BOUNDED_RUN_KILL_AFTER must be whole seconds, from 1 to 999999999" >&2; exit 2; }
 
 # Set (to this pid, which exec keeps) only by the re-exec below.
-reaper=${_CASSINI_BOUNDED_RUN_REAPER:-}
-unset _CASSINI_BOUNDED_RUN_REAPER
+reaper=${_ZIRMETO_BOUNDED_RUN_REAPER:-}
+unset _ZIRMETO_BOUNDED_RUN_REAPER
 if [ "$reaper" != "$$" ] && [ "$reaper" != "$$-unset" ] && command -v python3 >/dev/null; then
   # PR_SET_CHILD_SUBREAPER survives exec; SIGPIPE and SIGXFSZ, which Python
   # ignores, go back to their defaults, as subprocess restores them.
-  _CASSINI_BOUNDED_RUN_REAPER="$$-unset" exec python3 -I -c '
+  _ZIRMETO_BOUNDED_RUN_REAPER="$$-unset" exec python3 -I -c '
 import ctypes, os, signal, sys
 if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0:
-    os.environ["_CASSINI_BOUNDED_RUN_REAPER"] = str(os.getpid())
+    os.environ["_ZIRMETO_BOUNDED_RUN_REAPER"] = str(os.getpid())
 for name in ("SIGPIPE", "SIGXFSZ"):
     signal.signal(getattr(signal, name), signal.SIG_DFL)
 os.execv(sys.argv[1], sys.argv[1:])
@@ -65,19 +65,19 @@ scope_works() {
   [ -n "$manager" ] && command -v systemd-run >/dev/null &&
     XDG_RUNTIME_DIR=$manager timeout 10 systemd-run --user --scope --slice-inherit --quiet --collect true >/dev/null 2>&1
 }
-mechanism=${CASSINI_BOUNDED_RUN_MECHANISM:-auto}
+mechanism=${ZIRMETO_BOUNDED_RUN_MECHANISM:-auto}
 case "$mechanism" in
   auto) if scope_works; then mechanism=scope; else mechanism=sweep; fi ;;
   scope) scope_works || { echo "bounded-run.sh: no systemd --user scope here" >&2; exit 125; } ;;
   sweep) ;;
-  *) echo "CASSINI_BOUNDED_RUN_MECHANISM must be auto, scope or sweep" >&2; exit 2 ;;
+  *) echo "ZIRMETO_BOUNDED_RUN_MECHANISM must be auto, scope or sweep" >&2; exit 2 ;;
 esac
 
 # A variable of its own per run, so a nested run keeps the outer run's marker;
 # a random UUID, so the unit name never names someone else's unit.
 read -r id </proc/sys/kernel/random/uuid 2>/dev/null || id="$$-$RANDOM$RANDOM$RANDOM$RANDOM"
 id=${id//-/_}
-marker="CASSINI_BOUNDED_RUN_$id"
+marker="ZIRMETO_BOUNDED_RUN_$id"
 export "$marker=1"
 bounded=(timeout --kill-after="$kill_after" "$limit" "$@")
 # timeout's own process group no longer gets a terminal's Ctrl-C: forward it.
@@ -92,7 +92,7 @@ trap 'forward 129' HUP
 trap 'forward 130' INT
 trap 'forward 143' TERM
 if [ "$mechanism" = scope ]; then
-  unit="cassini-bounded-run-${id//_/-}.scope"
+  unit="zirmeto-bounded-run-${id//_/-}.scope"
   drop=() keep=()
   for name in XDG_RUNTIME_DIR INVOCATION_ID; do
     if [ -n "${!name+set}" ]; then keep+=("$name=${!name}"); else drop+=(-u "$name"); fi

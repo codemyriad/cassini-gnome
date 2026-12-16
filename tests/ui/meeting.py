@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -24,22 +24,22 @@ gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gst, Gtk  # noqa: E402
 
-build = Path(os.environ["CASSINI_TEST_BUILD"])
-Gio.resources_register(Gio.Resource.load(str(build / "src/cassini-talk.gresource")))
+build = Path(os.environ["ZIRMETO_TEST_BUILD"])
+Gio.resources_register(Gio.Resource.load(str(build / "src/zirmeto.gresource")))
 sys.path.insert(0, str(ROOT / "tests"))
 from desktop_services import DesktopServices  # noqa: E402
 from painted import painted_node  # noqa: E402
 
-from cassini_talk.folder_player import FolderPlayer  # noqa: E402
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_text import reading_turns, speaker_turns  # noqa: E402
-from cassini_talk.portable import Word  # noqa: E402
-from cassini_talk.tokens import played_word_colours  # noqa: E402
+from zirmeto.folder_player import FolderPlayer  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_text import reading_turns, speaker_turns  # noqa: E402
+from zirmeto.portable import Word  # noqa: E402
+from zirmeto.tokens import played_word_colours  # noqa: E402
 
 
 def shot(window, suffix):
-    out = os.environ.get("CASSINI_SCREENSHOT_OUT")
+    out = os.environ.get("ZIRMETO_SCREENSHOT_OUT")
     if not out:
         return
     target = Path(out)
@@ -134,7 +134,7 @@ def check_overlapping_clicks(window, page, meeting):
 
 def start_listening(window):
     """D70: listen to the first speaker of the open meeting (UI entry points come later)."""
-    from cassini_talk.meeting_text import speaker_turns
+    from zirmeto.meeting_text import speaker_turns
 
     turns = speaker_turns(window.meeting_page.meeting.words)
     window.listen.set_turns(turns)
@@ -163,21 +163,19 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(root / "fixtures")], check=True)
     schemas = root / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ["GSETTINGS_SCHEMA_DIR"] = str(schemas)
-    os.environ["CASSINI_LIBRARY_DIR"] = str(root / "fixtures/main/root")
-    os.environ["CASSINI_SCREENSHOT_ACTIVITY"] = str(root / "fixtures/main/activity.json")
-    os.environ["CASSINI_SCREENSHOT_NOW"] = "1793107080000"
-    app = CassiniApplication("com.gocassini.MeetingTest", "test", "development")
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(root / "fixtures/main/root")
+    os.environ["ZIRMETO_SCREENSHOT_ACTIVITY"] = str(root / "fixtures/main/activity.json")
+    os.environ["ZIRMETO_SCREENSHOT_NOW"] = "1793107080000"
+    app = ZirmetoApplication("com.gozirmeto.MeetingTest", "test", "development")
     app.register(None)
     app.activate()
     window = next(w for w in app.get_windows() if isinstance(w, LibraryWindow))
     until(lambda: not window._pending)
     meeting = next(m for m in window.snapshot.meetings if m.title == "Client call, Rossi & Partners")
-    from cassini_talk.meeting_store import read_metadata, update_metadata
+    from zirmeto.meeting_store import read_metadata, update_metadata
 
     meta = read_metadata(meeting.directory)
     update_metadata(meeting.directory, transcript=dict(meta["transcript"], status="done"), etaMinutes=None)
@@ -319,8 +317,8 @@ with tempfile.TemporaryDirectory() as temporary:
         # WP5 (L-45): queued/running meetings show the header transcribing status row,
         # keep the transcript area empty until the first words arrive (D-1162), and open the chevron
         # details popover with 5 steps, 3 stats, and Stop and keep progress.
-        from cassini_talk import i18n as fmt
-        from cassini_talk.transcription import TranscriptionProgress
+        from zirmeto import i18n as fmt
+        from zirmeto.transcription import TranscriptionProgress
 
         queued = replace(meeting, words=(), turns=(), preview_turns=(), transcript="queued", eta_minutes=None)
         sync_snapshot(queued)
@@ -335,7 +333,7 @@ with tempfile.TemporaryDirectory() as temporary:
 
         # D-1283: before the first published words, the blank page shows what transcribing while
         # recording wrote down, in session order; the transcript replaces it with no empty frame.
-        from cassini_talk.live_transcript import LiveSegment
+        from zirmeto.live_transcript import LiveSegment
 
         assert not page.live_transcript.get_visible()
         live_store = app._ensure_transcriber().live
@@ -408,7 +406,7 @@ with tempfile.TemporaryDirectory() as temporary:
                 "Words so far",
                 fmt.number(4812),
                 "Stop and keep progress",
-                "Keeps going in the background while Cassini is open.",
+                "Keeps going in the background while Zirmeto is open.",
             ):
                 assert expected in pop_labels, f"Missing {expected!r} in popover labels {pop_labels!r}"
 
@@ -551,8 +549,8 @@ with tempfile.TemporaryDirectory() as temporary:
         # refreshing the stopped meeting still offers Resume and the GTK main loop keeps running.
         import threading
 
-        from cassini_talk import recognition_cache
-        from cassini_talk.library import LibraryScanner
+        from zirmeto import recognition_cache
+        from zirmeto.library import LibraryScanner
 
         stall_root = root / "stalled-library"
         stall_root.mkdir()
@@ -690,9 +688,9 @@ with tempfile.TemporaryDirectory() as temporary:
         # Growing transcripts splice stable rows and never drag a paused reader back.
         from dataclasses import replace
 
-        from cassini_talk.meeting_text import reading_turns
-        from cassini_talk.portable import Word
-        from cassini_talk.tokens import speaker_colour
+        from zirmeto.meeting_text import reading_turns
+        from zirmeto.portable import Word
+        from zirmeto.tokens import speaker_colour
 
         timed = tuple(
             Word(meeting.speakers[i % len(meeting.speakers)].id, i * 1000, i * 1000 + 900, f"Item {i}")
@@ -736,7 +734,7 @@ with tempfile.TemporaryDirectory() as temporary:
         until(lambda: 'href="aside:0:0"' not in inline.get_label())
         assert 'background="#BDDCE4" foreground="#191B1F">We should</span>' in inline.get_label()
 
-        from cassini_talk.meeting_text import LayoutRow
+        from zirmeto.meeting_text import LayoutRow
 
         chunk_list = [
             Word(
@@ -913,7 +911,7 @@ with tempfile.TemporaryDirectory() as temporary:
     (own.directory / "meeting.json").write_text(json.dumps(changed))
     until(lambda: window.meeting_page.meeting.title == "Live Library rename")
     # An outside folder is read-only; the underlying Library keeps refreshing.
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.recording_session import RecordingSession
 
     outside = Path(temporary) / "outside"
     outside.mkdir()
@@ -987,7 +985,7 @@ with tempfile.TemporaryDirectory() as temporary:
     import threading
     from unittest.mock import patch
 
-    from cassini_talk import speaker_edits
+    from zirmeto import speaker_edits
 
     entered_merge = threading.Event()
     release_merge = threading.Event()
@@ -1043,7 +1041,7 @@ with tempfile.TemporaryDirectory() as temporary:
 
     # Transcript turn headers must use speaker slot inks and secondary timestamp ink
     # without Libadwaita's permanent link underline class (HARMONY 10.10 / WP3 L-43).
-    from cassini_talk.tokens import token
+    from zirmeto.tokens import token
 
     transcript_meeting = next(m for m in window.snapshot.meetings if m.words)
     window.rows.select_row(window._row_by_key[transcript_meeting.key])

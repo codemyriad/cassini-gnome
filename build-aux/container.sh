@@ -24,7 +24,7 @@ fi
 # so files written to bind mounts are already owned by the caller; with docker
 # the scripts chown their output themselves.
 container_run() {
-  "$CONTAINER_ENGINE" run --rm --network host ${CASSINI_PERF_GATE:+-e CASSINI_PERF_GATE="$CASSINI_PERF_GATE"} "$@"
+  "$CONTAINER_ENGINE" run --rm --network host ${ZIRMETO_PERF_GATE:+-e ZIRMETO_PERF_GATE="$ZIRMETO_PERF_GATE"} "$@"
 }
 
 # Append to bind-mount options so SELinux hosts (Fedora, RHEL) let the
@@ -43,7 +43,7 @@ container_build() {
 # build-aux/ci/mirror-base.sh on every pinned digest of these (pin_images.MIRRORED_IMAGES), so the same
 # digest stays pullable here after the upstream registry drops it. A digest names its bytes, so the copy is
 # the pinned image itself, not a rebuild.
-BASE_MIRROR=${CASSINI_BASE_MIRROR:-ghcr.io/codemyriad/cassini-gnome-ci}  # override only to test
+BASE_MIRROR=${ZIRMETO_BASE_MIRROR:-ghcr.io/codemyriad/cassini-gnome-ci}  # override only to test
 BASE_MIRRORED="registry.opensuse.org/opensuse/tumbleweed:latest"
 
 # The mirror's reference for a pinned digest of a mirrored base; fails for any other image.
@@ -91,15 +91,15 @@ image_slug() {
 
 # Where one build attempt keeps its Meson test logs (testlog.txt, testlog.json,
 # the pytest junit XML): a new directory NAME.1, NAME.2, ... under
-# $CASSINI_TEST_LOGS, so a retried build keeps both attempts. Prints nothing
-# when CASSINI_TEST_LOGS is unset (local builds keep no logs). The scripts
+# $ZIRMETO_TEST_LOGS, so a retried build keeps both attempts. Prints nothing
+# when ZIRMETO_TEST_LOGS is unset (local builds keep no logs). The scripts
 # mount it at /logs:   ${logs:+-v "$logs:/logs:rw$Z"}
 test_log_dir() {
-  [ -n "${CASSINI_TEST_LOGS:-}" ] || return 0
+  [ -n "${ZIRMETO_TEST_LOGS:-}" ] || return 0
   log_n=1
-  while [ -e "$CASSINI_TEST_LOGS/$1.$log_n" ]; do log_n=$((log_n + 1)); done
-  mkdir -p "$CASSINI_TEST_LOGS/$1.$log_n"
-  (cd "$CASSINI_TEST_LOGS/$1.$log_n" && pwd -P)
+  while [ -e "$ZIRMETO_TEST_LOGS/$1.$log_n" ]; do log_n=$((log_n + 1)); done
+  mkdir -p "$ZIRMETO_TEST_LOGS/$1.$log_n"
+  (cd "$ZIRMETO_TEST_LOGS/$1.$log_n" && pwd -P)
 }
 
 # One set of package-manager caches for one run of the calling build script, shared by its build container
@@ -110,7 +110,7 @@ test_log_dir() {
 # removed when the script exits; never shared between runs. Pass $PKG_CACHE_MOUNTS unquoted to each run.
 #   pkg_cache_init   (sets PKG_CACHE_MOUNTS and an EXIT trap that removes the volumes)
 pkg_cache_init() {
-  pkg_cache_id=cassini-pkgcache-$$
+  pkg_cache_id=zirmeto-pkgcache-$$
   PKG_CACHE_MOUNTS="-v $pkg_cache_id-libdnf5:/var/cache/libdnf5 -v $pkg_cache_id-dnf:/var/cache/dnf -v $pkg_cache_id-zypp:/var/cache/zypp -v $pkg_cache_id-apt:/var/lib/apt/lists"
   trap pkg_cache_rm EXIT
 }
@@ -127,20 +127,20 @@ container_run_offline() {
 
 # The clean-install smoke test of a built package: run INSTALL (a sh script)
 # in a fresh BASE container, with the network, to install the package and its
-# dependencies; keep the result as a local image (cassini-pkgtest-installed:*,
+# dependencies; keep the result as a local image (zirmeto-pkgtest-installed:*,
 # never pushed); then start that image with --network none and a read-only
 # root, and smoke-test the installed app there, including writing the D11
 # goldens down offline (build-aux/smoke-installed.py --whistle).
 #   container_offline_smoke BASE INSTALL [run options for the install step...]
 container_offline_smoke() {
   smoke_base=$1 smoke_install=$2
-  smoke_cache=${CASSINI_PARAKEET_TEST_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/cassini/package-test-models}
+  smoke_cache=${ZIRMETO_PARAKEET_TEST_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/zirmeto/package-test-models}
   python3 tests/parakeet/prepare_model.py --cache "$smoke_cache"
   smoke_model=$smoke_cache/parakeet-ultra-0.6b-int8-v2/50c15b94ea9cb1c2f8dbcdcbc0f15b450169154deeb206923cb5388f60892366
   smoke_model=$(realpath "$smoke_model")
   shift 2
-  smoke_name=cassini-pkgtest-install-$(image_slug "$smoke_base")-$$
-  smoke_image=cassini-pkgtest-installed:$(image_slug "$smoke_base")-$$
+  smoke_name=zirmeto-pkgtest-install-$(image_slug "$smoke_base")-$$
+  smoke_image=zirmeto-pkgtest-installed:$(image_slug "$smoke_base")-$$
   "$CONTAINER_ENGINE" rm -f "$smoke_name" >/dev/null 2>&1 || true
   if ! "$CONTAINER_ENGINE" run --name "$smoke_name" --network host "$@" "$smoke_base" sh -ec "$smoke_install"; then
     "$CONTAINER_ENGINE" rm -f "$smoke_name" >/dev/null 2>&1 || true
@@ -151,7 +151,7 @@ container_offline_smoke() {
   smoke_status=0
   container_run_offline --read-only --tmpfs /tmp:rw,exec,nosuid,nodev -e HOME=/tmp \
     -v "$PWD/build-aux:/aux:ro$Z" -v "$PWD/tests:/source/tests:ro$Z" -v "$smoke_model:/model:ro$Z" "$smoke_image" sh -ec '
-      cassini-talk --help >/dev/null
+      zirmeto --help >/dev/null
       python3 -I /aux/smoke-installed.py --whistle /source/tests/whistle --parakeet /model --parakeet-tests /source/tests/parakeet
       echo "clean install smoke test passed, offline"
     ' || smoke_status=$?

@@ -6,8 +6,8 @@ from dataclasses import replace
 
 import pytest
 
-from cassini_talk.diarization import group_tracks
-from cassini_talk.source_spans import separate
+from zirmeto.diarization import group_tracks
+from zirmeto.source_spans import separate
 
 
 def track(identifier, start, frames=48000, *, speaker="track-receiver", **changes):
@@ -76,10 +76,10 @@ def test_worker_grouping_also_refuses_to_sum_raw_overlapping_spans():
 
 def test_preparer_and_real_diarizer_input_keep_overlapping_tones_separate(tmp_path, caplog):
     np = pytest.importorskip("numpy")
-    from cassini_talk.diarization_audio import rejoin
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.diarization_audio import rejoin
+    from zirmeto.library import LibraryScanner
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.transcription import prepare_tracks
 
     session = RecordingSession(tmp_path)
     for identifier, offset, hz in (("a", 0, 440), ("b", 1000, 880), ("c", 2000, 440)):
@@ -124,7 +124,7 @@ def test_preparer_and_real_diarizer_input_keep_overlapping_tones_separate(tmp_pa
 
 
 def test_conflict_ids_do_not_look_like_d24_subvoices():
-    from cassini_talk.worker_voices import group_words
+    from zirmeto.worker_voices import group_words
 
     words = [
         dict(speaker="track-receiver", startMs=0, endMs=1000),
@@ -145,8 +145,8 @@ def test_conflict_ids_do_not_look_like_d24_subvoices():
 def test_conflict_attribution_uses_capture_ids_not_changed_compaction_filenames(tmp_path):
     from types import SimpleNamespace
 
-    from cassini_talk.library import CaptureTrack
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.library import CaptureTrack
+    from zirmeto.transcription import prepare_tracks
 
     tracks = (
         CaptureTrack(
@@ -180,7 +180,7 @@ def test_conflict_attribution_uses_capture_ids_not_changed_compaction_filenames(
 def test_clock_mapped_fractional_end_is_not_floored_before_overlap_check(tmp_path, monkeypatch):
     import builtins
 
-    from cassini_talk.source_spans import bounds
+    from zirmeto.source_spans import bounds
 
     path = tmp_path / "track-mapped.wav"
     real_import = builtins.__import__

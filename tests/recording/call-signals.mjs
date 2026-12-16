@@ -14,14 +14,14 @@ import os from 'node:os';
 import {promisify} from 'node:util';
 import {chromium} from 'playwright';
 import {callHistory} from './call-history.mjs';
-assert.equal(process.env.CASSINI_ISOLATED_AUDIO, '1', 'Use the private recording harness');
+assert.equal(process.env.ZIRMETO_ISOLATED_AUDIO, '1', 'Use the private recording harness');
 assert.ok(!process.env.WAYLAND_DISPLAY);
-assert.match(process.env.PULSE_SERVER || '', /^unix:\/tmp\/cassini-audio-/);
+assert.match(process.env.PULSE_SERVER || '', /^unix:\/tmp\/zirmeto-audio-/);
 const root = path.resolve(import.meta.dirname, '../..');
-const artifacts = process.env.CASSINI_TEST_ARTIFACTS;
-process.env.CASSINI_LIBRARY_DIR = artifacts;
-const extension = process.env.CASSINI_TEST_EXTENSION || path.join(root, 'browser-extension');
-const profile = await mkdtemp(path.join(os.tmpdir(), 'cassini-calls-v2-'));
+const artifacts = process.env.ZIRMETO_TEST_ARTIFACTS;
+process.env.ZIRMETO_LIBRARY_DIR = artifacts;
+const extension = process.env.ZIRMETO_TEST_EXTENSION || path.join(root, 'browser-extension');
+const profile = await mkdtemp(path.join(os.tmpdir(), 'zirmeto-calls-v2-'));
 const fixture = await readFile(path.join(root, 'tests/recording/fixture.html'));
 const server = createServer((_req, res) => {res.setHeader('Content-Type', 'text/html'); res.end(fixture);});
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -88,13 +88,13 @@ try {
  evidence.companionVersion = manifestJson.version;
  const id = [...createHash('sha256').update(Buffer.from(manifestJson.key, 'base64')).digest('hex').slice(0, 32)].map(c => String.fromCharCode(97 + parseInt(c, 16))).join('');
  await mkdir(path.join(profile, 'NativeMessagingHosts'), {recursive: true});
- for (const [name, module] of [['io.codemyriad.cassini.control', 'browser_control_host'], ['io.codemyriad.cassini', 'browser_host']]) {
+ for (const [name, module] of [['io.codemyriad.zirmeto.control', 'browser_control_host'], ['io.codemyriad.zirmeto', 'browser_host']]) {
   const script = path.join(profile, name + '.py');
-  await writeFile(script, `#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, name + '.log'))},'a',buffering=1)\nfrom cassini_talk.${module} import main\nsys.exit(main())\n`);
+  await writeFile(script, `#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, name + '.log'))},'a',buffering=1)\nfrom zirmeto.${module} import main\nsys.exit(main())\n`);
   await chmod(script, 0o700);
   await writeFile(path.join(profile, 'NativeMessagingHosts', name + '.json'), JSON.stringify({name, description: 'Private calls-v2 proof', path: script, type: 'stdio', allowed_origins: [`chrome-extension://${id}/`]}));
  }
- ui = spawn('/usr/bin/python3', [path.join(root, 'tests/recording/browser-ui.py'), '--build', process.env.CASSINI_TEST_BUILD], {stdio: ['pipe', 'pipe', 'pipe']});
+ ui = spawn('/usr/bin/python3', [path.join(root, 'tests/recording/browser-ui.py'), '--build', process.env.ZIRMETO_TEST_BUILD], {stdio: ['pipe', 'pipe', 'pipe']});
  ui.stderr.pipe(createWriteStream(path.join(artifacts, 'gnome-ui.log')));
  createInterface({input: ui.stdout}).on('line', line => {try {pending.shift()?.(JSON.parse(line));} catch {evidence.console.push(line);}});
  await until(async () => (await call()).shortcutBound, 'private GNOME app ready');

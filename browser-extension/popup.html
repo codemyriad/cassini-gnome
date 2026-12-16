@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cassini browser companion</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Zirmeto browser companion</title>
 <link rel="stylesheet" href="brand-tokens.css">
 <style>
-/* Every colour is a cassini-ux brand role from brand-tokens.css (generated; L-16, L-39, L-42).
+/* Every colour is a zirmeto-ux brand role from brand-tokens.css (generated; L-16, L-39, L-42).
    No colour literal belongs in this file: tests/test_brand_alignment.py rejects one. */
 :root { color-scheme: light dark; font: 13px system-ui, sans-serif; color: var(--cx-ink); background: var(--cx-raised); }
 * { box-sizing: border-box; }
@@ -11,7 +11,7 @@
 html { width: 376px; max-width: 100%; }
 body { margin: 0; width: 100%; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; padding: 20px 22px 15px; }
-/* The cassini.talk Saturn (saturn-nav, header size) beside the lowercase wordmark: mark 26, word 18 medium (L-04, L-15). */
+/* The zirmeto.talk Saturn (saturn-nav, header size) beside the lowercase wordmark: mark 26, word 18 medium (L-04, L-15). */
 .mark { display: block; flex: none; width: auto; height: 26px; }
 .wordmark { margin: 0; font: 500 18px system-ui, sans-serif; letter-spacing: normal; text-transform: none; }
 .subtitle { margin-left: auto; color: var(--cx-ink-3); font-size: 11px; }
@@ -54,7 +54,7 @@ summary { width: fit-content; cursor: pointer; color: var(--cx-ink-3); font-size
 #copy-result { color: var(--cx-ink-2); font-size: 11px; }
 [hidden] { display: none !important; }
 </style></head><body>
-<header><img class="mark" src="brand/saturn-nav.svg" alt="" width="40" height="26"><h1 class="wordmark">cassini.talk</h1><span class="subtitle">Browser companion</span></header>
+<header><img class="mark" src="brand/saturn-nav.svg" alt="" width="40" height="26"><h1 class="wordmark">zirmeto.talk</h1><span class="subtitle">Browser companion</span></header>
 <p id="connection">Checking the app connection…</p>
 <main id="tab-status" aria-busy="true">
  <div class="eyebrow">This tab</div><p id="tab-title">Checking this tab…</p><p id="site"></p>
@@ -63,7 +63,7 @@ summary { width: fit-content; cursor: pointer; color: var(--cx-ink-3); font-size
  <label id="detect-site-label" hidden><input id="detect-site" type="checkbox"> Detect calls on this site</label>
  <button id="recheck">Check again</button>
  <p id="installation-warning" hidden>Some audio capture files could not be read. See connection details; this check does not determine page readiness.</p>
- <p id="recording-note">Start recording asks the Cassini app on this computer to record this tab.</p>
+ <p id="recording-note">Start recording asks the Zirmeto app on this computer to record this tab.</p>
  <button id="record" hidden disabled aria-describedby="record-hint">Start recording</button><p id="record-hint" hidden></p>
  <button id="record-tab" hidden>Record the whole tab instead</button><p id="record-tab-hint" hidden></p>
  <p id="record-error" role="status" hidden></p>
@@ -71,8 +71,8 @@ summary { width: fit-content; cursor: pointer; color: var(--cx-ink-3); font-size
  <p id="action-error" role="status" hidden></p>
 </main>
 <footer>
- <p>Automatic recording and saved recordings are managed in the Cassini app.</p>
- <p id="privacy">Recordings are still saved on this computer, in Music/Cassini. Nothing is uploaded.</p>
+ <p>Automatic recording and saved recordings are managed in the Zirmeto app.</p>
+ <p id="privacy">Recordings are still saved on this computer, in Music/Zirmeto. Nothing is uploaded.</p>
  <details><summary>Connection details</summary><pre id="diagnostics">Checking…</pre><button id="copy" disabled>Copy diagnostics</button><p id="copy-result" role="status" hidden></p></details>
 </footer>
 <script type="module" src="popup.js"></script></body></html>

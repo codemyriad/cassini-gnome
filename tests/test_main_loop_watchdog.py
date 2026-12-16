@@ -18,7 +18,7 @@ import threading
 from types import SimpleNamespace
 
 from gi.repository import GLib
-from cassini_talk import main_loop_watchdog
+from zirmeto import main_loop_watchdog
 
 loop = GLib.MainLoop()
 clock_changed = threading.Condition()
@@ -92,7 +92,7 @@ def test_sigusr1_dumps_without_waiting_for_a_stall():
     script = """
 import os, signal
 from gi.repository import GLib
-from cassini_talk.main_loop_watchdog import MainLoopWatchdog
+from zirmeto.main_loop_watchdog import MainLoopWatchdog
 watchdog = MainLoopWatchdog()
 os.kill(os.getpid(), signal.SIGUSR1)
 watchdog.close()
@@ -112,7 +112,7 @@ import threading
 from types import SimpleNamespace
 
 from gi.repository import GLib
-from cassini_talk import main_loop_watchdog
+from zirmeto import main_loop_watchdog
 
 loop = GLib.MainLoop()
 clock_changed = threading.Condition()
@@ -189,7 +189,7 @@ import threading
 from types import SimpleNamespace
 
 from gi.repository import GLib
-from cassini_talk import main_loop_watchdog
+from zirmeto import main_loop_watchdog
 
 loop = GLib.MainLoop()
 lock = threading.Condition()

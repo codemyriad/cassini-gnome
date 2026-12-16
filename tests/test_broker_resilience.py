@@ -16,8 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk import browser_service
-from cassini_talk.browser_service import BrowserService, request
+from zirmeto import browser_service
+from zirmeto.browser_service import BrowserService, request
 
 BOUND = 10  # Liveness bound for a broker thread; no assertion reads time.
 
@@ -77,7 +77,7 @@ def test_a_failed_accept_does_not_close_the_broker(tmp_path, broker, caplog, mon
 
     monkeypatch.setattr(browser_service.socket, "socket", FlakyListener)
     service = new_service(tmp_path)
-    caplog.set_level(logging.INFO, logger="cassini_talk.browser_service")
+    caplog.set_level(logging.INFO, logger="zirmeto.browser_service")
     path, thread = broker(service)
     monkeypatch.setattr(browser_service.socket, "socket", real)
     # The broker accepts and answers the next connection after the failure.
@@ -91,7 +91,7 @@ def test_the_broker_logs_why_it_closes_and_finishes_its_recordings(tmp_path, bro
     service = new_service(tmp_path)
     capture = LiveCapture(tmp_path / "library/meeting")
     service.captures["capture-1"] = capture
-    caplog.set_level(logging.INFO, logger="cassini_talk.browser_service")
+    caplog.set_level(logging.INFO, logger="zirmeto.browser_service")
     _path, thread = broker(service)
     stop_service(service, thread)
     assert capture.stops == [("Recording service closed", dict(user_stopped=False))]
@@ -110,7 +110,7 @@ def test_a_broken_listener_still_closes_the_broker(tmp_path, broker, caplog, mon
     service = new_service(tmp_path)
     capture = LiveCapture(tmp_path / "library/meeting")
     service.captures["capture-1"] = capture
-    caplog.set_level(logging.INFO, logger="cassini_talk.browser_service")
+    caplog.set_level(logging.INFO, logger="zirmeto.browser_service")
     path = tmp_path / "private/browser.sock"
     ready = threading.Event()
     failure = []
@@ -134,11 +134,11 @@ def test_a_broken_listener_still_closes_the_broker(tmp_path, broker, caplog, mon
 
 
 def test_a_capture_logs_its_end_reason_once(caplog):
-    from cassini_talk.browser_capture import BrowserCapture
+    from zirmeto.browser_capture import BrowserCapture
 
     capture = BrowserCapture(lambda *_: None)
     capture.capture_id = "capture-2"
-    caplog.set_level(logging.INFO, logger="cassini_talk.browser_capture")
+    caplog.set_level(logging.INFO, logger="zirmeto.browser_capture")
     capture.request_stop(reason="tabClosed")
     capture.request_stop(reason="user", user_stopped=True)  # joins; the first claim stands
     assert [r.getMessage() for r in caplog.records if "stopping" in r.getMessage()] == [

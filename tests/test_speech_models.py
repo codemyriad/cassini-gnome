@@ -15,12 +15,12 @@ from durable import Finished, durable, idle
 from test_library import capture
 from test_transcription import until
 
-from cassini_talk import parakeet_model
-from cassini_talk.meeting_store import read_metadata
-from cassini_talk.model_download import ModelStore
-from cassini_talk.parakeet_model import MODEL_ID, MODEL_TAG, REVISION
-from cassini_talk.speech_models import SpeechModels
-from cassini_talk.transcription import TranscriptionQueue
+from zirmeto import parakeet_model
+from zirmeto.meeting_store import read_metadata
+from zirmeto.model_download import ModelStore
+from zirmeto.parakeet_model import MODEL_ID, MODEL_TAG, REVISION
+from zirmeto.speech_models import SpeechModels
+from zirmeto.transcription import TranscriptionQueue
 
 
 @pytest.fixture
@@ -135,7 +135,7 @@ def test_fifo_reads_model_when_job_starts_and_remove_keeps_loaded_job(
     models.select(first_model)
     root = tmp_path / "library"
     root.mkdir()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     sessions = [capture(root), capture(root)]
     entered, release = threading.Event(), threading.Event()
     calls, finished, active = [], Finished(), set()
@@ -228,11 +228,11 @@ def test_quit_during_stalled_download_does_not_wait_for_network():
     # worker (including a non-daemon executor) cannot complete this ordering.
     script = """
 import os, sys, threading
-from cassini_talk.speech_models import SpeechModels
+from zirmeto.speech_models import SpeechModels
 class Store:
     def _directory(self, *args):
         from pathlib import Path
-        return Path("/nonexistent-cassini-model")
+        return Path("/nonexistent-zirmeto-model")
     def fetch_manifest(self, **kwargs):
         fd = int(sys.argv[1])
         try:
@@ -340,8 +340,8 @@ def test_try_again_can_recover_a_damaged_published_revision(model_fixture, damag
     downloaded(models)
     directory = store.root / MODEL_ID / REVISION
     name = {
-        "receipt": ".cassini-model.json",
-        "notice": ".cassini-NOTICE.txt",
+        "receipt": ".zirmeto-model.json",
+        "notice": ".zirmeto-NOTICE.txt",
         "extra": "unexpected",
         "weight": "weights.onnx",
     }[damage]
@@ -364,7 +364,7 @@ def test_initial_inspection_rejects_missing_attribution_or_unchecked_files(model
     if damage == "extra":
         (directory / "unexpected").write_bytes(b"unchecked")
     else:
-        (directory / {"receipt": ".cassini-model.json", "notice": ".cassini-NOTICE.txt"}[damage]).unlink()
+        (directory / {"receipt": ".zirmeto-model.json", "notice": ".zirmeto-NOTICE.txt"}[damage]).unlink()
     second = SpeechModels(MODEL_ID, persisted.append, lambda: None, store=store)
     try:
         idle(second)
@@ -392,7 +392,7 @@ def test_cancel_after_atomic_publish_keeps_completed_download_visible(model_fixt
 
 
 def test_valid_revision_restores_about_notice_before_model_use(model_fixture):
-    from cassini_talk.model_download import has_downloaded_models
+    from zirmeto.model_download import has_downloaded_models
 
     models, store, _, _ = model_fixture
     downloaded(models)
@@ -481,7 +481,7 @@ def test_suggestion_refresh_is_off_thread_and_updates_when_disk_changes(model_fi
     models, store, _, _ = model_fixture
     from durable import Changes
 
-    from cassini_talk.parakeet_suggestion import offer
+    from zirmeto.parakeet_suggestion import offer
 
     changes = Changes()
     models.changed = changes
@@ -652,8 +652,8 @@ def test_legacy_cleanup_failure_keeps_verified_v2_usable_and_retries_at_startup(
 
 
 def test_deferred_inspection_waits_for_startup_or_job_demand_and_serializes_models(model_fixture, tmp_path):
-    from cassini_talk.diarization_models import DiarizationModels
-    from cassini_talk.voice_models import VoiceModels
+    from zirmeto.diarization_models import DiarizationModels
+    from zirmeto.voice_models import VoiceModels
 
     models, store, _remote, persisted = model_fixture
     models.close()

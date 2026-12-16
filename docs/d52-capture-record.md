@@ -1,6 +1,6 @@
 # D52 source diagnostics — D52.1 / R65
 
-Cassini preserves an optional `recordingDetails.captureRecord` in meeting.json
+Zirmeto preserves an optional `recordingDetails.captureRecord` in meeting.json
 before finalization. The existing S-12 mapping carries it verbatim inside
 `x["codemyriad.io"].meeting.recordingDetails`. No library_v2 core or shared schema
 has been edited. D52.1 approves this shared placement and source-report copy; the coordinator
