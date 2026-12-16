@@ -167,7 +167,7 @@ def test_shared_write_vectors(untitled, monkeypatch, case, expected):
 
 @pytest.mark.parametrize("case, expected", vectors("budgets"))
 def test_shared_budget_vectors(case, expected):
-    # GNOME offers no title-only model, so no app code classifies one. This checks the pinned contract.
+    # GNOME pins its one title-only model, so no app code classifies a size. This checks the pinned contract.
     assert ORACLE["budget"](**case) == expected
 
 
@@ -354,6 +354,43 @@ def test_optional_model_refines_the_draft(untitled, monkeypatch):
     assert not generate()
     saved = read_metadata(directory)
     assert saved["title"] == "Solar panel inverter replacement" and saved["titleGeneration"] == "refined"
+
+
+def test_title_only_model_refines_a_topic_from_the_middle_of_a_long_meeting(untitled, monkeypatch):
+    """The saved draft passes the title-only gate, and centres what that model reads."""
+    from contextlib import nullcontext
+
+    from test_local_summary import Fake
+
+    from cassini_talk import local_summary
+
+    small_talk = "Okay, good morning. Yeah, thanks. " * 60
+    directory = untitled(small_talk + ENGLISH + " " + small_talk)
+    identifier = summary_models.TITLE_ID
+    (directory / identifier / summary_models.PINS[identifier]["source_sha256"]).mkdir(parents=True)
+    fake = Fake("Solar panel inverter")
+    fake.model = dict(fake.model, id=identifier)
+    monkeypatch.setattr(summary_service.inference_gate, "embedding_slot", nullcontext)
+    monkeypatch.setattr(summary_service.inference_gate, "suspended", lambda: False)
+    monkeypatch.setattr(summary_models, "title_status", lambda *_: summary_models.TitleStatus(True, "", fake.model))
+    monkeypatch.setattr(summary_models, "title_resources", lambda *_: "")
+    monkeypatch.setattr(local_llm, "server", lambda model, stop: nullcontext(fake))
+    monkeypatch.setattr(local_summary, "language", lambda _: "en")
+
+    def generate():
+        return summary_service.generate(
+            directory, directory, identifier, True, threading.Event(), lambda: False, lambda: None, "dev"
+        )
+
+    assert not generate() and not fake.calls  # No draft yet.
+    assert draft(directory)
+    assert read_metadata(directory)["title"] == "solar panel · battery storage"
+    assert not generate()
+    request = json.loads(fake.calls[0][1])
+    assert request["draft"] == "solar panel · battery storage"
+    assert "solar panel needs a new inverter" in request["evidence"] and len(request["evidence"]) == 1199
+    saved = read_metadata(directory)
+    assert (saved["title"], saved["titleGeneration"]) == ("Solar panel inverter", "refined")
 
 
 @pytest.mark.parametrize("broken", [False, True])

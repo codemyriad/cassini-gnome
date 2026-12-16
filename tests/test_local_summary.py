@@ -397,10 +397,54 @@ def test_supports_titles(monkeypatch, excerpt, accepted):
 
 def test_standalone_evidence(monkeypatch):
     monkeypatch.setattr(summary, "language", lambda _: "en")
-    fake = Fake("Atlas rollout")
-    transcript = "A: " + "x" * 597 + "omitted" + "rollout " + "y" * 592
-    assert summary.standalone_title(fake, transcript, "Atlas release") == "Atlas rollout"
-    assert json.loads(fake.calls[0][1])["evidence"] == transcript[3:600] + "\n[…]\n" + transcript[-600:]
+    fake = Fake("Atlas rollout", "Atlas rollout")
+    spoken = "x" * 600 + "omitted" + "rollout " + "y" * 592
+    # A draft topic the transcript no longer contains leaves the opening and the wrap-up.
+    for draft in ("Atlas release", "Atlas release · omittedrollout yyy"):
+        assert summary.standalone_title(fake, "A: " + spoken, draft) == "Atlas rollout"
+        assert json.loads(fake.calls[-1][1])["evidence"] == spoken[:600] + "\n[…]\n" + spoken[-600:]
+
+
+def test_standalone_evidence_is_centred_on_a_topic_in_the_middle(monkeypatch):
+    monkeypatch.setattr(summary, "language", lambda _: "en")
+    opening = "Ada: good morning everyone\n" * 100
+    closing = "\nBob: thanks and goodbye" * 100
+    transcript = opening + "Cleo: the battery supplier contract has penalties" + closing
+    fake = Fake("Battery supplier contract penalties")
+    assert summary.standalone_title(fake, transcript, "Battery supplier") == "Battery supplier contract penalties"
+    evidence = json.loads(fake.calls[0][1])["evidence"]
+    assert len(evidence) == 1200
+    assert evidence.index("battery supplier") == 600
+    assert not any(name in evidence for name in ("Ada", "Bob", "Cleo"))
+    # Words outside the window do not ground a title.
+    far = transcript + "\nBob: unrelated invoices"
+    assert summary.standalone_title(Fake("Battery supplier invoices"), far, "Battery supplier") == ""
+
+
+def test_standalone_evidence_has_a_window_per_topic_in_draft_order(monkeypatch):
+    monkeypatch.setattr(summary, "language", lambda _: "en")
+    filler = "\nAda: good morning everyone" * 60
+    transcript = "Ada: hello" + filler + "\nBob: launch date" + filler + "\nBob: battery supplier" + filler
+    fake = Fake("Battery supplier launch date")
+    assert summary.standalone_title(fake, transcript, "Battery supplier · launch date")
+    evidence = json.loads(fake.calls[0][1])["evidence"]
+    assert len(evidence) == 1199
+    assert evidence[599] == "\n"
+    assert evidence.index("battery supplier") == 299
+    assert evidence.index("launch date") == 600 + 299
+
+
+@pytest.mark.parametrize("before,after,position", [(0, 3000, 0), (3000, 0, 1200 - len("art launch")), (800, 800, 600)])
+def test_title_evidence_clamps_to_the_text(before, after, position):
+    evidence = summary.title_evidence("." * before + "art launch" + "." * after, "Art launch")
+    assert len(evidence) == 1200
+    assert evidence.index("art launch") == position
+
+
+def test_title_evidence_finds_whole_words():
+    text = "smart launch, art launches, art\nlaunch" + "." * 2000 + "art  launch" + "." * 2000
+    assert summary.title_evidence(text, "Art launch")[600:611] == "art  launch"
+    assert summary.title_evidence("a" * 1200, "Art launch") == "a" * 1200
 
 
 def test_standalone_grounding():

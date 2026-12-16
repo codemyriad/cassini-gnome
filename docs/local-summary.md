@@ -21,7 +21,7 @@ The rules are Stage 1 of codemyriad/cassini-ux `contract/TITLES.md` at
 `src/cassini_talk/title-stop.json` is its `vectors/titles/stop.json`, unchanged.
 `tests/test_draft_titles.py` checks the pinned copies in `tests/ux/titles` and
 replays all 66 shared cases. The 8 download budget cases only check that pinned
-copy, because this app offers no title-only model. The contract falls back to
+copy, because this app pins its one title-only model instead of sizing others. The contract falls back to
 room and date. Here a captured room or window name is already the title and D123
 protects it, so only the date is added.
 
@@ -32,7 +32,11 @@ transcribing again keeps the first draft. A failure is logged and leaves the
 transcript as it is.
 
 The rest of this page is optional and needs a local model. With one installed,
-the preview below can replace a draft with a refined title.
+the title-only model or the preview below can replace a draft with a refined
+title. The title-only model runs only on a topic draft, never on a date. It
+reads the whole transcript up to 1,200 characters. In a longer one it reads
+1,200 characters around the first mention of the topic, or 599 around each of
+two.
 
 ## Command line
 
