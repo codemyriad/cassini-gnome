@@ -275,3 +275,155 @@ def test_received_summary_vector(tmp_path):
     public = SimpleNamespace(summary_markdown="Public")
     assert service.projection(rebuilt, meeting.words, (), "done", public) == "Public"
     assert service.projection({}, meeting.words, meeting.speakers, "done", public) == "Public"
+
+
+def test_live_title_pin():
+    models = service.summary_models
+    assert models.TITLE_ID == "qwen3.5-0.8b-q4_k_m"
+    name = models.TITLE_ID + ".gguf"
+    sha = "9f4064917fca2efcf8741db875a9c0ff0920264200dbd8dbd27e3ff63df79a28"
+    decoded = "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"
+    pin = models.PINS[models.TITLE_ID]
+    assert pin["license"] == "Apache-2.0"
+    assert pin["source_sha256"] == decoded
+    assert pin["files"] == {
+        name: dict(
+            size=532517120,
+            sha256=decoded,
+            downloadBytes=519806807,
+            artifactSHA256=sha,
+            url=f"https://dist.gocassini.com/models/files/{sha}/{name}.zst",
+        )
+    }
+    assert not models.local_llm.select(models.local_llm.Hardware(20, 20), tier=models.TITLE_ID)
+
+
+@pytest.mark.parametrize(
+    "response,expected",
+    [
+        ("Atlas Friday", "Atlas Friday"),
+        ("Atlas launches 2027", "Atlas release"),
+        ("Weekly team sync", "Atlas release"),
+        ("Atlas launches Friday", "Atlas launches Friday"),
+        ("launches Friday", "Atlas release"),
+        ("Atlas launches Friday\nMore", "Atlas release"),
+    ],
+)
+def test_normal_title_job_without_summary(ready, monkeypatch, response, expected):
+    from queue import Queue
+    from unittest.mock import Mock
+
+    directory, fake = ready
+    monkeypatch.delenv(service.PREVIEW)
+    models = service.summary_models
+    (directory / models.TITLE_ID / models.PINS[models.TITLE_ID]["source_sha256"]).mkdir(parents=True)
+    update_metadata(directory, title="Atlas release", titleGeneration="instant", titleSource="meeting-window")
+    fake.responses = iter([response])
+    fake.model = dict(fake.model, id=models.TITLE_ID)
+    monkeypatch.setattr(models, "title_status", lambda *_: models.TitleStatus(True, "", fake.model))
+    monkeypatch.setattr(models, "title_resources", lambda *_: "")
+    monkeypatch.setattr(models, "download", lambda *_: pytest.fail("automatic download"))
+    callbacks = Queue()
+    app = service.SummaryService(
+        directory, None, lambda *args: callbacks.put(args), Mock(), lambda: False, "dev", Mock()
+    )
+    try:
+        assert app.titles_only and app.tier == models.TITLE_ID
+        app.start(directory, automatic=True)
+        while app.jobs:
+            fn, *args = callbacks.get(timeout=10)
+            fn(*args)
+        assert not app.errors
+    finally:
+        app.close()
+    assert len(fake.calls) == 1 and json.loads(fake.calls[0][1])["draft"] == "Atlas release"
+    meeting = service.load(directory)
+    assert meeting.title == expected and not meeting.local_summary
+    assert meeting.metadata["titleGeneration"] == ("instant" if expected == "Atlas release" else "refined")
+
+
+@pytest.mark.parametrize(
+    "title,generation",
+    [(None, None), ("Atlas release", "refined"), ("2026-12-16", "instant"), ("Room A · 2026-12-16", "instant")],
+)
+def test_normal_title_requires_topic_draft(ready, monkeypatch, title, generation):
+    directory, fake = ready
+    monkeypatch.delenv(service.PREVIEW)
+    models = service.summary_models
+    (directory / models.TITLE_ID / models.PINS[models.TITLE_ID]["source_sha256"]).mkdir(parents=True)
+    if title:
+        update_metadata(directory, title=title, titleGeneration=generation, titleSource="meeting-window")
+    monkeypatch.setattr(models, "title_status", lambda *_: pytest.fail("unexpected model lookup"))
+    service.generate(directory, directory, models.TITLE_ID, True, Event(), lambda: False, lambda: None, "dev")
+    assert not fake.calls
+    assert read_metadata(directory)["title"] == title
+
+
+def test_normal_title_protects_received_and_user(ready, monkeypatch):
+    directory, fake = ready
+    monkeypatch.delenv(service.PREVIEW)
+    models = service.summary_models
+    (directory / models.TITLE_ID / models.PINS[models.TITLE_ID]["source_sha256"]).mkdir(parents=True)
+    monkeypatch.setattr(models, "title_status", lambda *_: pytest.fail("protected title"))
+    update_metadata(directory, title="Original", titleSource="user")
+    service.generate(directory, directory, models.TITLE_ID, True, Event(), lambda: False, lambda: None, "dev")
+    meeting = service.load(directory)
+    assert meeting.title == "Original" and not fake.calls
+    assert not service.title_allowed(
+        meeting, dict(titleSource="meeting-window", received=dict(originalName="Original"))
+    )
+
+
+def test_symlink_clear_and_job_cancellation(ready, monkeypatch):
+    from unittest.mock import Mock
+
+    directory, _ = ready
+    alias = directory.parent / "alias"
+    alias.symlink_to(directory, target_is_directory=True)
+    app = service.SummaryService(directory, None, Mock(), Mock(), lambda: False, "dev", Mock())
+    try:
+        # Keep the job queued so both cancellation paths run before inference.
+        submit = Mock()
+        monkeypatch.setattr(app.worker, "submit", submit)
+        app.start(alias)
+        job = app.jobs[alias]
+        title = submit.call_args.args[-1]
+        service.cancel_titles(directory)
+        assert title.is_set() and not job.is_set()
+        service.cancel_job(directory)
+        assert job.is_set()
+    finally:
+        app.close()
+
+
+def test_removal_drains_inference(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    running, release, removed = Event(), Event(), Event()
+    order = []
+
+    def generate(*_args):
+        running.set()
+        release.wait(10)
+        order.append("stopped")
+
+    def remove(*_args):
+        order.append("removed")
+        removed.set()
+
+    monkeypatch.setattr(service, "generate", generate)
+    monkeypatch.setattr(service.summary_models, "remove_title", remove)
+    app = service.SummaryService(tmp_path, None, Mock(), Mock(), lambda: False, "dev", Mock())
+    try:
+        app.start(tmp_path)
+        assert running.wait(10)
+        app.remove_title()
+        assert app.jobs[tmp_path].is_set()
+        app.start(tmp_path / "other")
+        assert len(app.jobs) == 1
+        release.set()
+        assert removed.wait(10)
+        assert order == ["stopped", "removed"]
+    finally:
+        release.set()
+        app.close()

@@ -54,6 +54,17 @@ def meeting_for(library, directory):
     return next(m for m in LibraryScanner(library).scan().meetings if m.directory == directory)
 
 
+def test_trash_cancels_summary_job(roots, monkeypatch):
+    from cassini_talk import summary_service
+
+    library, _ = roots
+    directory = capture(library).directory
+    cancelled = []
+    monkeypatch.setattr(summary_service, "cancel_job", cancelled.append)
+    module.trash_meeting(meeting_for(library, directory))
+    assert cancelled == [directory]
+
+
 def test_v1_meeting_moves_whole_into_the_library_trash_and_restores_byte_identical(roots):
     library, store = roots
     session = capture(library)

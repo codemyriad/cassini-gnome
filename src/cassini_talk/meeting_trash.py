@@ -98,9 +98,10 @@ def forget_history(directory):
 
 def trash_meeting(meeting, *, queue=None):
     """Worker only: move one meeting into the Library's trash. Returns (root, entry id)."""
-    from . import meeting_store
+    from . import meeting_store, summary_service
 
     directory = Path(meeting.directory).absolute()
+    summary_service.cancel_job(directory)
     exclusion = queue.cancel_meeting(directory) if queue else contextlib.nullcontext()
     with exclusion, location.routing():
         root, published, session = representations(meeting)

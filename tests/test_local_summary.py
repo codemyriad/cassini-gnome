@@ -16,8 +16,8 @@ from cassini_talk import local_llm as llm
 from cassini_talk import local_summary as summary
 
 # codemyriad/cassini-ux contract/local-llm-tiers.json
-UX_COMMIT = "6f78497bbdf3538f98243020ffaf5c3e3ec2316d"
-DIGEST = "3edeb5baa4ee8e33563a1c0a1eec71e58bc7aa53318272c629e544a23f656090"
+UX_COMMIT = "b41a146b84a3ea2b5ce7355ac63d7d71056791cf"
+DIGEST = "9259ee07844e957da5d6e0223601401dd29fc2a573067d3d8d88d7ba89340fc2"
 
 
 def test_catalog_pin():
@@ -378,3 +378,44 @@ def test_internal_drafts(opening, closing):
     assert summary.clean(hidden) == ""
     assert summary.verify(hidden + closing + VALID, "stop") == (VALID.strip(), [])
     assert summary.verify("## Decisions\n" + VALID, "stop")[1]
+
+
+@pytest.mark.parametrize(
+    "excerpt,accepted",
+    [
+        pytest.param("-fa, --flash-attn     enable Flash Attention", False, id="fedora44-b6153"),
+        pytest.param("-fa, --flash-attn [on|off|auto]\n--reasoning [on|off|auto]", True, id="ubuntu26.04-8681"),
+        pytest.param("--flash-attn [on|off|auto]", False, id="budget-only"),
+        pytest.param("--reasoning [on|off|auto]\n-fa, --flash-attn", False, id="boolean-flash"),
+    ],
+)
+def test_supports_titles(monkeypatch, excerpt, accepted):
+    help_text = "UNIX socket\n--reasoning-budget N\n--no-mmproj\n" + excerpt
+    monkeypatch.setattr(subprocess, "check_output", Mock(return_value=help_text))
+    assert llm.supports_titles() is accepted
+
+
+def test_standalone_evidence(monkeypatch):
+    monkeypatch.setattr(summary, "language", lambda _: "en")
+    fake = Fake("Atlas rollout")
+    transcript = "A: " + "x" * 597 + "omitted" + "rollout " + "y" * 592
+    assert summary.standalone_title(fake, transcript, "Atlas release") == "Atlas rollout"
+    assert json.loads(fake.calls[0][1])["evidence"] == transcript[3:600] + "\n[…]\n" + transcript[-600:]
+
+
+def test_standalone_grounding():
+    evidence = "Atlas launch plan for Friday afternoon review"
+    draft = "Atlas release"
+    assert summary.grounded_pick(evidence, (), "en", evidence, draft) == ""
+    assert summary.grounded_pick("Atlas launch plan for Friday afternoon", (), "en", evidence, draft)
+    for raw in ('"Atlas launch plan"', "**Atlas launch plan**"):
+        assert summary.grounded_pick(raw, (), "en", evidence, draft) == "Atlas launch plan"
+    assert not summary.grounded_pick("田中太郎", ("田中太郎",), "ja", "田中太郎", "田中太郎")
+    assert not summary.grounded_pick("新製品発売", (), "ja", "新製品発売")
+    assert summary.grounded_pick("新製品発売", ("田中太郎",), "ja", "新製品発売", "新製品") == "新製品発売"
+
+
+@pytest.mark.parametrize("title", ["Good morning everyone", "Thanks everyone", "Plans for Friday"])
+def test_standalone_requires_shared_topic(title):
+    assert not summary.grounded_pick(title, (), "en", title)
+    assert not summary.grounded_pick(title, (), "en", title, "Morning release for everyone")

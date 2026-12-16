@@ -206,18 +206,19 @@ class CassiniApplication(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
-        if weights := os.getenv("CASSINI_LOCAL_SUMMARY_DIR"):
-            from .summary_service import SummaryService
+        from .model_download import model_root
+        from .summary_service import PREVIEW, SummaryService
 
-            self.summaries = SummaryService(
-                weights,
-                Gio.Settings.new(self.settings_schema),
-                GLib.idle_add,
-                self._summary_changed,
-                lambda: self._quitting or self._transcription_holds or self.live_recording_directories(),
-                self.version,
-                self,
-            )
+        preview = os.getenv(PREVIEW)
+        self.summaries = SummaryService(
+            preview or model_root(),
+            Gio.Settings.new(self.settings_schema) if preview else None,
+            GLib.idle_add,
+            self._summary_changed,
+            lambda: self._quitting or self._transcription_holds or self.live_recording_directories(),
+            self.version,
+            self,
+        )
         if LEGACY_CSS:
             # D-1140: GTK 4.14 (Ubuntu 24.04) cannot parse style.css.
             self._legacy_style = LegacyStyle(RESOURCE)

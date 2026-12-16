@@ -29,3 +29,26 @@ therefore cannot pair an old prefix with a new ETag.
 
 Cassini honours the user's system proxy. Request URLs and redirects remain
 restricted to dist.gocassini.com; the explicit loopback origin is test-only.
+
+## Optional meeting titles (D-1536)
+
+In Preferences → Transcription, **Refine meeting titles** offers Qwen3.5 0.8B
+only for explicit download. A compatible local `llama-server` on PATH must
+support Unix sockets, reasoning budgets and `--no-mmproj`. Cassini checks
+for 2 GiB available RAM for CPU inference with a 4096-token context, and
+for the staging space plus recording reserve described above. After installation
+it checks available RAM and the recording reserve again before loading. Remove…
+opens the usual confirmation even when the runtime or resources are unavailable.
+
+The Apache-2.0 pin in `models.json` is `qwen3.5-0.8b-q4_k_m`. Its single
+[compressed GGUF](https://dist.gocassini.com/models/files/9f4064917fca2efcf8741db875a9c0ff0920264200dbd8dbd27e3ff63df79a28/qwen3.5-0.8b-q4_k_m.gguf.zst)
+is 519806807 bytes, SHA-256 `9f4064917fca2efcf8741db875a9c0ff0920264200dbd8dbd27e3ff63df79a28`.
+The installed `qwen3.5-0.8b-q4_k_m.gguf` is 532517120 bytes, revision and
+SHA-256 `bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517`.
+
+When transcription finishes, normal builds can refine an eligible title
+using the verified local installation. The worker sends up to 1200 transcript
+characters through a private Unix socket with thinking and multimodal input
+disabled. No summary, cloud request or preview setting is involved. A missing
+or unusable model, interruption or unsupported title leaves the prior title
+intact. User edits and original names take precedence.

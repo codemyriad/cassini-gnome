@@ -100,5 +100,25 @@
   ],
   "summary_prompt": "strict-v3-act",
   "title_prompt": "title-v2-hybrid",
-  "title_anchor_max_chars": 1200
+  "title_prompt_standalone": "title-v2-standalone",
+  "title_anchor_max_chars": 1200,
+  "title_only_model": {
+    "id": "qwen3.5-0.8b-q4_k_m",
+    "family": "qwen3.5",
+    "quant": "Q4_K_M",
+    "thinking_budget": 0,
+    "mmproj": null,
+    "download_enabled": true,
+    "auto_install": false,
+    "cloud_fallback": false,
+    "requires_memory_check": true,
+    "requires_disk_check": true,
+    "validate_titles": true,
+    "filename": "qwen3.5-0.8b-q4_k_m.gguf",
+    "url": "https://dist.gocassini.com/models/files/9f4064917fca2efcf8741db875a9c0ff0920264200dbd8dbd27e3ff63df79a28/qwen3.5-0.8b-q4_k_m.gguf.zst",
+    "compressed_bytes": 519806807,
+    "compressed_sha256": "9f4064917fca2efcf8741db875a9c0ff0920264200dbd8dbd27e3ff63df79a28",
+    "decoded_bytes": 532517120,
+    "source_sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"
+  }
 }
