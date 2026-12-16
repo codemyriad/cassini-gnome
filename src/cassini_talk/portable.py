@@ -592,11 +592,8 @@ def transcript_digest(meeting, transcript_id):
     return next((e.payload_ref.get("sha256") for e in meeting.transcripts if e.id == transcript_id), None)
 
 
-def load_words(meeting: Meeting, transcript_id: str) -> list[Word]:
-    """Decode one word-timed transcript. Raises CassiniError if it is unavailable.
-
-    Items stay in file order: speaker-turn order, never sorted by time.
-    """
+def load_body(meeting: Meeting, transcript_id: str) -> dict[str, Any]:
+    """Decode one word-timed transcript's stored object. Raises CassiniError if it is unavailable."""
     entry = next((e for e in meeting.transcripts if e.id == transcript_id), None)
     if entry is None:
         raise CassiniError(f"there is no transcript {transcript_id!r}")
@@ -622,7 +619,15 @@ def load_words(meeting: Meeting, transcript_id: str) -> list[Word]:
     )
     if not isinstance(body, dict):
         raise CassiniError("transcript body is not a JSON object", "json-invalid")
-    items = body.get("items")
+    return body
+
+
+def load_words(meeting: Meeting, transcript_id: str) -> list[Word]:
+    """Decode one word-timed transcript. Raises CassiniError if it is unavailable.
+
+    Items stay in file order: speaker-turn order, never sorted by time.
+    """
+    items = load_body(meeting, transcript_id).get("items")
     if items is None:
         return []
     if not isinstance(items, list):

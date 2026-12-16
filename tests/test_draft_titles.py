@@ -1,22 +1,40 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """D-1532: zero-download titles after transcription."""
 
+import hashlib
 import json
+import os
+import runpy
+import subprocess
+import sys
 import threading
 import time
 from concurrent.futures import CancelledError
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from test_library import capture, write_metadata
 
 from cassini_talk import draft_titles, local_llm, summary_models, summary_service
-from cassini_talk.draft_titles import draft, filtered_language, recording_day, topics
+from cassini_talk.draft_titles import draft, recording_day, topics, transcript_language
 from cassini_talk.library import LibraryScanner
 from cassini_talk.meeting_rename import rename_meeting
 from cassini_talk.meeting_store import read_metadata, update_metadata
+from cassini_talk.portable import Word
 from cassini_talk.transcription import REFERENCE, TranscriptionQueue
+
+# codemyriad/cassini-ux vectors/titles, vendored byte for byte.
+VECTORS = Path(__file__).parent / "ux/titles"
+UX_COMMIT = "1f37546b009465c417cc426b8363296587002212"
+PINS = {
+    "cases.json": "17e4c9da759ede27af66c079444171e76fee615ca5fd24e400aa696bd2d5981e",
+    "stop.json": "f2a467a7a0b381b247a3a18f8c221c446134a56e194c771b7ebac45a53e3dfeb",
+    "verify.py": "ef630a822130cac7c8260ef6ed765f52f83899ee8c82c1fee64ddb002cf66d56",
+}
+ORACLE = runpy.run_path(str(VECTORS / "verify.py"))
+CASES = json.loads((VECTORS / "cases.json").read_text(encoding="utf-8"))
 
 ENGLISH = (
     "Okay so the solar panel needs a new inverter. You know, you know, I mean the solar panel is old. "
@@ -42,16 +60,20 @@ def untitled(tmp_path, monkeypatch):
     session = json.loads((directory / "session.json").read_text())
     (directory / "session.json").write_text(json.dumps(dict(session, title="")))
 
-    def transcribed(text, **metadata):
+    def transcribed(text, language="en", **metadata):
         write_metadata(directory, **dict(dict(transcript=dict(status="done", reference=REFERENCE)), **metadata))
         items = [
             dict(speaker="mic", startMs=i * 100, endMs=i * 100 + 100, text=word) for i, word in enumerate(text.split())
         ]
-        body = dict(format="cassini.words.v1", language="en", complete=True, items=items)
+        body = dict(format="cassini.words.v1", language=language, complete=True, items=items)
         (directory / "transcript.json").write_text(json.dumps(body))
         return directory
 
     return transcribed
+
+
+def vectors(group):
+    return [pytest.param(case["input"], case["expected"], id=case["id"]) for case in CASES[group]]
 
 
 def shown(directory):
@@ -72,13 +94,96 @@ def no_models(monkeypatch):
         monkeypatch.setattr(module, name, forbidden)
 
 
+def test_vectors_and_stop_list_are_the_shared_ones():
+    for name, digest in PINS.items():
+        assert hashlib.sha256((VECTORS / name).read_bytes()).hexdigest() == digest, (name, UX_COMMIT)
+    assert draft_titles.STOP_LISTS.read_bytes() == (VECTORS / "stop.json").read_bytes()
+    assert ORACLE["STOP"] == draft_titles.STOP
+    assert "'cassini_talk/title-stop.json'" in (VECTORS.parents[2] / "src/meson.build").read_text()
+    assert {group: len(cases) for group, cases in CASES.items()} == dict(drafts=30, writes=28, budgets=8)
+    assert ORACLE["verify"]() == 66
+
+
+@pytest.mark.parametrize("case, expected", vectors("drafts"))
+def test_shared_draft_vectors(case, expected):
+    # A GNOME turn stores its speaker apart from its words, so no label reaches the title code.
+    lines = list(ORACLE["spoken"](case["text"]))
+    words = [Word(f"s{i}", i, i, word) for i, line in enumerate(lines) for word in line.split()]
+    speakers = [SimpleNamespace(id=f"s{i}", name="Alex", background=False) for i in range(len(lines))]
+    meeting = SimpleNamespace(
+        words=words, speakers=speakers, started_at_user=None, recorded_at_local=case["day"] + "T09:00:00"
+    )
+    value = draft_titles.title(meeting, case.get("language"))
+    if not topics(lines, case.get("language")):
+        # A captured room is already the automatic title here (D123), so a draft adds only the day.
+        assert value == case["day"]
+        value = " · ".join(filter(None, (" ".join(case["room"].split()), value)))
+    assert value == expected
+
+
+@pytest.mark.parametrize("case, expected", vectors("writes"))
+def test_shared_write_vectors(untitled, monkeypatch, case, expected):
+    """Each case runs through the real draft or summary write. Only its text and model gate are given."""
+    from contextlib import nullcontext
+
+    from cassini_talk import local_summary
+
+    current = dict(case["current"])
+    automatic = current.pop("automaticTitle", None)
+    directory = untitled(ENGLISH, **current)
+    if automatic:
+        session = json.loads((directory / "session.json").read_text())
+        (directory / "session.json").write_text(json.dumps(dict(session, title=automatic)))
+    if case["stage"] == "instant":
+        monkeypatch.setattr(draft_titles, "title", lambda *_: case["candidate"])
+        # Stale work: a rename or clear between scheduling and the write.
+        check = (lambda: None) if case["fresh"] else (lambda: summary_service.cancel_titles(directory))
+        assert draft(directory, check) == (expected is not None)
+    else:
+        usable = ORACLE["eligible"](**case["model"])
+        model = dict(id="test", path=directory / "transcript.json")
+        token = threading.Event()
+        if not case["fresh"]:
+            token.set()
+        monkeypatch.setattr(
+            summary_models, "inspect_models", lambda *_: (model, "", None) if usable else (None, "missing", None)
+        )
+        monkeypatch.setattr(summary_service.inference_gate, "embedding_slot", nullcontext)
+        monkeypatch.setattr(summary_service.inference_gate, "suspended", lambda: False)
+        monkeypatch.setattr(local_llm, "server", lambda *_: nullcontext())
+        monkeypatch.setattr(
+            local_summary, "generate", lambda *_, **__: dict(summary="Notes", title=case["candidate"], tier="low-ram")
+        )
+        reason = summary_service.generate(
+            directory, directory, "auto", False, threading.Event(), lambda: False, lambda: None, "dev", token
+        )
+        assert reason == ("" if usable else "missing")
+    saved = read_metadata(directory)
+    if expected is None:
+        assert (saved["title"], saved["titleSource"]) == (current["title"], current["titleSource"])
+    else:
+        assert {key: saved.get(key) for key in expected} == expected
+
+
+@pytest.mark.parametrize("case, expected", vectors("budgets"))
+def test_shared_budget_vectors(case, expected):
+    # GNOME offers no title-only model, so no app code classifies one. This checks the pinned contract.
+    assert ORACLE["budget"](**case) == expected
+
+
 @pytest.mark.parametrize(
-    "spoken, expected",
-    [(ENGLISH, "solar panel · battery storage"), (ITALIAN, "pannello solare · impianto elettrico")],
+    "spoken, language, expected",
+    [
+        (ENGLISH, "en", "solar panel · battery storage"),
+        (ENGLISH, "en-GB", "solar panel · battery storage"),
+        (ITALIAN, "it_IT", "pannello solare · impianto elettrico"),
+        (ENGLISH, "und", "solar panel · battery storage"),
+        (ENGLISH, None, "solar panel · battery storage"),
+    ],
 )
-def test_topic_title_needs_no_model(untitled, monkeypatch, spoken, expected):
+def test_topic_title_needs_no_model(untitled, monkeypatch, spoken, language, expected):
     no_models(monkeypatch)
-    directory = untitled(spoken)
+    directory = untitled(spoken, language)
     assert draft(directory)
     saved = read_metadata(directory)
     assert (saved["title"], saved["titleSource"], saved["titleGeneration"]) == (expected, "meeting-window", "instant")
@@ -87,11 +192,17 @@ def test_topic_title_needs_no_model(untitled, monkeypatch, spoken, expected):
     assert not draft(directory) and read_metadata(directory) == saved
 
 
-@pytest.mark.parametrize("spoken", ["Yeah okay thanks, see you, see you, bye bye.", GERMAN])
-def test_no_topic_uses_the_recording_date(untitled, spoken):
-    if spoken == GERMAN:
-        pytest.importorskip("numpy")  # Only the offline language classifier needs NumPy.
-    directory = untitled(spoken, startedAt="2026-03-02T23:30:00-05:00", startedAtSource="user")
+@pytest.mark.parametrize(
+    "spoken, language",
+    [
+        ("Yeah okay thanks, see you, see you, bye bye.", "en"),
+        (GERMAN, "de-DE"),
+        (GERMAN, "und"),
+        (ENGLISH, "de-DE"),  # The stored language wins over the words.
+    ],
+)
+def test_no_topic_uses_the_recording_date(untitled, spoken, language):
+    directory = untitled(spoken, language, startedAt="2026-03-02T23:30:00-05:00", startedAtSource="user")
     assert draft(directory)
     assert read_metadata(directory)["title"] == "2026-03-02"
 
@@ -108,6 +219,25 @@ def test_recording_day_is_the_meetings_own_day():
     assert recording_day(meeting).isoformat() == "2025-12-31"
     meeting.recorded_at_local = "2025-11-30T08:00:00"
     assert recording_day(meeting).isoformat() == "2025-11-30"
+
+
+@pytest.mark.parametrize("zone", ["Asia/Tokyo", "America/Los_Angeles"])
+def test_recording_day_without_an_offset_is_the_utc_day(monkeypatch, zone):
+    meeting = SimpleNamespace(
+        started_at_user=None,
+        recorded_at_local=None,
+        started_at_ms=1767222000000,  # 2025-12-31T23:00:00Z, already 2026 in Tokyo
+        recording_offset_minutes=None,
+    )
+    try:
+        with monkeypatch.context() as patch:
+            patch.setenv("TZ", zone)
+            time.tzset()
+            assert recording_day(meeting).isoformat() == "2025-12-31"
+            meeting.started_at_ms += 2 * 3600 * 1000  # 2026-01-01T01:00:00Z, still 2025 in Los Angeles
+            assert recording_day(meeting).isoformat() == "2026-01-01"
+    finally:
+        time.tzset()
 
 
 def test_silent_meeting_stays_untitled(untitled):
@@ -153,6 +283,23 @@ def test_rename_or_clear_before_the_write_wins(untitled, value, title):
     # check() runs after draft() registers its cancel token and before it reads the meeting.
     assert not draft(directory, lambda: rename_meeting(directory, value))
     assert read_metadata(directory)["title"] == title
+
+
+def test_cancelling_finds_the_meeting_by_any_path(tmp_path, monkeypatch):
+    meeting = tmp_path / "Library/meeting"
+    meeting.mkdir(parents=True)
+    (tmp_path / "link").symlink_to(tmp_path / "Library")
+    monkeypatch.chdir(tmp_path)
+    for registered, cancelled in (
+        (tmp_path / "link/meeting", meeting),
+        (meeting, tmp_path / "link/meeting"),
+        (meeting, "Library/../Library/meeting"),
+    ):
+        token = summary_service.pending_title(registered, threading.Event())
+        summary_service.cancel_titles(tmp_path / "Library/other")
+        assert not token.is_set()
+        summary_service.cancel_titles(cancelled)
+        assert token.is_set()
 
 
 def test_rename_after_a_draft_wins(untitled):
@@ -215,7 +362,7 @@ def test_queue_titles_the_meeting_before_optional_work(untitled, tmp_path, monke
     directory = untitled("", transcript=dict(status="none", reference=None))
     (directory / "transcript.json").unlink()
     if broken:
-        monkeypatch.setattr(draft_titles, "topics", lambda _: 1 / 0)
+        monkeypatch.setattr(draft_titles, "topics", lambda *_: 1 / 0)
     finished, seen = threading.Event(), []
 
     class Client:
@@ -255,27 +402,56 @@ def test_queue_titles_the_meeting_before_optional_work(untitled, tmp_path, monke
 
 
 def test_topics_divide_at_filler_turns_and_punctuation():
-    assert topics(["kind of like", "you know you know", "va bene va bene"]) == []
-    assert topics(["Solar", "panel", "Solar", "panel"]) == []
-    assert topics(["solar, panel. solar, panel"]) == []
-    assert topics(["solar the panel solar the panel"]) == []
-    assert topics(["test test test test"]) == []
-    assert topics(["don't panic don't panic"]) == []
-    assert topics(["Solar Panel", "solar panel", "SOLAR PANEL"]) == ["Solar Panel"]
-    assert topics(["l'intelligenza artificiale", "dell’intelligenza artificiale"]) == ["intelligenza artificiale"]
-    assert topics(["AI policy, ai, AI policy"]) == ["AI policy"]
+    assert topics(["kind of like", "you know you know", "va bene va bene"], "en") == []
+    assert topics(["Solar", "panel", "Solar", "panel"], "en") == []
+    assert topics(["solar, panel. solar, panel"], "en") == []
+    assert topics(["solar the panel solar the panel"], "en") == []
+    assert topics(["test test test test"], "en") == []
+    assert topics(["don't panic don't panic"], "en") == []
+    assert topics(["Solar Panel", "solar panel", "SOLAR PANEL"], "en") == ["Solar Panel"]
+    assert topics(["l'intelligenza artificiale", "dell’intelligenza artificiale"], "en") == ["intelligenza artificiale"]
+    assert topics(["AI policy, ai, AI policy"], "en") == ["AI policy"]
     # The second topic shares no word with the first; ties keep the first one said.
-    assert topics(["solar panel, panel repair, roof access"] * 2) == ["solar panel", "roof access"]
+    assert topics(["solar panel, panel repair, roof access"] * 2, "en") == ["solar panel", "roof access"]
 
 
-def test_supported_and_short_transcripts_allow_topics():
-    assert filtered_language([ENGLISH]) and filtered_language([ITALIAN]) and filtered_language([ENGLISH, ITALIAN])
-    assert filtered_language(["Solar"])
+def test_filler_lengths_and_numbers_divide_pairs():
+    for word in sorted(draft_titles.STOP):
+        assert topics([f"green {word} energy. " * 2], "en") == [], word
+    for word in ("a" * 41, "xy", "we'll", "we’ll", "123", "ai", "\u0301"):
+        assert topics([f"{word} market. " * 2], "en") == [], word
+    for word in ("a" * 40, "AI", "UK"):
+        assert topics([f"{word} market. " * 2], "en") == [word + " market"]
 
 
-def test_unfiltered_language_is_recognised():
-    pytest.importorskip("numpy")
-    assert not filtered_language([GERMAN])
+def test_unknown_language_needs_forty_percent_filler():
+    for language in (None, "", "und", "UND", "und-Latn", " "):
+        assert topics(["The solar panels. And solar panels. The of alpha beta."], language) == ["solar panels"]
+        assert topics(["The solar panels. And solar panels. The of alpha beta gamma."], language) == []
+        assert topics([], language) == topics(["12. 34."], language) == []
+    # The acronym "AI" is never filler, although Italian "ai" is.
+    assert topics(["AI policy. AI policy."], "und") == []
+    for language in ("EN", "en_US", "it-IT", "It"):
+        assert topics(["solar panels. solar panels."], language) == ["solar panels"]
+    for language in ("de-DE", "es", "eng", "ita"):
+        assert topics(["The solar panels. The solar panels."], language) == []
+
+
+def test_unicode_words_match_the_contract():
+    assert topics(["cafe\u0301 nero. CAFE\u0301 NERO. caf\u00e9 nero."], "it") == ["caf\u00e9 nero"]
+    assert topics(["q\u0307bit design. Q\u0307BIT DESIGN."], "en") == ["q\u0307bit design"]
+    assert topics(["Hauptstraße project. HAUPTSTRASSE project."], "en") == []
+
+
+def test_topics_need_neither_numpy_nor_the_language_model():
+    code = (
+        "import sys; sys.modules['numpy'] = None; sys.modules['cassini_talk.cohere_language'] = None\n"
+        "from cassini_talk.draft_titles import topics\n"
+        "assert topics(['The solar panels. The solar panels.']) == []\n"
+        "assert topics(['The of solar panels. And the solar panels.']) == ['solar panels']\n"
+    )
+    source = str(Path(draft_titles.__file__).parents[1])
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=30, env=dict(os.environ, PYTHONPATH=source))
 
 
 def test_long_transcripts_stay_linear():
@@ -286,7 +462,7 @@ def test_long_transcripts_stay_linear():
         best = float("inf")
         for _ in range(3):
             start = time.thread_time()
-            topics([turn])
+            topics([turn], "en")
             best = min(best, time.thread_time() - start)
         return best
 
@@ -294,7 +470,11 @@ def test_long_transcripts_stay_linear():
     assert cost(100_000) < 3 * cost(50_000)
 
 
-def test_generated_title_renames_the_published_file(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "language, expected",
+    [("en-GB", "solar panel · battery storage"), ("de-DE", None), (None, "solar panel · battery storage")],
+)
+def test_generated_title_renames_the_published_file(tmp_path, monkeypatch, language, expected):
     from test_library_edits import simple_session
 
     from cassini_talk.library_v2 import finalize
@@ -303,10 +483,13 @@ def test_generated_title_renames_the_published_file(tmp_path, monkeypatch):
     sid, directory = simple_session(tmp_path, 0.1, title="")
     finalize.finalize(tmp_path, sid, zone="Europe/Rome")
     items = [dict(speaker="me", startMs=0, endMs=50, text=word) for word in ENGLISH.split()]
-    body = dict(format="cassini.words.v1", language="en", complete=True, items=items)
-    (directory / "transcript.json").write_text(json.dumps(body))
+    body = dict(format="cassini.words.v1", language=language, complete=True, items=items)
     update_metadata(directory, transcript=dict(status="done", reference=REFERENCE), transcript_body=body)
+    # The shown words come from the published file, so their language does too.
+    (directory / "transcript.json").write_text(json.dumps(dict(body, language="fr")))
+    assert transcript_language(summary_service.load(directory)) == language
     assert draft(directory)
     (meeting,) = LibraryScanner(tmp_path).scan().meetings
-    assert meeting.title == "solar panel · battery storage" and meeting.title in meeting.audio_file.name
+    expected = expected or recording_day(meeting).isoformat()
+    assert meeting.title == expected and meeting.title in meeting.audio_file.name
     assert meeting.automatic_title is None and len(list(tmp_path.glob("*.opus"))) == 1

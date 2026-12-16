@@ -6,12 +6,23 @@ When a transcription finishes, `src/cassini_talk/draft_titles.py` names a
 meeting that has no title. It needs no setting, summary, model or download, and
 reads only that meeting. It joins up to two word pairs said at least twice,
 dividing phrases at English and Italian filler, punctuation and turns. With no
-such pair, or when the words are clearly in another language, the title is the
-meeting's recording date (`2026-12-15`). A meeting without words stays untitled.
+such pair the title is the meeting's recording date (`2026-12-15`): the stored
+local day, or the UTC day when only the instant is known. The computer's own
+time zone is never used. A meeting without words stays untitled.
 
-The rules follow `codemyriad/cassini-summary-llm` `experiments/d1528`, with the
-filler lists of `d1527` and `d1528` merged. That experiment falls back to room
-and date. Here a captured room or window name is already the title and D123
+The language is the one stored with the transcript (`language` in
+`transcript.json`, or in the published file's transcript). Only its first part
+counts, so `en-GB` is English. Topics are used for `en` and `it`. When the
+language is missing or `und`, at least 40% of the words must be on the filler
+lists. Any other language is named by date.
+
+The rules are Stage 1 of codemyriad/cassini-ux `contract/TITLES.md` at
+`1f37546b009465c417cc426b8363296587002212`.
+`src/cassini_talk/title-stop.json` is its `vectors/titles/stop.json`, unchanged.
+`tests/test_draft_titles.py` checks the pinned copies in `tests/ux/titles` and
+replays all 66 shared cases. The 8 download budget cases only check that pinned
+copy, because this app offers no title-only model. The contract falls back to
+room and date. Here a captured room or window name is already the title and D123
 protects it, so only the date is added.
 
 A draft is saved as `titleSource: "meeting-window"` with
