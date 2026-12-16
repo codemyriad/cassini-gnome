@@ -75,7 +75,7 @@ def worker(application, private, output, portal_prefix=None):
                 "print(json.dumps(dict(path=str(s.directory),file=str(primary()/result.name))))"
             )
             folder = Path(created["path"])
-            music = private / "Musica" / "Zirmeto"
+            music = private / "home/Music/Zirmeto"
             assert folder.parent == music / ".cassini/sessions" and folder.is_dir(), (folder, music)
             published = Path(created["file"])
             assert published.parent == music and published.is_file()
