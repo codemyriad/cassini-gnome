@@ -29,9 +29,9 @@ from uuid import UUID, uuid4
 
 from ..library_files import basename
 from ..recording_session import strict_json
+from ..storage_compat import CASE_TEMP, META
 from . import fsutil
 
-META = ".cassini"
 SESSION_NAME = re.compile(r"(Recording|Received)-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\Z", re.I)
 KINDS = ("publish", "replace", "rename", "delete")
 TRASH_KINDS = ("trash", "restore", "purge")
@@ -264,7 +264,7 @@ def check_entry(layout, entry):
     if not isinstance(rejected, list) or not all(isinstance(n, str) for n in rejected):
         raise ValueError("invalid rejected names")
     temporary = entry.get("caseTemp")
-    if temporary is not None and (temporary != f".cassini-case-{entry['op']}.opus"):
+    if temporary is not None and (temporary != f"{CASE_TEMP}{entry['op']}.opus"):
         raise ValueError("invalid case-rename temporary")
 
 

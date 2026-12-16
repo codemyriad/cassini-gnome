@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """S-12 §6: edits are tag rewrites of the published file, committed through §7.
 
-The existing comment vector is edited, never rebuilt from the Library's view: every
-field keeps its bytes and order except the replaced ones, which are matched
-case-insensitively and appended once (no ZIRMETO_* name is duplicated); replacing
-a chunk set removes all of its old descriptor and numbered chunk tags. The vendor
-string is kept. portable_writer.rewrite_tags() then rebuilds only the header pages:
+Keep unrelated raw fields and vendor bytes intact. Strip both generations,
+including unknown tags, then rebuild one v1 family from the validated recording.
+portable_writer.rewrite_tags() then rebuilds only the header pages:
 OpusHead and every audio packet stay byte-identical, as do pre-skip, granules, EOS
 and the playable sample count (G11, G17). Each stage is validated before it is
 published (ogg.validate plus the format's digest and manifest checks).

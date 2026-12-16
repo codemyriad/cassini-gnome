@@ -221,6 +221,7 @@ talk_sources = files(
   'zirmeto/CLDR-NOTICE.md',
   'zirmeto/strings.json',
   'zirmeto/library.py',
+  'zirmeto/storage_compat.py',
   'zirmeto/library_v2_index.py',
   'zirmeto/library_warm.py',
   'zirmeto/library_publication.py',

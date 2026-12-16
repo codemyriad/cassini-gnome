@@ -19,6 +19,7 @@ from .meeting_store import atomic_json, read_metadata
 from .model_download import model_root
 from .received import regular_input
 from .speaker_edits import name_value
+from .storage_compat import OLD_VOICES
 from .voices_logic import (
     DIMENSION,
     REVISION,
@@ -100,7 +101,7 @@ class VoiceStore:
     def __init__(self, root=None, changed=lambda: None):
         self.root = Path(root) if root is not None else model_root().parent / "voices"
         if root is None and not self.root.exists():
-            legacy = self.root.parents[1] / "cassini/voices"
+            legacy = self.root.parents[1] / OLD_VOICES
             if legacy.is_dir():
                 self.root = legacy
         self.changed = changed

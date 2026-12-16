@@ -74,7 +74,7 @@ def test_vector(vector_id):
         if error["code"] == "chunk-missing":
             assert "chunk-missing" in unavailable.values()
     for warning in expect.get("warnings", []):
-        if warning["code"] == "tag-manifest-disagreement" and warning["tag"].startswith("ZIRMETO_TX"):
+        if warning["code"] == "tag-manifest-disagreement" and warning["tag"].startswith("CASSINI_TX"):
             assert any(n.tag == warning["tag"] for n in meeting.warnings)
 
 

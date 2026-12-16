@@ -10,6 +10,7 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 from .library import Diagnostic, LibraryCollectionScanner, LibraryScanner, LibrarySnapshot, meeting_id
+from .storage_compat import META
 
 LOG = logging.getLogger(__name__)
 
@@ -55,8 +56,8 @@ class LibraryMonitor:
                 targets.update((self._ancestor(resolved), self._ancestor(resolved.parent)))
                 # These may appear after bootstrap. Watching their nearest
                 # existing ancestors closes the creation -> first scan race.
-                for hidden in (resolved / ".cassini", resolved / ".cassini/sessions", resolved / ".cassini/journal"):
-                    if not (resolved / ".cassini").is_symlink() and not hidden.is_symlink():
+                for hidden in (resolved / META, resolved / META / "sessions", resolved / META / "journal"):
+                    if not (resolved / META).is_symlink() and not hidden.is_symlink():
                         targets.add(self._ancestor(hidden))
         return roots, targets, tuple(resolved_roots)
 
@@ -89,9 +90,9 @@ class LibraryMonitor:
             if changed is None:
                 directories = set()
                 for root in resolved:
-                    for parent in (root, root / ".cassini/sessions"):
+                    for parent in (root, root / META / "sessions"):
                         try:
-                            if parent.is_symlink() or (root / ".cassini").is_symlink():
+                            if parent.is_symlink() or (root / META).is_symlink():
                                 continue
                             with os.scandir(parent) as entries:
                                 directories.update(
@@ -140,8 +141,8 @@ class LibraryMonitor:
             path = Path(name)
             if any(
                 path.parent == r
-                and (path.name == ".cassini" or path.suffix == ".opus")
-                or path.parent in (r / ".cassini", r / ".cassini/sessions", r / ".cassini/journal")
+                and (path.name == META or path.suffix == ".opus")
+                or path.parent in (r / META, r / META / "sessions", r / META / "journal")
                 for r in roots
             ):
                 self.refresh()

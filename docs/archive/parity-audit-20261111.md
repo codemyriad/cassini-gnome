@@ -12,7 +12,7 @@ D35, medium item 7, approves title/speaker search. GNOME's Search page indexed
 only spoken words; renames deliberately avoided rebuilding those rows. Both
 mobile apps already search titles, including notes without a transcript:
 
-- [Android title-only, rename and audio-only tests](https://github.com/codemyriad/cassini-android/blob/c46dbb3bb4d18f2963c3debddd30899d1a097b17/data/src/test/kotlin/io/codemyriad/zirmeto/data/db/NoteSearchTest.kt).
+- [Android title-only, rename and audio-only tests](https://github.com/codemyriad/cassini-android/blob/c46dbb3bb4d18f2963c3debddd30899d1a097b17/data/src/test/kotlin/io/codemyriad/cassini/data/db/NoteSearchTest.kt).
 - [iOS matching title-only, rename and audio-only tests](https://github.com/codemyriad/cassini-ios/blob/7ac55e88bb1c1baad6c3d261a7889dc0f8fffb7f/Packages/ZirmetoNotebook/Tests/ZirmetoNotebookTests/Library/NoteSearchTests.swift).
 
 A separate FTS title index adds title matches using the mobile term/token rules:

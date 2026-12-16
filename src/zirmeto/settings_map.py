@@ -4,6 +4,7 @@
 import os
 from pathlib import Path
 
+from .storage_compat import META
 from .strings import text
 
 
@@ -27,9 +28,9 @@ def library_usage(root, cancelled=None):
     # (folder, skip its dot-entries): the root's own hidden state and `.cassini-moved-*` leftovers
     # in sessions are not meetings; hidden files inside a meeting folder still count.
     pending = [(root, True)]
-    sessions = root / ".cassini" / "sessions"
+    sessions = root / META / "sessions"
     try:
-        if not (root / ".cassini").is_symlink() and not sessions.is_symlink() and sessions.is_dir():
+        if not (root / META).is_symlink() and not sessions.is_symlink() and sessions.is_dir():
             pending.append((sessions, True))
     except OSError:
         pass

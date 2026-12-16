@@ -22,6 +22,7 @@ from .meeting_time import import_time, milliseconds, user_start
 from .recording_session import KINDS, METADATA_LIMIT, label_text, strict_json
 from .refusals import read as read_refusals
 from .session_events import meeting_sources, read_events
+from .storage_compat import MOVING
 from .strings import text
 from .transcript import row_text
 
@@ -1439,7 +1440,7 @@ class LibraryCollectionScanner:
                     if directory == Path(entry["target"]).resolve() and phase == "staged":
                         from .library_publication import root_for
 
-                        stage = root_for(directory) / (".cassini-moving-" + entry["pair"]["op"])
+                        stage = root_for(directory) / (MOVING + entry["pair"]["op"])
                         if not (stage / "audio.opus").exists():
                             skip = True  # Our partial destination is not yet authoritative.
                 if skip:

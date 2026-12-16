@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 from .library_move import MoveBusy, Moved, _check_cancelled, _copy_file, _rename, _snapshot, _sync
 from .library_publication import root_for
 from .library_v2 import journal, names, publish
+from .storage_compat import MOVED, MOVING
 
 CHECKPOINT = None
 PHASES = ("copying", "staged", "published", "retired")
@@ -191,7 +192,7 @@ def _move_pair(source, target, *, checkpoint, record=None, ready=lambda: True, c
     if record is not None:
         validate_record(record)
         if record["phase"] == "copying":
-            previous = target_root / (".cassini-moving-" + record["op"])
+            previous = target_root / (MOVING + record["op"])
             if previous.exists():
                 shutil.rmtree(previous)
                 _sync(target_root)
@@ -200,7 +201,7 @@ def _move_pair(source, target, *, checkpoint, record=None, ready=lambda: True, c
     # an older staged copy.
     verified = None
     if record and record["phase"] != "copying":
-        candidate_stage = target_root / (".cassini-moving-" + record["op"]) / "audio.opus"
+        candidate_stage = target_root / (MOVING + record["op"]) / "audio.opus"
         if not candidate_stage.exists():
             verified = _verified_destination(new, identity, record)
     if record is None or record["phase"] == "copying":
@@ -225,7 +226,7 @@ def _move_pair(source, target, *, checkpoint, record=None, ready=lambda: True, c
                 audioSha256=_integrity(source_root / name),
             )
             checkpoint(record)
-        stage = target_root / (".cassini-moving-" + record["op"])
+        stage = target_root / (MOVING + record["op"])
         stage.mkdir(mode=0o700)
         _sync(target_root)
         try:
@@ -269,10 +270,10 @@ def _move_pair(source, target, *, checkpoint, record=None, ready=lambda: True, c
                 if isinstance(error, OSError) and not _source_unchanged(source_root / record["name"], source, record):
                     raise MoveBusy("The source changed while its stage was being copied") from error
             raise
-    stage = target_root / (".cassini-moving-" + record["op"])
+    stage = target_root / (MOVING + record["op"])
     file = source_root / record["name"]
-    retired_file = source_root / (".cassini-moved-" + record["op"] + ".opus")
-    retired_session = source.with_name(".cassini-moved-" + record["op"])
+    retired_file = source_root / (MOVED + record["op"] + ".opus")
+    retired_session = source.with_name(MOVED + record["op"])
     with locked(source_root, target_root):
         _replay(old, identity)
         _replay(new, identity)
@@ -365,7 +366,7 @@ def move_pair(source, target, *, checkpoint, record=None, ready=lambda: True, ca
                 validate_record(latest)
                 if root_for(source) is not None and root_for(target) is not None:
                     source_root, target_root = root_for(source), root_for(target)
-                    stage = target_root / (".cassini-moving-" + latest["op"])
+                    stage = target_root / (MOVING + latest["op"])
                     if latest["phase"] == "copying" or (
                         latest["phase"] == "staged" and (stage / "audio.opus").exists()
                     ):

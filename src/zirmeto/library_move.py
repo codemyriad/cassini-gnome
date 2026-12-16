@@ -13,6 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .library import meeting_id
+from .storage_compat import MOVED, MOVING
 
 BLOCK = 1024 * 1024
 
@@ -140,7 +141,7 @@ def move_folder(source, destination, *, cancelled=None, ready=lambda: True):
     required = sum(row[2] for row in before.values() if stat.S_ISREG(row[0]))
     if shutil.disk_usage(destination).free < required + 65536:
         raise OSError(errno.ENOSPC, "Not enough space for the meeting copy")
-    stage = Path(tempfile.mkdtemp(prefix=".cassini-moving-", dir=destination))
+    stage = Path(tempfile.mkdtemp(prefix=MOVING, dir=destination))
     published = False
     try:
         from functools import partial
@@ -157,7 +158,7 @@ def move_folder(source, destination, *, cancelled=None, ready=lambda: True):
             _check_cancelled(cancelled)
             _rename(stage, target)
             published = True
-            retired = source.with_name(".cassini-moved-" + uuid4().hex)
+            retired = source.with_name(MOVED + uuid4().hex)
             try:
                 _sync(destination)
                 _rename(source, retired)

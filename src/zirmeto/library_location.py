@@ -12,6 +12,8 @@ from functools import cache
 from pathlib import Path
 from uuid import uuid4
 
+from .storage_compat import META, OLD_LIBRARY, OLD_ROUTING
+
 LIMIT = 64 * 1024 * 1024
 
 _LOCAL_LOCK = threading.RLock()
@@ -22,7 +24,7 @@ def config_path():
     base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
     # Keep the entire routing journal and locks together for existing installations.
     current = base / "zirmeto/library.json"
-    legacy = base / "cassini/library.json"
+    legacy = base / OLD_ROUTING
     for path in (current, legacy):
         try:
             path.lstat()
@@ -37,7 +39,7 @@ def music_directory():
 
 
 def existing_defaults():
-    for name in ("Cassini", "Zirmeto"):
+    for name in (OLD_LIBRARY, "Zirmeto"):
         path = music_directory() / name
         try:
             mode = path.stat().st_mode
@@ -381,8 +383,8 @@ def request(destination):
                         raise ValueError("Unowned Library files need the shared adoption API before moving")
                     sources.add(journal.Layout(root).session(ours["origin"], ours["sessionId"]))
                 sources.update(p for p in root.iterdir() if meeting_id(p) and not p.is_symlink() and p.is_dir())
-                sessions = root / ".cassini/sessions"
-                if not (root / ".cassini").is_symlink() and not sessions.is_symlink() and sessions.is_dir():
+                sessions = root / META / "sessions"
+                if not (root / META).is_symlink() and not sessions.is_symlink() and sessions.is_dir():
                     sources.update(p for p in sessions.iterdir() if meeting_id(p) and not p.is_symlink() and p.is_dir())
         if any(p == destination or p in destination.parents for p in sources):
             raise ValueError("The destination cannot be inside a meeting")

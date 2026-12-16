@@ -30,6 +30,7 @@ import gi
 from .adw_compat import install_dialog_close_fix
 from .css_compat import LEGACY_BASE_SUFFIX, LegacyStyle, is_legacy
 from .i18n import gettext as _
+from .storage_compat import META
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
@@ -1962,7 +1963,7 @@ class ZirmetoApplication(Adw.Application):
             else ZirmetoApplication._effective_transcription_mode(self)
         )
         for meeting in snapshot.meetings:
-            managed = meeting.directory.parent.name == "sessions" and meeting.directory.parent.parent.name == ".cassini"
+            managed = meeting.directory.parent.name == "sessions" and meeting.directory.parent.parent.name == META
             if managed and meeting.published_file is None:
                 continue  # Keep queued intent, but wait for publication before committing metadata.
             if (
@@ -1991,7 +1992,7 @@ class ZirmetoApplication(Adw.Application):
                 m.directory
                 for m in snapshot.meetings
                 if m.directory.parent.name == "sessions"
-                and m.directory.parent.parent.name == ".cassini"
+                and m.directory.parent.parent.name == META
                 and m.published_file is None
                 and m.lifecycle == "saving"
                 and m.capture_state in ("completed", "interrupted")

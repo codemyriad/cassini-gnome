@@ -3,6 +3,12 @@
 The canonical contract, schemas, shared extension and conformance vectors are
 vendored under [browser-protocol](../browser-protocol/README.md). Its exact Git
 revision is recorded in [PINNED_COMMIT](../browser-protocol/PINNED_COMMIT).
+GNOME packages version 0.2.50 with a D124 identity overlay. The original
+tree proof and the overlay digests are both verified by make lint. Remove
+the overlay when the shared D-1321 extension lands. Keep all four native
+registrations until the previous extension retires. Run the extension suite with
+`ZIRMETO_TEST_NATIVE_HOST_FIXTURE=$PWD/browser-protocol/tests/browser_host_fixture.py node --test browser-extension/tests/*.test.cjs`.
+
 The current pin, `4ac1eece`, ships companion 0.2.49: a remote receiver is captured only after fresh inbound
 audio packets prove it (`packetProof`, 0.2.49, #136, D-1452) and Start/Stop waits are bounded (0.2.48, #134,
 D-1440). 0.2.47 (#130) can start the popup's whole-tab recording as an independent service capture for an app that

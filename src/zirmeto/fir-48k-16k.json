@@ -1,6 +1,6 @@
 {
  "version": 1,
- "name": "zirmeto-fir-48k-16k-v1",
+ "name": "cassini-fir-48k-16k-v1",
  "taps": 97,
  "decimation": 3,
  "design": "windowed sinc, cutoff 7200 Hz at 48000 Hz, Kaiser beta 8.6, normalised to sum 1, then rounded to float32",

@@ -20,6 +20,7 @@ from .library import LibraryScanner, library_root, meeting_id, track_identity, t
 from .library_edits import mutation, transaction
 from .live_transcript import LiveSegment, LiveTranscripts, segment_text
 from .meeting_store import atomic_json, read_metadata, transcript_snapshot, update_metadata
+from .storage_compat import META
 from .strings import text
 from .transcript_publish import TranscriptPublisher
 from .whistle_client import WhistleClient
@@ -170,7 +171,7 @@ def should_auto_write(meeting, previous, mode=TranscriptionMode.TRANSCRIBE_WHILE
         or meeting.transcript != "none"
         or not meeting.metadata_editable
         or meeting.directory.parent.name == "sessions"
-        and meeting.directory.parent.parent.name == ".cassini"
+        and meeting.directory.parent.parent.name == META
         and meeting.published_file is None
     ):
         return False

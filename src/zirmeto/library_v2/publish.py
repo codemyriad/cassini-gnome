@@ -38,6 +38,7 @@ import os
 from pathlib import Path
 
 from .. import library_schema, meeting_store, portable
+from ..storage_compat import CASE_TEMP
 from . import fsutil, journal, names
 
 MAX_RETRIES = 99
@@ -163,7 +164,7 @@ def _case_alias(layout, entry, name, old):
 
 def _move_old_aside(layout, entry):
     """First journaled step of a case-only rename on a case-insensitive filesystem."""
-    entry.setdefault("caseTemp", f".cassini-case-{entry['op']}.opus")
+    entry.setdefault("caseTemp", f"{CASE_TEMP}{entry['op']}.opus")
     journal.write(layout, entry)
     step("before-case-temp")
     old, temporary = layout.root / entry["oldPath"], layout.root / entry["caseTemp"]

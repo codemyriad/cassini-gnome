@@ -21,7 +21,7 @@ Run the two ticket scans, make lint, make test, tests/test_identity.py, all six 
 
 ## Manual repository handoff
 
-For each active reference below replace the repository prefix with zirmeto- after the move. Keep paths, commits and action versions fixed. Verify GHCR separately before switching the image namespace. Refresh pinned trees upstream. No automated moves or redirects.
+After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyriad/zirmeto-gnome, cassini-ux to zirmeto-ux, cassini-browser-protocol to zirmeto-browser-protocol, cassini-format to zirmeto-format, and the android, ios and mac repositories to their zirmeto- equivalents. The site maps to zirmeto-site. Keep recorder references until Marco and Silvio confirm the new source. Recheck both workflow provenance paths at the merge SHA and the ci-image.sh and container.sh GHCR namespace ghcr.io/codemyriad/cassini-gnome-ci before cutover. No cross-repository uses directive currently needs a simultaneous action switch. Keep paths, commits and action versions fixed. Verify GHCR separately before switching the image namespace. Refresh pinned trees upstream. No automated moves or redirects.
 
 - `codemyriad/cassini-android`
 - `codemyriad/cassini-browser-protocol`
@@ -34,15 +34,15 @@ For each active reference below replace the repository prefix with zirmeto- afte
 - `codemyriad/cassini-mac`
 - `codemyriad/cassini-talk-site`
 - `codemyriad/cassini-ux`
-- `codemyriad/cassini-ux#95.`
+- `codemyriad/cassini-ux#95`
 - `codemyriad/cassini-ux@`
 - `codemyriad/cassini-ux@5fc25fa49b86e38d3876a0a26fcb77506bd23305`
 - `codemyriad/cassini-ux@aa6a1aa4d63e3b8b57ec3a4fe08fdee4a312c5e7`
 - `codemyriad/gocassini`
 - `codemyriad/gocassini@44cf097943c787d7df2e3df6f395ee0018c92daf`
 - `ghcr.io/codemyriad/cassini-gnome-ci`
-- `https://github.com/codemyriad/cassini-android/blob/c46dbb3bb4d18f2963c3debddd30899d1a097b17/data/src/test/kotlin/io/codemyriad/zirmeto/data/db/NoteSearchTest.kt`
-- `https://github.com/codemyriad/cassini-browser-protocol.`
+- `https://github.com/codemyriad/cassini-android/blob/c46dbb3bb4d18f2963c3debddd30899d1a097b17/data/src/test/kotlin/io/codemyriad/cassini/data/db/NoteSearchTest.kt`
+- `https://github.com/codemyriad/cassini-browser-protocol`
 - `https://github.com/codemyriad/cassini-browser-protocol/pull/10`
 - `https://github.com/codemyriad/cassini-format`
 - `https://github.com/codemyriad/cassini-format/issues`
@@ -114,7 +114,6 @@ For each active reference below replace the repository prefix with zirmeto- afte
 | Browser | `tests/browser-setup/installed.mjs` | 28 |
 | Browser | `tests/conformance_host.py` | 8, 40 |
 | Browser | `tests/test_companion.py` | 145–146 |
-| Format | `.github/screenshot-refresh/apps.json` | 12–13, 18 |
 | Format | `CONTRIBUTING.md` | 298 |
 | Format | `README.md` | 213 |
 | Format | `data/zirmeto.1` | 19 |
@@ -137,7 +136,7 @@ For each active reference below replace the repository prefix with zirmeto- afte
 | Format | `src/zirmeto/status_notifier.py` | 77 |
 | Format | `src/zirmeto/transcript.py` | 7 |
 | Format | `src/zirmeto/transcript_publish.py` | 55 |
-| Format | `src/zirmeto/transcription.py` | 29, 1522 |
+| Format | `src/zirmeto/transcription.py` | 30, 1523 |
 | Format | `src/zirmeto/worker_diarization.py` | 18 |
 | Format | `src/zirmeto/worker_voices.py` | 26 |
 | Format | `tests/details_fixture.py` | 113, 136 |
@@ -145,6 +144,7 @@ For each active reference below replace the repository prefix with zirmeto- afte
 | Format | `tests/fake_follow_worker.py` | 7 |
 | Format | `tests/test_background_voices.py` | 53, 58 |
 | Format | `tests/test_capture_details.py` | 99, 173 |
+| Format | `tests/test_conformance.py` | 77 |
 | Format | `tests/test_corpus_pipelines.py` | 749 |
 | Format | `tests/test_draft_titles.py` | 68, 569, 595 |
 | Format | `tests/test_export.py` | 138, 149, 318, 341, 347–348, 419, 443, 472–473 |
@@ -218,8 +218,10 @@ For each active reference below replace the repository prefix with zirmeto- afte
 | Models | `tests/ui/voice-models.py` | 113 |
 | Models | `tests/voices/backfill_probe.py` | 49, 55 |
 | Models | `tests/voices/prepare_model.py` | 16 |
+| Pins | `.github/screenshot-refresh/apps.json` | 7, 11–13, 18, 29, 47, 51, 64 |
 | Pins | `build-aux/ci/pr-shots.py` | 2, 23 |
 | Pins | `src/zirmeto/cohere_strings.json` | 2 |
+| Pins | `src/zirmeto/fir-48k-16k.json` | 3 |
 | Pins | `src/zirmeto/import-types.json` | 2, 5 |
 | Pins | `src/zirmeto/library_v2/x-schema.json` | 4–5, 22, 97, 243, 423 |
 | Pins | `src/zirmeto/local-llm-tiers.json` | 2, 118 |
@@ -241,6 +243,7 @@ For each active reference below replace the repository prefix with zirmeto- afte
 | Pins | `tests/spectro-vectors/UPSTREAM.json` | 2 |
 | Pins | `tests/spectro-vectors/dc-quiet-jfk-v1.golden.json` | 1 |
 | Pins | `tests/spectro-vectors/spectro-v1.golden.json` | 1 |
+| Pins | `tests/test_source_report.py` | 185 |
 | Pins | `tests/ux/HARMONY.md` | 126, 128, 253, 264, 267, 276, 294, 305, 307, 385, 435, 474, 486 |
 | Pins | `tests/ux/LIBRARY-RULES.md` | 61, 69 |
 | Pins | `tests/ux/LIBRARY.md` | 5, 18, 47, 49, 62 |
@@ -456,7 +459,6 @@ For each active reference below replace the repository prefix with zirmeto- afte
 | Protocol | `browser-protocol/ux/brand/tokens.json` | 2, 4 |
 | Protocol | `browser-protocol/ux/strings/strings.json` | 1054, 1072, 1075, 1078, 1081, 1084, 1090, 1105, 1108, 1111, 1114, 1117, 1123, 1138, 1141, 1144, 1147, 1150, 1221, 1236, 1239, 1242, 1245, 1248, 1254, 1265, 1269, 1272, 1275, 1278, 1281, 1320, 1340, 1343, 1346, 1349, 1352, 1791, 1800, 1803, 1806, 1809, 1812, 1815, 2284, 2297, 2300, 2303, 2306, 2309, 2478, 2492, 2513–2514, 2527, 2531, 2534, 2537, 2540, 2543, 2664, 2888, 3063, 3072, 3132, 3141, 3254, 3269, 3272, 3275, 3278, 3281, 3287, 3298, 3302, 3305, 3308, 3311, 3314, 3320, 3334, 3338, 3341, 3344, 3347, 3350, 3794, 4125, 4161, 4288, 4297, 4301, 4304, 4307, 4310, 4313, 4350, 4363, 4366, 4369, 4372, 4375, 4446–4447, 4462, 4465, 4468, 4471, 4474, 4525, 4546, 4557, 4560, 4563, 4566, 4569, 4583, 4589, 4633, 4645, 4648, 4651, 4654, 4657, 4663, 4671, 4674, 4677, 4680, 4683, 4686, 4692, 4703, 4706, 4709, 4712, 4715, 5062, 5077, 5080, 5083, 5086, 5089, 5128, 5143, 5146, 5149, 5152, 5155, 6450, 6464, 6467, 6470, 6473, 6476, 6554, 6568, 6571, 6574, 6577, 6580, 6685, 6700, 6703, 6706, 6709, 6712, 6816, 6831, 6834, 6837, 6840, 6843, 7283, 7286, 7289, 8031, 8221, 8233, 8236, 8239, 8242, 8245, 8517, 8532, 8535, 8538, 8541, 8544, 8583, 8598, 8601, 8604, 8607, 8610, 8891, 9018, 9033, 9036, 9039, 9042, 9045, 9266, 9642, 9645, 9648, 9651, 9654, 9928, 10686, 10701, 10704, 10707, 10710, 10713, 10719, 10731, 10734, 10737, 10740, 10743, 10947, 10965, 10968, 10971, 10974, 10977, 11027, 11223, 11238, 11241, 11244, 11247, 11250, 11256, 11271, 11274, 11277, 11280, 11283, 11388, 11403, 11406, 11409, 11412, 11415, 11522, 11537, 11540, 11543, 11546, 11549, 11658, 11675, 11678, 11681, 11684, 11687, 11728, 11743, 11746, 11749, 11752, 11755, 11900, 11917, 11920, 11923, 11926, 11929, 12175, 12181, 12190, 12193, 12196, 12199, 12202, 12613, 12628, 12631, 12634, 12637, 12640, 12952, 12963, 12966, 12969, 12972, 12975, 13050, 13134, 13146, 13149, 13152, 13155, 13158, 13232, 13259, 13261, 13270, 13273, 13276, 13279, 13282, 13288, 13290, 13299, 13302, 13305, 13308, 13311, 13317, 13319, 13328, 13331, 13334, 13337, 13340, 13346, 13348, 13357, 13360, 13363, 13366, 13369, 13377, 13406, 13590, 13602, 13605, 13608, 13611, 13614, 13620, 13632, 13635, 13638, 13641, 13644, 13743, 13755, 13758, 13761, 13764, 13767, 14148, 14160, 14163, 14166, 14169, 14172, 15528, 15540, 15543, 15546, 15549, 15552, 16818, 16830, 16833, 16836, 16839, 16842, 17781, 17790, 17793, 17796, 17799, 17802, 17805, 17820, 17841, 17853, 17856, 17859, 17862, 17865, 17871, 17879, 17882, 17885, 17888, 17891, 17894, 17900, 17908, 17911, 17914, 17917, 17920, 17923, 17929, 17939, 17942, 17945, 17948, 17951, 17954, 18076, 18088, 18091, 18094, 18097, 18100, 18136, 18145, 18148, 18151, 18154, 18157, 18160, 18166, 18178, 18181, 18184, 18187, 18190, 18256, 18268, 18271, 18274, 18277, 18280, 18736, 18747, 18750, 18753, 18756, 18759, 18925, 18937, 18940, 18943, 18946, 18949, 18955, 18967, 18970, 18973, 18976, 18979, 19043, 19050, 19054, 19057, 19060, 19063, 19066, 19311, 19478, 19485, 19489, 19492, 19495, 19498, 19501, 19507, 19514, 19518, 19521, 19524, 19527, 19530, 19847, 20795, 20826, 20857, 20886, 20908, 20921, 20924, 20927, 20930, 20933, 20939, 20952, 20955, 20958, 20961, 20964, 21946, 21958, 21961, 21964, 21967, 21970, 22006, 22018, 22021, 22024, 22027, 22030, 22036, 22051, 22054, 22057, 22060, 22063, 22099, 22111, 22114, 22117, 22120, 22123, 22129, 22141, 22144, 22147, 22150, 22153, 22159, 22171, 22174, 22177, 22180, 22183, 22189, 22201, 22204, 22207, 22210, 22213, 22219, 22231, 22234, 22237, 22240, 22243, 22249, 22261, 22264, 22267, 22270, 22273, 22279, 22291, 22294, 22297, 22300, 22303, 22309, 22324, 22327, 22330, 22333, 22336, 22473, 22485, 22488, 22491, 22494, 22497, 22563, 22575, 22578, 22581, 22584, 22587, 22592–22593, 22607, 22610, 22613, 22616, 22619, 22625, 22635, 22639, 22642, 22645, 22648, 22651, 22892, 23042, 23052, 23056, 23059, 23062, 23065, 23068, 23138, 23148, 23152, 23155, 23158, 23161, 23164, 23628, 23639, 23642, 23645, 23648, 23651, 23700, 23703, 23706, 23709, 23712, 23729, 23732, 23735, 23738, 23741, 23948, 23965, 23968, 23971, 23974, 23977, 24015, 24029, 24032, 24035, 24038, 24041, 24584, 24587, 24590, 24593, 24596, 24617, 24620, 24623, 24626, 24629, 24651, 24654, 24657, 24660, 24663, 24682, 24685, 24688, 24691, 24694, 24716, 24719, 24722, 24725, 24728, 24747, 24750, 24753, 24756, 24759, 25050, 25065, 25068, 25071, 25074, 25077, 25928, 26032, 26269, 26276, 26280, 26283, 26286, 26289, 26292, 26356, 26363, 26367, 26370, 26373, 26376, 26379, 26912, 26923, 26926, 26929, 26932, 26935, 27333, 27355, 27369, 27372, 27375, 27378, 27381, 27607, 27621, 27624, 27627, 27630, 27633, 27703, 27717, 27720, 27723, 27726, 27729, 27840, 28965, 28999, 29022, 29035, 29039, 29043, 29047, 29051, 29087, 29100, 29104, 29108, 29112, 29116, 29152, 29160, 29167, 29170, 29173, 29176, 29179, 29215, 29223, 29227, 29230, 29233, 29236, 29239, 29377, 29389, 29392, 29395, 29398, 29401, 29418, 29421, 29424, 29427, 29430, 29433, 29449–29451, 29453, 29457–29459, 29461, 29465–29467, 29469, 29473–29475, 29477, 29481–29483, 29485, 29489–29490, 29492, 29868, 29871, 29874, 29877, 29880, 29900, 29903, 29906, 29909, 29912, 29929, 29932, 29935, 29938, 29941, 29961, 29964, 29967, 29970, 29973, 30678, 30697, 30700, 30703, 30706, 30709, 31047, 31061, 31064, 31067, 31070, 31073, 31144, 31158, 31161, 31164, 31167, 31170, 31176, 31186, 31190, 31193, 31196, 31199, 31202, 31473, 31489, 31492, 31495, 31498, 31501, 31569, 31583, 31587, 31590, 31593, 31596, 31599, 31605, 31623, 31626, 31629, 31632, 31635, 31653, 31655, 31996, 32116, 32130, 32133, 32136, 32139, 32142, 32148, 32162, 32165, 32168, 32171, 32174, 32357, 32410, 32426, 32429, 32432, 32435, 32438, 32444, 32460, 32463, 32466, 32469, 32472, 32478, 32494, 32497, 32500, 32503, 32506, 33477, 33491, 33494, 33497, 33500, 33503, 33608, 33622, 33625, 33628, 33631, 33634, 33711, 34944–34945, 34959, 34962, 34965, 34968, 34971, 35214, 35236, 35250, 35253, 35256, 35259, 35262, 35280, 35404, 35458, 35472, 35475, 35478, 35481, 35484, 35502, 35690, 35704, 35880, 36532, 36546, 36549, 36552, 36555, 36558, 36955, 36972, 36975, 36978, 36981, 36984, 37064, 37322, 37336, 37339, 37342, 37345, 37348, 37364, 37386, 37396, 37400, 37403, 37406, 37409, 37412, 37430, 37652 |
 | Repository | `.github/ISSUE_TEMPLATE/config.yml` | 4 |
-| Repository | `.github/screenshot-refresh/apps.json` | 7, 29, 47, 64 |
 | Repository | `.github/workflows/ci-images.yml` | 4 |
 | Repository | `.github/workflows/screenshot-refresh.yml` | 1–2 |
 | Repository | `CONTRIBUTING.md` | 4, 12, 303 |
@@ -496,7 +498,7 @@ For each active reference below replace the repository prefix with zirmeto- afte
 | Repository | `src/tokens.css` | 2 |
 | Repository | `src/zirmeto/_brand_tokens.py` | 2 |
 | Repository | `src/zirmeto/import_types.py` | 17 |
-| Repository | `src/zirmeto/main.py` | 2373 |
+| Repository | `src/zirmeto/main.py` | 2374 |
 | Repository | `src/zirmeto/portable.py` | 67 |
 | Repository | `tests/dc/README.md` | 68 |
 | Repository | `tests/parakeet/UPSTREAM.json` | 26 |
@@ -513,26 +515,18 @@ For each active reference below replace the repository prefix with zirmeto- afte
 | Repository | `tests/test_tokens.py` | 25, 116 |
 | Repository | `tests/test_ux_refresh.py` | 76 |
 | Repository | `tests/ui/library.py` | 455 |
-| Storage | `.github/screenshot-refresh/apps.json` | 11, 51 |
 | Storage | `.github/workflows/recording.yml` | 111, 177 |
 | Storage | `README.md` | 209 |
 | Storage | `build-aux/flatpak/io.codemyriad.Zirmeto.Devel.json` | 16 |
 | Storage | `build-aux/flatpak/io.codemyriad.Zirmeto.json` | 16 |
-| Storage | `src/zirmeto/library.py` | 1442 |
-| Storage | `src/zirmeto/library_location.py` | 25, 40, 384–385 |
-| Storage | `src/zirmeto/library_monitor.py` | 58–59, 92, 94, 143–144 |
-| Storage | `src/zirmeto/library_move.py` | 143, 160 |
-| Storage | `src/zirmeto/library_move_pair.py` | 194, 203, 228, 272, 274–275, 368 |
 | Storage | `src/zirmeto/library_v2/finalize.py` | 7 |
-| Storage | `src/zirmeto/library_v2/journal.py` | 4–5, 34, 70, 108, 267, 344 |
-| Storage | `src/zirmeto/library_v2/publish.py` | 166, 287, 310 |
+| Storage | `src/zirmeto/library_v2/journal.py` | 4–5, 70, 108, 344 |
+| Storage | `src/zirmeto/library_v2/publish.py` | 288, 311 |
 | Storage | `src/zirmeto/library_v2/trash.py` | 2, 10, 13, 47–48, 199 |
-| Storage | `src/zirmeto/main.py` | 1965, 1994 |
 | Storage | `src/zirmeto/meeting_trash.py` | 5 |
-| Storage | `src/zirmeto/settings_map.py` | 19, 21–23, 27, 30, 32 |
+| Storage | `src/zirmeto/settings_map.py` | 20, 22–24, 28 |
 | Storage | `src/zirmeto/stars.py` | 5, 11 |
-| Storage | `src/zirmeto/transcription.py` | 173 |
-| Storage | `src/zirmeto/voice_store.py` | 103 |
+| Storage | `src/zirmeto/storage_compat.py` | 4–10 |
 | Storage | `tests/build-refresh/journey.py` | 215 |
 | Storage | `tests/desktop/indicator.py` | 225 |
 | Storage | `tests/desktop/windowless.py` | 532 |
@@ -561,7 +555,6 @@ For each active reference below replace the repository prefix with zirmeto- afte
 | Storage | `tests/test_recording_details.py` | 176 |
 | Storage | `tests/test_recording_teardown.py` | 38 |
 | Storage | `tests/test_settings_map.py` | 312, 326, 331, 336–338, 349–350, 354 |
-| Storage | `tests/test_source_report.py` | 185 |
 | Storage | `tests/test_stars.py` | 17, 30–31, 89, 91, 154 |
 | Storage | `tests/test_voice_application.py` | 351, 386 |
 | Storage | `tests/test_zip_export.py` | 645, 650 |
@@ -571,7 +564,7 @@ For each active reference below replace the repository prefix with zirmeto- afte
 | Upgrade | `NEWS` | 137–138 |
 | Upgrade | `README.md` | 60 |
 | Upgrade | `build-aux/arch/PKGBUILD` | 15–17 |
-| Upgrade | `build-aux/ci/package_migration.py` | 22, 24, 47, 49–51, 67, 71, 79, 84–85, 90, 93, 173, 199 |
+| Upgrade | `build-aux/ci/package_migration.py` | 22, 24, 26–27, 49–50, 52–54, 70, 74, 82, 87–88, 93, 96, 175, 177–178, 189, 203 |
 | Upgrade | `build-aux/rpm/zirmeto.spec` | 8–10, 260 |
 | Upgrade | `build-aux/smoke-installed.py` | 115–117 |
 | Upgrade | `data/io.codemyriad.Zirmeto.metainfo.xml.in` | 125 |

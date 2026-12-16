@@ -205,9 +205,11 @@ with tempfile.TemporaryDirectory() as temporary:
         "settings.browser.heading",
         "settings.browser.body",
         "companion.worksWith",
-        "companion.privacy",
     ):
         assert ux_text(key) in shown, key
+    from zirmeto.library_location import display_folder
+
+    assert ux_text("companion.privacy.folder", folder=display_folder()) in shown
     # Replaced by D107: the line above Transcription, the backup row, "Deleted meetings", the Trash help
     # text (Help keeps it) and the "Without it" section.
     for key in (
