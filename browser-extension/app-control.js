@@ -33,7 +33,8 @@ export class AppControl {
     // Bumped whenever popup asks lose their footing (disconnect, reconnect,
     // revocation, close) so accepted-but-unreflected asks stop claiming progress.
     this.recordEpoch = 0;
-    this.alarm = alarm => { if (alarm.name === 'zirmeto-app-control') this.resume(); };
+    // An alarm can survive an extension update: a renamed one would leave the old alarm waking the worker.
+    this.alarm = alarm => { if (alarm.name === 'cassini-app-control') this.resume(); };
   }
   static budgetFresh() { return { ends: [], strikes: 0, notBefore: 0 }; }
   static budgetLoad(value) {
@@ -100,14 +101,14 @@ export class AppControl {
     this.failRecordRequests();
     this.cancel(this.retry);
     this.alarms.onAlarm.removeListener(this.alarm);
-    this.alarms.clear('zirmeto-app-control').catch(() => {});
+    this.alarms.clear('cassini-app-control').catch(() => {});
     const port = this.port; this.port = null; this.callsV2 = false; this.wholeTab = false; this.ready = false; this.connecting = false;
     port?.disconnect();
   }
   reconnect() {
     if (this.stopped || this.retry !== null || !this.budgetReady) return;
     // Alarms also wake an idle MV3 worker after its short-lived timer disappears.
-    this.alarms.create('zirmeto-app-control', { delayInMinutes: 1, periodInMinutes: 1 }).catch(() => {});
+    this.alarms.create('cassini-app-control', { delayInMinutes: 1, periodInMinutes: 1 }).catch(() => {});
     this.retry = this.later(() => { this.retry = null; this.connect(); }, Math.max(this.delay, this.holdRemaining()));
     this.delay = Math.min(this.delay * 2, 30000);
   }
@@ -156,7 +157,7 @@ export class AppControl {
     Promise.resolve().then(() => this.connected()).then(() => {
       if (port !== this.port) return;
       this.connecting = false;
-      this.alarms.clear('zirmeto-app-control').catch(() => {});
+      this.alarms.clear('cassini-app-control').catch(() => {});
       this.publish();
       this.changed();
     }).catch(() => {

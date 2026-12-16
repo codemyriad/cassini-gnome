@@ -66,7 +66,7 @@ function world({ store = {}, host = 'flapping', load = async () => store.value }
   const make = () => new Control({ runtime, alarms: { onAlarm: alarms, async create() {}, async clear() {} },
     snapshot: async () => [], command: async () => ({}), capabilities: ['multi-stream-v1', 'heartbeat-v1'],
     later, cancel, now: () => now, budgetStore, warn: message => warnings.push(message) });
-  return { make, advance, connects, warnings, store, alarm: () => alarms.emit({ name: 'zirmeto-app-control' }), get now() { return now; } };
+  return { make, advance, connects, warnings, store, alarm: () => alarms.emit({ name: 'cassini-app-control' }), get now() { return now; } };
 }
 
 test('reconnect budget: a host that keeps going away is launched at most CHURN_LIMIT+1 times in 30 s', async () => {

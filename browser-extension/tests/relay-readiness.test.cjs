@@ -34,7 +34,7 @@ test('a MAIN hook installed after the isolated relay receives the pending worker
   const f=relay();
   f.ports[0].onMessage.emit({type:'relayHello',protocol:1,instanceId:'current'});
   const before=f.controls.length;
-  for (const installed of f.handlers.get('zirmeto-hook-installed')) installed();
+  for (const installed of f.handlers.get('cassini-hook-installed')) installed();
   assert.ok(f.controls.slice(before).some(message=>message.type==='handshake' && message.instanceId==='current'));
 });
 test('a hook from before the screen-share exclusion or WebAudio lineage (revision 1 or 2) is reload-required at once, never ready',()=>{
@@ -66,12 +66,12 @@ test('an old hook times out explicitly and later probes receive reload-required 
 test('reinjection is idempotent, and an invalidated idle relay removes its listeners instead of swallowing the failure',()=>{
   const f=relay();f.inject();
   assert.equal(f.ports.length,1);
-  for (const name of ['pagehide','pageshow','zirmeto-hook-installed']) assert.equal(f.handlers.get(name).size,1);
+  for (const name of ['pagehide','pageshow','cassini-hook-installed']) assert.equal(f.handlers.get(name).size,1);
   f.invalidate();
   assert.doesNotThrow(()=>f.page({type:'discovery',sourceCount:1,callId:'call'}));
   assert.equal([...f.handlers.values()].reduce((n,set)=>n+set.size,0),0);
   assert.equal(f.ports[0].disconnected,true);
-  assert.equal(f.context.__zirmetoRelay.valid(),false);
+  assert.equal(f.context.__cassiniRelay.valid(),false);
 });
 test('invalidated recording relay drains both admitted and late requests before tearing down',()=>{
   const f=relay(),port=f.ports[0];port.onMessage.emit({type:'start',token:'old'});

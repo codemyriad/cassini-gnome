@@ -7,7 +7,7 @@ The table indexes each matching source line, including repeated occurrences on t
 | Group | Reason and removal trigger |
 |---|---|
 | Protocol | Unmodified, offline Git tree proof and conformance suite for 4ac1eece240959c998715943eaba662265f74b15. Never installed as the extension. Repin when D-1321 supplies a shared replacement and remove the temporary extension overlay. |
-| Browser | Old extension registrations, SPEC-CONTROL session storage keys and pinned harness inputs. Remove aliases after retirement and session keys and harness adapters after a compatible protocol repin. |
+| Browser | Old extension registrations, SPEC-CONTROL session storage keys, the reconnect alarm, page hook and relay names and pinned harness inputs. Remove aliases after retirement and session keys and harness adapters after a compatible protocol repin. Keep the alarm, hook and relay names: open pages and, in some Chrome versions, alarms outlive an extension update. A rename would wrap WebRTC twice and leave the old alarm waking the worker. |
 | Repository | Working GitHub, GHCR and source receipts. Switch active references only after Silvio moves repositories manually and verifies packages and shared workflows. |
 | Models | D54 distribution, User-Agent and frozen Sherpa source artifacts. Chris must verify mirror, notices, redirect policy and digests before client switch. Replace fork filenames only with a new approved pin. |
 | Pins | Byte-exact upstream schemas, catalog keys, tools and fixtures. Refresh together at a replacement upstream revision. Retain archived recording vectors. |
@@ -110,12 +110,18 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 
 | Group | Path | Lines |
 |---|---|---|
+| Browser | `browser-extension/app-control.js` | 37, 104, 111, 160 |
 | Browser | `browser-extension/background.js` | 318–319, 325–326, 335 |
 | Browser | `browser-extension/control_host.py` | 9–10 |
 | Browser | `browser-extension/install-host.py` | 60, 66 |
+| Browser | `browser-extension/page-hook.js` | 6, 8, 582, 589, 595, 864–865 |
+| Browser | `browser-extension/relay.js` | 4, 58, 68, 144 |
+| Browser | `browser-extension/tests/app-control.test.cjs` | 16–17, 68, 174, 198, 212 |
 | Browser | `browser-extension/tests/background-lifecycle.test.cjs` | 27, 34, 51, 64, 75, 86 |
 | Browser | `browser-extension/tests/independent-sessions.test.cjs` | 88–89, 190, 266, 295 |
 | Browser | `browser-extension/tests/popup-tab-status.test.cjs` | 40 |
+| Browser | `browser-extension/tests/reconnect-budget.test.cjs` | 69 |
+| Browser | `browser-extension/tests/relay-readiness.test.cjs` | 37, 69, 74 |
 | Browser | `src/zirmeto/companion.py` | 19 |
 | Browser | `tests/browser-setup/installed.mjs` | 28 |
 | Browser | `tests/conformance_host.py` | 8, 40 |
