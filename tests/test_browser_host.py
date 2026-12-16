@@ -108,7 +108,7 @@ def test_conformance_is_left_to_meson_only_where_meson_runs_the_same_command(
 
 def test_pinned_contract_integrity():
     subprocess.run(
-        [sys.executable, str(ROOT / "build-aux/verify-extension.py"), "--pinned", str(ROOT / "browser-extension")],
+        [sys.executable, str(ROOT / "browser-protocol/verify.py"), "--pinned", str(ROOT / "browser-extension")],
         check=True,
     )
 

@@ -25,16 +25,16 @@ import subprocess
 import sys
 import threading
 
-DIRECTORY = Path(os.environ['CASSINI_LIFECYCLE_DIR'])
-ENDPOINT = os.environ['CASSINI_CONTROL_SOCKET']
-IDENTITY = os.environ.get('CASSINI_LIFECYCLE_IDENTITY', 'installation')
-PROTOCOL = int(os.environ.get('CASSINI_LIFECYCLE_PROTOCOL', '1'))
+DIRECTORY = Path(os.environ['ZIRMETO_LIFECYCLE_DIR'])
+ENDPOINT = os.environ['ZIRMETO_CONTROL_SOCKET']
+IDENTITY = os.environ.get('ZIRMETO_LIFECYCLE_IDENTITY', 'installation')
+PROTOCOL = int(os.environ.get('ZIRMETO_LIFECYCLE_PROTOCOL', '1'))
 BOUND = 5.0         # failure-only bound on every wait
 IDLE_EXIT = 120.0   # a stub nobody quits ends itself
 if os.name == 'nt':
     import msvcrt
     FAMILY = 'AF_PIPE'
-    ADDRESS = r'\\.\pipe\cassini-lifecycle-' + hashlib.sha256(ENDPOINT.encode()).hexdigest()[:32]
+    ADDRESS = r'\\.\pipe\zirmeto-lifecycle-' + hashlib.sha256(ENDPOINT.encode()).hexdigest()[:32]
 else:
     import fcntl
     FAMILY, ADDRESS = 'AF_UNIX', ENDPOINT

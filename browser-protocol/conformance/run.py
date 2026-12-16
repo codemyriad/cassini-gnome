@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Request-derived output conformance. Failed sessions are retained for inspection.
 
-Every case runs its host with a fresh private Library: CASSINI_LIBRARY_DIR (the
+Every case runs its host with a fresh private Library: ZIRMETO_LIBRARY_DIR (the
 test-only override every host honours) plus HOME/XDG directories under the same
 temporary folder. A host that writes a meeting anywhere else stops the whole run.
 """
@@ -47,7 +47,7 @@ def isolated(temporary):
     temporary = pathlib.Path(temporary)
     library, home = temporary/'Library', temporary/'home'
     library.mkdir(mode=0o700); home.mkdir(mode=0o700)
-    env = dict(os.environ, CASSINI_LIBRARY_DIR=str(library), HOME=str(home),
+    env = dict(os.environ, ZIRMETO_LIBRARY_DIR=str(library), HOME=str(home),
                XDG_CONFIG_HOME=str(home/'.config'), XDG_DATA_HOME=str(home/'.local/share'),
                XDG_MUSIC_DIR=str(home/'Music'))
     return library, env
@@ -99,7 +99,7 @@ def check_session(directory, case, accepted, stopped, stop_response, start_reque
     return manifest
 
 def run(host, case, parent=None):
-    temporary = tempfile.mkdtemp(prefix='cassini-conformance-', dir=parent)
+    temporary = tempfile.mkdtemp(prefix='zirmeto-conformance-', dir=parent)
     library, env = isolated(temporary)
     process = subprocess.Popen([host],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env)
     stderr = bytearray()
@@ -129,7 +129,7 @@ def run(host, case, parent=None):
                 directory=pathlib.Path(result['path'])
                 assert directory.is_absolute() and directory.name.startswith('Recording-'), 'invalid started path'
                 if not directory.resolve().is_relative_to(library.resolve()):
-                    raise LibraryEscape(f'host ignored CASSINI_LIBRARY_DIR and wrote {directory}; left in place, remove it by hand')
+                    raise LibraryEscape(f'host ignored ZIRMETO_LIBRARY_DIR and wrote {directory}; left in place, remove it by hand')
                 uuid.UUID(directory.name[len('Recording-'):]);assert directory.is_dir()
                 start_request=request
             elif result['type']=='ack' and request['type']=='track':

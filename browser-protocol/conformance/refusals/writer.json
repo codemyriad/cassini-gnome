@@ -490,7 +490,7 @@
      "side": "browser",
      "code": "startRejected",
      "detail": "pageUnreachable",
-     "message": "Cassini cannot reach this page yet. Reload the meeting tab, then try again."
+     "message": "Zirmeto cannot reach this page yet. Reload the meeting tab, then try again."
     },
     {
      "op": "refuse",
@@ -515,7 +515,7 @@
        "side": "browser",
        "code": "startRejected",
        "detail": "pageUnreachable",
-       "message": "Cassini cannot reach this page yet. Reload the meeting tab, then try again."
+       "message": "Zirmeto cannot reach this page yet. Reload the meeting tab, then try again."
       },
       {
        "atMs": 0,

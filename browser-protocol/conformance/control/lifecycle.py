@@ -7,7 +7,7 @@ LAUNCHER adapts a platform host to four commands (SPEC-CONTROL.md, 'Host and bro
 lifecycle'): `service`, `client KIND`, `status` and `quit`. The runner itself opens no IPC and
 sends no signal while a case passes, so it runs unchanged on Linux, macOS and Windows; a
 LAUNCHER ending in `.py` runs under this Python. Every case runs in its own 0700 directory with
-CASSINI_CONTROL_SOCKET and CASSINI_LIFECYCLE_DIR pointing inside it, so the user's running app,
+ZIRMETO_CONTROL_SOCKET and ZIRMETO_LIFECYCLE_DIR pointing inside it, so the user's running app,
 socket, budget and Library are never used or touched. `--seconds` caps each case's duration
 for self-tests; conformance runs use the literal durations.
 
@@ -71,13 +71,13 @@ class Case:
         self.launcher, self.case, self.directory = launcher, case, directory
         self.command = [sys.executable, str(launcher)] if launcher.suffix == '.py' else [str(launcher)]
         self.pids = set()
-        self.base = dict(os.environ, CASSINI_CONTROL_SOCKET=str(directory / 'control.sock'),
-                         CASSINI_LIFECYCLE_DIR=str(directory), CASSINI_LIBRARY_DIR=str(directory / 'Library'))
-        self.base.pop('CASSINI_LIFECYCLE_FAIL_AT_START', None)
+        self.base = dict(os.environ, ZIRMETO_CONTROL_SOCKET=str(directory / 'control.sock'),
+                         ZIRMETO_LIFECYCLE_DIR=str(directory), ZIRMETO_LIBRARY_DIR=str(directory / 'Library'))
+        self.base.pop('ZIRMETO_LIFECYCLE_FAIL_AT_START', None)
 
     def env(self, identity, **extra):
-        return dict(self.base, CASSINI_LIFECYCLE_IDENTITY=identity,
-                    CASSINI_LIFECYCLE_PROTOCOL=str(self.case['protocols'][identity]), **extra)
+        return dict(self.base, ZIRMETO_LIFECYCLE_IDENTITY=identity,
+                    ZIRMETO_LIFECYCLE_PROTOCOL=str(self.case['protocols'][identity]), **extra)
 
     def launch(self, identity, *arguments, **extra):
         completed = subprocess.run(self.command + list(arguments), env=self.env(identity, **extra),
@@ -125,7 +125,7 @@ class Case:
     def record(self):
         """The endpoint-derived start budget record, or None while no start has written it. Read, never written."""
         try:
-            return json.loads((Path(self.base['CASSINI_CONTROL_SOCKET'] + BUDGET_SUFFIX)).read_bytes())
+            return json.loads((Path(self.base['ZIRMETO_CONTROL_SOCKET'] + BUDGET_SUFFIX)).read_bytes())
         except FileNotFoundError:
             return None
 
@@ -255,7 +255,7 @@ def budget(run, case, seconds):
             break
         kind, identity = pairs[count % len(pairs)]
         before = len(run.admissions())
-        result = run.client(identity, kind, CASSINI_LIFECYCLE_FAIL_AT_START='1')
+        result = run.client(identity, kind, ZIRMETO_LIFECYCLE_FAIL_AT_START='1')
         added = len(run.admissions()) - before
         if result['outcome'] == 'unavailable':
             assert not held, f'{kind} client: a start was admitted after the start budget refused one'
@@ -278,7 +278,7 @@ CHECKS = dict(convergence=convergence, incumbent=incumbent, mismatch=mismatch, b
 
 def run(launcher, case, seconds=None, env=None):
     try:
-        with tempfile.TemporaryDirectory(prefix='cassini-lifecycle-', ignore_cleanup_errors=True) as temporary:
+        with tempfile.TemporaryDirectory(prefix='zirmeto-lifecycle-', ignore_cleanup_errors=True) as temporary:
             directory = Path(temporary)
             directory.chmod(0o700)
             state = Case(launcher, case, directory)

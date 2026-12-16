@@ -15,7 +15,7 @@ range (15 s, 0.5 s overlap, the last one short), kept when they hold at least
 MIN_WINDOW_FRAMES active frames, counting partial edge frames.
 
 decide(): D63 #1 on abstract per-track facts. The 15 s and 10-word tests pool every
-non-silent track of one speaker id; the gocassini margin stays per track; provenance
+non-silent track of one speaker id; the recorder margin stays per track; provenance
 keeps one entry per track of a firing speaker, with personActiveSeconds added.
 Stdlib only, so /usr/bin/python3 on macOS runs it.
 """

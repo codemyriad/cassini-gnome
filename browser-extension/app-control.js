@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Persistent app management, independent of the per-recording PCM connection.
+const controlHost = 'io.codemyriad.zirmeto.control';
+const legacyControlHost = 'io.codemyriad.cassini.control';
 export class AppControl {
   constructor({ runtime, alarms, snapshot, command, capabilities = [], identity = () => ({}), cancelPending = () => {}, connected = async () => {},
                 later = (fn, ms) => setTimeout(fn, ms), cancel = id => clearTimeout(id), busy = () => false, 
@@ -133,11 +135,11 @@ export class AppControl {
     this.failRecordRequests();
     this.reconnect();
   }
-  connect() {
+  connect(host = controlHost) {
     if (this.stopped || this.port || !this.budgetReady) return;
     this.cancel(this.retry); this.retry = null;
     let port;
-    try { port = this.runtime.connectNative('io.codemyriad.zirmeto.control'); }
+    try { port = this.runtime.connectNative(host); }
     catch { this.ended(0); this.reconnect(); return; }
     this.port = port;
     this.callsV2 = false;
@@ -148,8 +150,19 @@ export class AppControl {
     this.failRecordRequests();
     this.connectedAt = this.now();
     this.requests.clear(); this.completed.clear();
-    port.onDisconnect.addListener(() => { void this.runtime.lastError; this.disconnected(port); });
-    port.onMessage.addListener(message => this.receive(port, message));
+    let answered = false;
+    port.onDisconnect.addListener(() => {
+      const error = this.runtime.lastError?.message;
+      // Missing registration launched no process. Both names share one retry budget.
+      if (port === this.port && !answered && host === controlHost &&
+          error === 'Specified native messaging host not found.') {
+        this.port = null;
+        this.connect(legacyControlHost);
+        return;
+      }
+      this.disconnected(port);
+    });
+    port.onMessage.addListener(message => { answered = true; this.receive(port, message); });
     const hello = { type: 'hello', version: 1, ...this.identity() };
     if (this.capabilities.length) hello.capabilities = this.capabilities;
     this.send(port, hello);
@@ -198,7 +211,10 @@ export class AppControl {
     this.recordEpoch++;
     const pending = [...this.recordRequests.values()];
     this.recordRequests.clear();
-    for (const request of pending) { this.cancel(request.timer); request.reject(request.lost()); }
+    for (const request of pending) { this.cancel(request.timer); request.reject(this.recordConnectionLost()); }
+  }
+  recordConnectionLost() {
+    return Object.assign(new Error('Zirmeto disconnected before answering. Check the Zirmeto app.'), { code: 'appUnavailable' });
   }
   recordUnavailable() {
     const unavailable = this.recordAvailability();
@@ -228,8 +244,7 @@ export class AppControl {
     const requestId = `popup-${this.connectedAt}-${++this.recordSequence}`;
     let request;
     const answer = new Promise((resolve, reject) => {
-      request = { resolve, reject,
-        lost: () => Object.assign(new Error('Zirmeto disconnected before answering. Check the Zirmeto app.'), { code: 'appUnavailable' }) };
+      request = { resolve, reject };
     });
     const live = () => this.recordRequests.get(requestId) === request;
     const fail = error => {
@@ -245,7 +260,7 @@ export class AppControl {
       await this.flushPublication(live);
       // Timed out, disconnected or revoked meanwhile: the ask is never sent.
       if (!live()) return;
-      if (port !== this.port || epoch !== this.recordEpoch) return fail(request.lost());
+      if (port !== this.port || epoch !== this.recordEpoch) return fail(this.recordConnectionLost());
       const refused = this.recordUnavailable();
       if (refused) return fail(refused);
       const body = typeof build === 'function' ? build() : build;

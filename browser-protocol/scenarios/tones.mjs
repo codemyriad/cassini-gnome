@@ -10,7 +10,7 @@ export async function answerWithTone(page, offer, frequency = 880) {
     if (peer.iceGatheringState !== 'complete') await new Promise(resolve => peer.addEventListener('icegatheringstatechange', () => {
       if (peer.iceGatheringState === 'complete') resolve();
     }));
-    window.cassiniTonePeer = { peer, context, oscillator, output };
+    window.zirmetoTonePeer = { peer, context, oscillator, output };
     return peer.localDescription.toJSON();
   }, { offer, frequency });
 }

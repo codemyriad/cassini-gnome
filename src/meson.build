@@ -428,7 +428,7 @@ install_subdir('../browser-extension',
 # The portable contract gate needs only the Python standard library.
 protocol_python = python.find_installation('python3')
 test('browser-protocol-integrity', protocol_python,
-  args: [meson.project_source_root() / 'build-aux/verify-extension.py', '--pinned', meson.project_source_root() / 'browser-extension'],
+  args: [meson.project_source_root() / 'browser-protocol/verify.py', '--pinned', meson.project_source_root() / 'browser-extension'],
 )
 test('brand-tokens-integrity', protocol_python,
   args: [meson.project_source_root() / 'build-aux/generate-brand-tokens.py', '--check'],

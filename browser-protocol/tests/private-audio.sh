@@ -8,7 +8,7 @@
 # The daemon gets its own runtime directory, socket and sink, loads no device modules and never
 # touches the user's running audio (a PipeWire desktop keeps its own pipewire-pulse untouched).
 set -euo pipefail
-cache="${CASSINI_PRIVATE_AUDIO_CACHE:-$HOME/.cache/cassini-private-audio}"
+cache="${ZIRMETO_PRIVATE_AUDIO_CACHE:-$HOME/.cache/zirmeto-private-audio}"
 if [ "${1:-}" = "--fetch" ]; then
   work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
   (cd "$work" && apt-get download pulseaudio >/dev/null && mkdir -p "$cache/root" && dpkg -x pulseaudio_*.deb "$cache/root")
@@ -16,7 +16,7 @@ if [ "${1:-}" = "--fetch" ]; then
 fi
 [ "$#" -gt 0 ] || { echo "usage: $0 [--fetch | command [args...]]" >&2; exit 2; }
 # CI (and an outer harness) already provides the isolated server and exports the marker: just run.
-if [ "${CASSINI_ISOLATED_AUDIO:-}" = 1 ] && [ -n "${PULSE_SERVER:-}" ]; then exec "$@"; fi
+if [ "${ZIRMETO_ISOLATED_AUDIO:-}" = 1 ] && [ -n "${PULSE_SERVER:-}" ]; then exec "$@"; fi
 command -v pactl >/dev/null || { echo "missing pactl (pulseaudio-utils)" >&2; exit 2; }
 if [ -x "$cache/root/usr/bin/pulseaudio" ]; then
   daemon=("$cache/root/usr/bin/pulseaudio")
@@ -28,15 +28,15 @@ elif command -v pulseaudio >/dev/null; then
 else
   echo "no pulseaudio binary: run '$0 --fetch' once (unpacks the .deb into $cache, installs nothing)" >&2; exit 2
 fi
-private=$(mktemp -d /tmp/cassini-audio-XXXXXX)
+private=$(mktemp -d /tmp/zirmeto-audio-XXXXXX)
 chmod 700 "$private"; mkdir -p "$private/daemon"
 pids=()
 cleanup() { for pid in "${pids[@]:-}"; do kill "$pid" 2>/dev/null || true; done; wait 2>/dev/null || true; rm -rf "$private"; }
 trap cleanup EXIT
 cat > "$private/server.pa" <<CONF
 load-module module-native-protocol-unix socket=$private/pulse.sock auth-anonymous=1
-load-module module-null-sink sink_name=cassini_desktop sink_properties=device.description=CassiniPrivateSink
-set-default-sink cassini_desktop
+load-module module-null-sink sink_name=zirmeto_desktop sink_properties=device.description=ZirmetoPrivateSink
+set-default-sink zirmeto_desktop
 CONF
 args=(-n --daemonize=no --exit-idle-time=-1 --use-pid-file=no --disable-shm --file="$private/server.pa" --log-target="file:$private/server.log")
 [ -z "$modules" ] || args+=(--dl-search-path="$modules")
@@ -45,6 +45,6 @@ env DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent ${libs:+LD_LIBRARY_PATH="$li
   PULSE_STATE_PATH="$private/daemon" PULSE_CONFIG_PATH="$private/daemon" "${daemon[@]}" "${args[@]}" >"$private/stdout.log" 2>&1 & pids+=($!)
 for _ in $(seq 1 80); do [ -S "$private/pulse.sock" ] && break; sleep .1; done
 [ -S "$private/pulse.sock" ] || { echo "private pulse did not start" >&2; cat "$private/stdout.log" "$private/server.log" >&2 2>/dev/null; exit 2; }
-export PULSE_SERVER="unix:$private/pulse.sock" CASSINI_ISOLATED_AUDIO=1
-[ "$(pactl get-default-sink)" = cassini_desktop ] || { echo "private sink is not the default" >&2; exit 2; }
+export PULSE_SERVER="unix:$private/pulse.sock" ZIRMETO_ISOLATED_AUDIO=1
+[ "$(pactl get-default-sink)" = zirmeto_desktop ] || { echo "private sink is not the default" >&2; exit 2; }
 "$@"

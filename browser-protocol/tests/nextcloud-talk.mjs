@@ -21,10 +21,10 @@ assert.ok(otherCallURL,'NEXTCLOUD_TEST_OTHER_CALL_URL must name another disposab
 const otherRoom=new URL(otherCallURL);
 assert.equal(otherRoom.origin,room.origin,'cohort comparison requires the same disposable backend');
 assert.notEqual(otherRoom.pathname,room.pathname,'cohort comparison requires different rooms');
-const temporary=await mkdtemp(path.join(os.tmpdir(),'cassini-nextcloud-'));
+const temporary=await mkdtemp(path.join(os.tmpdir(),'zirmeto-nextcloud-'));
 const extension=path.join(temporary,'extension'),profile=path.join(temporary,'profile');
 const audioRoot=path.join(temporary,'recordings'),hosts=path.join(profile,'NativeMessagingHosts');
-await cp(path.resolve(process.env.CASSINI_TEST_EXTENSION||path.join(root,'extension')),extension,{recursive:true});
+await cp(path.resolve(process.env.ZIRMETO_TEST_EXTENSION||path.join(root,'extension')),extension,{recursive:true});
 await Promise.all([mkdir(audioRoot),mkdir(hosts,{recursive:true}),mkdir(path.join(root,'artifacts'),{recursive:true})]);
 const manifestPath=path.join(extension,'manifest.json'),manifest=JSON.parse(await readFile(manifestPath,'utf8'));
 const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});const key=publicKey.export({type:'spki',format:'der'});
@@ -34,9 +34,9 @@ assert.notEqual(id,'pcafdaahfhjiolfpfnlhmljfgoabbaij');
 const socket=path.join(temporary,'control.sock');let control;const events=[],pageErrors=[],controlListeners=new Set();
 const server=createServer(peer=>{control=peer;let pending='';peer.setEncoding('utf8');peer.on('data',data=>{pending+=data;for(let end;(end=pending.indexOf('\n'))>=0;){events.push(JSON.parse(pending.slice(0,end)));pending=pending.slice(end+1);for(const notify of [...controlListeners])notify();}})});
 await new Promise(resolve=>server.listen(socket,resolve));
-for(const [name,fixture]of [['io.codemyriad.cassini','browser_host_fixture.py'],['io.codemyriad.cassini.control','control_host_fixture.py']]){
+for(const [name,fixture]of [['io.codemyriad.zirmeto','browser_host_fixture.py'],['io.codemyriad.zirmeto.control','control_host_fixture.py']]){
   const host=path.join(temporary,name+'.py');
-  await writeFile(host,`#!/usr/bin/env python3\nimport os,sys\nos.environ['CASSINI_LIBRARY_DIR']=${JSON.stringify(audioRoot)}\nos.environ['CASSINI_CONTROL_SOCKET']=${JSON.stringify(socket)}\nsys.argv=[${JSON.stringify(path.join(root,'tests',fixture))},${JSON.stringify(audioRoot)}]\nexec(compile(open(sys.argv[0]).read(),sys.argv[0],'exec'))\n`);await chmod(host,0o700);
+  await writeFile(host,`#!/usr/bin/env python3\nimport os,sys\nos.environ['ZIRMETO_LIBRARY_DIR']=${JSON.stringify(audioRoot)}\nos.environ['ZIRMETO_CONTROL_SOCKET']=${JSON.stringify(socket)}\nsys.argv=[${JSON.stringify(path.join(root,'tests',fixture))},${JSON.stringify(audioRoot)}]\nexec(compile(open(sys.argv[0]).read(),sys.argv[0],'exec'))\n`);await chmod(host,0o700);
   await writeFile(path.join(hosts,name+'.json'),JSON.stringify({name,description:'Private Nextcloud test host',path:host,type:'stdio',allowed_origins:[`chrome-extension://${id}/`]}));
 }
 async function wave(frequency){
@@ -60,14 +60,14 @@ const report={extensionVersion:manifest.version,events:[],cases:[]};
 try{
  observer=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,userAgent,permissions:['microphone','camera'],args:[...sharedArgs,`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,`--allowlisted-extension-id=${id}`,`--use-file-for-fake-audio-capture=${await wave(0)}`]});
  await observer.addInitScript(installRtcTopologyProbe);
- await observer.addInitScript(()=>{globalThis.cassiniTalkDiscovery=[];addEventListener('message',event=>{if(event.source===window&&event.data?.channel==='cassini-page'&&event.data.type==='discovery')cassiniTalkDiscovery.push(event.data)})});
+ await observer.addInitScript(()=>{globalThis.zirmetoTalkDiscovery=[];addEventListener('message',event=>{if(event.source===window&&event.data?.channel==='zirmeto-page'&&event.data.type==='discovery')zirmetoTalkDiscovery.push(event.data)})});
  worker=observer.serviceWorkers()[0]||await observer.waitForEvent('serviceworker');
  await worker.evaluate(()=>{
   globalThis.nextcloudBrowserEvents=[];
   const record=value=>{nextcloudBrowserEvents.push({at:Date.now(),...value});if(nextcloudBrowserEvents.length>250)nextcloudBrowserEvents.shift();};
   chrome.tabs.onUpdated.addListener((tabId,change)=>record({type:'tabUpdated',tabId,change}));
   chrome.runtime.onConnect.addListener(port=>{
-   if(port.name!=='cassini-frame')return;
+   if(port.name!=='zirmeto-frame')return;
    const metadata={tabId:port.sender?.tab?.id,frameId:port.sender?.frameId,documentId:port.sender?.documentId};
    record({type:'frameConnected',...metadata});
    port.onMessage.addListener(message=>{if(['discovery','pageState','relayHello','relayReady','relayUnavailable'].includes(message.type))record({type:'frameMessage',...metadata,message});});
@@ -76,7 +76,7 @@ try{
  });
  await enableFixtureSite(observer,id,callURL);
  meeting=await observer.newPage();meeting.on('pageerror',error=>pageErrors.push(error.message));
- await joinNextcloudTalk(meeting,{url:callURL,name:'Cassini receiver',muted:true});
+ await joinNextcloudTalk(meeting,{url:callURL,name:'Zirmeto receiver',muted:true});
  for(const [name,frequency]of [['Hypatia',440],['Ibn al-Haytham',880]]){
   const browser=await chromium.launch({channel:'chromium',headless:true,args:[...sharedArgs,`--use-file-for-fake-audio-capture=${await wave(frequency)}`]});participants.push(browser);
   const context=await browser.newContext({permissions:['microphone','camera'],userAgent});
@@ -146,12 +146,12 @@ try{
  const thirdContext=await thirdBrowser.newContext({permissions:['microphone','camera'],userAgent});
  await joinNextcloudTalk(await thirdContext.newPage(),{url:callURL,name:'Al-Khwarizmi'});
  await until(async()=>{const state=await talkMediaState(meeting);return state.remoteAudio>=3&&state;},'three real Talk remote audio sources');
- report.rtcTopologyMuted=await meeting.evaluate(()=>cassiniRtcTopology());
+ report.rtcTopologyMuted=await meeting.evaluate(()=>zirmetoRtcTopology());
  await meeting.getByRole('button',{name:/^Unmute(?: audio)?(?: \(.*\))?$/i}).first().click();
  const topologyBefore=await waitRtcTopology(meeting,{sending:'captured'});
  report.rtcTopology=summarizeRtcTopology(topologyBefore,await waitRtcTopology(meeting,{previous:topologyBefore,sending:'captured',receivingPeers:3}));
  assert.ok(report.rtcTopology.sendingPeers>0&&report.rtcTopology.receivingPeers>=3,'4-person Talk measurement requires real bidirectional packet progress with 3 remote peers');
- report.rtcCohortCandidates=await meeting.evaluate(()=>cassiniRtcCohortFacts());
+ report.rtcCohortCandidates=await meeting.evaluate(()=>zirmetoRtcCohortFacts());
  assert.equal(report.rtcTopology.samePeerConnection,false,'real Talk must exercise split publisher/subscriber PCs');
  // D80.5 product gate: the SHIPPED native collector and worker must publish
  // fresh active evidence for this same-document/frame cohort, not only a probe.
@@ -167,13 +167,13 @@ try{
  // Retain only numeric facts plus a private in-browser reference table, then
  // leave A before joining B so Talk's one-call-per-session UI cannot interfere.
  await meeting.evaluate(()=>{
-   const groups=new Map(),first=cassiniRtcCohortFacts(groups);
-   window.cassiniCompareOtherRoom=()=>({first,second:window.cassiniCohortOther.cassiniRtcCohortFacts(groups)});
+   const groups=new Map(),first=zirmetoRtcCohortFacts(groups);
+   window.zirmetoCompareOtherRoom=()=>({first,second:window.zirmetoCohortOther.zirmetoRtcCohortFacts(groups)});
  });
  const leaveFirst=meeting.getByRole('button',{name:'Leave call',exact:true});
  await leaveFirst.click();await leaveFirst.waitFor({state:'hidden'});
  const otherPageEvent=meeting.waitForEvent('popup');
- await meeting.evaluate(()=>{window.cassiniCohortOther=window.open('about:blank')});
+ await meeting.evaluate(()=>{window.zirmetoCohortOther=window.open('about:blank')});
  const otherMeeting=await otherPageEvent;
  otherMeeting.on('pageerror',error=>pageErrors.push(error.message));
  await joinNextcloudTalk(otherMeeting,{url:otherCallURL,name:'Alice',muted:false});
@@ -182,7 +182,7 @@ try{
  const otherBefore=await waitRtcTopology(otherMeeting,{sending:'captured'});
  report.otherRoomRtcTopology=summarizeRtcTopology(otherBefore,await waitRtcTopology(otherMeeting,{previous:otherBefore,sending:'captured'}));
  assert.ok(report.otherRoomRtcTopology.sendingPeers>0&&report.otherRoomRtcTopology.receivingPeers>0,'other-room comparison requires actual captured sending and remote progress');
- const comparison=await meeting.evaluate(()=>cassiniCompareOtherRoom());
+ const comparison=await meeting.evaluate(()=>zirmetoCompareOtherRoom());
  for(const facts of [comparison.first,comparison.second])assert.ok(facts.peers.some(peer=>peer.remote.fingerprint.length>0),'both native room descriptions must be available for comparison');
  report.rtcCrossRoomCohortCandidates=summarizeRtcCohortComparison(comparison.first,comparison.second);
  report.cases.push('D80.3 same-backend/different-room native cohort comparison measured; no admission rule inferred');

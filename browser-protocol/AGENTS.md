@@ -1,6 +1,6 @@
-# AGENTS.md — working on cassini-browser-protocol
+# AGENTS.md — working on zirmeto-browser-protocol
 
-Shared browser side of Cassini: the Chromium extension, the recording and control
+Shared browser side of Zirmeto: the Chromium extension, the recording and control
 contracts, and the conformance vectors that the GNOME and Mac apps vendor at a pinned
 commit. Cross-app UX contracts, strings, brand tokens and the review checklist live in
 [`codemyriad/cassini-ux`](https://github.com/codemyriad/cassini-ux) (`AGENTS.md`,
@@ -13,7 +13,7 @@ layout.
   change lands with a vector in `conformance/` and, where it applies, a schema in
   `schemas/`. A host change that makes a vector fail is a protocol change.
 * `docs/history/` and `proofs/` are context, never contract.
-* `ux/` and `extension/brand/saturn-nav.svg` are vendored from cassini-ux and pinned by
+* `ux/` and `extension/brand/saturn-nav.svg` are vendored from shared UX and pinned by
   `ux/UPSTREAM.json`. Never edit them here; see the README's brand section.
 
 ## Before pushing

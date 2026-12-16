@@ -186,7 +186,7 @@ across rejoins. An R64 overlap lane (`…:overlap:n`) is its own speaker, and D5
 are left out. Everything else in R71 stays per track:
 - the active frames of each track are measured on that track, inside its own presence;
 - the windows run per track, inside each presence range;
-- the gocassini margin (`vad + max(2, ceil(vad/5))`, or 1 when vad is 0) is per track.
+- the recorder margin (`vad + max(2, ceil(vad/5))`, or 1 when vad is 0) is per track.
 
 Provenance keeps one entry per track of a firing speaker, and adds `personActiveSeconds`:
 `{trackId, vadWords, fallbackWords, activeSeconds, personActiveSeconds, used}`.

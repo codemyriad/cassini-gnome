@@ -68,6 +68,7 @@ test('popup record: Start asks the app, which records through its own command', 
     const accepted = await reply;
     assert.equal(accepted.error, undefined);
     assert.deepEqual(plain(accepted.recordRequest), { action: 'start', state: 'accepted' });
+    assert.equal((await rpc(app, { type: 'recordRequest', action: 'start', tabId: 2 })).code, 'busy', 'acceptance still awaits the app command');
     // The app's own manual Start: its options, its requestId.
     const result = await app.command({ type: 'command', requestId: 'app-manual-1', action: 'start', tabId: 2, mode: 'tracks', independent: true, keepOnNavigation: true, callGeneration: ask.callGeneration });
     assert.equal(result.ok, true);
@@ -139,6 +140,34 @@ test('popup record: Start is refused locally, before any ask, when the tab canno
     assert.equal(sent(app.ports[0], 'recordRequest').length, 0);
   } finally { app.close(); }
 });
+
+for (const [failure, code] of [['rejected lookup', 'gone'], ['missing URL', 'notWebPage']]) {
+  test(`popup Start releases the tab after a ${failure} and allows a retry`, async () => {
+    const app = await setup();
+    try {
+      const port = app.ports[0];
+      port.onMessage.emit({ type: 'configure', capabilities: ['calls-v2'] });
+      const start = { type: 'recordRequest', action: 'start', tabId: 2 };
+      const get = app.chrome.tabs.get;
+      app.chrome.tabs.get = async id => {
+        app.chrome.tabs.get = get;
+        if (failure === 'rejected lookup') throw Error('tab unavailable');
+        return { id };
+      };
+      assert.equal((await rpc(app, start)).code, code);
+      assert.equal(sent(port, 'recordRequest').length, 0);
+      assert.equal((await rpc(app, { type: 'status', tabId: 2 })).recordRequest, undefined);
+
+      const retry = rpc(app, start);
+      const ask = await asked(app);
+      assert.equal(ask.tabId, 2);
+      assert.equal(ask.callId, app.api.activeCalls.get(2));
+      port.onMessage.emit({ type: 'recordRequestResult', requestId: ask.requestId, ok: true });
+      assert.equal((await retry).error, undefined);
+      assert.equal(sent(port, 'recordRequest').length, 1);
+    } finally { app.close(); }
+  });
+}
 
 test('popup record: a disconnected or silent app fails the ask; it is never retried', async () => {
   const app = await setup();
@@ -467,5 +496,100 @@ test('accepted popup Stop stays visible until the app cancels a pending tab look
     assert.equal(result.ok, false);
     assert.equal(result.code, undefined);
     assert.ok((await stopping).ok);
+  } finally { app.close(); }
+});
+
+for (const [change, code] of [['reconnect', 'appUnavailable'], ['call change', 'gone'], ['navigation without a call', 'gone']]) {
+  test(`popup Start cannot cross a ${change} while Chrome resolves the tab`, async () => {
+    const app = await setup(change === 'navigation without a call' ? 0 : 3);
+    const lookup = Promise.withResolvers();
+    const entered = Promise.withResolvers();
+    try {
+      const configure = port => port.onMessage.emit({type: 'configure', capabilities: ['calls-v2']});
+      configure(app.ports[0]);
+      const get = app.chrome.tabs.get;
+      app.chrome.tabs.get = id => {
+        app.chrome.tabs.get = get;
+        entered.resolve(id);
+        return lookup.promise;
+      };
+      const reply = rpc(app, {type: 'recordRequest', action: 'start', tabId: 2});
+      assert.equal(await entered.promise, 2);
+      const status = await rpc(app, {type: 'status', tabId: 2});
+      assert.deepEqual(plain(status.recordRequest), {action: 'start', state: 'pending'});
+      assert.equal((await rpc(app, {type: 'recordRequest', action: 'start', tabId: 2})).code, 'busy');
+      if (change === 'reconnect') configure(await app.reconnect());
+      else if (change === 'call change') {
+        app.pages[0].onMessage.emit({type: 'discovery', sourceCount: 2, callId: 'replacement'});
+      } else {
+        app.chrome.webNavigation.onCommitted.emit({tabId: 2, frameId: 0, documentId: 'next', url: app.tabs.get(2).url});
+        app.frame(2, 0, 0, 'next');
+        assert.equal(app.api.activeCalls.get(2), undefined);
+      }
+      const port = app.ports.at(-1);
+      // Fail immediately if the stale request reaches the app, even with fixture timers frozen.
+      const leaked = Promise.withResolvers();
+      port.onPost.addListener(() => {
+        if (sent(port, 'recordRequest').length) leaked.resolve('sent');
+      });
+      lookup.resolve(app.tabs.get(2));
+      assert.equal(await Promise.race([reply.then(result => result.code), leaked.promise]), code);
+      assert.equal(sent(port, 'recordRequest').length, 0);
+      assert.equal((await rpc(app, {type: 'status', tabId: 2})).recordRequest, undefined);
+    } finally { app.close(); }
+  });
+}
+
+for (const change of ['tab removal', 'top document replacement without a main relay']) {
+  test(`popup Start refuses ${change} during calls-v2 publication`, async () => {
+    const app = await setup(0);
+    const gate = Promise.withResolvers();
+    try {
+      const control = app.api.appControl;
+      const port = control.port;
+      port.onMessage.emit({type: 'configure', capabilities: ['calls-v2']});
+      const url = 'https://meet.google.com/example';
+      const commit = documentId => app.chrome.webNavigation.onCommitted.emit({tabId: 2, frameId: 0, documentId, url});
+      if (change !== 'tab removal') {
+        app.tabs.set(2, {id: 2, url});
+        app.chrome.tabs.onUpdated.emit(2, {url}, app.tabs.get(2));
+        commit('doc-1');
+        assert.equal((await app.api.meetings({callsV2: true})).meetings[0].hook, 'pending');
+      }
+      const snapshot = control.snapshot;
+      control.snapshot = async options => { await gate.promise; return snapshot(options); };
+      control.publish();
+      const entered = waiting(control);
+      const reply = rpc(app, {type: 'recordRequest', action: 'start', tabId: 2});
+      await entered;
+      if (change === 'tab removal') app.chrome.tabs.onRemoved.emit(2);
+      else commit('doc-2');
+      gate.resolve();
+      const result = await Promise.race([reply, asked(app)]);
+      assert.equal(result.code, 'gone');
+      assert.equal(sent(port, 'recordRequest').length, 0);
+      assert.equal((await rpc(app, {type: 'status', tabId: 2})).recordRequest, undefined);
+    } finally { gate.resolve(); app.close(); }
+  });
+}
+
+test('popup Start ignores obsolete relays and a stale listing after an unlisted redirect', async () => {
+  const app = await setup(0);
+  try {
+    const port = app.ports[0];
+    port.onMessage.emit({type: 'configure', capabilities: ['calls-v2']});
+    const url = 'https://meet.google.com/example';
+    app.chrome.tabs.onUpdated.emit(2, {url}, {id: 2, url});
+    const redirect = app.tabs.get(99).url;
+    app.tabs.set(2, {id: 2, url: redirect});
+    app.chrome.webNavigation.onCommitted.emit({tabId: 2, frameId: 0, documentId: 'other', url: redirect});
+    assert.ok([...app.api.frames][0].obsolete);
+    // Try both before and after tabs.onUpdated evicts the stale listing.
+    for (const updated of [false, true]) {
+      if (updated) app.chrome.tabs.onUpdated.emit(2, {url: redirect}, app.tabs.get(2));
+      const reply = rpc(app, {type: 'recordRequest', action: 'start', tabId: 2});
+      assert.equal((await Promise.race([reply, asked(app)])).code, 'gone');
+      assert.equal(sent(port, 'recordRequest').length, 0);
+    }
   } finally { app.close(); }
 });

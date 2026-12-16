@@ -303,7 +303,7 @@ const worker = origin => ({
     if (source.includes('getManifest')) return '0.0.0-test';
     if (source.includes('tabs.query')) return [7];
     // origin may be a function: the extension takes the origin at Record, after the driver's first pair.
-    if (source.includes('cassiniSessions')) return [{ tabId: 7, captureId: 'capture-test', startedAt: typeof origin === 'function' ? origin() : origin }];
+    if (source.includes('chrome.storage.session.get')) return [{ tabId: 7, captureId: 'capture-test', startedAt: typeof origin === 'function' ? origin() : origin }];
     throw new Error(`unexpected service worker call ${source}`);
   },
 });
@@ -388,7 +388,7 @@ test('the driver maps the origin at the instant it was taken, not when it learns
   const late = {
     async evaluate(fn) {
       const source = String(fn);
-      if (source.includes('cassiniSessions')) return [{ tabId: 7, captureId: 'capture-test', startedAt: origin }];
+      if (source.includes('chrome.storage.session.get')) return [{ tabId: 7, captureId: 'capture-test', startedAt: origin }];
       return worker(0).evaluate(fn);
     },
   };
@@ -533,7 +533,7 @@ async function waiting(file, args) {
 
 test('a recycled pid is never the host: the whole command, argument by argument, with spaces in paths', async () => {
   // The host's interpreter is reached through a path with spaces, as a Mac app bundle's is.
-  const folder = path.join(scratch, 'Installed Cassini.app', 'Contents');
+  const folder = path.join(scratch, 'Installed Zirmeto.app', 'Contents');
   execFileSync('mkdir', ['-p', folder]);
   const node = path.join(folder, 'node');
   await symlink(process.execPath, node);

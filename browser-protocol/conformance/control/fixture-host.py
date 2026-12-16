@@ -8,7 +8,7 @@ import struct
 import sys
 
 with socket.socket(socket.AF_UNIX) as peer:
-    peer.connect(os.environ['CASSINI_CONTROL_SOCKET'])
+    peer.connect(os.environ['ZIRMETO_CONTROL_SOCKET'])
     native = bytearray()
     broker = bytearray()
     with selectors.DefaultSelector() as poll:
@@ -27,7 +27,7 @@ with socket.socket(socket.AF_UNIX) as peer:
                             break
                         message = json.loads(native[4:size+4])
                         del native[:size+4]
-                        if os.environ.get('CASSINI_CONTROL_FAULT') == 'status' and message['type'] == 'status':
+                        if os.environ.get('ZIRMETO_CONTROL_FAULT') == 'status' and message['type'] == 'status':
                             message['recording'] = not message['recording']
                         peer.sendall((json.dumps(message) + '\n').encode())
                 else:
@@ -36,7 +36,7 @@ with socket.socket(socket.AF_UNIX) as peer:
                         line, _, rest = broker.partition(b'\n')
                         broker = bytearray(rest)
                         message = json.loads(line)
-                        if os.environ.get('CASSINI_CONTROL_FAULT') == 'tab':
+                        if os.environ.get('ZIRMETO_CONTROL_FAULT') == 'tab':
                             message['tabId'] = 99
                         payload = json.dumps(message).encode()
                         sys.stdout.buffer.write(struct.pack('=I', len(payload)) + payload)

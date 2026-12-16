@@ -16,8 +16,8 @@ import { EventEmitter } from 'node:events';
 import { eventValue } from './support/event-value.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const extension = path.resolve(process.env.CASSINI_TEST_EXTENSION || path.join(root, 'extension'));
-const temporary = await mkdtemp(path.join(os.tmpdir(), 'cassini-whole-tab-close-'));
+const extension = path.resolve(process.env.ZIRMETO_TEST_EXTENSION || path.join(root, 'extension'));
+const temporary = await mkdtemp(path.join(os.tmpdir(), 'zirmeto-whole-tab-close-'));
 const profile = path.join(temporary, 'profile');
 const server = createServer((_request, response) => response.end('<!doctype html><title>Whole-tab fixture</title><p>Fixture</p>'));
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -92,10 +92,10 @@ try {
   await mkdir(hosts, { recursive: true });
   const controlHost = path.join(temporary, 'control.py');
   const controlFixture = path.join(root, 'tests/control_host_fixture.py');
-  await writeFile(controlHost, `#!/usr/bin/env python3\nimport os,sys\nos.environ['CASSINI_CONTROL_SOCKET']=${JSON.stringify(socketPath)}\n` +
+  await writeFile(controlHost, `#!/usr/bin/env python3\nimport os,sys\nos.environ['ZIRMETO_CONTROL_SOCKET']=${JSON.stringify(socketPath)}\n` +
     `sys.argv=[${JSON.stringify(controlFixture)}]\nexec(compile(open(sys.argv[0]).read(),sys.argv[0],'exec'))\n`);
   await chmod(controlHost, 0o700);
-  await writeFile(path.join(hosts, 'io.codemyriad.cassini.control.json'), JSON.stringify({ name: 'io.codemyriad.cassini.control', description: 'Cassini whole-tab close control', path: path.resolve(controlHost), type: 'stdio', allowed_origins: [`chrome-extension://${id}/`] }));
+  await writeFile(path.join(hosts, 'io.codemyriad.zirmeto.control.json'), JSON.stringify({ name: 'io.codemyriad.zirmeto.control', description: 'Zirmeto whole-tab close control', path: path.resolve(controlHost), type: 'stdio', allowed_origins: [`chrome-extension://${id}/`] }));
   context = await launch([`--allowlisted-extension-id=${id}`, '--remote-debugging-port=0']);
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   cdp = await browserCdp(profile);
@@ -104,10 +104,10 @@ try {
   await mkdir(library);
   const fixture = path.join(root, 'tests/browser_host_fixture.py');
   const host = path.join(temporary, 'host.py');
-  await writeFile(host, `#!/usr/bin/env python3\nimport os,sys\nos.environ['CASSINI_LIBRARY_DIR']=${JSON.stringify(library)}\n` +
+  await writeFile(host, `#!/usr/bin/env python3\nimport os,sys\nos.environ['ZIRMETO_LIBRARY_DIR']=${JSON.stringify(library)}\n` +
     `sys.argv=[${JSON.stringify(fixture)},${JSON.stringify(library)}]\nexec(compile(open(sys.argv[0]).read(),sys.argv[0],'exec'))\n`);
   await chmod(host, 0o700);
-  await writeFile(path.join(hosts, 'io.codemyriad.cassini.json'), JSON.stringify({ name: 'io.codemyriad.cassini', description: 'Cassini whole-tab close test', path: path.resolve(host), type: 'stdio', allowed_origins: [`chrome-extension://${id}/`] }));
+  await writeFile(path.join(hosts, 'io.codemyriad.zirmeto.json'), JSON.stringify({ name: 'io.codemyriad.zirmeto', description: 'Zirmeto whole-tab close test', path: path.resolve(host), type: 'stdio', allowed_origins: [`chrome-extension://${id}/`] }));
   // Observe the recording host's packets, the offscreen document's errors and tab removal.
   // The same tested event helper runs in the worker's and the popup's fixture realms.
   await worker.evaluate('globalThis.fixtureEventValue=' + eventValue.toString());
@@ -119,7 +119,7 @@ try {
     const connect = chrome.runtime.connectNative.bind(chrome.runtime);
     chrome.runtime.connectNative = name => {
       const port = connect(name);
-      if (name !== 'io.codemyriad.cassini') return port;
+      if (name !== 'io.codemyriad.zirmeto') return port;
       const post = port.postMessage.bind(port);
       port.postMessage = packet => {
         if (packet?.type !== 'audio') { probe.native.push(JSON.parse(JSON.stringify(packet))); changed(); }
@@ -137,7 +137,7 @@ try {
   await popup.evaluate('globalThis.fixtureEventValue=' + eventValue.toString());
   await popup.evaluate(bound => {
     globalThis.__wholeTabPopupValue = (label, read) => fixtureEventValue((notify, fail) => {
-      const notices = chrome.runtime.connect({ name: 'cassini-popup' });
+      const notices = chrome.runtime.connect({ name: 'zirmeto-popup' });
       notices.onMessage.addListener(message => { if (message?.type === 'changed') notify(); });
       notices.onDisconnect.addListener(() => fail(new Error('popup notices disconnected waiting for ' + label)));
       return () => notices.disconnect();

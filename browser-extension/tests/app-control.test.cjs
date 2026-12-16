@@ -221,3 +221,30 @@ test('app control: a stale failed recovery cannot finish recovery of the replace
   gates[1].resolve();await until(()=>port.sent.some(m=>m.type==='status'));
  } finally {for(const gate of gates)gate.resolve();app.close()}
 });
+
+test('D124 prefers the new pair and reconnects control without replaying capture', async t => {
+  const {preferred} = require(path.join(contract, 'conformance/control/host-names.json'));
+  const app = await setup();
+  t.after(() => app.close());
+  const command = action => app.command({type:'command', requestId:action, action, tabId:2, mode:'tracks'});
+  assert.equal((await command('start')).ok, true);
+  await app.reconnect();
+  assert.equal((await command('stop')).ok, true);
+  assert.deepEqual(app.ports.map(port => port.name), [preferred.control, preferred.control]);
+  assert.deepEqual(app.audio.map(port => port.name), [preferred.capture]);
+  assert.deepEqual(app.audio[0].sent.map(packet => packet.type), ['start', 'stop']);
+});
+
+test('D124 never retries a potentially delivered handshake after host exit', async t => {
+  const app = await setup();
+  t.after(() => app.close());
+  for (const type of ['start', 'resume']) {
+    const host = new app.api.NativeHost(() => {});
+    const pending = host.send({type});
+    app.chrome.runtime.lastError = {message:'Native host has exited.'};
+    app.audio.at(-1).disconnect();
+    delete app.chrome.runtime.lastError;
+    await assert.rejects(pending, /host has exited/);
+  }
+  assert.equal(app.audio.length, 2);
+});

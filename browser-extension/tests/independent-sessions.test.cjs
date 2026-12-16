@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+const {activeKey, sessionsKey} = require('./support/session-keys.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -85,8 +86,8 @@ test('worker recovery reports all interrupted paths and never recreates capture'
   try {
     await app.command(command('one','start',2));await app.command(command('two','start',3));
     const stored=JSON.parse(JSON.stringify(await app.chrome.storage.session.get()));
-    assert.equal(stored.cassiniSessions.length,2);
-    assert.notEqual(stored.cassiniSessions[0].captureId,stored.cassiniSessions[1].captureId);
+    assert.equal(stored[sessionsKey].length,2);
+    assert.notEqual(stored[sessionsKey][0].captureId,stored[sessionsKey][1].captureId);
     await app.command(command('s1','stop',2));await app.command(command('s2','stop',3));
     next=await setup(3,stored);
     const status=next.api.controlStatus();
@@ -187,7 +188,7 @@ for (const stage of ['relay', 'storage']) test('unexpected '+stage+' startup fai
     } else {
       const set = app.chrome.storage.session.set;
       app.chrome.storage.session.set = async value => {
-        if (value.cassiniSessions?.some(session => session.tabId === 2)) throw Error('Generated storage failure');
+        if (value[sessionsKey]?.some(session => session.tabId === 2)) throw Error('Generated storage failure');
         return set(value);
       };
     }
@@ -263,7 +264,7 @@ for (const independent of [true, false]) {
       const get = app.chrome.tabs.get, set = app.chrome.storage.session.set;
       app.chrome.tabs.get = async id => { if (phase === 'lookup') await hold(); return get(id); };
       app.chrome.storage.session.set = async value => {
-        if (phase === 'storage' && value.cassiniActive) await hold();
+        if (phase === 'storage' && value[activeKey]) await hold();
         return set(value);
       };
       app.chrome.action.setBadgeBackgroundColor = async () => { if (phase === 'badge') await hold(); };
@@ -292,7 +293,7 @@ for (const independent of [true, false]) {
         release();
         await new Promise(resolve => setImmediate(resolve));
         assert.equal(badge, '');
-        assert.equal((await app.chrome.storage.session.get()).cassiniActive, undefined);
+        assert.equal((await app.chrome.storage.session.get())[activeKey], undefined);
         assert.equal((await send('retry', 'start')).ok, true);
         assert.equal((await send('finish', 'stop')).ok, true);
       } finally { release(); app.close(); }

@@ -82,7 +82,7 @@ const browser = await chromium.launch({channel:'chromium',headless:true,args:[
   '--use-fake-ui-for-media-stream','--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns',
 ]});
 try {
-  for (const fixture of fixtures.filter(name=>!process.env.CASSINI_RTC_CASE||name===process.env.CASSINI_RTC_CASE)) {
+  for (const fixture of fixtures.filter(name=>!process.env.ZIRMETO_RTC_CASE||name===process.env.ZIRMETO_RTC_CASE)) {
     const context=await browser.newContext({permissions:['microphone']});
     try {
       const page=await context.newPage();

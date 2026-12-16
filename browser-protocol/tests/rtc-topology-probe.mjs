@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const PLATFORM_TOPOLOGY_SCHEMA = 'cassini-platform-topology/v1';
+export const PLATFORM_TOPOLOGY_SCHEMA = 'zirmeto-platform-topology/v1';
 
 export const ALLOWED_TRACK_LABELS = Object.freeze([
   'MediaStreamAudioDestinationNode',
@@ -434,7 +434,7 @@ export function installRtcTopologyProbe() {
   // A fixture declares the ground-truth provenance of a track it derived from
   // the microphone by other means (WebAudio, MediaStream.clone), independently
   // of the packaged hook under test.
-  window.cassiniRtcDeclareCaptured = track => {
+  window.zirmetoRtcDeclareCaptured = track => {
     if (!track) return;
     captured.add(track);
     if (!trackMeta.has(track)) trackMeta.set(track, { origin: 'microphone', cloned: false, destNode: null });
@@ -514,7 +514,7 @@ export function installRtcTopologyProbe() {
     [globalThis.HTMLMediaElement?.prototype, 'mozCaptureStream', 'media-element']
   ]) {
     const fn = proto?.[method];
-    if (typeof fn === 'function' && !fn.__cassiniWrapped) {
+    if (typeof fn === 'function' && !fn.__zirmetoWrapped) {
       const wrapped = function (...args) {
         const stream = Reflect.apply(fn, this, args);
         try {
@@ -524,14 +524,14 @@ export function installRtcTopologyProbe() {
         } catch {}
         return stream;
       };
-      wrapped.__cassiniWrapped = true;
+      wrapped.__zirmetoWrapped = true;
       try { proto[method] = wrapped; } catch {}
     }
   }
 
   for (const ctxCtor of ['AudioContext', 'webkitAudioContext', 'OfflineAudioContext']) {
     const Original = globalThis[ctxCtor];
-    if (typeof Original === 'function' && !Original.__cassiniWrapped) {
+    if (typeof Original === 'function' && !Original.__zirmetoWrapped) {
       try {
         const proxied = new Proxy(Original, {
           construct(target, args, newTarget) {
@@ -539,7 +539,7 @@ export function installRtcTopologyProbe() {
             return Reflect.construct(target, args, newTarget);
           }
         });
-        proxied.__cassiniWrapped = true;
+        proxied.__zirmetoWrapped = true;
         globalThis[ctxCtor] = proxied;
       } catch {}
     }
@@ -757,7 +757,7 @@ export function installRtcTopologyProbe() {
   }
 
   let lineageSteps = 0;
-  window.cassiniRtcProbeStats = () => ({ lineageSteps });
+  window.zirmetoRtcProbeStats = () => ({ lineageSteps });
 
   // Match extension/rtc-evidence.js and extension/page-hook.js: microphone
   // lineage propagates ONLY through port 0 (output 0 into input 0), whereas
@@ -952,33 +952,33 @@ export function installRtcTopologyProbe() {
       'createMediaElementSource', 'createMediaStreamDestination'
     ]) {
       const fn = proto[method];
-      if (typeof fn !== 'function' || fn.__cassiniWrapped) continue;
+      if (typeof fn !== 'function' || fn.__zirmetoWrapped) continue;
       const wrapped = function (...args) {
         const node = Reflect.apply(fn, this, args);
         try { ensureNode(node); } catch {}
         return node;
       };
-      wrapped.__cassiniWrapped = true;
+      wrapped.__zirmetoWrapped = true;
       try { proto[method] = wrapped; } catch {}
     }
-    if (typeof proto.createMediaStreamSource === 'function' && !proto.createMediaStreamSource.__cassiniWrapped) {
+    if (typeof proto.createMediaStreamSource === 'function' && !proto.createMediaStreamSource.__zirmetoWrapped) {
       const fn = proto.createMediaStreamSource;
       const wrapped = function (stream, ...rest) {
         const node = Reflect.apply(fn, this, [stream, ...rest]);
         try { registerStreamSourceNode(node, stream?.getAudioTracks?.() || []); } catch {}
         return node;
       };
-      wrapped.__cassiniWrapped = true;
+      wrapped.__zirmetoWrapped = true;
       try { proto.createMediaStreamSource = wrapped; } catch {}
     }
-    if (typeof proto.createMediaStreamTrackSource === 'function' && !proto.createMediaStreamTrackSource.__cassiniWrapped) {
+    if (typeof proto.createMediaStreamTrackSource === 'function' && !proto.createMediaStreamTrackSource.__zirmetoWrapped) {
       const fn = proto.createMediaStreamTrackSource;
       const wrapped = function (track, ...rest) {
         const node = Reflect.apply(fn, this, [track, ...rest]);
         try { registerStreamSourceNode(node, track ? [track] : []); } catch {}
         return node;
       };
-      wrapped.__cassiniWrapped = true;
+      wrapped.__zirmetoWrapped = true;
       try { proto.createMediaStreamTrackSource = wrapped; } catch {}
     }
   }
@@ -1181,7 +1181,7 @@ export function installRtcTopologyProbe() {
   const local = descriptor(Native.prototype, 'localDescription')?.get;
   const remote = descriptor(Native.prototype, 'remoteDescription')?.get;
   const sdp = descriptor(globalThis.RTCSessionDescription?.prototype || {}, 'sdp')?.get;
-  window.cassiniRtcCohortFacts = (groups = new Map()) => {
+  window.zirmetoRtcCohortFacts = (groups = new Map()) => {
     // A same-origin disposable peer window may share this private table for
     // cross-room comparison. Only integer references enter the returned facts.
     const reference = (kind, value) => {
@@ -1216,7 +1216,7 @@ export function installRtcTopologyProbe() {
     };
   };
 
-  window.cassiniRtcTopology = async () => {
+  window.zirmetoRtcTopology = async () => {
     await samplePacketProgress();
     return Promise.all([...peers].map(async (pc, index) => {
       const live = track => track?.kind === 'audio' && track.readyState === 'live';
@@ -1239,7 +1239,7 @@ export function installRtcTopologyProbe() {
     }));
   };
 
-  window.cassiniSampleRtcTopology = samplePacketProgress;
+  window.zirmetoSampleRtcTopology = samplePacketProgress;
 
   function senderLineage(track, graphInfoByCtx) {
     if (!track) return { lineage: 'unknown', webAudioGraphId: null, webAudioDestNodeId: null, cloned: false };
@@ -1311,7 +1311,7 @@ export function installRtcTopologyProbe() {
     return kind === 'video' ? 'opaque-remote-video' : 'opaque-remote-audio';
   }
 
-  window.cassiniRtcPlatformFixture = async (options = {}) => {
+  window.zirmetoRtcPlatformFixture = async (options = {}) => {
     await samplePacketProgress();
     if (options.sampleWindowMs > 0 && typeof window.requestAnimationFrame === 'function' &&
         typeof performance?.now === 'function') {
@@ -1478,7 +1478,7 @@ export function installRtcTopologyProbe() {
     const remoteSpeakers = Number.isSafeInteger(options.remoteSpeakers) ? options.remoteSpeakers : null;
 
     return {
-      schema: 'cassini-platform-topology/v1',
+      schema: 'zirmeto-platform-topology/v1',
       platform: typeof options.platform === 'string' ? options.platform : 'unknown-platform',
       capturedOn: typeof options.capturedOn === 'string' ? options.capturedOn : new Date().toISOString().slice(0, 10),
       provenance: ['live-probe', 'synthetic-probe', 'incident-observation'].includes(options.provenance)
@@ -1525,7 +1525,7 @@ export async function waitRtcTopology(page, { previous = null, sending = 'none',
     const deadline = performance.now() + 30000;
     let latest = [];
     while (performance.now() < deadline) {
-      const rows = await cassiniRtcTopology();
+      const rows = await zirmetoRtcTopology();
       latest = rows;
       const grows = (row, key) => row[key] > (previous ? previous.find(value => value.peer === row.peer)?.[key] ?? Infinity : 0);
       const received = rows.filter(row => row.connected && grows(row, 'inboundPackets') &&
@@ -1559,7 +1559,7 @@ export function summarizeRtcCohortComparison(first, second) {
 export async function dumpPlatformTopologyFixture(page, { outPath = null, ...options } = {}) {
   await (page.bringToFront ? page : page.page?.())?.bringToFront?.();
   const fixture = validatePlatformTopologyFixture(
-    await page.evaluate(opts => cassiniRtcPlatformFixture(opts), {
+    await page.evaluate(opts => zirmetoRtcPlatformFixture(opts), {
       sampleWindowMs: 0,
       ...options
     })
@@ -1660,7 +1660,7 @@ async function runCli(argv) {
       const pages = browser.contexts().flatMap(ctx => ctx.pages());
       page = pages.at(-1);
       if (!page) throw new Error('No open tab found on CDP browser');
-      const hasProbe = await page.evaluate(() => typeof window.cassiniRtcPlatformFixture === 'function');
+      const hasProbe = await page.evaluate(() => typeof window.zirmetoRtcPlatformFixture === 'function');
       if (!hasProbe) {
         throw new Error('Active tab was opened without installRtcTopologyProbe; use --launch so the probe hooks RTCPeerConnection/WebAudio from document start');
       }

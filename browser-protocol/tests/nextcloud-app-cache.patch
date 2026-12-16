@@ -14,7 +14,7 @@
 
 -def download(url, destination):
 +def download(url, destination, expected_sha=None):
-+    cache = os.environ.get("CASSINI_COMPAT_APP_CACHE")
++    cache = os.environ.get("ZIRMETO_COMPAT_APP_CACHE")
 +    if expected_sha:
 +        require(cache, "locked app cache is not configured")
 +        archive = Path(cache) / (expected_sha + ".tar.gz")

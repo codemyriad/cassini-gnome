@@ -109,7 +109,7 @@
             "state": "reloadRequired",
             "hookSeen": true,
             "relayAlive": false,
-            "message": "Reload the meeting tab so Cassini can record it.",
+            "message": "Reload the meeting tab so Zirmeto can record it.",
             "action": "reloadMeetingTab"
           }
         ]
@@ -137,7 +137,7 @@
             "state": "reloadRequired",
             "hookSeen": true,
             "relayAlive": true,
-            "message": "Reload the meeting tab so Cassini can record it.",
+            "message": "Reload the meeting tab so Zirmeto can record it.",
             "action": "reloadMeetingTab"
           }
         ]

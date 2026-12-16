@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import base64
 import hashlib
 import json
 import os
@@ -13,11 +14,19 @@ sys.path.insert(0, str(ROOT))
 from verify import verify
 
 class PinningTests(unittest.TestCase):
+    def test_d124_keeps_pairing(self):
+        manifest = json.loads((ROOT / 'extension/manifest.json').read_text())
+        digest = hashlib.sha256(base64.b64decode(manifest['key'], validate=True)).hexdigest()
+        self.assertEqual(digest, 'f20530075798eb5f5db7cb956e01108934a3f00bb7a178e4150ede55eb847362')
+        extension_id = ''.join(chr(ord('a') + int(n, 16)) for n in digest[:32])
+        self.assertEqual(extension_id, 'pcafdaahfhjiolfpfnlhmljfgoabbaij')
+        self.assertGreater(tuple(map(int, manifest['version'].split('.'))), (0, 2, 50))
+
     def test_brand_popup_can_replace_an_installed_0230_companion(self):
         manifest = json.loads((ROOT / 'extension/manifest.json').read_text())
         parts = tuple(int(part) for part in manifest['version'].split('.'))
         self.assertGreater(parts + (0,) * (4 - len(parts)), (0, 2, 30, 0),
-                           'D-976 brand popup (Saturn mark, cassini-ux tokens): installers never replace equal 0.2.30')
+                           'D-976 brand popup (Saturn mark, shared UX tokens): installers never replace equal 0.2.30')
 
     def test_popup_record_can_replace_an_installed_0229_companion(self):
         manifest = json.loads((ROOT / 'extension/manifest.json').read_text())
@@ -97,7 +106,7 @@ class PinningTests(unittest.TestCase):
             subprocess.run([sys.executable, str(ROOT / 'vendor.py'), commit, str(destination), str(extension)], check=True, capture_output=True)
             scripts = sorted(str(path) for path in (extension / 'tests').glob('*.test.cjs'))
             result = subprocess.run(['node', '--test', *scripts], capture_output=True, text=True, timeout=30,
-                                    env={**os.environ, 'CASSINI_TEST_NATIVE_HOST_FIXTURE': str(ROOT / 'tests/browser_host_fixture.py')})
+                                    env={**os.environ, 'ZIRMETO_TEST_NATIVE_HOST_FIXTURE': str(ROOT / 'tests/browser_host_fixture.py')})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_exact_commit_and_mutations(self):

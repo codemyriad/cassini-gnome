@@ -163,7 +163,7 @@ def check_fixtures():
             roles = {track['id']: 'me' if track['kind'] in ('microphone', 'local') else 'others' for track in document['tracks']}
             assert roles == expected['trackRoles']
             assert {track['id']: track['endOffsetMs'] for track in document['tracks']} == expected['trackEndsMs']
-        with tempfile.TemporaryDirectory(prefix='cassini-s6-') as temp:
+        with tempfile.TemporaryDirectory(prefix='zirmeto-s6-') as temp:
             result = subprocess.check_output([sys.executable, str(FIXTURES / 'make.py'), temp, '--case', case], text=True)
             folder = Path(result.strip())
             assert json.loads((folder / 'session.json').read_text()) == document

@@ -66,7 +66,7 @@ const BOUND = (PRE + STALL + POST + TAIL + 60) * 1000;
 const extraArgs = (process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean);
 // The browser is found by this switch, which Chromium ignores, never by its name: any other
 // Chromium on the machine (a desktop browser, a concurrent job on a shared runner) is not ours.
-const MARKER = `--cassini-render-stall-gate=${process.pid}-${randomUUID()}`;
+const MARKER = `--zirmeto-render-stall-gate=${process.pid}-${randomUUID()}`;
 
 await writeFile(OUT, '');
 const rows = [];
@@ -278,7 +278,7 @@ function verdict() {
   }
   const out = { stallSeen: Math.round(stallSeen), stampStep: Math.round(stampStep * 10) / 10, lagShift: Math.round(lagShift * 10) / 10,
     jumps: { A: jumps('A'), B: jumps('B'), C: jumps('C') }, startMinusRequest: { B: Math.round(start('B') * 10) / 10, C: Math.round(start('C') * 10) / 10 } };
-  const perfGate = process.env.CASSINI_PERF_GATE === '1';
+  const perfGate = process.env.ZIRMETO_PERF_GATE === '1';
   const lagBoundMs = perfGate ? 60 : (STALL > 0 ? Math.min(250, STALL * 400) : 250);
   const jumpStepBoundMs = perfGate ? 30 : (STALL > 0 ? Math.min(150, STALL * 250) : 150);
   const failed = [];

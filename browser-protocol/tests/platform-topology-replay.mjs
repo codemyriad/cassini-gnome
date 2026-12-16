@@ -419,13 +419,13 @@ async function replayFixtureInPages(caller, remote, fixture, remoteToneGroups) {
   });
 }
 
-const temporary = await mkdtemp(path.join(os.tmpdir(), 'cassini-platform-replay-'));
+const temporary = await mkdtemp(path.join(os.tmpdir(), 'zirmeto-platform-replay-'));
 const extensionDir = path.join(temporary, 'extension');
 const profileDir = path.join(temporary, 'profile');
 const audioRoot = path.join(temporary, 'recordings');
 const hostsDir = path.join(profileDir, 'NativeMessagingHosts');
 
-await cp(path.resolve(process.env.CASSINI_TEST_EXTENSION || path.join(root, 'extension')), extensionDir, { recursive: true });
+await cp(path.resolve(process.env.ZIRMETO_TEST_EXTENSION || path.join(root, 'extension')), extensionDir, { recursive: true });
 await Promise.all([mkdir(audioRoot, { recursive: true }), mkdir(hostsDir, { recursive: true }), mkdir(path.join(root, 'artifacts'), { recursive: true })]);
 
 const manifestPath = path.join(extensionDir, 'manifest.json');
@@ -458,15 +458,15 @@ const controlServer = createNetServer(peer => {
 await new Promise(resolve => controlServer.listen(controlSocketPath, resolve));
 
 for (const [name, script] of [
-  ['io.codemyriad.cassini', 'browser_host_fixture.py'],
-  ['io.codemyriad.cassini.control', 'control_host_fixture.py']
+  ['io.codemyriad.zirmeto', 'browser_host_fixture.py'],
+  ['io.codemyriad.zirmeto.control', 'control_host_fixture.py']
 ]) {
   const wrapper = path.join(temporary, `${name}.py`);
   await writeFile(
     wrapper,
     `#!/usr/bin/env python3\nimport os, sys\n` +
-    `os.environ['CASSINI_LIBRARY_DIR'] = ${JSON.stringify(audioRoot)}\n` +
-    `os.environ['CASSINI_CONTROL_SOCKET'] = ${JSON.stringify(controlSocketPath)}\n` +
+    `os.environ['ZIRMETO_LIBRARY_DIR'] = ${JSON.stringify(audioRoot)}\n` +
+    `os.environ['ZIRMETO_CONTROL_SOCKET'] = ${JSON.stringify(controlSocketPath)}\n` +
     `sys.argv = [${JSON.stringify(path.join(root, 'tests', script))}, ${JSON.stringify(audioRoot)}]\n` +
     `exec(compile(open(sys.argv[0]).read(), sys.argv[0], 'exec'))\n`
   );
@@ -506,7 +506,7 @@ await new Promise(resolve => httpServer.listen(0, '127.0.0.1', resolve));
 const baseUrl = `http://127.0.0.1:${httpServer.address().port}`;
 
 const report = {
-  schema: 'cassini-platform-topology-replay-report/v1',
+  schema: 'zirmeto-platform-topology-replay-report/v1',
   extensionVersion: manifest.version,
   replayedFixtures: [],
   regressionControls: [],
@@ -787,7 +787,7 @@ try {
         name: 'two-dest-two-senders',
         verifySecondDestAudio: false,
         fixture: validatePlatformTopologyFixture({
-          schema: 'cassini-platform-topology/v1',
+          schema: 'zirmeto-platform-topology/v1',
           platform: 'two-dest-two-senders',
           capturedOn: '2026-11-12',
           provenance: 'synthetic-probe',
@@ -850,7 +850,7 @@ try {
         name: 'two-dest-second-only',
         verifySecondDestAudio: true,
         fixture: validatePlatformTopologyFixture({
-          schema: 'cassini-platform-topology/v1',
+          schema: 'zirmeto-platform-topology/v1',
           platform: 'two-dest-second-only',
           capturedOn: '2026-11-12',
           provenance: 'synthetic-probe',
@@ -897,7 +897,7 @@ try {
         name: 'port-zero-splitter-merger',
         verifySecondDestAudio: false,
         fixture: validatePlatformTopologyFixture({
-          schema: 'cassini-platform-topology/v1',
+          schema: 'zirmeto-platform-topology/v1',
           platform: 'port-zero-splitter-merger',
           capturedOn: '2026-11-12',
           provenance: 'synthetic-probe',
@@ -963,7 +963,7 @@ try {
         name: 'port-nonzero-merger',
         verifySecondDestAudio: false,
         fixture: validatePlatformTopologyFixture({
-          schema: 'cassini-platform-topology/v1',
+          schema: 'zirmeto-platform-topology/v1',
           platform: 'port-nonzero-merger',
           capturedOn: '2026-11-12',
           provenance: 'synthetic-probe',
@@ -1151,7 +1151,7 @@ try {
     try {
       await Promise.all([negCaller.goto(negCallerUrl), negRemote.goto(negRemoteUrl)]);
       const syntheticFixture = validatePlatformTopologyFixture({
-        schema: 'cassini-platform-topology/v1',
+        schema: 'zirmeto-platform-topology/v1',
         platform: 'synthetic-oscillator',
         capturedOn: '2026-11-12',
         provenance: 'synthetic-probe',

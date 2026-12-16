@@ -1,3 +1,4 @@
+const {activeKey} = require('./support/session-keys.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
@@ -24,14 +25,14 @@ async function setup({hold,previous,grantError,storageGetError=false}={}) {
     timers.delete(id);now+=ms;timer.fn();
   }
   const clock=class extends Date { static now(){return now} };
-  const connect=event(), messages=event(), stored=previous?{cassiniActive:previous}:{};
+  const connect=event(), messages=event(), stored=previous?{[activeKey]:previous}:{};
   let nativeConnections=0,badge='REC',offscreen=false; const ports=[];
   const chrome={webNavigation:{onCommitted:event()},scripting:{getRegisteredContentScripts:async()=>[],registerContentScripts:async()=>{}},runtime:{id:'test',onConnect:connect,onMessage:messages,getURL:name=>'chrome-extension://test/'+name,getContexts:async()=>offscreen?[{contextType:'OFFSCREEN_DOCUMENT'}]:[],sendMessage:async message=>{await boundary('offscreen-'+message.type);return {}},connectNative(){
     nativeConnections++; const port={onMessage:event(),onDisconnect:event(),closed:false,disconnect(){this.closed=true;this.onDisconnect.emit()},postMessage(packet){
       void (async()=>{if(packet.type==='start')await boundary('start-ack');
       this.onMessage.emit(packet.type==='start'?{type:'started',path:'/Recording-test'}:packet.type==='stop'?{type:'stopped',path:'/Recording-test'}:{type:'ack'});})();
     }};ports.push(port);return port;
-  }},storage:{local:{get:async()=>({})},session:{async get(){if(storageGetError)throw Error('storage unavailable');return {...stored}},async set(value){if(value.cassiniActive){await boundary('storage-set')}Object.assign(stored,value)},async remove(key){delete stored[key]}}},
+  }},storage:{local:{get:async()=>({})},session:{async get(){if(storageGetError)throw Error('storage unavailable');return {...stored}},async set(value){if(value[activeKey]){await boundary('storage-set')}Object.assign(stored,value)},async remove(key){delete stored[key]}}},
   tabs:{query:async()=>[{id:1,url:'https://meeting.test',title:'Test'}],onRemoved:event(),onUpdated:event(),async sendMessage(){
     signal('discovery').resolve();
   }},tabCapture:{async getMediaStreamId(){await boundary('grant');if(grantError)throw Error('No invocation');return 'stream'}},
@@ -48,7 +49,7 @@ test('native host waits for relay discovery', {timeout:10000}, async()=>{
  await app.entered('discovery');await app.scheduled(50);
  assert.equal(app.connections,0);
  app.connectFrame();await app.advance(50);await starting;
- assert.equal(app.connections,1);assert.equal(app.stored.cassiniActive.path,'/Recording-test');
+ assert.equal(app.connections,1);assert.equal(app.stored[activeKey].path,'/Recording-test');
 });
 test('missing relay and missing tab invocation do not create a native session', {timeout:10000}, async()=>{
  const app=await setup();const starting=app.api.start('tracks');const rejected=assert.rejects(starting);
@@ -61,7 +62,7 @@ test('missing relay and missing tab invocation do not create a native session', 
 test('worker recovery reports interruption with saved path and clears stale badge/state',{timeout:10000},async()=>{
  const app=await setup({previous:{path:'/Recording-saved',recording:true}});
  assert.equal(app.api.status().recording,false);assert.match(app.api.status().message,/interrupted/);
- assert.equal(app.api.status().path,'/Recording-saved');assert.equal(app.badge,'');assert.equal(app.stored.cassiniActive,undefined);
+ assert.equal(app.api.status().path,'/Recording-saved');assert.equal(app.badge,'');assert.equal(app.stored[activeKey],undefined);
 });
 
 test('failure during discovery or tab grant creates no host and leaves no stale state', {timeout:10000}, async()=>{
@@ -72,7 +73,7 @@ test('failure during discovery or tab grant creates no host and leaves no stale 
   app.api.failure('Cancelled while starting');
   if(phase==='discovery')await app.advance(50);else app.release(phase);
   await rejected;await app.api.stop();
-  assert.equal(app.connections,0);assert.equal(app.stored.cassiniActive,undefined);assert.equal(app.api.status().recording,false);assert.equal(app.badge,'');
+  assert.equal(app.connections,0);assert.equal(app.stored[activeKey],undefined);assert.equal(app.api.status().recording,false);assert.equal(app.badge,'');
  }
 });
 test('failure at host ACK, storage persistence or offscreen creation joins startup before cleanup', {timeout:10000}, async()=>{
@@ -83,7 +84,7 @@ test('failure at host ACK, storage persistence or offscreen creation joins start
   assert.equal(app.ports[0].closed,false,'cleanup must join the held startup operation');
   app.release(phase);
   await rejected;await app.api.stop();
-  assert.equal(app.connections,1);assert.equal(app.ports[0].closed,true);assert.equal(app.stored.cassiniActive,undefined);assert.equal(app.offscreen,false);assert.equal(app.api.status().recording,false);assert.equal(app.badge,'');
+  assert.equal(app.connections,1);assert.equal(app.ports[0].closed,true);assert.equal(app.stored[activeKey],undefined);assert.equal(app.offscreen,false);assert.equal(app.api.status().recording,false);assert.equal(app.badge,'');
  }
 });
 test('a storage read error does not make all popup status requests fail',{timeout:10000},async()=>{

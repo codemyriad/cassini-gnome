@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Hand-written D63 #1 decision cases, no audio. Each track gives its speaker id as the app stores it (D11, R64 overlap lanes), its R71 active frames (32 ms each, already measured), and the word counts its VAD pass and its fallback windows would write. The 15 s and 10-word tests pool every non-silent track of one speaker; the gocassini margin stays per track. expected.fires is per speaker; expected.entries is recordingDetails.writingDown.recognitionFallback.tracks in track order. activity.py decide() reproduces every case.",
+  "note": "Hand-written D63 #1 decision cases, no audio. Each track gives its speaker id as the app stores it (D11, R64 overlap lanes), its R71 active frames (32 ms each, already measured), and the word counts its VAD pass and its fallback windows would write. The 15 s and 10-word tests pool every non-silent track of one speaker; the recorder margin stays per track. expected.fires is per speaker; expected.entries is recordingDetails.writingDown.recognitionFallback.tracks in track order. activity.py decide() reproduces every case.",
   "cases": [
     {
       "name": "pooled-469-frames-fires",

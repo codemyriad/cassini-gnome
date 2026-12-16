@@ -38,7 +38,7 @@ test('another tab recording is never presented as this tab recording', async () 
   const {popupState} = await state;
   const view = popupState(status([], {recording: true, tabId: 8, tracks: 3}), tab);
   assert.equal(view.title, 'No meeting sources detected');
-  assert.equal(view.note, 'Start recording asks the Cassini app on this computer to record this tab.');
+  assert.equal(view.note, 'Start recording asks the Zirmeto app on this computer to record this tab.');
   assert.equal(view.record.action, 'start', 'another tab recording never offers Stop here');
 });
 test('recording controls and stream identities stay separate from capture availability', async () => {
@@ -88,7 +88,7 @@ test('meeting detection remains visible when the native connection is unavailabl
   const result = status([{tabId:7,state:'ready'}]);result.browserHealth.nativeControl = 'disconnected';
   const view = popupState(result,tab);
   assert.equal(view.connected,false);assert.equal(view.title,'Meeting sources detected');
-  assert.match(view.description,/Open Cassini to connect/);
+  assert.match(view.description,/Open Zirmeto to connect/);
 });
 
 test('a pending Start is not active capture and cannot offer reload', async () => {
@@ -120,7 +120,7 @@ test('popup record control: Start only with an opted-in app and a ready tab, wit
   const ready = extra => status([{tabId: 7, state: 'ready'}], {tabId: 7, recording: false, starting: false, appRecording: 'available', ...extra});
   assert.deepEqual(popupState(ready(), tab).record, {action: 'start', enabled: true, hint: '', label: 'Start recording'});
   const reasons = [
-    [ready({appRecording: 'disconnected'}), /Open Cassini/],
+    [ready({appRecording: 'disconnected'}), /Open Zirmeto/],
     [ready({appRecording: 'unsupported'}), /cannot start recordings from the browser/],
     [ready({appRecording: undefined}), /cannot start recordings from the browser/],
     [status([{tabId: 7, state: 'reloadRequired'}], {tabId: 7, appRecording: 'available'}), /Reload the tab/],
@@ -147,15 +147,15 @@ test('popup record control: Stop for this tab only, with saving and pending feed
   assert.deepEqual(popupState(active({recording: false, starting: true}), tab).record.action, 'stop', 'a preparing capture can be stopped');
   assert.deepEqual(popupState(active({stopping: true}), tab).record, {action: 'stop', enabled: false, hint: '', label: 'Saving…'});
   const offline = popupState(active({appRecording: 'disconnected'}), tab).record;
-  assert.equal(offline.enabled, false); assert.match(offline.hint, /Stop the recording in the Cassini app/);
+  assert.equal(offline.enabled, false); assert.match(offline.hint, /Stop the recording in the Zirmeto app/);
   assert.equal(popupState(active({tabId: 8}), tab).record.action, 'start', 'another tab’s capture never offers Stop here');
   const starting = popupState(active({recording: false, recordRequest: {action: 'start', state: 'pending'}}), tab);
   assert.deepEqual(starting.record, {action: 'start', enabled: false, hint: '', label: 'Starting…'});
-  assert.equal(starting.title, 'Asking Cassini to start recording…');
+  assert.equal(starting.title, 'Asking Zirmeto to start recording…');
   assert.match(starting.note, /not yet confirmed/);
   const stopping = popupState(active({recordRequest: {action: 'stop', state: 'accepted'}}), tab);
   assert.deepEqual(stopping.record, {action: 'stop', enabled: false, hint: '', label: 'Stopping…'});
-  assert.equal(stopping.title, 'Asking Cassini to stop recording…');
+  assert.equal(stopping.title, 'Asking Zirmeto to stop recording…');
   assert.equal(popupState(active({tabId: 8, recordRequest: {action: 'stop', state: 'pending'}}), tab).record.label, 'Start recording');
 });
 test('without a health row, this tab’s reload/checking evidence reaches the record control; evidence-only ready does not enable Start', async () => {
@@ -266,7 +266,7 @@ test('names are shown only while the worker has meeting sources for this tab',as
   assert.deepEqual(popupState(withNames([{tabId:7,state:'ready'}]),tab).participants,['Hypatia']);
 });
 
-test('the call verdict does not depend on the Cassini app being connected, open or running',async()=>{
+test('the call verdict does not depend on the Zirmeto app being connected, open or running',async()=>{
   const {popupState}=await state;
   const make=(connection,call)=>{const result=status([{tabId:7,state:'ready'}],{appRecording:'disconnected',tabEvidence:{tabId:7,callEvidence:call,
     captureCapability:{kind:'separated',assurance:'observed'}}});result.browserHealth.nativeControl=connection;return popupState(result,tab)};
@@ -295,7 +295,7 @@ test('an ended call says no call is in progress instead of offering to record it
 test('withheld site access explains the required setting and removes the reload action',async()=>{
  const {popupState}=await state;
  const view=popupState(status([{tabId:7,state:'reloadRequired'}],{siteAccess:false}),tab);
- assert.equal(view.reloadTabId,null);assert.match(view.title,/Allow Cassini/);
+ assert.equal(view.reloadTabId,null);assert.match(view.title,/Allow Zirmeto/);
  assert.match(view.description,/site access/);
 });
 

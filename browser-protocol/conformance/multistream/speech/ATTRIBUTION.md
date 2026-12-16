@@ -27,5 +27,5 @@ Changes for D52: the pinned original WAVs are stored unmodified as a.wav, b.wav
 and c.wav. The materializer repeats samples three times to form 48 kHz fixture
 carriers, attenuates by one half, and adds the placements, gaps, -35 dB bleeds
 and synthetic noise bed specified in corpus.json. These are fixture preparation operations, not the
-application's recognition resampler. The audio has no connection to a Cassini
+application's recognition resampler. The audio has no connection to a Zirmeto
 user's recordings. No model weights are included.

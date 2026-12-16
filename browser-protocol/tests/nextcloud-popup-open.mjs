@@ -11,7 +11,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const callURL=process.env.NEXTCLOUD_TEST_CALL_URL,otherURL=process.env.NEXTCLOUD_TEST_OTHER_CALL_URL;
 assert.ok(callURL&&otherURL,'NEXTCLOUD_TEST_CALL_URL and NEXTCLOUD_TEST_OTHER_CALL_URL must name disposable rooms');
 for(const url of [callURL,otherURL])assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(url).hostname),'Automated tests must not join public rooms');
-const temporary=await mkdtemp(path.join(os.tmpdir(),'cassini-popup-open-'));
+const temporary=await mkdtemp(path.join(os.tmpdir(),'zirmeto-popup-open-'));
 const shared=['--autoplay-policy=no-user-gesture-required','--disable-audio-output','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'];
 const userAgent='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36';
 async function wave(frequency){
@@ -29,7 +29,7 @@ async function scenario(name,{room,enableLate,expected,roster}){
   const id=new URL(worker.url()).host;
   if(!enableLate) await enableFixtureSite(context,id,room);
   const meeting=await context.newPage();
-  await joinNextcloudTalk(meeting,{url:room,name:'Cassini receiver',muted:false});
+  await joinNextcloudTalk(meeting,{url:room,name:'Zirmeto receiver',muted:false});
   for(const [who,frequency] of [['Hypatia',440],['Ibn al-Haytham',880]]){
    const browser=await chromium.launch({channel:'chromium',headless:true,args:[...shared,`--use-file-for-fake-audio-capture=${await wave(frequency)}`]});others.push(browser);
    const other=await browser.newContext({permissions:['microphone','camera'],userAgent});

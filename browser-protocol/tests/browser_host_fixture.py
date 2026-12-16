@@ -2,7 +2,7 @@
 """Small browser-test writer, not a product host or a conformance implementation.
 
 The shared browser lifecycle tests use it so CI does not depend on either app build.
-CASSINI_NATIVE_HOST selects a real app executable instead.
+ZIRMETO_NATIVE_HOST selects a real app executable instead.
 """
 import base64
 import datetime
@@ -21,7 +21,7 @@ import wave
 # An explicit root wins; otherwise the test-only Library override. Never a user Library.
 # Chromium passes its own arguments to a directly launched host: they are not roots.
 arguments = [a for a in sys.argv[1:] if not a.startswith(('chrome-extension://', '--parent-window='))]
-root = pathlib.Path(arguments[0] if arguments else os.environ['CASSINI_LIBRARY_DIR'])
+root = pathlib.Path(arguments[0] if arguments else os.environ['ZIRMETO_LIBRARY_DIR'])
 manifest = None
 directory = None
 writers = {}

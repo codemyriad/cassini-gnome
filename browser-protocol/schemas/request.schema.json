@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cassini native request v1",
+  "title": "Zirmeto native request v1",
   "oneOf": [
     {
       "type": "object",

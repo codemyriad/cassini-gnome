@@ -3,7 +3,10 @@
 > Archived from the repository root (`SPEC.auto-admission.draft.md`) by D-1151. Kept for
 > context only; [SPEC-CONTROL.md](../../SPEC-CONTROL.md) is the contract.
 
-**Historical design proposal; canonical SPEC-CONTROL.md D80.3–D80.5 is controlling.**
+For connections configured with `calls-v2`, see
+[Simple call signals](../../SPEC-CONTROL.md#simple-call-signals-calls-v2-d-1441).
+The D80.3 references below describe the earlier protocol.
+
 The original failure receipt uses companion0.2.25. Companion0.2.26 implements the
 same-document/frame interactive-media cohort producer and verified negotiation; consumer adoption
 follows separately. The superseded withholding proposal is not an implementation
@@ -74,7 +77,7 @@ proof arrives; it preserves explicit manual/status/control workflows. Old consum
 retain the accepted exposure. Do not confuse capability-gated new fields with
 blanket legacy-inventory suppression.
 
-The canonical [D80.3 section](SPEC-CONTROL.md#d803-verified-generic-automatic-admission-and-explicit-document-binding)
+The [D80.3 section](../../SPEC-CONTROL.md#d803-verified-generic-automatic-admission-and-explicit-document-binding)
 sets the numeric bounds: active proof age at publication <=2500 ms, active refresh
 interval <=2000 ms while qualifying progress continues, producer unknown withdrawal
 within5000 ms of either direction losing progress, and consumer expiry at5000 ms

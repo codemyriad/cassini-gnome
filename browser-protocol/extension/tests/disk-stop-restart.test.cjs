@@ -4,13 +4,12 @@
 // reload-required while its live meeting frame is healthy. VM fixture only.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { setup, event, until } = require('./support/app-control-harness.cjs');
+const { setup, until } = require('./support/app-control-harness.cjs');
 
 const popup = { id: 'extension', url: 'chrome-extension://extension/popup.html' };
 const rpc = (app, message) => new Promise(resolve =>
   app.chrome.runtime.onMessage.emit({ target: 'background', ...message }, popup, resolve));
 const sent = (port, type) => port.sent.filter(message => message.type === type);
-const tabState = app => app.api.browserHealth().tabs.find(tab => tab.tabId === 2)?.state;
 const view = import('../popup-state.mjs');
 const meetingTab = { id: 2, title: 'Meeting B', url: 'https://meet.example/call' };
 
@@ -18,17 +17,6 @@ async function optIn(app) {
   const port = app.ports.at(-1);
   port.onMessage.emit({ type: 'recordRequests', enabled: true });
   await until(() => sent(port, 'recordRequestsConfigured').length);
-}
-// A relay that reconnects to this worker and whose hook answers, but which has
-// not (yet) reported its sources again.
-function reconnectedRelay(app, tabId, frameId) {
-  const port = { name: 'cassini-frame', sender: { id: 'extension', tab: { id: tabId }, frameId }, onMessage: event(), onDisconnect: event(), sent: [],
-    postMessage(message) { this.sent.push(message); if (message.type === 'stop') queueMicrotask(() => this.onMessage.emit({ type: 'stopped' })); } };
-  app.chrome.runtime.onConnect.emit(port);
-  const hello = port.sent.find(message => message.type === 'relayHello');
-  port.onMessage.emit({ ...hello });
-  port.onMessage.emit({ ...hello, type: 'relayReady' });
-  return port;
 }
 async function popupAsk(app, answer) {
   const reply = rpc(app, { type: 'recordRequest', action: 'start', tabId: 2 });

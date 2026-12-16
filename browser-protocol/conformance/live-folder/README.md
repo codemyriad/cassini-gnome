@@ -86,7 +86,7 @@ in A's one span, measured in PCM.
 
 The folder shows the restore, not how often the app asked for it, so the driver observes
 each resume-capture-v1 request itself (`scenario.json` `evidence.resumeObservation`). The
-app's production control host (`io.codemyriad.cassini.control`) is registered through a
+app's production control host (`io.codemyriad.zirmeto.control`) is registered through a
 driver-owned launcher that keeps the host the browser's direct child: the launcher starts
 a detached relay reading a private FIFO and writing to the browser's pipe, then execs the
 host with only its stdout redirected into that FIFO. A sketch in POSIX sh:

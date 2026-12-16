@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--event-name', default=os.environ.get('EVENT_NAME', ''))
     parser.add_argument('--base', default=os.environ.get('BASE', ''))
     parser.add_argument('--head', default='HEAD')
-    parser.add_argument('--perf-gate', default=os.environ.get('CASSINI_PERF_GATE', ''))
+    parser.add_argument('--perf-gate', default=os.environ.get('ZIRMETO_PERF_GATE', ''))
     parser.add_argument('--github-output', type=pathlib.Path)
     args = parser.parse_args(argv)
 

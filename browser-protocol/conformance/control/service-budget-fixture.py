@@ -6,7 +6,7 @@ election under an exclusive flock next to the endpoint, then the start budget,
 then (instead of expensive initialization) the behaviour the runner asked for.
 It never listens, touches a real socket, or reads the user's app state.
 
-CASSINI_BUDGET_FIXTURE_MUTANT selects a deliberately broken variant so the
+ZIRMETO_BUDGET_FIXTURE_MUTANT selects a deliberately broken variant so the
 tests can show each budget rule is load-bearing.
 """
 import fcntl
@@ -24,14 +24,14 @@ MUTANTS = {'', 'no-budget', 'per-installation', 'forget-crash', 'charge-refusal'
 def main():
     if sys.argv[1:] != ['service']:
         sys.exit('usage: service-budget-fixture.py service')
-    mutant = os.environ.get('CASSINI_BUDGET_FIXTURE_MUTANT', '')
+    mutant = os.environ.get('ZIRMETO_BUDGET_FIXTURE_MUTANT', '')
     if mutant not in MUTANTS:
         sys.exit('unknown mutant')
-    endpoint = os.environ['CASSINI_CONTROL_SOCKET']
-    installation = os.environ['CASSINI_INSTALLATION']
-    now = int(os.environ['CASSINI_BUDGET_CLOCK_MS'])
-    lived = os.environ.get('CASSINI_BUDGET_LIVED_MS')
-    abrupt = os.environ.get('CASSINI_BUDGET_ABRUPT_EXIT') == '1'
+    endpoint = os.environ['ZIRMETO_CONTROL_SOCKET']
+    installation = os.environ['ZIRMETO_INSTALLATION']
+    now = int(os.environ['ZIRMETO_BUDGET_CLOCK_MS'])
+    lived = os.environ.get('ZIRMETO_BUDGET_LIVED_MS')
+    abrupt = os.environ.get('ZIRMETO_BUDGET_ABRUPT_EXIT') == '1'
     path = service_budget.path_for(endpoint + ('.' + installation if mutant == 'per-installation' else ''))
 
     descriptor = os.open(endpoint + '.lock', os.O_RDWR | os.O_CREAT, 0o600)

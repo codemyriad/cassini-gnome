@@ -45,7 +45,7 @@ jobs:
           meson setup _recording-build
           meson compile -C _recording-build
           echo "ZIRMETO_RECORDING_BUILD=$PWD/_recording-build" >> "$GITHUB_ENV"
-      - run: python3 build-aux/verify-extension.py --pinned browser-extension
+      - run: python3 browser-protocol/verify.py --pinned browser-extension
       - run: npm ci --prefix tests/recording
       - run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >> "$GITHUB_ENV"
       # A self-hosted pool host may hold these already (build-aux/ci/pool-prefetch.sh); elsewhere all false.
@@ -152,7 +152,7 @@ jobs:
           meson setup _recording-build
           meson compile -C _recording-build
           echo "ZIRMETO_RECORDING_BUILD=$PWD/_recording-build" >> "$GITHUB_ENV"
-      - run: python3 build-aux/verify-extension.py --pinned browser-extension
+      - run: python3 browser-protocol/verify.py --pinned browser-extension
       - run: npm ci --prefix tests/recording
       - run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >> "$GITHUB_ENV"
       # A self-hosted pool host may hold these already (build-aux/ci/pool-prefetch.sh); elsewhere all false.

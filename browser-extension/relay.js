@@ -1,7 +1,7 @@
 (() => {
   // A second injection in the same live isolated world must not duplicate
   // listeners or replace an active recording. Old extension realms fail valid().
-  const previous = globalThis.__zirmetoRelay;
+  const previous = globalThis.__cassiniRelay;
   if (previous?.valid()) { previous.discover(); return; }
   previous?.retire();
   const protocol = 1;
@@ -55,7 +55,7 @@
     try { port?.postMessage(message); }
     catch { retire(); }
   }
-  globalThis.__zirmetoRelay = {valid, retire, discover: () => control({type:"discover"})};
+  globalThis.__cassiniRelay = {valid, retire, discover: () => control({type:"discover"})};
   let port = null, token = null, drainingToken = null, pendingStart = null;
   const pending = new Set();
   let sourceCount, heard = false, hidden = false;
@@ -65,7 +65,7 @@
     const {port1, port2} = new MessageChannel();
     channel = port1;
     channel.onmessage = receivePage;
-    window.dispatchEvent(new MessageEvent("zirmeto-port", {ports:[port2]}));
+    window.dispatchEvent(new MessageEvent("cassini-port", {ports:[port2]}));
   }
   const control = message => channel?.postMessage({...message,
     ...(message.type === "start" ? {moduleURL, workletURL} : {})});
@@ -141,7 +141,7 @@
   chrome.runtime.onMessage.addListener(runtimeMessage);
   // Chromium can start the isolated world before MAIN. Offer a fresh port
   // when the hook installs, including a handshake already requested by the worker.
-  listen("zirmeto-hook-installed", () => {
+  listen("cassini-hook-installed", () => {
     if (hookReady || token || drainingToken || retired) return;
     bind();
     if (instanceId) control({type:"handshake", protocol, instanceId});

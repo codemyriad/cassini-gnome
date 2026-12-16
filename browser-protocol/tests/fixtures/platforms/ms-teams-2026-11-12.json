@@ -1,5 +1,5 @@
 {
-  "schema": "cassini-platform-topology/v1",
+  "schema": "zirmeto-platform-topology/v1",
   "platform": "ms-teams",
   "capturedOn": "2026-11-12",
   "provenance": "incident-observation",

@@ -1,0 +1,4 @@
+{
+  "preferred": {"capture": "io.codemyriad.zirmeto", "control": "io.codemyriad.zirmeto.control"},
+  "legacy": {"capture": "io.codemyriad.cassini", "control": "io.codemyriad.cassini.control"}
+}

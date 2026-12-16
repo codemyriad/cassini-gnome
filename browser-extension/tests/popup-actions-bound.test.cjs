@@ -6,16 +6,6 @@ const { setup, event, until } = require('./support/app-control-harness.cjs');
 
 const popup = app => ({ id: 'extension', url: app.chrome.runtime.getURL('popup.html') });
 const rpc = (app, message) => new Promise(resolve => app.chrome.runtime.onMessage.emit({ target: 'background', ...message }, popup(app), resolve));
-const plain = value => JSON.parse(JSON.stringify(value));
-function relayPort(app, tabId, { frameId = 0, documentId, url, trusted = true, ready = true } = {}) {
-  const port = { name: 'zirmeto-frame', sender: { id: 'extension', tab: { id: tabId }, frameId, documentId, url: url || app.tabs.get(tabId)?.url },
-    onMessage: event(), onDisconnect: event(), sent: [], postMessage(m) { this.sent.push(m); } };
-  app.chrome.runtime.onConnect.emit(port);
-  const hello = port.sent.find(m => m.type === 'relayHello');
-  port.onMessage.emit({ ...hello, observerDocumentStart: trusted });
-  port.onMessage.emit({ ...hello, type: ready ? 'relayReady' : 'relayUnavailable', observerDocumentStart: trusted });
-  return port;
-}
 async function optIn(app) {
   const port = app.ports.at(-1);
   port.onMessage.emit({ type: 'recordRequests', enabled: true });

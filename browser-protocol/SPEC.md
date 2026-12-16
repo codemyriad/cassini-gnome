@@ -34,10 +34,11 @@ same session directory contract; no automatic Opus encoding is required while re
 Canonical source: https://github.com/codemyriad/cassini-browser-protocol. Changes land here
 first; app repositories vendor an exact commit and verify both its Git identity and bytes.
 
-Normative contract for `io.codemyriad.cassini`. Independent of OS, implementation language,
-transport launch path, and the separate Cassini Ogg Opus format.
+Normative contract for `io.codemyriad.zirmeto`. Independent of OS, implementation language,
+transport launch path, and the separate Zirmeto Ogg Opus format.
 
-Host names use the reverse domain of codemyriad.io. Pre-release builds used
+D124 requires [dual registration and missing-host fallback](SPEC-CONTROL.md#d124-host-migration)
+for both capture and control. Pre-release builds used
 `com.codemyriad.cassini` and `com.codemyriad.cassini.control`. The extension never looks those up.
 A host installer SHOULD delete legacy manifests with those names that it wrote itself (same file
 name, same `name` field, `path` pointing to its own host executable) and leave any other file alone.
@@ -59,6 +60,11 @@ boolean, or quoted numbers), limited to ±9007199254740991. Finite JSON numbers 
 exponents are permitted for offsetMs; NaN and Infinity tokens are invalid JSON.
 
 ## Requests and responses
+
+The table covers the base native audio exchange. Negotiating
+`source-outcomes-v1` adds `sources` and `trackEnd` (see Multi-stream capture).
+The popup's `recordRequest` and the app's `command` travel separately from
+these audio requests. See [SPEC-CONTROL.md](SPEC-CONTROL.md) for both.
 
 | Request | Required fields | Optional fields | Response |
 | --- | --- | --- | --- |
@@ -404,7 +410,7 @@ or lost. `restored` is not a valid selection reason.
 Selection changes finalize/start the affected spans at atMs. Turning The others
 off also appends `othersSource` source=none, reason=user. A selection never turns
 both sides off. Folders without events have no inferred fallback line. Events are
-not copied into Cassini-file exports in this wave; the existing mix/offset and
+not copied into Zirmeto-file exports in this wave; the existing mix/offset and
 unknown-offset recovery policies remain in force.
 
 Checkpoint the event and track change together, before acknowledging or using
@@ -646,7 +652,7 @@ Zero samples are not evidence of absence: a muted sender's zeros are present aud
 never reads PCM. An `overflow` marker or a missing/null `gaps` makes the affected time unknown,
 neither present nor absent. On a 16 kHz session grid a window [a,b) ms covers samples
 [ceil(16a - 1e-6), ceil(16b - 1e-6)); the epsilon absorbs floating-point noise in stored times. The same `gaps` are carried into recordingDetails.captureRecord.tracks[]
-and the Cassini file's x["codemyriad.io"].tracks[]. See conformance/gaps/.
+and the Zirmeto file's x["codemyriad.io"].tracks[]. See conformance/gaps/.
 
 ## Multi-stream capture (D52, extension 0.2.4; draft PR)
 

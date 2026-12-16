@@ -7,11 +7,11 @@ Runs `startupCrash`, `serviceBudgetCases` and `serviceBudgetLoops` from
 host-lifecycle-vectors.json. Every attempt is a fresh `LAUNCHER [ARG...] service`
 process with:
 
-    CASSINI_CONTROL_SOCKET      private endpoint of this case (never the user's)
-    CASSINI_INSTALLATION        installation identity, alternating per attempt
-    CASSINI_BUDGET_CLOCK_MS     the attempt's logical time, Unix epoch ms
-    CASSINI_BUDGET_LIVED_MS     only if admitted: elapsed life (else crash before listening)
-    CASSINI_BUDGET_ABRUPT_EXIT  "1": skip exit cleanup, so no end is recorded
+    ZIRMETO_CONTROL_SOCKET      private endpoint of this case (never the user's)
+    ZIRMETO_INSTALLATION        installation identity, alternating per attempt
+    ZIRMETO_BUDGET_CLOCK_MS     the attempt's logical time, Unix epoch ms
+    ZIRMETO_BUDGET_LIVED_MS     only if admitted: elapsed life (else crash before listening)
+    ZIRMETO_BUDGET_ABRUPT_EXIT  "1": skip exit cleanup, so no end is recorded
 
 The launcher writes one JSON line {"admitted": bool[, "retryAfterMs": int]}
 on stdout after the budget check and exits. The runner opens no IPC and sends no
@@ -99,7 +99,7 @@ def check_record(budget, seeded, newer):
 
 
 def run_case(launcher, case):
-    with tempfile.TemporaryDirectory(prefix='cassini-budget-') as directory:
+    with tempfile.TemporaryDirectory(prefix='zirmeto-budget-') as directory:
         os.chmod(directory, 0o700)
         endpoint = Path(directory) / 'browser.sock'
         budget = Path(str(endpoint) + SUFFIX)
@@ -112,15 +112,15 @@ def run_case(launcher, case):
         for index, probe in enumerate(case['attempts']):
             where = f"{case['name']}: attempt at {probe['atMs']} ms"
             now = probe['atMs']
-            env = dict(os.environ, CASSINI_CONTROL_SOCKET=str(endpoint),
-                       CASSINI_INSTALLATION=case['installations'][index % len(case['installations'])],
-                       CASSINI_BUDGET_CLOCK_MS=str(now))
-            for key in ('CASSINI_BUDGET_LIVED_MS', 'CASSINI_BUDGET_ABRUPT_EXIT'):
+            env = dict(os.environ, ZIRMETO_CONTROL_SOCKET=str(endpoint),
+                       ZIRMETO_INSTALLATION=case['installations'][index % len(case['installations'])],
+                       ZIRMETO_BUDGET_CLOCK_MS=str(now))
+            for key in ('ZIRMETO_BUDGET_LIVED_MS', 'ZIRMETO_BUDGET_ABRUPT_EXIT'):
                 env.pop(key, None)
             if 'livedMs' in probe:
-                env['CASSINI_BUDGET_LIVED_MS'] = str(probe['livedMs'])
+                env['ZIRMETO_BUDGET_LIVED_MS'] = str(probe['livedMs'])
             if probe.get('abruptExit'):
-                env['CASSINI_BUDGET_ABRUPT_EXIT'] = '1'
+                env['ZIRMETO_BUDGET_ABRUPT_EXIT'] = '1'
             try:
                 report = launch(launcher, env)
             except (AssertionError, ValueError, subprocess.TimeoutExpired) as error:

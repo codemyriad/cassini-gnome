@@ -5,9 +5,10 @@
 // self-contained, with no imports or closure over module state.
 export function readTalkParticipants() {
   const seen = new Map();
-  for (const media of document.querySelectorAll('audio,video')) {
+  const elements = /** @type {NodeListOf<HTMLMediaElement>} */ (document.querySelectorAll('audio,video'));
+  for (const media of elements) {
     const stream = media.srcObject;
-    if (!stream || typeof stream.getAudioTracks !== 'function') continue;
+    if (!stream || !('getAudioTracks' in stream) || typeof stream.getAudioTracks !== 'function') continue;
     if (!stream.getAudioTracks().some(track => track.readyState === 'live')) continue;
     const card = media.closest('.video-container[id]');
     const participant = card?.id.match(/^(?:placeholder-)?container_(.+)_video_incoming$/)?.[1];
