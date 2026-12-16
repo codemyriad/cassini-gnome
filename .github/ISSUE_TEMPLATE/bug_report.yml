@@ -15,7 +15,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Cassini version and how it was installed
+      label: Zirmeto version and how it was installed
       placeholder: 0.2.0, Flatpak / .deb / .rpm / Arch package / source
     validations:
       required: true

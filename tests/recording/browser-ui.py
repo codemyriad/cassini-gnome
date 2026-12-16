@@ -12,7 +12,7 @@ import threading
 import traceback
 from pathlib import Path
 
-if os.environ.get("CASSINI_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Private harness required")
 parser = argparse.ArgumentParser()
 parser.add_argument("--build", required=True)
@@ -21,7 +21,7 @@ root = Path(__file__).resolve().parents[2]
 build = Path(args.build).resolve()
 schemas = Path(os.environ["XDG_RUNTIME_DIR"]) / "browser-test-schemas"
 schemas.mkdir()
-shutil.copyfile(root / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml")
+shutil.copyfile(root / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
 subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
 os.environ["GSETTINGS_SCHEMA_DIR"] = str(schemas)
 import gi  # noqa: E402
@@ -32,16 +32,16 @@ gi.require_version("Gst", "1.0")
 from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
 sys.path[:0] = [str(root / "src"), str(root / "tests")]
-Gio.resources_register(Gio.Resource.load(str(build / "src/cassini-talk.gresource")))
+Gio.resources_register(Gio.Resource.load(str(build / "src/zirmeto.gresource")))
 from desktop_services import DesktopServices  # noqa: E402
 
-from cassini_talk.global_shortcut import GlobalShortcut  # noqa: E402
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.strings import text  # noqa: E402
+from zirmeto.global_shortcut import GlobalShortcut  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
 
 services = DesktopServices()
-app = CassiniApplication("io.codemyriad.CassiniTalk.BrowserTest", "test", "development")
+app = ZirmetoApplication("io.codemyriad.Zirmeto.BrowserTest", "test", "development")
 # The RPC test server stays available while checking normal windowless auto-record.
 app.hold()
 # Production deliberately avoids shortcut registration in isolated-audio runs.
@@ -58,7 +58,7 @@ app.connect(
 
 def dispatch(packet, result, ready):
     try:
-        from cassini_talk.capture_guard import recorder_busy
+        from zirmeto.capture_guard import recorder_busy
 
         window = next((w for w in app.get_windows() if isinstance(w, LibraryWindow)), None)
         action = packet.get("action", "status")

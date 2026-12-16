@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""D111 / D-1117 conformance: vendored cassini-ux head-start/transcription-mode-vectors.json."""
+"""D111 / D-1117 conformance: vendored zirmeto-ux head-start/transcription-mode-vectors.json."""
 
 import ast
 import hashlib
@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk.transcription import (
+from zirmeto.transcription import (
     TranscriptionMode,
     TranscriptionQueue,
     auto_write_enabled,
@@ -34,7 +34,7 @@ def test_transcription_mode_vectors_pin_and_defaults():
     assert VECTORS["canonicalModes"] == [m.value for m in TranscriptionMode]
     assert VECTORS["defaultMode"] == TranscriptionMode.TRANSCRIBE_WHILE_RECORDING.value
 
-    source = (ROOT / "src/cassini_talk/main.py").read_text()
+    source = (ROOT / "src/zirmeto/main.py").read_text()
     app_default = next(
         node.value.value
         for node in ast.walk(ast.parse(source))
@@ -58,21 +58,21 @@ def test_transcription_mode_vector_case(case, monkeypatch, tmp_path):
     exp = case["expected"]
     raw = inp["rawMode"]
 
-    monkeypatch.delenv("CASSINI_TRANSCRIPTION_MODE", raising=False)
+    monkeypatch.delenv("ZIRMETO_TRANSCRIPTION_MODE", raising=False)
 
     # 1. Mode parsing and fallback resolution.
     if exp["fellBackToDefault"]:
         with pytest.raises(ValueError):
             TranscriptionMode.parse(raw)
         if isinstance(raw, str):
-            monkeypatch.setenv("CASSINI_TRANSCRIPTION_MODE", raw)
+            monkeypatch.setenv("ZIRMETO_TRANSCRIPTION_MODE", raw)
             resolved = resolve_transcription_mode(SimpleNamespace())
         else:
             # Non-string raw values (None, int) cannot live in env; default fallback applies.
             resolved = resolve_transcription_mode(SimpleNamespace(transcription_mode=None))
     else:
         resolved = TranscriptionMode.parse(raw)
-        monkeypatch.setenv("CASSINI_TRANSCRIPTION_MODE", raw)
+        monkeypatch.setenv("ZIRMETO_TRANSCRIPTION_MODE", raw)
         assert resolve_transcription_mode(SimpleNamespace()) is resolved
 
     assert resolved.value == exp["resolvedMode"]

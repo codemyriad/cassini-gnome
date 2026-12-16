@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
 from browser_fixture import Audio  # noqa: E402
 
-from cassini_talk.browser_service import BrowserService  # noqa: E402
-from cassini_talk.native_tap import NativeTap  # noqa: E402
+from zirmeto.browser_service import BrowserService  # noqa: E402
+from zirmeto.native_tap import NativeTap  # noqa: E402
 
 
 def report(value):

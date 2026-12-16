@@ -7,9 +7,9 @@ from types import MethodType, SimpleNamespace
 
 from gi.repository import Gio, Gtk
 
-from cassini_talk.library import CaptureTrack, Meeting
-from cassini_talk.search_index import SearchHit
-from cassini_talk.search_page import HitItem, SearchPage
+from zirmeto.library import CaptureTrack, Meeting
+from zirmeto.search_index import SearchHit
+from zirmeto.search_page import HitItem, SearchPage
 
 
 def check_playability_bindings():

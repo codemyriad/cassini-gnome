@@ -7,7 +7,7 @@ from gi.repository import GLib, Gtk
 
 
 def apply_screenshot_scheme():
-    """Apply light or dark colour scheme from CASSINI_SCREENSHOT_SCHEME."""
+    """Apply light or dark colour scheme from ZIRMETO_SCREENSHOT_SCHEME."""
     import os
 
     import gi
@@ -20,7 +20,7 @@ def apply_screenshot_scheme():
         settings.props.gtk_cursor_blink = False
     Adw.StyleManager.get_default().set_color_scheme(
         Adw.ColorScheme.FORCE_DARK
-        if os.environ.get("CASSINI_SCREENSHOT_SCHEME") == "dark"
+        if os.environ.get("ZIRMETO_SCREENSHOT_SCHEME") == "dark"
         else Adw.ColorScheme.FORCE_LIGHT
     )
 

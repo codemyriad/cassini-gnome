@@ -10,9 +10,9 @@ from uuid import UUID
 
 import pytest
 
-from cassini_talk import recording_session
-from cassini_talk.native_timing import NS, NativeTimeline
-from cassini_talk.recording_session import MAX_CHUNK, ProtocolError, RecordingSession, WAVWriter, chunk_plan
+from zirmeto import recording_session
+from zirmeto.native_timing import NS, NativeTimeline
+from zirmeto.recording_session import MAX_CHUNK, ProtocolError, RecordingSession, WAVWriter, chunk_plan
 
 FIXTURE = Path(__file__).parents[1] / "browser-protocol/conformance/native-session-gap"
 
@@ -25,7 +25,7 @@ def recorder_class():
         pytest.skip("GStreamer typelib is unavailable")
     from gi.repository import Gst
 
-    from cassini_talk.native_recorder import NativeRecorder
+    from zirmeto.native_recorder import NativeRecorder
 
     Gst.init(None)
     return NativeRecorder, Gst
@@ -63,7 +63,7 @@ def feed(recorder, identifier, data, pts, sink=None):
 
 def scheduled_problems(monkeypatch, recorder):
     """Run no GTK callback; return the problems a sample handed to _begin_finish."""
-    from cassini_talk import native_recorder
+    from zirmeto import native_recorder
 
     scheduled = []
     monkeypatch.setattr(native_recorder.GLib, "idle_add", lambda function, *args: scheduled.append((function, args)))
@@ -100,8 +100,8 @@ def test_native_meter_ignores_dc_and_original_pcm_is_saved(tmp_path, offset):
 
 def test_browser_native_tap_measures_ac_without_replacing_pcm():
     _NativeRecorder, Gst = recorder_class()
-    from cassini_talk.native_tap import NativeTap
-    from cassini_talk.session_clock import SessionClock
+    from zirmeto.native_tap import NativeTap
+    from zirmeto.session_clock import SessionClock
 
     received = []
     tap = NativeTap("microphone", SessionClock(0), lambda data, *_args, **_kw: received.append(data), pytest.fail)
@@ -371,7 +371,7 @@ def start_with_a_wrapped_system_stamp(tmp_path, monkeypatch, source, system_pts,
     """CI desktop-mic-149/159: the monitor's first stamp lay ~497 days ahead; Record ended at 80 ms."""
     NativeRecorder, Gst = recorder_class()
     # A Library session saves native clock anchors (S-12).
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path / "Library"))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path / "Library"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     session = RecordingSession(None, source="gnome")
     session._native_clock_origin_ns = NS
@@ -429,7 +429,7 @@ def start_with_a_wrapped_system_stamp(tmp_path, monkeypatch, source, system_pts,
 
 
 def test_wrapped_first_input_stamp_keeps_its_exact_gstreamer_anchor(tmp_path, monkeypatch, caplog):
-    with caplog.at_level("WARNING", logger="cassini_talk.native_recorder"):
+    with caplog.at_level("WARNING", logger="zirmeto.native_recorder"):
         others = start_with_a_wrapped_system_stamp(
             tmp_path, monkeypatch, pulse_source(10000, 48000), WRAPPED_NS + 60_000_000
         )
@@ -469,7 +469,7 @@ def test_unexplained_future_first_stamp_starts_one_source_latency_before_running
     tmp_path, monkeypatch, caplog, source, system_pts, prefix, anchor
 ):
     source = pulse_source(*source) if source else None
-    with caplog.at_level("WARNING", logger="cassini_talk.native_recorder"):
+    with caplog.at_level("WARNING", logger="zirmeto.native_recorder"):
         others = start_with_a_wrapped_system_stamp(tmp_path, monkeypatch, source, system_pts)
     # The second buffer stays contiguous with the re-anchored first one.
     assert others["frames"] == prefix + 960
@@ -481,7 +481,7 @@ def test_unexplained_future_first_stamp_starts_one_source_latency_before_running
 
 def test_shifted_source_failure_logs_the_raw_stamp_and_its_shift(tmp_path, monkeypatch, caplog):
     _NativeRecorder, Gst = recorder_class()
-    with caplog.at_level("WARNING", logger="cassini_talk.native_recorder"):
+    with caplog.at_level("WARNING", logger="zirmeto.native_recorder"):
         results, problems = start_with_a_wrapped_system_stamp(
             tmp_path, monkeypatch, pulse_source(10000, 48000), WRAPPED_NS + 60_000_000, fail_second=True
         )
@@ -496,7 +496,7 @@ def test_shifted_source_failure_logs_the_raw_stamp_and_its_shift(tmp_path, monke
 )
 def test_segment_wrap_is_exact_or_absent(latency_us, rate, wrap):
     recorder_class()  # Skips where GStreamer's Python bindings are absent.
-    from cassini_talk.native_recorder import segment_wrap_ns
+    from zirmeto.native_recorder import segment_wrap_ns
 
     assert segment_wrap_ns(latency_us, rate) == wrap
 
@@ -504,7 +504,7 @@ def test_segment_wrap_is_exact_or_absent(latency_us, rate, wrap):
 @pytest.mark.parametrize(("source", "facts"), [((10000, 48000), (10000, 48000)), ((0, 48000), None), (None, None)])
 def test_pulse_latency_needs_a_negotiated_pulsesrc(source, facts):
     recorder_class()
-    from cassini_talk.native_recorder import pulse_latency
+    from zirmeto.native_recorder import pulse_latency
 
     assert pulse_latency(Sink(pulse_source(*source) if source else None)) == facts
 
@@ -538,7 +538,7 @@ def test_native_chunk_failure_names_its_source_and_condition(tmp_path, monkeypat
     recorder.session = session
     problems = scheduled_problems(monkeypatch, recorder)
     try:
-        with caplog.at_level("WARNING", logger="cassini_talk.native_recorder"):
+        with caplog.at_level("WARNING", logger="zirmeto.native_recorder"):
             result = feed(recorder, "system", bytes(960), WRAPPED_NS)
         assert result == Gst.FlowReturn.ERROR
         assert problems() == ["Audio timestamp 42949672960.0 ms is outside 0..86400000"]

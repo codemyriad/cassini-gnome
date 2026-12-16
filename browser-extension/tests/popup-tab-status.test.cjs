@@ -19,7 +19,7 @@ test('scoped popup status selects either recording and never leaks the first ses
   const idle=await rpc(app,{tabId:99});
   assert.equal(idle.tabId,99);assert.equal(idle.recording,false);assert.equal(idle.starting,false);assert.equal(idle.path,null);assert.equal(idle.tracks,0);
   assert.equal('captureId' in idle,false);assert.ok(idle.browserHealth);
-  const port={name:'cassini-frame',sender:{id:'extension',tab:{id:3},frameId:5},onMessage:event(),onDisconnect:event(),sent:[],postMessage(m){this.sent.push(m)}};
+  const port={name:'zirmeto-frame',sender:{id:'extension',tab:{id:3},frameId:5},onMessage:event(),onDisconnect:event(),sent:[],postMessage(m){this.sent.push(m)}};
   app.chrome.runtime.onConnect.emit(port);const hello=port.sent.find(m=>m.type==='relayHello');port.onMessage.emit(hello);
   port.onMessage.emit({type:'discovery',sourceCount:1,heard:true});port.onMessage.emit({...hello,type:'relayUnavailable'});
   const broken=await rpc(app,{tabId:3});
@@ -42,7 +42,7 @@ for(const phase of ['lookup','native','storage'])test('scoped status exposes sta
    const connect=app.chrome.runtime.connectNative;
    app.chrome.runtime.connectNative=name=>{
     const port=connect(name),emit=port.onMessage.emit;
-    if(name==='io.codemyriad.cassini')port.onMessage.emit=message=>{if(message.type==='started'){entered();void gate.then(()=>emit(message))}else emit(message)};
+    if(name==='io.codemyriad.zirmeto')port.onMessage.emit=message=>{if(message.type==='started'){entered();void gate.then(()=>emit(message))}else emit(message)};
     return port;
    };
   }
@@ -123,9 +123,9 @@ test('open popups are told when worker state changes, and nothing else may subsc
  try {
   const popupUrl=app.chrome.runtime.getURL('popup.html');
   const connect=(name,sender)=>{const port={name,sender,sent:[],onMessage:event(),onDisconnect:event(),postMessage(m){this.sent.push(m)}};app.chrome.runtime.onConnect.emit(port);return port};
-  const popup=connect('cassini-popup',{id:'extension',url:popupUrl});
-  const foreign=connect('cassini-popup',{id:'someone-else',url:popupUrl});
-  const page=connect('cassini-popup',{id:'extension',url:'https://meeting.test/page',tab:{id:2}});
+  const popup=connect('zirmeto-popup',{id:'extension',url:popupUrl});
+  const foreign=connect('zirmeto-popup',{id:'someone-else',url:popupUrl});
+  const page=connect('zirmeto-popup',{id:'extension',url:'https://meeting.test/page',tab:{id:2}});
   const wrongName=connect('other',{id:'extension',url:popupUrl});
   app.tabs.set(6,{id:6,title:'New meeting',url:'https://meeting.test/new'});app.frame(6,1);
   await until(()=>popup.sent.length>0);

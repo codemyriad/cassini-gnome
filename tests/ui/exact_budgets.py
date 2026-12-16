@@ -49,7 +49,7 @@ def check_cpu_budget(scope, metric, measured_ms, *, target_ms, ceiling_ms, basel
     payload["overTarget"] = value >= target_ms
     print("CPU_BUDGET", json.dumps(payload), flush=True)
     if value >= limit_ms:
-        if os.environ.get("CASSINI_PERF_GATE") == "1":
+        if os.environ.get("ZIRMETO_PERF_GATE") == "1":
             raise AssertionError(
                 f"{scope} {metric} CPU {value:.3f} ms >= safe ceiling {limit_ms:.3f} ms (target {target_ms:.3f} ms)"
             )

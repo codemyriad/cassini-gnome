@@ -8,8 +8,8 @@ import pytest
 
 pytest.importorskip("gi", reason="LibraryWindow requires PyGObject")
 
-from cassini_talk import ux_formats as fmt
-from cassini_talk.library_window import LibraryWindow
+from zirmeto import ux_formats as fmt
+from zirmeto.library_window import LibraryWindow
 
 
 def _window(*, now_ms=1_700_000_000_000, tz=UTC, activity=None, recording_page=None, pending_recording=None):

@@ -68,9 +68,9 @@ const diagnosticsReady = checkCompanion(chrome.runtime, chrome.management, globa
   .then(value => { companionDiagnostics = value; });
 let extensionInstance;
 const identityReady = (async () => {
-  const stored = await chrome.storage.session.get("cassiniExtensionInstance");
-  extensionInstance = typeof stored.cassiniExtensionInstance === "string" && stored.cassiniExtensionInstance.length > 0 && stored.cassiniExtensionInstance.length <= 128 ? stored.cassiniExtensionInstance : crypto.randomUUID();
-  await chrome.storage.session.set({cassiniExtensionInstance:extensionInstance});
+  const stored = await chrome.storage.session.get("zirmetoExtensionInstance");
+  extensionInstance = typeof stored.zirmetoExtensionInstance === "string" && stored.zirmetoExtensionInstance.length > 0 && stored.zirmetoExtensionInstance.length <= 128 ? stored.zirmetoExtensionInstance : crypto.randomUUID();
+  await chrome.storage.session.set({zirmetoExtensionInstance:extensionInstance});
 })().catch(() => { extensionInstance = crypto.randomUUID(); });
 let builtins = [], enabled = [];
 const listed = new Map(), activeCalls = new Map(), documents = new Map();
@@ -88,7 +88,7 @@ function rememberTab(tab) {
 }
 let inventoryWrite = Promise.resolve();
 function persistInventory() {
-  const write = () => chrome.storage.session.set({cassiniMeetingTabs:[...listed.values()]});
+  const write = () => chrome.storage.session.set({zirmetoMeetingTabs:[...listed.values()]});
   inventoryWrite = inventoryWrite.then(write, write).catch(() => {});
 }
 const sitesReady = (async () => {
@@ -98,9 +98,9 @@ const sitesReady = (async () => {
   await registerSites(chrome.scripting, builtins, enabled);
   // A reconnect alarm can wake a cold worker. Restore the event-maintained
   // inventory from session memory without enumerating the browser again.
-  const {cassiniMeetingTabs} = await chrome.storage.session.get("cassiniMeetingTabs").catch(() => ({}));
-  const cached = Array.isArray(cassiniMeetingTabs);
-  for (const tab of cached ? cassiniMeetingTabs : await chrome.tabs.query({})) rememberTab(tab);
+  const {zirmetoMeetingTabs} = await chrome.storage.session.get("zirmetoMeetingTabs").catch(() => ({}));
+  const cached = Array.isArray(zirmetoMeetingTabs);
+  for (const tab of cached ? zirmetoMeetingTabs : await chrome.tabs.query({})) rememberTab(tab);
   inventoryLoaded = true;
   if (!cached) persistInventory();
 })();
@@ -309,6 +309,7 @@ async function recordSources(session, values) {
 }
 let lastStatus = { recording: false, message: "Ready. Choose Separate tracks or Whole tab." };
 let storageTail = Promise.resolve();
+// SPEC-CONTROL and existing session recovery share these two storage keys.
 function persistSessions() {
   if (!identitiesHydrated) return recovery.then(() => persistSessions());
   const write = async () => {
@@ -336,7 +337,7 @@ const recovery = (async () => {
   }
   identitiesHydrated = true;
 })().catch(async () => {
-  lastStatus = { recording: false, message: "Cassini could not check the previous recording status. Saved audio remains on this computer." };
+  lastStatus = { recording: false, message: "Zirmeto could not check the previous recording status. Saved audio remains on this computer." };
   await chrome.action.setBadgeText({ text: "" }).catch(() => {});
   identitiesHydrated = true;
 });
@@ -347,7 +348,7 @@ class NativeHost {
   constructor(onFailure) {
     this.pending = [];
     this.closed = false;
-    this.port = chrome.runtime.connectNative("io.codemyriad.cassini");
+    this.port = chrome.runtime.connectNative("io.codemyriad.zirmeto");
     this.port.onMessage.addListener(message => {
       const request = this.pending.shift();
       if (request) {
@@ -357,17 +358,17 @@ class NativeHost {
       if (message.type === "error" && !["source", "command"].includes(message.scope)) onFailure(message.message, "nativeHostError");
     });
     this.port.onDisconnect.addListener(() => {
-      const message = chrome.runtime.lastError?.message || "Lost the connection to Cassini. Audio recorded so far was saved.";
+      const message = chrome.runtime.lastError?.message || "Lost the connection to Zirmeto. Audio recorded so far was saved.";
       for (const request of this.pending.splice(0)) { clearTimeout(request.timer); request.reject(Object.assign(new Error(message), {lossCause:"transportClosed"})); }
       if (!this.closed) onFailure(message, "transportClosed");
     });
   }
   send(packet) {
-    if (this.closed) return Promise.reject(new Error("Cassini is no longer connected."));
-    if (this.pending.length >= 512) return Promise.reject(new Error("Cassini cannot keep up with the audio. Audio recorded so far was saved."));
+    if (this.closed) return Promise.reject(new Error("Zirmeto is no longer connected."));
+    if (this.pending.length >= 512) return Promise.reject(new Error("Zirmeto cannot keep up with the audio. Audio recorded so far was saved."));
     return new Promise((resolve, reject) => {
       const request = { resolve, reject, timer: setTimeout(() => {
-        reject(Object.assign(new Error("Cassini stopped responding. Audio recorded so far was saved."), {lossCause:"nativeHostError"}));
+        reject(Object.assign(new Error("Zirmeto stopped responding. Audio recorded so far was saved."), {lossCause:"nativeHostError"}));
         this.close();
       }, 10000) };
       this.pending.push(request);
@@ -377,7 +378,7 @@ class NativeHost {
   }
   close() {
     this.closed = true;
-    for (const request of this.pending.splice(0)) { clearTimeout(request.timer); request.reject(new Error("Cassini is no longer connected.")); }
+    for (const request of this.pending.splice(0)) { clearTimeout(request.timer); request.reject(new Error("Zirmeto is no longer connected.")); }
     this.port.disconnect();
   }
 }
@@ -477,7 +478,7 @@ function settleRecordRequest(command) {
 async function requestRecording(action, tabId) {
   if (!["start", "stop"].includes(action)) throw refused("Unknown recording action.", "invalid");
   if (!validTabId(tabId)) throw refused("Choose a valid browser tab.", "invalid");
-  if (recordRequests.get(tabId)?.state === "pending") throw refused("Cassini is still answering the previous request.", "busy");
+  if (recordRequests.get(tabId)?.state === "pending") throw refused("Zirmeto is still answering the previous request.", "busy");
   const unavailable = appControl.recordUnavailable();
   if (unavailable) throw unavailable;
   let build;
@@ -492,7 +493,7 @@ async function requestRecording(action, tabId) {
     const callId = activeCalls.get(tabId);
     build = () => {
       if (sessions.has(tabId) || pendingStartFor(tabId) || activeCalls.get(tabId) !== callId)
-        throw refused("The meeting changed before Cassini could start. Try again.", "gone");
+        throw refused("The meeting changed before Zirmeto could start. Try again.", "gone");
       if (appControl.callsV2) return {action, tabId, ...(callId ? {callId} : {})};
       return {action, tabId, callGeneration:callId || documentFor(tabId), documentGeneration:documentFor(tabId), pageState:pageState(tabId), title:tab.title || "Meeting", url:tab.url};
     };
@@ -509,7 +510,7 @@ async function requestRecording(action, tabId) {
       return { action, tabId, ...(session ? { captureId: session.token } : {}) };
     };
   }
-  if (recordRequests.get(tabId)?.state === "pending") throw refused("Cassini is still answering the previous request.", "busy");
+  if (recordRequests.get(tabId)?.state === "pending") throw refused("Zirmeto is still answering the previous request.", "busy");
   clearRecordRequest(tabId);
   const request = { action, state: "pending", epoch: appControl.recordEpoch };
   recordRequests.set(tabId, request);
@@ -626,7 +627,7 @@ async function stop(session = firstSession(), reason = "user") {
       if (saved.size > 100) saved.delete(saved.keys().next().value);
       // Keep the final write ordered behind startup, even when storage is stalled.
       const savedStatus = lastStatus;
-      const persisted = persistSessions().catch(() => { savedStatus.message += " Cassini could not update recording status."; });
+      const persisted = persistSessions().catch(() => { savedStatus.message += " Zirmeto could not update recording status."; });
       if (request) await Promise.race([persisted, request.stopDeadline.catch(() => {})]);
       else await persisted;
       if (session.mode === "tab" && await hasOffscreenDocument()) await chrome.offscreen.closeDocument();
@@ -648,7 +649,7 @@ async function start(mode, tabId = null, options = {}) {
   if (!["tracks", "tab"].includes(mode)) throw refused("Unknown recording mode.", "invalid");
   const request = { mode, cancelled: false, resumeCapture: options.resumeCapture };
   const key = tabId ?? Symbol();
-  if (sessions.size + pendingStarts.size >= 100) throw refused("Cassini has received too many commands. Reconnect and try again.", "limit");
+  if (sessions.size + pendingStarts.size >= 100) throw refused("Zirmeto has received too many commands. Reconnect and try again.", "limit");
   request.stopDeadline = new Promise((_, reject) => {
     request.expireStart = () => reject(new Error("Recording could not start."));
   });
@@ -700,7 +701,7 @@ async function start(mode, tabId = null, options = {}) {
         // A message that never returns must release the command queue.
         const timedOut = Symbol();
         const response = await raceWithTimeout(
-          chrome.tabs.sendMessage(tab.id, { type: "cassini-connect" }, { frameId: 0 }).catch(() => null),
+          chrome.tabs.sendMessage(tab.id, { type: "zirmeto-connect" }, { frameId: 0 }).catch(() => null),
           TAB_READY_DEADLINE_MS, timedOut
         );
         checkStarting();
@@ -709,7 +710,7 @@ async function start(mode, tabId = null, options = {}) {
           await new Promise(resolve => setTimeout(resolve, 50));
         }
         checkStarting();
-        if (response === timedOut || ![...frames].some(frame => frame.tabId === tab.id && relayReady(frame))) throw refused("Cassini cannot reach this page yet. Try again from the meeting tab.", "pageUnreachable");
+        if (response === timedOut || ![...frames].some(frame => frame.tabId === tab.id && relayReady(frame))) throw refused("Zirmeto cannot reach this page yet. Try again from the meeting tab.", "pageUnreachable");
 
       } else {
         try { streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id }); }
@@ -848,7 +849,7 @@ async function forwardPacket(session, packet, documentGeneration) {
 // --- Native discovery & frame port wiring ---
 
 chrome.runtime.onConnect.addListener(port => {
-  if (port.name !== "cassini-frame" || port.sender?.id !== chrome.runtime.id || !port.sender.tab) return;
+  if (port.name !== "zirmeto-frame" || port.sender?.id !== chrome.runtime.id || !port.sender.tab) return;
   const frame = { port, tabId: port.sender.tab.id, frameId: port.sender.frameId ?? 0, browserDocumentId:typeof port.sender.documentId === "string" ? port.sender.documentId : null, browserUrl:port.sender.url, sourceCount: 0, heard: false, checking:true, relayAlive:false, hookReady:false };
   if (pageState(frame.tabId) === "closed") return;
   if (port.sender.documentLifecycle && port.sender.documentLifecycle !== "active") return;
@@ -1110,7 +1111,7 @@ chrome.tabs.onRemoved.addListener(id => {
 // D-1417: the popup's whole-tab click is an independent service capture, so the app shows
 // its live spectrogram, only when the connected app opted in (whole-tab-service-v1) and
 // therefore admits a popup start that answers no host ask. The microphone stays off: the
-// tab's own audio only. With Cassini closed, or an app that did not opt in, it stays the
+// tab's own audio only. With Zirmeto closed, or an app that did not opt in, it stays the
 // direct native capture it always was (the standalone host records it itself).
 function popupStartOptions(mode) {
   if (mode !== "tab" || !appControl.port || !appControl.wholeTab) return {};
@@ -1268,7 +1269,7 @@ function cancelPendingStart(command) {
 // Open popups hear about worker state changes instead of polling for them.
 const popupPorts = new Set();
 chrome.runtime.onConnect.addListener(port => {
-  if (port.name !== "cassini-popup" || port.sender?.id !== chrome.runtime.id || port.sender.url !== chrome.runtime.getURL("popup.html")) return;
+  if (port.name !== "zirmeto-popup" || port.sender?.id !== chrome.runtime.id || port.sender.url !== chrome.runtime.getURL("popup.html")) return;
   popupPorts.add(port);
   port.onDisconnect.addListener(() => popupPorts.delete(port));
 });
@@ -1281,8 +1282,8 @@ const appControl = new AppControl({
   snapshot: async options => { await recovery; return [await meetings(options), controlStatus()]; },
   command: controlCommand,
   // D-1401: the reconnect churn budget outlives an evicted worker (Chrome clears it with the browser session).
-  budgetStore: { load: async () => (await chrome.storage.session.get("cassiniControlBudget")).cassiniControlBudget,
-                 save: value => chrome.storage.session.set({cassiniControlBudget: value}) }
+  budgetStore: { load: async () => (await chrome.storage.session.get("zirmetoControlBudget")).zirmetoControlBudget,
+                 save: value => chrome.storage.session.set({zirmetoControlBudget: value}) }
 });
 void Promise.all([identityReady,diagnosticsReady,sitesReady]).then(() => {
   appControl.start();

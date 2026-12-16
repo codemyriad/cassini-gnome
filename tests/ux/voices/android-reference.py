@@ -35,7 +35,7 @@ def main():
         assert hashlib.sha256(data).hexdigest() == pins[path], path
         return data
 
-    with tempfile.TemporaryDirectory(prefix="cassini-s9-reference-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="zirmeto-s9-reference-") as tmp:
         tmp = Path(tmp)
         names = [
             "VoiceprintSelection",

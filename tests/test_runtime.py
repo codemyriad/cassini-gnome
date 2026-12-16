@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 import pytest
 
-from cassini_talk import runtime
+from zirmeto import runtime
 
 
 def test_too_old():
@@ -25,7 +25,7 @@ def test_too_old():
 
 def test_message_names_every_problem():
     text = runtime.message(["first problem", "second problem"])
-    assert text.startswith("Cassini cannot start: first problem; second problem.")
+    assert text.startswith("Zirmeto cannot start: first problem; second problem.")
     assert "Install the missing packages" in text
     assert "\n" not in text
 
@@ -101,7 +101,7 @@ def test_check_passes_or_exits_with_message(capsys):
         runtime.check()
     except SystemExit as exc:
         assert exc.code == 1
-        assert capsys.readouterr().err.startswith("Cassini cannot start: ")
+        assert capsys.readouterr().err.startswith("Zirmeto cannot start: ")
 
 
 def test_all_elements_covers_playback_and_recording_once():
@@ -130,7 +130,7 @@ def test_sanitize_accessibility_env_drops_stale_unix_sockets_and_preserves_live_
     if not hasattr(socket, "AF_UNIX"):
         return
 
-    spaced = Path("/tmp") / f"cassini atspi {tmp_path.name}"
+    spaced = Path("/tmp") / f"zirmeto atspi {tmp_path.name}"
     spaced.mkdir(parents=True, exist_ok=True)
     sock_path = spaced / "bus_0"
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -166,7 +166,7 @@ def test_runtime_check_strips_stale_at_spi_bus_address_without_gtk_critical(tmp_
     )
     script = (
         "import os\n"
-        "from cassini_talk import runtime\n"
+        "from zirmeto import runtime\n"
         "try:\n"
         "    runtime.check()\n"
         "except SystemExit:\n"
@@ -183,7 +183,7 @@ def test_accessibility_probe_is_nonblocking_when_listener_lookup_misses_full_que
     if not hasattr(socket, "AF_UNIX"):
         return
     source = Path(__file__).resolve().parents[1] / "src"
-    with tempfile.TemporaryDirectory(dir="/tmp", prefix="cassini-a11y-") as base_raw:
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="zirmeto-a11y-") as base_raw:
         base = Path(base_raw)
         real_dir = base / "real"
         real_dir.mkdir()
@@ -213,7 +213,7 @@ def test_accessibility_probe_is_nonblocking_when_listener_lookup_misses_full_que
             address = f"unix:path={real_sock},guid=0123456789abcdef"
             script = (
                 "import os\n"
-                "from cassini_talk import runtime\n"
+                "from zirmeto import runtime\n"
                 "listening = runtime._listening_unix_paths()\n"
                 f"assert {str(real_sock)!r} not in listening\n"
                 "assert runtime.sanitize_accessibility_env() is False\n"

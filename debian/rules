@@ -16,19 +16,19 @@ override_dh_auto_configure:
 # normalises the wrapper wheel's zip), dwz or strip. The same goes for the
 # private ONNX Runtime (the pinned upstream wheel, checked against its
 # RECORD). dh_strip runs last of these, so both are verified again after it.
-ORT_DIR = debian/cassini-talk/usr/lib/$(DEB_HOST_MULTIARCH)/cassini-talk/python
+ORT_DIR = debian/zirmeto/usr/lib/$(DEB_HOST_MULTIARCH)/zirmeto/python
 
 override_dh_strip_nondeterminism:
-	dh_strip_nondeterminism -Xwhistle/ -Xcassini-talk/python/ -Xcassini-talk/sherpa/ -Xlibcassini-spectro.so
+	dh_strip_nondeterminism -Xwhistle/ -Xzirmeto/python/ -Xzirmeto/sherpa/ -Xlibzirmeto-spectro.so
 
 override_dh_dwz:
-	dh_dwz -Xwhistle/ -Xcassini-talk/python/ -Xcassini-talk/sherpa/ -Xlibcassini-spectro.so
+	dh_dwz -Xwhistle/ -Xzirmeto/python/ -Xzirmeto/sherpa/ -Xlibzirmeto-spectro.so
 
 override_dh_strip:
-	dh_strip -Xwhistle/ -Xcassini-talk/python/ -Xcassini-talk/sherpa/ -Xlibcassini-spectro.so
-	python3 whistle/verify.py debian/cassini-talk/usr/share/cassini-talk/whistle
+	dh_strip -Xwhistle/ -Xzirmeto/python/ -Xzirmeto/sherpa/ -Xlibzirmeto-spectro.so
+	python3 whistle/verify.py debian/zirmeto/usr/share/zirmeto/whistle
 	python3 whistle/verify.py --onnxruntime $(ORT_DIR)
-	python3 sherpa/fetch.py --cache .sherpa-cache --verify debian/cassini-talk/usr/lib/$(DEB_HOST_MULTIARCH)/cassini-talk/sherpa
+	python3 sherpa/fetch.py --cache .sherpa-cache --verify debian/zirmeto/usr/lib/$(DEB_HOST_MULTIARCH)/zirmeto/sherpa
 
 # The private ONNX Runtime is built for this python3 (CPython ABI), like any
 # extension module: depend on exactly this Python version.
@@ -36,11 +36,11 @@ PY_VERSION := $(shell python3 -c 'import sys; print("%d.%d" % sys.version_info[:
 PY_NEXT := $(shell python3 -c 'import sys; print("%d.%d" % (sys.version_info[0], sys.version_info[1] + 1))')
 
 override_dh_gencontrol:
-	dh_gencontrol -- -Vcassini:Python="python3 (>= $(PY_VERSION)~), python3 (<< $(PY_NEXT))"
+	dh_gencontrol -- -Vzirmeto:Python="python3 (>= $(PY_VERSION)~), python3 (<< $(PY_NEXT))"
 
-# CASSINI_TEST_REQUIRE_GTK: a missing GTK/Adw typelib fails the check instead
+# ZIRMETO_TEST_REQUIRE_GTK: a missing GTK/Adw typelib fails the check instead
 # of skipping the application tests (G11: CI's Source job relies on this one).
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
-	CASSINI_TEST_REQUIRE_GTK=1 meson test -C obj-$(DEB_HOST_GNU_TYPE) --num-processes=2 --print-errorlogs
+	ZIRMETO_TEST_REQUIRE_GTK=1 meson test -C obj-$(DEB_HOST_GNU_TYPE) --num-processes=2 --print-errorlogs
 endif

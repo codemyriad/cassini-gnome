@@ -3,8 +3,8 @@
 
 from transcript_long_turn import long_turn_words
 
-from cassini_talk.meeting_text import LAYOUT_WORD_LIMIT, reader_turns
-from cassini_talk.transcript import visible_turns
+from zirmeto.meeting_text import LAYOUT_WORD_LIMIT, reader_turns
+from zirmeto.transcript import visible_turns
 
 
 def test_long_reader_layout_preserves_original_word_and_chip_keys():
@@ -29,7 +29,7 @@ def test_long_reader_layout_preserves_original_word_and_chip_keys():
 
 
 def test_oversized_reader_chip_can_occupy_rows_without_host_words():
-    from cassini_talk.portable import Word
+    from zirmeto.portable import Word
 
     words = [Word("a", 0, 1000, "Opening.")]
     words.extend(Word("b", 900, 1100, "Reply") for _ in range(400))

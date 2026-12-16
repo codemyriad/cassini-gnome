@@ -89,8 +89,8 @@ def test_network_retry_is_bounded_and_never_repeats_package_configuration(
         PATH=str(binaries) + ":" + os.environ["PATH"],
         APT_TEST_LOG=str(log),
         APT_TEST_MODE=mode,
-        CASSINI_APT_SOURCES_DIR=str(sources.parent),
-        CASSINI_SSL_CERTS_FILE=str(certs_file),
+        ZIRMETO_APT_SOURCES_DIR=str(sources.parent),
+        ZIRMETO_SSL_CERTS_FILE=str(certs_file),
     )
     result = subprocess.run(
         ["bash", str(SCRIPT), "--no-install-recommends", "python3-gi"],
@@ -113,7 +113,7 @@ def test_network_retry_is_bounded_and_never_repeats_package_configuration(
     assert sum("--no-download" in row for row in calls) == installs
     assert third_party.read_text() == "deb https://example.invalid/other stable main\n"
 
-    conf_file = sources.parent / "apt.conf.d/80cassini-network"
+    conf_file = sources.parent / "apt.conf.d/80zirmeto-network"
     assert conf_file.is_file()
     assert (conf_file.stat().st_mode & 0o444) == 0o444
     assert (source.stat().st_mode & 0o444) == 0o444
@@ -186,8 +186,8 @@ def test_minimal_container_without_python3_rewrites_mirrors_and_rejects_missing_
             "PATH": str(binaries),
             "APT_TEST_LOG": str(log),
             "APT_TEST_MODE": "network-twice",
-            "CASSINI_APT_SOURCES_DIR": str(sources.parent),
-            "CASSINI_SSL_CERTS_FILE": str(tmp_path / "missing-ca-certs.crt"),
+            "ZIRMETO_APT_SOURCES_DIR": str(sources.parent),
+            "ZIRMETO_SSL_CERTS_FILE": str(tmp_path / "missing-ca-certs.crt"),
         },
         capture_output=True,
         text=True,
@@ -221,8 +221,8 @@ def _run_helper(tmp_path, mode, *args, extra_env=None):
         PATH=str(binaries) + ":" + os.environ["PATH"],
         APT_TEST_LOG=str(log),
         APT_TEST_MODE=mode,
-        CASSINI_APT_SOURCES_DIR=str(sources.parent),
-        CASSINI_SSL_CERTS_FILE=str(tmp_path / "missing-ca-certs.crt"),
+        ZIRMETO_APT_SOURCES_DIR=str(sources.parent),
+        ZIRMETO_SSL_CERTS_FILE=str(tmp_path / "missing-ca-certs.crt"),
         **(extra_env or {}),
     )
     result = subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60)
@@ -235,15 +235,15 @@ def test_a_stalled_download_is_ended_by_the_wall_clock_bound_and_fails_over(tmp_
         tmp_path,
         "stall-once",
         "--no-install-recommends",
-        "/build/cassini-talk_0.4.3_amd64.deb",
-        extra_env={"CASSINI_APT_DOWNLOAD_TIMEOUT": "1"},
+        "/build/zirmeto_0.4.3_amd64.deb",
+        extra_env={"ZIRMETO_APT_DOWNLOAD_TIMEOUT": "1"},
     )
     assert result.returncode == 0, result.stderr
     assert "network retry 2/3" in result.stderr
     assert sum("--download-only" in row for row in calls) == 2
     # A local .deb: apt rejects it with --no-download, so the helper proves
     # nothing remote is left (--print-uris) before the one install.
-    assert calls[-1] == ["install", "-y", "--no-install-recommends", "/build/cassini-talk_0.4.3_amd64.deb"]
+    assert calls[-1] == ["install", "-y", "--no-install-recommends", "/build/zirmeto_0.4.3_amd64.deb"]
     assert "--print-uris" in calls[-2]
 
 
@@ -285,6 +285,6 @@ def test_dist_upgrade_downloads_under_the_same_bound_before_one_offline_upgrade_
 
 @pytest.mark.parametrize("budget", ["0", "x", "100000", "-1"])
 def test_invalid_time_budgets_are_rejected_before_any_apt_call(tmp_path, budget):
-    for name in ("CASSINI_APT_UPDATE_TIMEOUT", "CASSINI_APT_DOWNLOAD_TIMEOUT"):
+    for name in ("ZIRMETO_APT_UPDATE_TIMEOUT", "ZIRMETO_APT_DOWNLOAD_TIMEOUT"):
         result, calls = _run_helper(tmp_path, "ok", "python3", extra_env={name: budget})
         assert result.returncode == 2 and calls == []

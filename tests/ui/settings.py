@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -25,13 +25,13 @@ gi.require_version("Gst", "1.0")
 from dispatch_wait import dispatch_until  # noqa: E402
 from gi.repository import Adw, Gio, Gst, Gtk  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.browser_service import BrowserService, request, send_packet  # noqa: E402
-from cassini_talk.browser_service import connect as broker_connect  # noqa: E402
-from cassini_talk.folder_player import FolderPlayer  # noqa: E402
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.player import Player  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.browser_service import BrowserService, request, send_packet  # noqa: E402
+from zirmeto.browser_service import connect as broker_connect  # noqa: E402
+from zirmeto.folder_player import FolderPlayer  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.player import Player  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "tests"))
 from desktop_services import DesktopServices  # noqa: E402
@@ -51,8 +51,8 @@ def labels(widget):
 
 
 def check_embedding_controls(dialog, state, events):
-    from cassini_talk import embedding_model as pin
-    from cassini_talk.strings import text
+    from zirmeto import embedding_model as pin
+    from zirmeto.strings import text
 
     confirmations = []
     assert dialog.embedding_row.get_title() == text("models.semanticSearch.name")
@@ -79,15 +79,13 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(tmp / "fixtures")], check=True)
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(tmp / "fixtures/main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(tmp / "fixtures/main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     connect = LibraryWindow._connect_player
 
@@ -108,12 +106,12 @@ with tempfile.TemporaryDirectory() as temporary:
     thread.start()
     assert ready.wait(2)
     desktop = DesktopServices()
-    app = CassiniApplication("com.gocassini.SettingsTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.SettingsTest", "test", "development")
     # Exercise real startup without the screenshot/audio opt-out. Everything,
     # including the desktop portal service and browser profiles, is private.
     with patch.dict(os.environ):
-        os.environ.pop("CASSINI_SCREENSHOT_ISOLATED", None)
-        os.environ.pop("CASSINI_ISOLATED_AUDIO", None)
+        os.environ.pop("ZIRMETO_SCREENSHOT_ISOLATED", None)
+        os.environ.pop("ZIRMETO_ISOLATED_AUDIO", None)
         app.register(None)
     assert app.global_shortcut is None, "Fresh startup must not ask for global shortcuts"
     assert not desktop.calls
@@ -121,13 +119,13 @@ with tempfile.TemporaryDirectory() as temporary:
     window = app.get_active_window()
     until(lambda: not window._pending)
     # The app's one pushed link follows this private service instead of the default one.
-    from cassini_talk.browser_watch import BrowserWatch
+    from zirmeto.browser_watch import BrowserWatch
 
     if app.browser_watch is not None:
         app.browser_watch.close()
     app.browser_watch = BrowserWatch(app._browser_changed, path=path, absent=app._browser_absent)
-    from cassini_talk.library import library_root
-    from cassini_talk.settings_dialog import SettingsDialog, path_caption
+    from zirmeto.library import library_root
+    from zirmeto.settings_dialog import SettingsDialog, path_caption
 
     state = dict(downloaded=False, error=False, busy=False, downloading=False, percent=0)
     events = []
@@ -145,9 +143,9 @@ with tempfile.TemporaryDirectory() as temporary:
     assert len(dialog.pages) == 4
     from gi.repository import Adw
 
-    from cassini_talk import i18n
-    from cassini_talk.strings import plural
-    from cassini_talk.strings import text as ux_text
+    from zirmeto import i18n
+    from zirmeto.strings import plural
+    from zirmeto.strings import text as ux_text
 
     def switcher_tab_labels(root):
         found = []
@@ -207,9 +205,11 @@ with tempfile.TemporaryDirectory() as temporary:
         "settings.browser.heading",
         "settings.browser.body",
         "companion.worksWith",
-        "companion.privacy",
     ):
         assert ux_text(key) in shown, key
+    from zirmeto.library_location import display_folder
+
+    assert ux_text("companion.privacy.folder", folder=display_folder()) in shown
     # Replaced by D107: the line above Transcription, the backup row, "Deleted meetings", the Trash help
     # text (Help keeps it) and the "Without it" section.
     for key in (
@@ -245,8 +245,8 @@ with tempfile.TemporaryDirectory() as temporary:
     assert dialog.test_button.get_label() == "Test"
     # D-1162 (L-90): never set up, so the note under the title reads "Needs the browser companion. Set it
     # up", the switch greyed and a red dot; every button and switch in a card, in the middle of its row.
-    assert dialog.browser_meetings.get_description() == (
-        'Needs the browser companion. <a href="cassini:browser-companion">Set it up</a>'
+    assert dialog.browser_meetings_note.get_label() == (
+        'Needs the browser companion. <a href="zirmeto:browser-companion">Set it up</a>'
     )
     assert dialog.browser_meetings_note is not None and dialog.browser_meetings_note.get_text().endswith("Set it up")
     assert dialog.browser_set_up.get_visible() and dialog.browser_set_up.get_label() == "Set it up"
@@ -273,14 +273,21 @@ with tempfile.TemporaryDirectory() as temporary:
     assert dialog.browser_add.get_label() == "Add the browser companion"
     dialog._companion = real_companion
     dialog.render_browser()
-    assert dialog.browser_meetings_note.emit("activate-link", "cassini:browser-companion")
+    assert dialog.browser_meetings_note.emit("activate-link", "zirmeto:browser-companion")
     assert dialog.get_visible_page_name() == "browserCompanion"
     dialog.set_visible_page_name("recording")
     # "9 meetings · 263 MB": sized off the GTK thread, then shown under the folder path.
     until(lambda: dialog.library_stats is not None)
     meetings = len(window.snapshot.meetings)
     assert dialog.library_stats.startswith(f"{meetings} meetings · "), dialog.library_stats
-    # D107 §1: the card is "Music › Cassini" (here the fixture folder) over its meetings and size.
+    # D107 §1: the card is "Music › Zirmeto" (here the fixture folder) over its meetings and size.
+    from zirmeto.storage_compat import OLD_LIBRARY
+
+    unused = Path.home() / "Music" / OLD_LIBRARY
+    unused.parent.mkdir(exist_ok=True)
+    unused.symlink_to(tmp / "disconnected")
+    dialog.render_folder()
+    assert unused not in dialog.other_folders
     assert dialog.folder.get_title() == path_caption(library_root())
     assert dialog.folder.get_subtitle() == dialog.library_stats
     assert dialog.zip_button.get_sensitive() and not dialog.move_lines.get_visible()
@@ -305,9 +312,9 @@ with tempfile.TemporaryDirectory() as temporary:
     zips = tmp / "zips"
     zips.mkdir()
     # Where the toast goes is under test here; batch-import.py drives the real export.
-    from cassini_talk import zip_export_dialog
+    from zirmeto import zip_export_dialog
 
-    with patch.object(zip_export_dialog, "export_meetings_zip", lambda targets, folder, **_: folder / "Cassini.zip"):
+    with patch.object(zip_export_dialog, "export_meetings_zip", lambda targets, folder, **_: folder / "Zirmeto.zip"):
         zdialog._start_export(zips, all_items=False)
         until(lambda: not zdialog.busy)
     assert zdialog.closed and zdialog.output is not None, (zdialog.closed, zdialog.output, zdialog.future)
@@ -324,6 +331,12 @@ with tempfile.TemporaryDirectory() as temporary:
     assert not app.recording_settings.get_boolean("skip-record-first")
     assert dialog.shortcut.get_subtitle() == "Ctrl+Alt+R"
     assert not app.recording_settings.get_boolean("record-shortcut-enabled")
+    # GTK can register the application with the portal before any shortcut request.
+    desktop.calls[:] = [
+        call
+        for call in desktop.calls
+        if not (call["method"] == "Register" and call["values"][0] == app.get_application_id())
+    ]
     assert dialog.change_shortcut.get_sensitive() and not desktop.calls
     # Declining must leave opt-in false and allow another explicit attempt.
     desktop.denied = True
@@ -371,7 +384,7 @@ with tempfile.TemporaryDirectory() as temporary:
         assert dialog.browser_remove.get_visible() and dialog.browser_remove.get_label() == "Remove…"
         assert not dialog.browser_add.get_visible() and not dialog.browser_add_local.get_visible()
         # Remove… opens the Extensions page (never really launched here) and shows the one-line how-to.
-        from cassini_talk import companion as companion_module
+        from zirmeto import companion as companion_module
 
         opened = []
         with (
@@ -381,7 +394,7 @@ with tempfile.TemporaryDirectory() as temporary:
             dialog.browser_remove.emit("clicked")
             until(lambda: not dialog._removing)
         assert dialog.remove_help.get_visible()
-        assert "On the Extensions page, find Cassini and click Remove." in labels(dialog)
+        assert "On the Extensions page, find Zirmeto and click Remove." in labels(dialog)
         assert "Parakeet Ultra" not in labels(dialog) and "Tell speakers apart" not in labels(dialog)
         assert "In use for new meetings" in labels(dialog)
         assert "To check for updates. No meeting data is sent." not in labels(dialog)
@@ -410,10 +423,10 @@ with tempfile.TemporaryDirectory() as temporary:
     assert not app._auto_recording_held
     assert json.loads((tmp / "browser-config.json").read_text())["autoRecord"] is False
     app.global_shortcut.close()
-    restored = CassiniApplication("com.gocassini.SettingsRestoreTest", "test", "development")
+    restored = ZirmetoApplication("com.gozirmeto.SettingsRestoreTest", "test", "development")
     with patch.dict(os.environ):
-        os.environ.pop("CASSINI_SCREENSHOT_ISOLATED", None)
-        os.environ.pop("CASSINI_ISOLATED_AUDIO", None)
+        os.environ.pop("ZIRMETO_SCREENSHOT_ISOLATED", None)
+        os.environ.pop("ZIRMETO_ISOLATED_AUDIO", None)
         restored.register(None)
     until(lambda: restored.global_shortcut and restored.global_shortcut.bound)
     assert restored.global_shortcut.trigger_description == "Ctrl+Shift+R"

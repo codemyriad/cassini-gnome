@@ -23,11 +23,11 @@ def only_an_old_spdx_list(metainfo, *, run=subprocess.run):
 
 
 def validate(prefix, app_id, version, *, run=subprocess.run):
-    extension = prefix / "share/cassini-talk/browser-extension/manifest.json"
+    extension = prefix / "share/zirmeto/browser-extension/manifest.json"
     extension_version = json.loads(extension.read_text()).get("version")
-    if extension_version != "0.2.49":
-        raise ValueError("Installed browser companion version must be 0.2.49")
-    launcher = (prefix / "bin/cassini-talk").read_text()
+    if extension_version != "0.2.50":
+        raise ValueError("Installed browser companion version must be 0.2.50")
+    launcher = (prefix / "bin/zirmeto").read_text()
     match = re.search(r'^VERSION = "([^"]+)"$', launcher, re.MULTILINE)
     if match is None or match[1] != version:
         raise ValueError("Installed launcher version does not match the source")
@@ -57,7 +57,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
     parser.add_argument("--prefix", type=Path, default=Path("/usr"))
-    parser.add_argument("--app-id", default="io.codemyriad.CassiniTalk")
+    parser.add_argument("--app-id", default="io.codemyriad.Zirmeto")
     args = parser.parse_args()
     print(json.dumps(validate(args.prefix, args.app_id, args.version), indent=2))
 

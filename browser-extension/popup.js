@@ -13,7 +13,7 @@ let recordTarget = null, recordError = null, tabTarget = null, directStop = null
 function boundedReply(promise, ms = 4000) {
   let timer;
   return Promise.race([promise, new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error('The extension did not answer in time. Recording status is unverified; check Cassini.')), ms);
+    timer = setTimeout(() => reject(new Error('The extension did not answer in time. Recording status is unverified; check Zirmeto.')), ms);
   })]).finally(() => clearTimeout(timer));
 }
 function showRecordError(message) {
@@ -47,7 +47,7 @@ function render(result, tab) {
   const view = popupState(result, tab, reloadedTabId);
   reloadTabId = view.reloadTabId;
   if (reloadTabId === null) showActionError('');
-  element('connection').textContent = view.connected ? 'App link connected · audio checked separately below' : 'Cassini app link is not connected';
+  element('connection').textContent = view.connected ? 'App link connected · audio checked separately below' : 'Zirmeto app link is not connected';
   element('connection').dataset.connected = String(view.connected);
   element('tab-title').textContent = tab?.title || 'No meeting tab selected';
   try { element('site').textContent = new URL(tab.url).hostname; }
@@ -107,7 +107,7 @@ async function refresh() {
     element('card').dataset.tone = 'warning';
     element('status').textContent = 'Meeting detection is unavailable';
     element('explanation').textContent = error.message;
-    element('recording-note').textContent = 'Recording status is unavailable. Check Cassini.';
+    element('recording-note').textContent = 'Recording status is unavailable. Check Zirmeto.';
     element('reload').hidden = element('reload-warning').hidden = true;
     recordError = null; showRecordError('');
     renderRecord(null, null);
@@ -189,7 +189,7 @@ element('record').addEventListener('click', async () => {
   lastResult = confirmed;
   try {
     const result = await boundedReply(chrome.runtime.sendMessage({target: 'background', type: 'recordRequest', action, tabId}), 15000);
-    if (!result || result.error) throw new Error(result?.error || 'Cassini could not do that. Check the Cassini app.');
+    if (!result || result.error) throw new Error(result?.error || 'Zirmeto could not do that. Check the Zirmeto app.');
   } catch (error) {
     recordError = {tabId, action};
     // Nothing changed: restore the last confirmed card at once rather than
@@ -226,7 +226,7 @@ element('copy').addEventListener('click', async () => {
 let notices = null, reconnects = 0;
 function listen() {
   try {
-    notices = chrome.runtime.connect({name: 'cassini-popup'});
+    notices = chrome.runtime.connect({name: 'zirmeto-popup'});
     notices.onMessage.addListener(message => { if (message?.type === 'changed') void refresh(); });
     notices.onDisconnect.addListener(() => { notices = null; if (reconnects++ < 3) { listen(); void refresh(); } });
   } catch { notices = null; }

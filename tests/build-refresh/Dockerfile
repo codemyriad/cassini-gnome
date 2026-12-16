@@ -6,7 +6,7 @@ ARG BASE=ubuntu:26.04
 ARG HARNESS=harness
 FROM ${BASE} AS harness
 # Bound mirror acquisition and reject incomplete indexes instead of using stale ones.
-RUN printf '%s\n' 'Acquire::Retries "5";' 'Acquire::Retries::Delay "true";' 'Acquire::Retries::Delay::Maximum "5";' 'Acquire::http::Timeout "15";' 'Acquire::https::Timeout "15";' 'APT::Update::Error-Mode "any";' > /etc/apt/apt.conf.d/80cassini-network
+RUN printf '%s\n' 'Acquire::Retries "5";' 'Acquire::Retries::Delay "true";' 'Acquire::Retries::Delay::Maximum "5";' 'Acquire::http::Timeout "15";' 'Acquire::https::Timeout "15";' 'APT::Update::Error-Mode "any";' > /etc/apt/apt.conf.d/80zirmeto-network
 ENV DEBIAN_FRONTEND=noninteractive
 COPY depends /tmp/depends
 RUN rm -f /etc/dpkg/dpkg.cfg.d/excludes && apt-get update && apt-get install -y --no-install-recommends \
@@ -31,7 +31,7 @@ RUN bash /tmp/apt-install-bounded.sh --dist-upgrade --no-install-recommends /tmp
 RUN if ! getent group "$TEST_GID" >/dev/null; then groupadd -g "$TEST_GID" qa; fi \
     && useradd -o -u "$TEST_UID" -g "$TEST_GID" -d /home/qa qa && mkdir -p /home/qa \
     && chown "$TEST_UID:$TEST_GID" /home/qa \
-    && printf '#%s ALL=(root) NOPASSWD: /usr/bin/dpkg -i /out/upgrade-1.deb, /usr/bin/dpkg -i /out/upgrade-2.deb\n' "$TEST_UID" > /etc/sudoers.d/cassini-qa \
-    && chmod 0440 /etc/sudoers.d/cassini-qa && visudo -cf /etc/sudoers.d/cassini-qa
+    && printf '#%s ALL=(root) NOPASSWD: /usr/bin/dpkg -i /out/upgrade-1.deb, /usr/bin/dpkg -i /out/upgrade-2.deb\n' "$TEST_UID" > /etc/sudoers.d/zirmeto-qa \
+    && chmod 0440 /etc/sudoers.d/zirmeto-qa && visudo -cf /etc/sudoers.d/zirmeto-qa
 ENV HOME=/home/qa USER=qa
 USER ${TEST_UID}:${TEST_GID}

@@ -12,7 +12,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from cassini_talk import parakeet, speech_threads, whistle_client
+from zirmeto import parakeet, speech_threads, whistle_client
 
 
 @pytest.mark.parametrize(
@@ -27,20 +27,20 @@ def test_policy_uses_usable_cpu_budget_with_minimum_and_cap(monkeypatch, cores, 
 def test_whistle_child_uses_policy_default_but_retains_explicit_override(monkeypatch, tmp_path, override, expected):
     monkeypatch.setattr(speech_threads, "available_cpus", lambda: 8)
     monkeypatch.setattr(whistle_client, "verify_bundle", Path)
-    monkeypatch.delenv("CASSINI_WHISTLE_THREADS", raising=False)
+    monkeypatch.delenv("ZIRMETO_WHISTLE_THREADS", raising=False)
     if override is not None:
-        monkeypatch.setenv("CASSINI_WHISTLE_THREADS", override)
+        monkeypatch.setenv("ZIRMETO_WHISTLE_THREADS", override)
     client = whistle_client.WhistleClient(tmp_path)
     environment = client.worker_environment()
-    assert environment["CASSINI_WHISTLE_THREADS"] == expected
+    assert environment["ZIRMETO_WHISTLE_THREADS"] == expected
     assert environment["OMP_NUM_THREADS"] == environment["OPENBLAS_NUM_THREADS"] == "1"
-    assert environment["LD_PRELOAD"] == str(tmp_path / "libcassini_whistle_cpu.so")
+    assert environment["LD_PRELOAD"] == str(tmp_path / "libzirmeto_whistle_cpu.so")
 
 
 @pytest.mark.parametrize("override", ["0", "33", "", "not-a-count"])
 def test_whistle_rejects_invalid_override_as_before(monkeypatch, tmp_path, override):
     monkeypatch.setattr(whistle_client, "verify_bundle", Path)
-    monkeypatch.setenv("CASSINI_WHISTLE_THREADS", override)
+    monkeypatch.setenv("ZIRMETO_WHISTLE_THREADS", override)
     with pytest.raises(ValueError):
         whistle_client.WhistleClient(tmp_path).worker_environment()
 
@@ -48,7 +48,7 @@ def test_whistle_rejects_invalid_override_as_before(monkeypatch, tmp_path, overr
 def test_parakeet_passes_policy_count_to_the_native_recognizer(monkeypatch, tmp_path):
     monkeypatch.setattr(speech_threads, "available_cpus", lambda: 8)
     monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
-    monkeypatch.setenv("CASSINI_WHISTLE_THREADS", "1")
+    monkeypatch.setenv("ZIRMETO_WHISTLE_THREADS", "1")
     monkeypatch.setattr(parakeet, "verify_model", lambda _: None)
     monkeypatch.setattr(parakeet, "verify_runtime", Path)
     counts = []
@@ -191,7 +191,7 @@ def test_missing_cgroup_files_leave_affinity_and_logical_count_in_control(tmp_pa
 @pytest.mark.parametrize("kind", ["parakeet", "whistle"])
 def test_workers_lower_priority_before_loading_native_pools(monkeypatch, tmp_path, kind):
     monkeypatch.setattr(sys, "path", list(sys.path))
-    from cassini_talk import parakeet_worker, whistle_worker
+    from zirmeto import parakeet_worker, whistle_worker
 
     events = []
 
@@ -214,9 +214,9 @@ def test_workers_lower_priority_before_loading_native_pools(monkeypatch, tmp_pat
     if kind == "parakeet":
         monkeypatch.setattr(worker, "background_worker_priority", priority)
         monkeypatch.setattr(parakeet, "Parakeet", load)
-        pipeline = ModuleType("cassini_talk.speech_pipeline")
+        pipeline = ModuleType("zirmeto.speech_pipeline")
         pipeline.process_tracks = Mock()
-        monkeypatch.setitem(sys.modules, "cassini_talk.speech_pipeline", pipeline)
+        monkeypatch.setitem(sys.modules, "zirmeto.speech_pipeline", pipeline)
         assert worker.main(tmp_path, tmp_path, tmp_path) == 0
         pipeline.process_tracks.assert_not_called()
     else:

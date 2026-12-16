@@ -12,7 +12,7 @@ def page_type():
     gi = pytest.importorskip("gi")
     for name, version in (("Gtk", "4.0"), ("Adw", "1"), ("Gst", "1.0")):
         gi.require_version(name, version)
-    from cassini_talk.meeting_page import MeetingPage
+    from zirmeto.meeting_page import MeetingPage
 
     return MeetingPage
 
@@ -92,7 +92,7 @@ def test_switching_meetings_keeps_inflight_merge_bound_to_origin_directory(monke
     page_class = page_type()
     from gi.repository import GLib
 
-    from cassini_talk import speaker_edits
+    from zirmeto import speaker_edits
 
     idle_Queue = []
     monkeypatch.setattr(GLib, "idle_add", lambda cb, *args: idle_Queue.append((cb, args)) or 1)
@@ -160,8 +160,8 @@ def test_switching_meetings_keeps_inflight_merge_bound_to_origin_directory(monke
 
 
 def test_find_after_equal_content_refresh_targets_displayed_layout_chunk():
-    from cassini_talk.meeting_text import reading_turns
-    from cassini_talk.transcript import Word
+    from zirmeto.meeting_text import reading_turns
+    from zirmeto.transcript import Word
 
     page_class = page_type()
 

@@ -2,7 +2,7 @@
 
 ## Titles without a model (D-1532)
 
-When a transcription finishes, `src/cassini_talk/draft_titles.py` names a
+When a transcription finishes, `src/zirmeto/draft_titles.py` names a
 meeting that has no title. It needs no setting, summary, model or download, and
 reads only that meeting. It joins up to two word pairs said at least twice,
 dividing phrases at English and Italian filler, punctuation and turns. With no
@@ -18,7 +18,7 @@ lists. Any other language is named by date.
 
 The rules are Stage 1 of codemyriad/cassini-ux `contract/TITLES.md` at
 `1f37546b009465c417cc426b8363296587002212`.
-`src/cassini_talk/title-stop.json` is its `vectors/titles/stop.json`, unchanged.
+`src/zirmeto/title-stop.json` is its `vectors/titles/stop.json`, unchanged.
 `tests/test_draft_titles.py` checks the pinned copies in `tests/ux/titles` and
 replays all 66 shared cases. The 8 download budget cases only check that pinned
 copy, because this app pins its one title-only model instead of sizing others. The contract falls back to
@@ -43,11 +43,11 @@ two.
 Run the installed command in a separate process with a UTF-8 transcript on
 standard input. Use one turn per line, for example `Zoë: We approved Atlas.`
 
-    cassini-talk --summarize-local /path/to/weights < transcript.txt
+    zirmeto --summarize-local /path/to/weights < transcript.txt
 
 This requires a local llama-server supporting Unix sockets and native reasoning
 budgets. Supply trusted GGUF files named after the default model IDs in
-`src/cassini_talk/local-llm-tiers.json`, with the extension `.gguf`. The CLI
+`src/zirmeto/local-llm-tiers.json`, with the extension `.gguf`. The CLI
 never downloads weights.
 The catalog comes from codemyriad/cassini-ux at
 `b41a146b84a3ea2b5ce7355ac63d7d71056791cf`.
@@ -58,7 +58,7 @@ The catalog comes from codemyriad/cassini-ux at
 To exercise the preview, start a fresh app process with a private directory
 containing trusted local GGUFs and a compatible llama-server on PATH.
 
-    CASSINI_LOCAL_SUMMARY_DIR=/path/to/weights cassini-talk
+    ZIRMETO_LOCAL_SUMMARY_DIR=/path/to/weights zirmeto
 
 Settings → Transcription → Summary selects Auto or one hardware-eligible
 tier. The meeting’s Summary section allows generation, regeneration and

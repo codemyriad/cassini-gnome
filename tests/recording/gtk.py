@@ -11,7 +11,7 @@ import sys
 import traceback
 from pathlib import Path
 
-if not os.environ.get("CASSINI_ISOLATED_AUDIO") or os.environ.get("WAYLAND_DISPLAY"):
+if not os.environ.get("ZIRMETO_ISOLATED_AUDIO") or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use tests/recording/run.sh")
 parser = argparse.ArgumentParser()
 parser.add_argument("--build", required=True)
@@ -20,8 +20,8 @@ build = Path(args.build).resolve()
 schema_dir = build / "recording-test-schemas"
 schema_dir.mkdir(exist_ok=True)
 shutil.copyfile(
-    Path(__file__).resolve().parents[2] / "data/io.codemyriad.CassiniTalk.gschema.xml",
-    schema_dir / "io.codemyriad.CassiniTalk.gschema.xml",
+    Path(__file__).resolve().parents[2] / "data/io.codemyriad.Zirmeto.gschema.xml",
+    schema_dir / "io.codemyriad.Zirmeto.gschema.xml",
 )
 subprocess.run(["glib-compile-schemas", str(schema_dir)], check=True)
 os.environ["GSETTINGS_SCHEMA_DIR"] = str(schema_dir)
@@ -38,11 +38,11 @@ from teardown import recording_app_teardown  # noqa: E402
 sys.path[:0] = [str(Path(__file__).resolve().parents[2] / name) for name in ("src", "tests")]
 from desktop_services import DesktopServices  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(build / "src/cassini-talk.gresource")))
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.native_recorder import NativeRecorder  # noqa: E402
-from cassini_talk.recording_session import RecordingSession  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(build / "src/zirmeto.gresource")))
+from zirmeto.library_window import LibraryWindow  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.native_recorder import NativeRecorder  # noqa: E402
+from zirmeto.recording_session import RecordingSession  # noqa: E402
 
 
 def painted(window):
@@ -61,10 +61,10 @@ def painted(window):
             window.remove_tick_callback(callback)
 
 
-artifacts = Path(os.environ.get("CASSINI_TEST_ARTIFACTS", str(Path(__file__).parent / "artifacts/gtk")))
+artifacts = Path(os.environ.get("ZIRMETO_TEST_ARTIFACTS", str(Path(__file__).parent / "artifacts/gtk")))
 artifacts.mkdir(parents=True, exist_ok=True)
 services = DesktopServices()
-app = CassiniApplication("com.gocassini.RecordingTest", "test", "development")
+app = ZirmetoApplication("com.gozirmeto.RecordingTest", "test", "development")
 app.transcription_enabled = False  # Audio/permission harness; real ML is proved by the offline pipeline job.
 evidence = {"passed": False}
 trace = GstEvidence(artifacts)
@@ -113,7 +113,7 @@ try:
     app.register(None)
     app.activate()
     producers, observations, monitors = [], [], []
-    for device, frequency in (("cassini_microphone", 440), ("cassini_desktop", 880)):
+    for device, frequency in (("zirmeto_microphone", 440), ("zirmeto_desktop", 880)):
         pipeline = Gst.parse_launch(
             f"audiotestsrc is-live=true freq={frequency} volume=0.2 ! audioconvert ! audioresample ! pulsesink device={device}"
         )
@@ -147,9 +147,9 @@ try:
         subprocess.run(["import", "-window", "root", str(artifacts / "failure.png")], check=False)
 
     with recording_app_teardown(
-        app, prefix="cassini-gtk-", on_error=_on_failure, stop_active=_stop_active
+        app, prefix="zirmeto-gtk-", on_error=_on_failure, stop_active=_stop_active
     ) as directory:
-        os.environ["CASSINI_LIBRARY_DIR"] = directory
+        os.environ["ZIRMETO_LIBRARY_DIR"] = directory
         # Route the live monitor to this private Library without ending and
         # reusing a shut-down GApplication/executor in the same process.
         window = next(w for w in app.get_windows() if isinstance(w, LibraryWindow))
@@ -274,7 +274,7 @@ try:
         assert window.player.playing, "Saved audio must start before testing the recording pause guard"
         # The persisted preference starts a second recording without another dialog.
         app.on_record()
-        assert not window.player.playing, "Recording must pause Cassini playback before capturing system sound"
+        assert not window.player.playing, "Recording must pause Zirmeto playback before capturing system sound"
         wait_until(
             lambda: app.recorder is not recorder and app.recorder.pipeline is not None and not app.recorder.starting,
             "skip-first preference starts recording",

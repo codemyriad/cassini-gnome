@@ -8,8 +8,8 @@ import pytest
 pytest.importorskip("gi.repository.Gio")
 from gi.repository import Gio, GLib
 
-from cassini_talk import background_recording
-from cassini_talk.background_recording import BackgroundRecording
+from zirmeto import background_recording
+from zirmeto.background_recording import BackgroundRecording
 
 
 class Delegate:
@@ -66,7 +66,7 @@ def request(monkeypatch, bus, *, native=True):
         Delegate(Gio, dbus_address_get_for_bus_sync=lambda *_: "unix:path=/nonexistent", DBusConnection=connection),
     )
     results = []
-    portal = BackgroundRecording("io.codemyriad.CassiniTalk", native=native)
+    portal = BackgroundRecording("io.codemyriad.Zirmeto", native=native)
     portal.request(results.append)
     return portal, results
 
@@ -95,6 +95,6 @@ def test_cancelled_registration_still_fails_the_request():
     cancellable = Gio.Cancellable()
     cancellable.cancel()
     error = GLib.Error.new_literal(Gio.io_error_quark(), "Operation was cancelled", Gio.IOErrorEnum.CANCELLED)
-    portal = BackgroundRecording("io.codemyriad.CassiniTalk", native=True)
+    portal = BackgroundRecording("io.codemyriad.Zirmeto", native=True)
     with pytest.raises(GLib.Error):
         portal._register(Bus(register_error=error), cancellable)

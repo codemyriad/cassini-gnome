@@ -10,11 +10,11 @@ from durable import Changes, Finished
 from test_capture_facts import spoken_capture
 from test_library import capture, write_metadata
 
-from cassini_talk import ux_formats as fmt
-from cassini_talk.i18n import using_language
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.strings import plural, text
-from cassini_talk.transcribing_status import (
+from zirmeto import ux_formats as fmt
+from zirmeto.i18n import using_language
+from zirmeto.recording_session import RecordingSession
+from zirmeto.strings import plural, text
+from zirmeto.transcribing_status import (
     STEP_INDEX,
     STEPS,
     ResolvedTranscribingState,
@@ -22,7 +22,7 @@ from cassini_talk.transcribing_status import (
     resolve_transcribing_state,
     status_line_parts,
 )
-from cassini_talk.transcription import TranscriptionProgress, TranscriptionQueue
+from zirmeto.transcription import TranscriptionProgress, TranscriptionQueue
 
 
 def _fake_meeting(
@@ -113,7 +113,7 @@ def test_resolve_transcribing_state_and_popover_stats_match_wp5_board():
 
 
 def test_transcription_queue_emits_live_step_transitions_and_clears_on_finish(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     session = spoken_capture(tmp_path)
     write_metadata(session.directory)
 
@@ -233,7 +233,7 @@ def test_transcription_queue_emits_live_step_transitions_and_clears_on_finish(tm
 
 def test_speakers_step_eta_follows_diarizer_and_clears_when_done(tmp_path, monkeypatch):
     """D-1270: after Words reaches 100% audio, the ETA never stays stale through Speakers & Saving."""
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     session = spoken_capture(tmp_path)
     write_metadata(session.directory)
     completed = Finished()
@@ -324,7 +324,7 @@ def test_speakers_step_eta_follows_diarizer_and_clears_when_done(tmp_path, monke
 
 
 def test_multitrack_audio_done_uses_combined_work_ratio_and_resume_resets_step(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     session = RecordingSession(tmp_path, "Two-track meeting", clock=lambda: 0.0)
     session.add_track("mic", "Microphone", "microphone", 48000, 1)
     session.add_track("others", "System audio", "remote", 48000, 1)
@@ -451,7 +451,7 @@ def test_headless_gsk_transcribing_primitives_render_visible_ink(dark):
         pytest.skip("GTK / GSK introspection is unavailable")
     from gi.repository import Gdk, Graphene, Gsk, Gtk
 
-    from cassini_talk.transcribing_status import (
+    from zirmeto.transcribing_status import (
         snapshot_chevron,
         snapshot_progress_bar,
         snapshot_spinner,
@@ -484,7 +484,7 @@ def test_headless_gsk_transcribing_primitives_render_visible_ink(dark):
 
 def test_d121_resuming_status_line_uses_the_shared_catalog():
     """D121 (D-1411): a resumed job says Resuming, never Transcribing."""
-    from cassini_talk.transcribing_status import popover_title
+    from zirmeto.transcribing_status import popover_title
 
     assert status_line_parts(None, True) == ("Resuming…", None)
     assert status_line_parts(0, True) == ("Resuming, less than a minute left", None)
@@ -504,7 +504,7 @@ def test_d121_resuming_status_line_uses_the_shared_catalog():
 
 
 def test_d121_checklist_omits_speakers_only_when_no_speaker_stage_runs():
-    from cassini_talk.transcribing_status import visible_steps
+    from zirmeto.transcribing_status import visible_steps
 
     every = tuple(key for key, _sid in STEPS)
     assert visible_steps(None) == every
@@ -544,8 +544,8 @@ def test_d121_step_four_shows_speakers_checked_and_a_resume_never_shows_zero_abo
 
 
 def test_d121_stopped_with_progress_offers_resume_for_kept_words_or_a_cache(tmp_path, monkeypatch):
-    from cassini_talk import recognition_cache
-    from cassini_talk.transcribing_status import stopped_with_progress
+    from zirmeto import recognition_cache
+    from zirmeto.transcribing_status import stopped_with_progress
 
     def meeting(transcript, words=(), kept=False):
         return SimpleNamespace(transcript=transcript, words=words, directory=tmp_path, recognition_cache_kept=kept)
@@ -588,9 +588,9 @@ def test_d121_library_scan_reports_a_kept_recognition_cache_off_the_gtk_thread(t
     """D121 (D-1411): the background scan, not the meeting page, decides Transcribe vs Resume."""
     import threading
 
-    from cassini_talk import library as library_module
-    from cassini_talk import recognition_cache
-    from cassini_talk.library import LibraryScanner
+    from zirmeto import library as library_module
+    from zirmeto import recognition_cache
+    from zirmeto.library import LibraryScanner
 
     session = capture(tmp_path)
     write_metadata(session.directory)
@@ -636,7 +636,7 @@ def test_d121_library_scan_reports_a_kept_recognition_cache_off_the_gtk_thread(t
     worker = threading.Thread(target=lambda: results.append(LibraryScanner(tmp_path, include_published=False).scan()))
     worker.start()
     assert entered.wait(60), "the background scan never reached the cache lookup"
-    from cassini_talk.transcribing_status import stopped_with_progress
+    from zirmeto.transcribing_status import stopped_with_progress
 
     stopped = replace(kept, transcript="none", words=())
     assert stopped_with_progress(stopped), "Resume is decided from the snapshot while the scan is stalled"
@@ -648,9 +648,9 @@ def test_d121_library_scan_reports_a_kept_recognition_cache_off_the_gtk_thread(t
 
 
 def _speaker_stage_queue(tmp_path, monkeypatch, *, audible, diarized_messages):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     if audible:
-        monkeypatch.setattr("cassini_talk.silent_tracks.silent", lambda *_args, **_kwargs: False)
+        monkeypatch.setattr("zirmeto.silent_tracks.silent", lambda *_args, **_kwargs: False)
     session = capture(tmp_path)
     write_metadata(session.directory)
     completed = Finished()
@@ -752,16 +752,16 @@ def test_d121_job_without_eligible_group_has_no_speaker_stage(tmp_path, monkeypa
     observed = _speaker_stage_queue(tmp_path, monkeypatch, audible=False, diarized_messages=[])
     assert observed and all(p.has_speaker_stage is False for p in observed if p.step != "reading")
     assert "speakers" not in {p.step for p in observed}
-    from cassini_talk.transcribing_status import visible_steps
+    from zirmeto.transcribing_status import visible_steps
 
     assert "speakers" not in visible_steps(observed[-1].has_speaker_stage)
 
 
 def test_d121_resume_is_flagged_from_queueing_and_by_a_warm_recognition_cache(tmp_path, monkeypatch):
     """D121 (D-1411): a cold first job is Transcribing; kept words or a cache make it Resuming."""
-    from cassini_talk import recognition_cache
+    from zirmeto import recognition_cache
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     session = capture(tmp_path)
     write_metadata(session.directory)
     gate_open = Finished()

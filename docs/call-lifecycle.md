@@ -8,8 +8,8 @@ every vector.
 ## One path
 
 ```
-Chrome ── io.codemyriad.cassini.control ─┐  thin relays (browser_control_host.py,
-Chrome ── io.codemyriad.cassini (audio) ─┤  browser_host.py): native frames <-> JSON lines
+Chrome ── io.codemyriad.zirmeto.control ─┐  thin relays (browser_control_host.py,
+Chrome ── io.codemyriad.zirmeto (audio) ─┤  browser_host.py): native frames <-> JSON lines
                                          ▼
                               browser service (browser_service.py)
                  control links (browser_peer.py) · policy (call_policy.py)

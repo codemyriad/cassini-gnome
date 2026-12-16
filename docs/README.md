@@ -1,6 +1,6 @@
-# Cassini for GNOME: technical documentation
+# Zirmeto for GNOME: technical documentation
 
-These pages describe how the GNOME app implements shared Cassini behaviour.
+These pages describe how the GNOME app implements shared Zirmeto behaviour.
 The user guide is the top-level [README](../README.md); building, testing and
 packaging are in [CONTRIBUTING.md](../CONTRIBUTING.md). Cross-app contracts,
 decisions (D-numbers) and the shared string catalog live in
@@ -8,7 +8,7 @@ decisions (D-numbers) and the shared string catalog live in
 
 ## Recording
 
-- [recording-comfort.md](recording-comfort.md): the Recording page and recording with Cassini hidden.
+- [recording-comfort.md](recording-comfort.md): the Recording page and recording with Zirmeto hidden.
 - [background-recording.md](background-recording.md): background recording (D35.3).
 - [native-capture-clock.md](native-capture-clock.md): native capture clock and dropout silence.
 - [d52-source-ownership.md](d52-source-ownership.md), [d52-source-grouping.md](d52-source-grouping.md), [d52-capture-record.md](d52-capture-record.md): audio sources, source changes and source diagnostics (D52).
@@ -72,7 +72,7 @@ They are copies of the CI UX boards (the `ux-boards` artifact of the
 
 They refresh themselves (D-1138): every night the `Screenshot refresh`
 workflow (`.github/workflows/screenshot-refresh.yml`, vendored unchanged from
-cassini-ux with its gate in `.github/screenshot-refresh/`) checks whether a
+zirmeto-ux with its gate in `.github/screenshot-refresh/`) checks whether a
 UI-facing commit landed on `main` since the screenshots last changed. If one
 did, `build-aux/screenshot-refresh.sh` renders the boards in a pinned
 Ubuntu 26.04 container, copies them over the images below, deletes any image

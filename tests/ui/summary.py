@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 import gi
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 gi.require_version("Gtk", "4.0")
@@ -19,11 +19,11 @@ gi.require_version("Adw", "1")
 from dispatch_wait import dispatch_until  # noqa: E402
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from cassini_talk import summary_models, summary_service  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.settings_dialog import SettingsDialog  # noqa: E402
-from cassini_talk.strings import text  # noqa: E402
-from cassini_talk.summary_widgets import SummaryPanel  # noqa: E402
+from zirmeto import summary_models, summary_service  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.settings_dialog import SettingsDialog  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
+from zirmeto.summary_widgets import SummaryPanel  # noqa: E402
 
 
 def descendants(widget):
@@ -108,7 +108,7 @@ def handoff():
     settings = Mock()
     settings.get_string.return_value = "auto"
     service = app.summaries = summary_service.SummaryService(
-        ".", settings, GLib.idle_add, lambda: CassiniApplication._summary_changed(app), lambda: False, "dev", app
+        ".", settings, GLib.idle_add, lambda: ZirmetoApplication._summary_changed(app), lambda: False, "dev", app
     )
     entered = Event()
 
@@ -128,8 +128,8 @@ def handoff():
     ):
         try:
             path = Path("fixture")
-            CassiniApplication._queue_summary(app, 1, path)
-            CassiniApplication._transcription_finished(app, 1)
+            ZirmetoApplication._queue_summary(app, 1, path)
+            ZirmetoApplication._transcription_finished(app, 1)
             assert calls == ["hold", "release"] and entered.wait(10)
             window, button, _ = open_settings(service)
             dispatch_until(button.get_sensitive)

@@ -25,7 +25,7 @@ STDERR lines carry a local timestamp to the millisecond. Thread names start with
 `ct-` and fit Linux's 15-byte thread name, pool suffix included
 (tests/test_thread_names.py), so dumps and `top -H` show them whole. A build
 made from a git checkout installs `source-revision` beside `build-info.json` and
-the startup line names it: `Cassini 0.4.3 (v0.4.4-beta.35-…) build=…`.
+the startup line names it: `Zirmeto 0.4.3 (v0.4.4-beta.35-…) build=…`.
 
 Setup logs click-to-mapped milliseconds, including a repeated presentation. An
 unavailable companion is logged rather than silently ignored. No user toast is
@@ -80,5 +80,5 @@ menu text even after a radio state changes.
 A private cairo container cannot validate the user's real GPU/desktop. The
 coordinator's GPU/profile/second-build QA and both external reviews remain
 required before merging. After the diagnostic build reaches the user, request
-one reproduction with the journal, crash inventory and Cassini process list
+one reproduction with the journal, crash inventory and Zirmeto process list
 specified in the coordination fix brief.

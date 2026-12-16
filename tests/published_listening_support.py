@@ -5,9 +5,9 @@ import importlib.util
 from pathlib import Path
 from uuid import uuid4
 
-from cassini_talk import portable
-from cassini_talk.library_v2 import edit, xschema
-from cassini_talk.portable_writer import MANIFEST_MIME, chunk_set
+from zirmeto import portable
+from zirmeto.library_v2 import edit, xschema
+from zirmeto.portable_writer import MANIFEST_MIME, chunk_set
 
 
 def published_opus(root, *, merges=()):

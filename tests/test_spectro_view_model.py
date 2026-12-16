@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Injected session clocks cover scroll delay and distinct source states."""
 
-from cassini_talk.spectro_view_model import HOLE, OFF, SILENT, Delay, DisplayModel
+from zirmeto.spectro_view_model import HOLE, OFF, SILENT, Delay, DisplayModel
 
 
 def test_delay_grows_at_most_half_a_second_per_second_and_shrinks_at_two_percent():

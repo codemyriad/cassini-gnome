@@ -8,13 +8,13 @@ import threading
 import pytest
 from durable import Finished, durable
 
-from cassini_talk.diarization import voice_source
-from cassini_talk.library import LibraryScanner
-from cassini_talk.meeting_store import read_metadata, update_metadata
-from cassini_talk.nemotron_model import MODEL_TAG
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.transcription import TranscriptionQueue
-from cassini_talk.worker_diarization import FORMAT, PARAMS
+from zirmeto.diarization import voice_source
+from zirmeto.library import LibraryScanner
+from zirmeto.meeting_store import read_metadata, update_metadata
+from zirmeto.nemotron_model import MODEL_TAG
+from zirmeto.recording_session import RecordingSession
+from zirmeto.transcription import TranscriptionQueue
+from zirmeto.worker_diarization import FORMAT, PARAMS
 
 
 class Models:
@@ -249,7 +249,7 @@ def test_close_after_worker_return_does_not_flush_buffered_words(system_capture,
 
 
 def test_cancelled_attribution_remains_running_and_restart_redoes_missing_turns(system_capture, tmp_path, monkeypatch):
-    from cassini_talk import diarization, transcript_publish
+    from zirmeto import diarization, transcript_publish
 
     session = system_capture
     turns = [dict(startMs=0, endMs=900, speaker=0), dict(startMs=1000, endMs=2000, speaker=1)]
@@ -365,11 +365,11 @@ def test_transcribing_reports_a_queued_or_running_job_until_it_finishes(tmp_path
 def test_mixed_browser_remote_track_separates_saved_voice_from_third_speaker(tmp_path, monkeypatch, third_speaker):
     """SFU remote tracks with 2+ voices split before voice matching; 1-voice remote tracks stay D11."""
     np = pytest.importorskip("numpy")  # Core/Whistle-light profiles need no PCM worker dependencies.
-    from cassini_talk import campplus, nemotron, worker_diarization, worker_voices
-    from cassini_talk.diarization import group_tracks, normalize_turns
-    from cassini_talk.nemotron_model import MODEL_ID, REVISION
-    from cassini_talk.voice_store import VoiceStore
-    from cassini_talk.voices_logic import DIMENSION, MIN_SECONDS, normalised
+    from zirmeto import campplus, nemotron, worker_diarization, worker_voices
+    from zirmeto.diarization import group_tracks, normalize_turns
+    from zirmeto.nemotron_model import MODEL_ID, REVISION
+    from zirmeto.voice_store import VoiceStore
+    from zirmeto.voices_logic import DIMENSION, MIN_SECONDS, normalised
 
     library_root = tmp_path / "library"
     scratch = tmp_path / "scratch"
@@ -585,7 +585,7 @@ def test_mixed_browser_remote_track_separates_saved_voice_from_third_speaker(tmp
 
 @pytest.mark.parametrize("named", [True, False], ids=["dom-participant", "two-remotes"])
 def test_queue_skips_nemotron_but_runs_saved_voices_on_participant_tracks(tmp_path, named):
-    from cassini_talk.voice_store import VoiceStore
+    from zirmeto.voice_store import VoiceStore
 
     session = RecordingSession(tmp_path, source="chromium")
     session.add_track("a", "Alice" if named else None, "remote", 16000, 1, label_source="dom" if named else "browser")

@@ -19,14 +19,14 @@ if [ "${#screens[@]}" -eq 0 ]; then
     background-opened)
 fi
 mkdir -p "$out"
-jobs=$(mktemp /tmp/cassini-ux-gallery-jobs-XXXXXXXX)
+jobs=$(mktemp /tmp/zirmeto-ux-gallery-jobs-XXXXXXXX)
 trap 'rm -f "$jobs"' EXIT
 export build out
 job() {
   local screen=$1 size=$2 scheme=$3 large=$4
   local tag="$screen-$size$([ "$large" = 1 ] && echo -large-text)-$scheme"
-  printf '%s\0%s\0' "$tag" "CASSINI_GALLERY_SCREEN=$screen CASSINI_GALLERY_SIZE=$size CASSINI_GALLERY_LARGE_TEXT=$large \
-CASSINI_SCREENSHOT_SCHEME=$scheme CASSINI_TEST_BUILD=\"\$build\" build-aux/ux-screenshot.sh tests/ui/gallery.py \"\$out/$tag.json\"" >>"$jobs"
+  printf '%s\0%s\0' "$tag" "ZIRMETO_GALLERY_SCREEN=$screen ZIRMETO_GALLERY_SIZE=$size ZIRMETO_GALLERY_LARGE_TEXT=$large \
+ZIRMETO_SCREENSHOT_SCHEME=$scheme ZIRMETO_TEST_BUILD=\"\$build\" build-aux/ux-screenshot.sh tests/ui/gallery.py \"\$out/$tag.json\"" >>"$jobs"
 }
 for screen in "${screens[@]}"; do
   for scheme in light dark; do

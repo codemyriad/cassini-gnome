@@ -9,7 +9,7 @@ import threading
 
 import pytest
 
-from cassini_talk import broker_lifecycle, broker_logging, browser_service, browser_wire
+from zirmeto import broker_lifecycle, broker_logging, browser_service, browser_wire
 
 
 def no_wait(*_, **__):
@@ -76,7 +76,7 @@ def test_a_link_that_timed_out_is_a_warning_and_reconnects(monkeypatch, caplog):
     from test_broker_stale import run_watch
 
     timeout = TimeoutError("The older browser service has not finished closing")
-    with caplog.at_level(logging.WARNING, logger="cassini_talk.browser_watch"):
+    with caplog.at_level(logging.WARNING, logger="zirmeto.browser_watch"):
         browser_watch, instance = run_watch(monkeypatch, [timeout, None])
     assert instance.calls == ["absent", "followed", "absent"], "Retried, not a crash"
     [record] = [r for r in caplog.records if r.name == browser_watch.LOG.name]

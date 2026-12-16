@@ -5,8 +5,8 @@ from datetime import UTC, datetime
 import pytest
 from test_library import capture, received, write_metadata
 
-from cassini_talk import portable, ux_formats
-from cassini_talk.library import scan_library
+from zirmeto import portable, ux_formats
+from zirmeto.library import scan_library
 
 
 def test_legacy_player_only_opens_the_default_embedded_body(tmp_path):

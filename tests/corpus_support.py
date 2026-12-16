@@ -73,9 +73,9 @@ def materialize(destination):
 def corpus(tmp_path_factory):
     """Materialized once per test module and removed after it, so later tests keep the tmpfs."""
     pytest.importorskip("numpy")
-    from cassini_talk.diarization import group_tracks
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.diarization import group_tracks
+    from zirmeto.library import LibraryScanner
+    from zirmeto.transcription import prepare_tracks
 
     root = tmp_path_factory.mktemp("corpus")
     materialize(root)
@@ -91,7 +91,7 @@ def corpus(tmp_path_factory):
 
 def copy_meeting(corpus, destination, session=CALL):
     """A fresh Library holding one corpus meeting: WAVs hard-linked, session.json copied."""
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     source = corpus.meetings[session].directory
     folder = destination / source.name
@@ -125,7 +125,7 @@ def run_pipeline(corpus, monkeypatch, destination, *, model=None, probability=1.
     """
     from test_silent_tracks import in_process_child, write_down
 
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(destination / "cache"))
     meeting = copy_meeting(corpus, destination / "library", session)
@@ -162,7 +162,7 @@ def scripted(monkeypatch, script):
     G11; the track's later segments find nothing. Fallback windows still
     decode with the run's model.
     """
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import speech_pipeline as pipeline
 
     original, sent = pipeline.recognise_segment, set()
 

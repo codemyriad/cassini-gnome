@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from cassini_talk.capture_sources import BrowserStreams, change_time
-from cassini_talk.recording_session import BrowserHost, ProtocolError
+from zirmeto.capture_sources import BrowserStreams, change_time
+from zirmeto.recording_session import BrowserHost, ProtocolError
 
 
 def audio(host, sequence, offset, pcm):
@@ -87,8 +87,8 @@ def test_fallback_never_switches_a_browser_source_back_or_reuses_its_wav(tmp_pat
 @pytest.mark.parametrize("use_selection", [False, True])
 def test_browser_root_identity_survives_wire_spans_and_selection(tmp_path, use_selection):
     """Receiver identity, not a transient span or a label, defines the speaker."""
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.library import LibraryScanner
+    from zirmeto.transcription import prepare_tracks
 
     host = BrowserHost(tmp_path, clock=lambda: 0.0)
     host.handle(dict(type="start"))
@@ -188,7 +188,7 @@ def test_invalid_browser_identity_allocates_no_track(tmp_path, identity, use_sel
 )
 @pytest.mark.parametrize("channels", [1, 2])
 def test_native_stop_cut_uses_nanosecond_stamps_without_an_extra_frame(end, expected, channels):
-    from cassini_talk.capture_sources import pcm_before, selected_pcm
+    from zirmeto.capture_sources import pcm_before, selected_pcm
 
     pcm = b"".join(frame.to_bytes(2, "little") * channels for frame in range(480))
     before = pcm_before(pcm, 1023.784049, 48000, channels, end)
@@ -203,7 +203,7 @@ def test_native_stop_cut_uses_nanosecond_stamps_without_an_extra_frame(end, expe
 @pytest.mark.parametrize("frames", [1, 2, 4, 5, 481, 482])
 @pytest.mark.parametrize("channels", [1, 2])
 def test_sample_derived_track_end_partitions_pcm_exactly(rate, offset, frames, channels):
-    from cassini_talk.capture_sources import pcm_before, selected_pcm, track_end
+    from zirmeto.capture_sources import pcm_before, selected_pcm, track_end
 
     pcm = b"".join(frame.to_bytes(2, "little") * channels for frame in range(960))
     boundary = track_end(dict(startOffsetMs=offset, frames=frames, sampleRate=rate))
@@ -220,7 +220,7 @@ def test_sample_derived_track_end_partitions_pcm_exactly(rate, offset, frames, c
 @pytest.mark.parametrize("skip", [1, 2, 4, 5])
 @pytest.mark.parametrize("stop_frame", [480, 481, 482])
 def test_selection_then_stop_does_not_requantize_fractional_sample_timestamps(rate, offset, skip, stop_frame):
-    from cassini_talk.capture_sources import pcm_before, selected_pcm, track_end
+    from zirmeto.capture_sources import pcm_before, selected_pcm, track_end
 
     pcm = b"".join(frame.to_bytes(2, "little") for frame in range(960))
     # Select halfway into the preceding frame: skip exactly `skip` frames.

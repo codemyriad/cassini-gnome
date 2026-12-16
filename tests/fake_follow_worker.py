@@ -23,19 +23,19 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from cassini_talk import scratch_budget  # noqa: E402
-from cassini_talk.diarization import normalize_turns  # noqa: E402
-from cassini_talk.diarization_audio import close_diarization_store, discard_staged_for_track  # noqa: E402
-from cassini_talk.session_follower import StdinLineReader, run_follow_loop  # noqa: E402
-from cassini_talk.speech_pipeline import process_tracks  # noqa: E402
-from cassini_talk.speech_threads import background_worker_priority  # noqa: E402
-from cassini_talk.whistle_worker import emit  # noqa: E402
-from cassini_talk.worker_diarization import WarmDiarizer, complete, estimate  # noqa: E402
+from zirmeto import scratch_budget  # noqa: E402
+from zirmeto.diarization import normalize_turns  # noqa: E402
+from zirmeto.diarization_audio import close_diarization_store, discard_staged_for_track  # noqa: E402
+from zirmeto.session_follower import StdinLineReader, run_follow_loop  # noqa: E402
+from zirmeto.speech_pipeline import process_tracks  # noqa: E402
+from zirmeto.speech_threads import background_worker_priority  # noqa: E402
+from zirmeto.whistle_worker import emit  # noqa: E402
+from zirmeto.worker_diarization import WarmDiarizer, complete, estimate  # noqa: E402
 
 
 def _configure_fake_statvfs() -> None:
-    raw_free = os.environ.get("CASSINI_FAKE_FREE_BYTES")
-    raw_total = os.environ.get("CASSINI_FAKE_TOTAL_BYTES")
+    raw_free = os.environ.get("ZIRMETO_FAKE_FREE_BYTES")
+    raw_total = os.environ.get("ZIRMETO_FAKE_TOTAL_BYTES")
     free = int(raw_free) if raw_free is not None else (1 << 50)
     total = int(raw_total) if raw_total is not None else (1 << 51)
     usage = SimpleNamespace(f_bavail=free, f_frsize=1, f_blocks=total)
@@ -119,7 +119,7 @@ class DeterministicNemotron:
     closes = 0
 
     def __init__(self, model_path, runtime_path):
-        if os.environ.get("CASSINI_FAKE_NEMOTRON_FAIL_INIT") == "1":
+        if os.environ.get("ZIRMETO_FAKE_NEMOTRON_FAIL_INIT") == "1":
             raise RuntimeError("Simulated Nemotron init failure")
         type(self).constructs += 1
         self.model_path = str(model_path)
@@ -171,11 +171,11 @@ def _with_default_scratch(options: dict | None, bundle: Path) -> dict | None:
 
 
 def main():
-    from cassini_talk.parakeet_model import MODEL_ID as PARAKEET_MODEL_ID
-    from cassini_talk.transcription import recognition_cache_model
+    from zirmeto.parakeet_model import MODEL_ID as PARAKEET_MODEL_ID
+    from zirmeto.transcription import recognition_cache_model
 
     _configure_fake_statvfs()
-    sys.modules["cassini_talk.nemotron"] = types.SimpleNamespace(Nemotron=DeterministicNemotron)
+    sys.modules["zirmeto.nemotron"] = types.SimpleNamespace(Nemotron=DeterministicNemotron)
 
     engine = sys.argv[1]
     bundle = Path(sys.argv[2])

@@ -8,9 +8,9 @@ from pathlib import Path
 from durable import Finished
 from test_library import capture
 
-from cassini_talk.meeting_store import read_metadata
-from cassini_talk.parakeet_model import MODEL_TAG
-from cassini_talk.transcription import TranscriptionQueue
+from zirmeto.meeting_store import read_metadata
+from zirmeto.parakeet_model import MODEL_TAG
+from zirmeto.transcription import TranscriptionQueue
 
 
 def test_offline_probe_adapter_completes_both_fifo_jobs(tmp_path, monkeypatch):
@@ -19,7 +19,7 @@ def test_offline_probe_adapter_completes_both_fifo_jobs(tmp_path, monkeypatch):
     )
     adapter = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(adapter)
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     sessions = [capture(tmp_path), capture(tmp_path)]
     calls = []
 

@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import meeting_time, portable, ux_formats
-from cassini_talk.export_model import markdown
-from cassini_talk.export_model import model_projection as projection
-from cassini_talk.library import LibraryScanner, LibrarySnapshot
-from cassini_talk.open_meeting import load_open_meeting
-from cassini_talk.portable_writer import MANIFEST_MIME, chunk_set, descriptors, rewrite_tags
-from cassini_talk.search_index import SearchIndex
+from zirmeto import meeting_time, portable, ux_formats
+from zirmeto.export_model import markdown
+from zirmeto.export_model import model_projection as projection
+from zirmeto.library import LibraryScanner, LibrarySnapshot
+from zirmeto.open_meeting import load_open_meeting
+from zirmeto.portable_writer import MANIFEST_MIME, chunk_set, descriptors, rewrite_tags
+from zirmeto.search_index import SearchIndex
 
 VECTORS = Path(__file__).parent / "conformance"
 START = datetime(2026, 11, 9, 9, 31, 48, 123000, UTC)
@@ -101,9 +101,9 @@ def test_recording_sealed_nine_minutes_later_round_trips_at_start(tmp_path):
     gi.require_version("Gst", "1.0")
     from library_v2_support import simple_session
 
-    from cassini_talk.exporting import export_meeting
-    from cassini_talk.library_v2.finalize import finalize
-    from cassini_talk.received import import_received
+    from zirmeto.exporting import export_meeting
+    from zirmeto.library_v2.finalize import finalize
+    from zirmeto.received import import_received
 
     root = tmp_path / "Original"
     root.mkdir()
@@ -186,8 +186,8 @@ def test_multi_term_title_date_filter_uses_same_d95_time_as_word_hits(tmp_path, 
 
 
 @pytest.mark.parametrize("number", ["005", "009", "015", "019", "020", "022"])
-def test_bad_or_unknown_cassini_manifest_never_promotes_its_date_tag(tmp_path, number):
-    from cassini_talk.received import import_received
+def test_bad_or_unknown_zirmeto_manifest_never_promotes_its_date_tag(tmp_path, number):
+    from zirmeto.received import import_received
 
     path = next((VECTORS / "opus").glob(number + "-*.opus"))
     document = portable.read_meeting(str(path))
@@ -201,10 +201,10 @@ def test_bad_or_unknown_cassini_manifest_never_promotes_its_date_tag(tmp_path, n
     assert projection(rebuilt)["startMs"] is None
 
 
-def test_pure_selector_distinguishes_unreadable_cassini_from_plain_audio():
+def test_pure_selector_distinguishes_unreadable_zirmeto_from_plain_audio():
     tags = {"DATE": "2026-11-09T09:40:48Z"}
     assert meeting_time.selected(None, tags) == {"source": "DATE", "value": tags["DATE"]}
-    assert meeting_time.selected(None, dict(tags, cassini_format="org.cassini.portable-meeting/99")) is None
+    assert meeting_time.selected(None, dict(tags, zirmeto_format="org.cassini.portable-meeting/99")) is None
 
 
 def rewrite_manifest(path, update):
@@ -228,8 +228,8 @@ def test_own_legacy_publication_keeps_capture_instant_over_a_wall_label_and_reex
     gi.require_version("Gst", "1.0")
     from library_v2_support import simple_session
 
-    from cassini_talk.exporting import export_meeting
-    from cassini_talk.library_v2.finalize import finalize
+    from zirmeto.exporting import export_meeting
+    from zirmeto.library_v2.finalize import finalize
 
     root = tmp_path / "Original"
     root.mkdir()
@@ -255,7 +255,7 @@ def test_own_legacy_publication_keeps_capture_instant_over_a_wall_label_and_reex
 
 @pytest.mark.parametrize("origin", ["own", "received"])
 def test_stale_audio_export_does_not_resign_any_recording_time(tmp_path, origin):
-    from cassini_talk.exporting import export_meeting
+    from zirmeto.exporting import export_meeting
 
     path = tmp_path / "Stale synthetic meeting.opus"
     shutil.copyfile(VECTORS / "opus/010-stale-audio.opus", path)
@@ -304,7 +304,7 @@ def test_label_calendar_bounds_do_not_move_with_midnight_dst(tmp_path, choice, d
 def test_independent_pinned_reader_agrees_on_when(number):
     import runpy
 
-    read_file = runpy.run_path(str(Path(__file__).parent / "export/cassini-read-pure.py"))["read_file"]
+    read_file = runpy.run_path(str(Path(__file__).parent / "export/zirmeto-read-pure.py"))["read_file"]
     path = next((VECTORS / "opus").glob(number + "-*.opus"))
     result, _ = read_file(path)
     ours = portable.read_meeting(str(path)).meeting_start

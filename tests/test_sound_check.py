@@ -28,10 +28,10 @@ except ValueError:
 from gi.repository import GLib, GObject, Gst  # noqa: E402
 from test_voice_application import application_class  # noqa: E402,F401
 
-from cassini_talk import sound_check  # noqa: E402
-from cassini_talk.i18n import using_language  # noqa: E402
-from cassini_talk.refusals import entry  # noqa: E402
-from cassini_talk.sound_check import (  # noqa: E402
+from zirmeto import sound_check  # noqa: E402
+from zirmeto.i18n import using_language  # noqa: E402
+from zirmeto.refusals import entry  # noqa: E402
+from zirmeto.sound_check import (  # noqa: E402
     LIVE_FLOOR,
     REFUSED,
     SILENT,
@@ -154,8 +154,8 @@ def test_the_judge_constants_match_the_corpus_and_the_oracle():
 def test_the_judge_agrees_with_the_activity_meter(tmp_path, signal):
     """sound_check repeats ActivityMeter's rule without numpy; both give the same answer."""
     pytest.importorskip("numpy")
-    from cassini_talk import recognition_fallback
-    from cassini_talk.speech_pipeline import resampled_chunks
+    from zirmeto import recognition_fallback
+    from zirmeto.speech_pipeline import resampled_chunks
 
     assert (sound_check.ACTIVE_DBFS, sound_check.MIN_RUN_FRAMES) == (
         recognition_fallback.ACTIVE_DBFS,
@@ -252,7 +252,7 @@ def test_the_live_floor_is_the_d60_activity_floor_on_the_meter_scale():
 
 
 def test_levels_and_elapsed_are_quiet_unless_a_test_runs():
-    check = SoundCheck(root=Path("/nonexistent/cassini-talk/test"))
+    check = SoundCheck(root=Path("/nonexistent/zirmeto/test"))
     assert check.levels == (0.0, 0.0)
     assert check.elapsed_ms == 0
     check.shutdown()
@@ -267,38 +267,38 @@ def mode(path):
 
 def test_the_cache_root_follows_xdg(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    assert sound_check.folders_root() == tmp_path / "cache/cassini-talk/test"
+    assert sound_check.folders_root() == tmp_path / "cache/zirmeto/test"
     monkeypatch.setenv("XDG_CACHE_HOME", "relative/cache")
-    assert sound_check.cache_root() == Path.home() / ".cache/cassini-talk"
+    assert sound_check.cache_root() == Path.home() / ".cache/zirmeto"
 
 
 def test_each_level_of_the_folder_is_private(tmp_path):
     old = os.umask(0o022)
     try:
-        folder = make_folder(tmp_path / "cache/cassini-talk/test")
+        folder = make_folder(tmp_path / "cache/zirmeto/test")
     finally:
         os.umask(old)
-    assert folder.parent == tmp_path / "cache/cassini-talk/test"
+    assert folder.parent == tmp_path / "cache/zirmeto/test"
     assert [mode(p) for p in (folder, folder.parent, folder.parent.parent)] == [0o700] * 3
 
 
 def test_a_linked_cache_folder_is_refused(tmp_path):
     (tmp_path / "elsewhere").mkdir()
     (tmp_path / "cache").mkdir()
-    (tmp_path / "cache/cassini-talk").symlink_to(tmp_path / "elsewhere")
+    (tmp_path / "cache/zirmeto").symlink_to(tmp_path / "elsewhere")
     with pytest.raises(ValueError):
-        make_folder(tmp_path / "cache/cassini-talk/test")
+        make_folder(tmp_path / "cache/zirmeto/test")
     assert not any((tmp_path / "elsewhere").iterdir())  # Nothing made through the link.
     (tmp_path / "elsewhere/test").mkdir()
     keep = tmp_path / "elsewhere/test" / str(uuid4())
     keep.mkdir()
     with pytest.raises(ValueError):
-        sweep(tmp_path / "cache/cassini-talk/test")
+        sweep(tmp_path / "cache/zirmeto/test")
     assert keep.is_dir()
 
 
 def test_sweep_removes_only_test_folders_and_never_follows_links(tmp_path):
-    root = tmp_path / "cache/cassini-talk/test"
+    root = tmp_path / "cache/zirmeto/test"
     leftover = make_folder(root)
     (leftover / "Recording-x").mkdir()
     (leftover / "Recording-x/track-system.wav").write_bytes(b"pcm")
@@ -308,7 +308,7 @@ def test_sweep_removes_only_test_folders_and_never_follows_links(tmp_path):
     link = root / str(uuid4())
     link.symlink_to(outside)
     (root / "notes.txt").write_text("not a test folder")
-    sibling = tmp_path / "cache/cassini-talk" / str(uuid4())
+    sibling = tmp_path / "cache/zirmeto" / str(uuid4())
     sibling.mkdir()
     assert sweep(root) == 1
     assert not leftover.exists()
@@ -317,7 +317,7 @@ def test_sweep_removes_only_test_folders_and_never_follows_links(tmp_path):
 
 
 def test_remove_refuses_anything_but_a_test_folder(tmp_path):
-    root = tmp_path / "cache/cassini-talk/test"
+    root = tmp_path / "cache/zirmeto/test"
     root.mkdir(parents=True)
     for victim in (tmp_path / str(uuid4()), root / "named", root.parent / str(uuid4())):
         victim.mkdir()
@@ -453,7 +453,7 @@ def exited(application):
 @pytest.fixture
 def check(tmp_path):
     FakeRecorder.made.clear()
-    check = SoundCheck(FakeRecorder, root=tmp_path / "cache/cassini-talk/test", duration_ms=20)
+    check = SoundCheck(FakeRecorder, root=tmp_path / "cache/zirmeto/test", duration_ms=20)
     check.signals = []
     check.connect("changed", lambda c: c.signals.append(("changed", c.state)))
     check.connect("finished", lambda c: c.signals.append(("finished", c.state)))
@@ -582,7 +582,7 @@ def test_one_test_at_a_time_and_test_again_deletes_the_last_result(check):
 def test_live_levels_and_time_follow_the_running_test_only(tmp_path):
     """D104 §2: the dialog reads the recorder's levels and the time since it started."""
     FakeRecorder.made.clear()
-    check = SoundCheck(FakeRecorder, root=tmp_path / "cache/cassini-talk/test", duration_ms=60_000)
+    check = SoundCheck(FakeRecorder, root=tmp_path / "cache/zirmeto/test", duration_ms=60_000)
     recorder = started(check)
     assert check.elapsed_ms == 0, "No time before the recorder starts"
     recorder.levels = [0.5, 0.0]
@@ -597,7 +597,7 @@ def test_live_levels_and_time_follow_the_running_test_only(tmp_path):
 
 def test_a_discard_holds_the_app_until_its_folder_is_gone(tmp_path, off_gtk):
     FakeRecorder.made.clear()
-    application = Application(tmp_path / "cache/cassini-talk/test")
+    application = Application(tmp_path / "cache/zirmeto/test")
     check = SoundCheck(FakeRecorder, root=application.root, application=application, duration_ms=60_000)
     recorder = started(check)
     recorder.open(microphone=tone(-20), system=tone(-20))
@@ -612,7 +612,7 @@ def test_a_discard_holds_the_app_until_its_folder_is_gone(tmp_path, off_gtk):
 
 def test_quit_holds_the_app_until_the_recorder_finishes_then_deletes(tmp_path, off_gtk):
     FakeRecorder.made.clear()
-    application = Application(tmp_path / "cache/cassini-talk/test")
+    application = Application(tmp_path / "cache/zirmeto/test")
     check = SoundCheck(FakeRecorder, root=application.root, application=application, duration_ms=60_000)
     recorder = started(check)
     recorder.open(microphone=tone(-20), system=tone(-20))
@@ -639,7 +639,7 @@ def test_quit_while_the_folder_is_made_waits_for_it(tmp_path, monkeypatch, off_g
 
     monkeypatch.setattr(sound_check, "make_folder", gated)
     FakeRecorder.made.clear()
-    application = Application(tmp_path / "cache/cassini-talk/test")
+    application = Application(tmp_path / "cache/zirmeto/test")
     check = SoundCheck(FakeRecorder, root=application.root, application=application)
     check.start()
     assert made.wait(10)
@@ -656,7 +656,7 @@ def test_quit_while_the_folder_is_made_waits_for_it(tmp_path, monkeypatch, off_g
 
 def test_quit_while_the_recorder_prepares_waits_for_it(tmp_path, off_gtk):
     FakeRecorder.made.clear()
-    application = Application(tmp_path / "cache/cassini-talk/test")
+    application = Application(tmp_path / "cache/zirmeto/test")
     check = SoundCheck(PreparingRecorder, root=application.root, application=application)
     check.start()
     spin_until(lambda: FakeRecorder.made and FakeRecorder.made[-1].parent is not None)
@@ -674,7 +674,7 @@ def test_quit_while_the_recorder_prepares_waits_for_it(tmp_path, off_gtk):
 
 def test_quit_while_the_real_recorder_prepares_leaves_no_folder(tmp_path, monkeypatch, off_gtk):
     """The real NativeRecorder: its _prepare would make Recording-*/session.json in a deleted folder."""
-    from cassini_talk.native_recorder import NativeRecorder
+    from zirmeto.native_recorder import NativeRecorder
 
     entered, release = threading.Event(), threading.Event()
     prepare = NativeRecorder._prepare
@@ -685,7 +685,7 @@ def test_quit_while_the_real_recorder_prepares_leaves_no_folder(tmp_path, monkey
         return prepare(parent)
 
     monkeypatch.setattr(NativeRecorder, "_prepare", staticmethod(gated))
-    application = Application(tmp_path / "cache/cassini-talk/test")
+    application = Application(tmp_path / "cache/zirmeto/test")
     check = SoundCheck(root=application.root, application=application)
     check.start(test=True)
     spin_until(entered.is_set)
@@ -700,7 +700,7 @@ def test_quit_while_the_real_recorder_prepares_leaves_no_folder(tmp_path, monkey
 
 def test_a_recorder_stuck_past_the_exit_bound_leaves_its_folder_for_the_sweep(tmp_path, caplog, off_gtk):
     FakeRecorder.made.clear()
-    application = Application(tmp_path / "cache/cassini-talk/test")
+    application = Application(tmp_path / "cache/zirmeto/test")
     check = SoundCheck(
         FakeRecorder, root=application.root, application=application, duration_ms=60_000, exit_bound_ms=50
     )
@@ -726,8 +726,8 @@ def test_a_test_recording_starts_no_mute_observer(tmp_path, monkeypatch, observe
     """observe_output=False: the test writes no meeting.json audio health."""
     from test_native_sides import Sides, close
 
-    from cassini_talk import output_mute
-    from cassini_talk.native_recorder import NativeRecorder
+    from zirmeto import output_mute
+    from zirmeto.native_recorder import NativeRecorder
 
     observers = []
 
@@ -754,7 +754,7 @@ def test_a_test_recording_starts_no_mute_observer(tmp_path, monkeypatch, observe
 
 def test_the_real_recorder_path_with_tone_sources(tmp_path):
     """The real NativeRecorder and its per-side open, on audiotestsrc."""
-    check = SoundCheck(root=tmp_path / "cache/cassini-talk/test", duration_ms=1000)
+    check = SoundCheck(root=tmp_path / "cache/zirmeto/test", duration_ms=1000)
     finished = []
     check.connect("finished", lambda c: finished.append(c.state))
     check.start(test=True)
@@ -778,7 +778,7 @@ class Order:
 
 
 def running_test(tmp_path, order, application=None):
-    root = tmp_path / "cache/cassini-talk/test"
+    root = tmp_path / "cache/zirmeto/test"
     check = SoundCheck(FakeRecorder, root=root, duration_ms=60_000, application=application)
     check.start()
     spin_until(lambda: FakeRecorder.made and FakeRecorder.made[-1].parent is not None)
@@ -884,7 +884,7 @@ def test_a_meeting_retry_discards_a_running_test(application_class, tmp_path, or
 
 
 def test_a_direct_native_start_discards_a_running_test(application_class, tmp_path, order, monkeypatch):  # noqa: F811
-    from cassini_talk import native_recorder
+    from zirmeto import native_recorder
 
     class Recorder(FakeRecorder):
         def start(self, **_kwargs):
@@ -960,7 +960,7 @@ def test_closing_the_last_window_discards_the_test(application_class, tmp_path, 
 
 
 def test_exiting_holds_the_app_until_the_running_test_is_deleted(application_class, tmp_path, order):  # noqa: F811
-    application = Application(tmp_path / "cache/cassini-talk/test")
+    application = Application(tmp_path / "cache/zirmeto/test")
     check, folder = running_test(tmp_path, order, application)
     closed_models = []
     app = SimpleNamespace(
@@ -992,7 +992,7 @@ def test_exiting_holds_the_app_until_the_running_test_is_deleted(application_cla
 
 def test_quit_waits_for_the_discarded_test_before_quitting(application_class, tmp_path, order):  # noqa: F811
     """quit() ignores holds: finish_quit quits once the test is deleted."""
-    application = Application(tmp_path / "cache/cassini-talk/test")
+    application = Application(tmp_path / "cache/zirmeto/test")
     check, folder = running_test(tmp_path, order, application)
     quits = []
     app = SimpleNamespace(
@@ -1012,7 +1012,7 @@ def test_quit_waits_for_the_discarded_test_before_quitting(application_class, tm
 
 
 def test_exit_as_the_last_window_closes_deletes_the_test(application_class, tmp_path, order):  # noqa: F811
-    application = Application(tmp_path / "cache/cassini-talk/test")
+    application = Application(tmp_path / "cache/zirmeto/test")
     check, folder = running_test(tmp_path, order, application)
     window = SimpleNamespace(get_visible=lambda: True)
     app = fake_app(
@@ -1034,7 +1034,7 @@ def test_exit_as_the_last_window_closes_deletes_the_test(application_class, tmp_
 
 
 def test_no_test_after_exit_even_if_the_app_is_activated_again(application_class, tmp_path, order):  # noqa: F811
-    check = SoundCheck(FakeRecorder, root=tmp_path / "cache/cassini-talk/test")
+    check = SoundCheck(FakeRecorder, root=tmp_path / "cache/zirmeto/test")
     app = fake_app(application_class, check, order)
     assert app.can_test_recording()
     check.shutdown()  # begin_exit

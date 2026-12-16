@@ -20,8 +20,8 @@ permissions:
 # what it is tested with.
 env:
   CONTAINER_ENGINE: docker
-  CASSINI_HARNESS_BASES: ubuntu:26.04@sha256:0d5255be560e2d2ddcfbfda88549e9e815ef29e7cd7fc62183d5709e6e2963c6 debian:testing@sha256:bdb44a6e90e7ee02e032121a81fae9f945ce86b9454c6d0d71bc43cb595ba17f
-  CASSINI_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
+  ZIRMETO_HARNESS_BASES: ubuntu:26.04@sha256:0d5255be560e2d2ddcfbfda88549e9e815ef29e7cd7fc62183d5709e6e2963c6 debian:testing@sha256:bdb44a6e90e7ee02e032121a81fae9f945ce86b9454c6d0d71bc43cb595ba17f
+  ZIRMETO_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
 
 jobs:
   build:
@@ -41,8 +41,8 @@ jobs:
         with:
           fetch-depth: 0
       - run: |
-          echo "CASSINI_PARAKEET_TEST_CACHE=$RUNNER_TEMP/parakeet-models" >> "$GITHUB_ENV"
-          echo "CASSINI_TEST_LOGS=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"
+          echo "ZIRMETO_PARAKEET_TEST_CACHE=$RUNNER_TEMP/parakeet-models" >> "$GITHUB_ENV"
+          echo "ZIRMETO_TEST_LOGS=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"
           echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >> "$GITHUB_ENV"
       # The pinned writing-down artifacts (whistle/pins.json), downloaded once
       # per pin set; the package builds read them and never download.
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .sherpa-cache
-          key: sherpa-${{ hashFiles('src/cassini_talk/sherpa-pins.json') }}
+          key: sherpa-${{ hashFiles('src/zirmeto/sherpa-pins.json') }}
       - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/parakeet-models
@@ -70,7 +70,7 @@ jobs:
       - name: Require the whole pytest suite to have run and passed
         id: pytest
         run: |
-          python3 build-aux/ci/check_pytest_ran.py "$CASSINI_TEST_LOGS" --export "$RUNNER_TEMP/pytest" \
+          python3 build-aux/ci/check_pytest_ran.py "$ZIRMETO_TEST_LOGS" --export "$RUNNER_TEMP/pytest" \
             --github-output "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
@@ -83,7 +83,7 @@ jobs:
       # a shard over half its timeout becomes a warning annotation here.
       - name: Warn about pytest shards over half their budget
         if: always()
-        run: grep -rhs '^::warning ' "$CASSINI_TEST_LOGS" --include=testlog.txt || true
+        run: grep -rhs '^::warning ' "$ZIRMETO_TEST_LOGS" --include=testlog.txt || true
       - uses: actions/upload-artifact@v7
         if: ${{ failure() || (github.event_name != 'pull_request' && always()) }}
         with:
@@ -115,7 +115,7 @@ jobs:
         run: build-aux/ci/harness-cache.sh load "${{ steps.harness.outputs.path }}"
       - name: Installed package restarts after upgrades and preserves active audio
         if: startsWith(matrix.base, 'ubuntu:26.04@sha256:')
-        run: tests/build-refresh/run.sh dist/cassini-talk_*.deb "$RUNNER_TEMP/build-refresh"
+        run: tests/build-refresh/run.sh dist/zirmeto_*.deb "$RUNNER_TEMP/build-refresh"
       - uses: actions/upload-artifact@v7
         if: ${{ (failure() || (github.event_name != 'pull_request' && always())) && startsWith(matrix.base, 'ubuntu:26.04@sha256:') }}
         with:
@@ -142,7 +142,7 @@ jobs:
           tests/recording/node_modules/.bin/playwright install chromium
       - name: Installed package connects a fresh real extension without Connect
         if: startsWith(matrix.base, 'ubuntu:26.04@sha256:')
-        run: tests/browser-setup/run.sh dist/cassini-talk_*.deb "$RUNNER_TEMP/browser-startup"
+        run: tests/browser-setup/run.sh dist/zirmeto_*.deb "$RUNNER_TEMP/browser-startup"
       - uses: actions/upload-artifact@v7
         if: ${{ (failure() || (github.event_name != 'pull_request' && always())) && startsWith(matrix.base, 'ubuntu:26.04@sha256:') }}
         with:
@@ -173,8 +173,8 @@ jobs:
         with:
           fetch-depth: 0
       - run: |
-          echo "CASSINI_PARAKEET_TEST_CACHE=$RUNNER_TEMP/parakeet-models" >> "$GITHUB_ENV"
-          echo "CASSINI_TEST_LOGS=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"
+          echo "ZIRMETO_PARAKEET_TEST_CACHE=$RUNNER_TEMP/parakeet-models" >> "$GITHUB_ENV"
+          echo "ZIRMETO_TEST_LOGS=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v6
         with:
           path: .whistle-cache
@@ -182,7 +182,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: .sherpa-cache
-          key: sherpa-${{ hashFiles('src/cassini_talk/sherpa-pins.json') }}
+          key: sherpa-${{ hashFiles('src/zirmeto/sherpa-pins.json') }}
       - uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/parakeet-models

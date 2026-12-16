@@ -6,8 +6,8 @@ import json
 import threading
 from types import SimpleNamespace
 
-from cassini_talk.call_policy import PIPEWIRE, CallPolicy
-from cassini_talk.pipewire_watch import PipeWireWatch, _CallStreams, browser_streams
+from zirmeto.call_policy import PIPEWIRE, CallPolicy
+from zirmeto.pipewire_watch import PipeWireWatch, _CallStreams, browser_streams
 
 
 def stream(pid=4242, binary="chrome", **extra):

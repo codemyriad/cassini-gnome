@@ -5,11 +5,11 @@ Thanks for helping. Issues and pull requests are welcome on
 
 ## Reporting bugs
 
-Include your distribution, how you installed Cassini (Flatpak, .deb, .rpm, Arch package, source)
+Include your distribution, how you installed Zirmeto (Flatpak, .deb, .rpm, Arch package, source)
 and, if you can share it, a file that shows the problem. A file that will not
 open is often explained by the format's reference reader:
-`tools/cassini-extract.py file.opus` in
-[cassini-format](https://github.com/codemyriad/cassini-format).
+`tools/zirmeto-extract.py file.opus` in
+[zirmeto-format](https://github.com/codemyriad/cassini-format).
 
 ## Development
 
@@ -22,22 +22,22 @@ make run                    # build, install into _install/ and run
 `build-aux/`, which you can also call directly.
 
 The `development` profile uses the application ID
-`io.codemyriad.CassiniTalk.Devel`, so it can run next to an installed release.
+`io.codemyriad.Zirmeto.Devel`, so it can run next to an installed release.
 
 Layout:
 
 | Path | What |
 |---|---|
-| `src/cassini_talk/portable.py` | the format reader and audio digest; no GTK |
-| `src/cassini_talk/transcript.py` | turns, interjections, search, export; no GTK |
-| `src/cassini_talk/summary.py` | the summary Markdown subset; no GTK |
-| `src/cassini_talk/draft_titles.py` | titles for untitled meetings after transcription, without a model; no GTK |
-| `src/cassini_talk/local_llm.py`, `src/cassini_talk/local_summary.py` | the local summary harness and tier selection ([docs/local-summary.md](docs/local-summary.md)); no GTK |
-| `src/cassini_talk/player.py` | GStreamer playback |
-| `src/cassini_talk/library_window.py`, `src/cassini_talk/meeting_page.py` | the Library and meeting views |
+| `src/zirmeto/portable.py` | the format reader and audio digest; no GTK |
+| `src/zirmeto/transcript.py` | turns, interjections, search, export; no GTK |
+| `src/zirmeto/summary.py` | the summary Markdown subset; no GTK |
+| `src/zirmeto/draft_titles.py` | titles for untitled meetings after transcription, without a model; no GTK |
+| `src/zirmeto/local_llm.py`, `src/zirmeto/local_summary.py` | the local summary harness and tier selection ([docs/local-summary.md](docs/local-summary.md)); no GTK |
+| `src/zirmeto/player.py` | GStreamer playback |
+| `src/zirmeto/library_window.py`, `src/zirmeto/meeting_page.py` | the Library and meeting views |
 | `data/` | desktop file, AppStream metadata, GSettings schema, icons, man page |
 | `build-aux/` | dependency installer, distribution test matrix, and the Flatpak, Debian, RPM and Arch package builds |
-| `src/cassini_talk/runtime.py` | the startup check for missing or old libraries; no GTK |
+| `src/zirmeto/runtime.py` | the startup check for missing or old libraries; no GTK |
 | `debian/` | Debian packaging |
 
 ## Checks
@@ -70,9 +70,9 @@ and include a screenshot in the pull request.
 
 ## Package attribution
 
-Use `Codemyriad <cassini@codemyriad.io>` for package maintainer fields and new
+Use `Codemyriad <zirmeto@codemyriad.io>` for package maintainer fields and new
 Debian and RPM changelog entries. Keep published changelog entries as history.
-Report Code of Conduct concerns to `cassini@codemyriad.io`.
+Report Code of Conduct concerns to `zirmeto@codemyriad.io`.
 
 ## Translations
 
@@ -80,16 +80,16 @@ Strings are marked with gettext. To add a language, add its code to
 `po/LINGUAS` and create `po/<code>.po` from the template:
 
 ```sh
-meson compile -C _build cassini-talk-pot
-msginit -i po/cassini-talk.pot -o po/<code>.po -l <code>
+meson compile -C _build zirmeto-pot
+msginit -i po/zirmeto.pot -o po/<code>.po -l <code>
 ```
 
 ## Releases
 
 1. Update the version in `meson.build`, and the same version in:
-   - a `<release>` in `data/io.codemyriad.CassiniTalk.metainfo.xml.in`
+   - a `<release>` in `data/io.codemyriad.Zirmeto.metainfo.xml.in`
    - an entry in `debian/changelog`
-   - `Version:` and a `%changelog` entry in `build-aux/rpm/cassini-talk.spec`
+   - `Version:` and a `%changelog` entry in `build-aux/rpm/zirmeto.spec`
    - `pkgver` in `build-aux/arch/PKGBUILD`
 
    The deb, RPM and Arch build scripts refuse to build when their version differs
@@ -97,10 +97,10 @@ msginit -i po/cassini-talk.pot -o po/<code>.po -l <code>
 2. Tag `vX.Y.Z` and push the tag. The release workflow rebuilds nothing: it
    requires a green `CI` run on `main` for the tagged commit and reuses that
    run's seven verified packages, the Ubuntu 26.04, Debian testing and
-   Ubuntu 24.04 LTS .debs (`cassini-talk_DEBVER~ubuntu26.04_amd64.deb`,
+   Ubuntu 24.04 LTS .debs (`zirmeto_DEBVER~ubuntu26.04_amd64.deb`,
    `~debian-testing`, `~ubuntu24.04`, where DEBVER is the top
    `debian/changelog` version, for example
-   `cassini-talk_0.4.0~ubuntu26.04_amd64.deb`), the Fedora and openSUSE
+   `zirmeto_0.4.0~ubuntu26.04_amd64.deb`), the Fedora and openSUSE
    x86_64 RPMs and the Arch package. It attaches them with their
    `SHA256SUMS` to a GitHub release.
    No Flatpak is published (D45.4): CI builds and smoke-tests it as a check,
@@ -108,7 +108,7 @@ msginit -i po/cassini-talk.pot -o po/<code>.po -l <code>
 
 ## Build from source
 
-Cassini is a GTK 4 and libadwaita application written in Python, with GStreamer
+Zirmeto is a GTK 4 and libadwaita application written in Python, with GStreamer
 for playback and recording.
 
 You need Meson 1.3+, Python 3.11+, PyGObject, GTK 4.14+, libadwaita 1.5+ and
@@ -132,7 +132,7 @@ make test
 meson setup _build --prefix="$PWD/_install" -Dprofile=development
 meson install -C _build
 meson test -C _build
-GSETTINGS_SCHEMA_DIR=_install/share/glib-2.0/schemas _install/bin/cassini-talk recording.opus
+GSETTINGS_SCHEMA_DIR=_install/share/glib-2.0/schemas _install/bin/zirmeto recording.opus
 ```
 
 To install system-wide, use a separate build directory, so that root does not
@@ -171,20 +171,20 @@ choose), then install it in a fresh container and smoke-test it there with
 
 | Command | Builds |
 |---|---|
-| `make deb` | `cassini-talk_DEBVER~ubuntu26.04_amd64.deb` (DEBVER from `debian/changelog`, such as `0.4.0`), in Ubuntu 26.04 (`build-aux/deb/build.sh debian:testing` for `~debian-testing`, `ubuntu:24.04` for `~ubuntu24.04`) |
+| `make deb` | `zirmeto_DEBVER~ubuntu26.04_amd64.deb` (DEBVER from `debian/changelog`, such as `0.4.0`), in Ubuntu 26.04 (`build-aux/deb/build.sh debian:testing` for `~debian-testing`, `ubuntu:24.04` for `~ubuntu24.04`) |
 | `make rpm` | `.x86_64.rpm` and `.src.rpm`, in Fedora |
 | `make rpm-opensuse` | `.x86_64.rpm` and `.src.rpm`, in openSUSE Tumbleweed |
 | `make arch` | `.pkg.tar.zst` (x86_64), in Arch Linux |
-| `make flatpak` | `cassini-talk.flatpak` (`make flatpak-devel` for the development app) |
+| `make flatpak` | `zirmeto.flatpak` (`make flatpak-devel` for the development app) |
 | `make packages` | all of them |
 
 #### Writing down offline, in every package
 
 Every package writes meetings down offline from its first launch, so each one
 bundles the pinned **Whistle** weights, the **Needle** engine (glibc x86_64)
-and wrapper, and **Silero VAD**, under `share/cassini-talk/whistle`, and
+and wrapper, and **Silero VAD**, under `share/zirmeto/whistle`, and
 the pinned **ONNX Runtime** wheel for its Python, unpacked under
-`<libdir>/cassini-talk/python`, with their licences (Apache-2.0, MIT) and
+`<libdir>/zirmeto/python`, with their licences (Apache-2.0, MIT) and
 `NOTICE.md`. `whistle/pins.json` pins every URL and sha256;
 `tests/test_packaging_pins.py` checks that the spec, the PKGBUILD and both
 Flatpak manifests use exactly those.
@@ -211,7 +211,7 @@ Flatpak manifests use exactly those.
   computer" with the reason.
 - **Never strip the bundle.** The app checks every file against
   `manifest.json` before it loads anything, so a stripped library would never
-  run: `dh_strip`/`dh_dwz -Xwhistle/ -Xcassini-talk/python/`, no RPM
+  run: `dh_strip`/`dh_dwz -Xwhistle/ -Xzirmeto/python/`, no RPM
   debuginfo or brp-strip (and no `libneedle.so` or ONNX Runtime provides),
   `options=(!strip !debug)`, Flatpak `no-debuginfo`. Each build verifies the
   installed bundle and ONNX Runtime again after those steps.
@@ -222,7 +222,7 @@ Flatpak manifests use exactly those.
   it pulls in sympy and, with default weak dependencies, about 1 GiB; the
   private wheel needs only NumPy. Because that wheel is built for one
   CPython ABI, each package depends on exactly its Python version:
-  `python3 (>= X.Y~), python3 (<< X.Y+1)` (a `cassini:Python` substvar from
+  `python3 (>= X.Y~), python3 (<< X.Y+1)` (a `zirmeto:Python` substvar from
   `debian/rules`), `python(abi) = %{python3_version}`, `python>=3.14
   python<3.15`. A new distribution Python needs a rebuild (and, for Arch,
   the PKGBUILD's wheel moved with its bound); a Python newer than cp314 needs
@@ -231,7 +231,7 @@ Flatpak manifests use exactly those.
   network permission, and telemetry is off.
 - **The offline smoke test.** After installing the package in a fresh
   container, each build script saves that container as a local image
-  (`cassini-pkgtest-installed:*`) and starts it with `--network none` and a
+  (`zirmeto-pkgtest-installed:*`) and starts it with `--network none` and a
   read-only root. There `build-aux/smoke-installed.py --whistle tests/whistle`
   checks the bundle's hashes and the private ONNX Runtime (and that the
   app's Python has no onnxruntime of its own), then writes both D11 goldens
@@ -247,10 +247,10 @@ The Flatpak is built on the host. It needs `flatpak` and either `flatpak-builder
 or the `org.flatpak.Builder` app. The script adds the Flathub remote to your
 user installation if needed; the first build downloads the GNOME 50 SDK, and
 later builds update it. You can also build it with GNOME Builder. CI runs build
-the development app (`cassini-talk-devel.flatpak`, ID
-`io.codemyriad.CassiniTalk.Devel`), which installs next to a release.
+the development app (`zirmeto-devel.flatpak`, ID
+`io.codemyriad.Zirmeto.Devel`), which installs next to a release.
 
-`make check-distros` builds and tests Cassini on Debian testing, Ubuntu 26.04,
+`make check-distros` builds and tests Zirmeto on Debian testing, Ubuntu 26.04,
 Fedora, openSUSE Tumbleweed, Arch Linux and Alpine edge, each in a fresh
 container, and prints a table of the results. Pass images to
 `build-aux/check-distros.sh` to try others.
@@ -258,7 +258,7 @@ container, and prints a table of the results. Pass images to
 ### Runtime and GStreamer checks
 
 If Python, PyGObject, GTK, libadwaita or GStreamer is missing or too old,
-Cassini says which one and exits, rather than crashing; run `cassini-talk`
+Zirmeto says which one and exits, rather than crashing; run `zirmeto`
 in a terminal to see the message. If a GStreamer plugin is missing, it starts
 anyway, warns on the terminal, and names the packages to install where the
 plugin is needed: Ogg and Opus for `.opus` files, WAV for browser recording
@@ -268,7 +268,7 @@ for **Record Meeting**.
 ### Browser companion and recording architecture
 
 For the separate development browser, run `build-aux/run-browser-test.sh` and
-`_install/bin/cassini-talk`. The helper loads the extension and registers both
+`_install/bin/zirmeto`. The helper loads the extension and registers both
 native hosts automatically. See [browser setup](browser-extension/README.md) for
 normal profiles, capture limits and the whole-tab fallback.
 
@@ -277,7 +277,7 @@ hosts for their own browser profile. Packages install the host programs but
 never register them system-wide. The browser companion does not work with the
 Flatpak yet: the browser's native messaging hosts run outside the sandbox and
 cannot reach the app, and the app cannot read the recordings they save under
-`~/Music/Cassini`.
+`~/Music/Zirmeto`.
 
 Native desktop recording uses PulseAudio or PipeWire's PulseAudio compatibility
 service and the default input/output devices (`@DEFAULT_SOURCE@` and
@@ -287,17 +287,17 @@ automatic suspend.
 
 The [Chromium extension](browser-extension/README.md) captures separate WebRTC
 sources or the meeting tab's rendered audio through a local native messaging
-bridge. Cassini opens its recording sessions (`session.json`) and plays their
+bridge. Zirmeto opens its recording sessions (`session.json`) and plays their
 individual PCM WAV tracks. The browser protocol and WAV/session format are
-shared with Cassini for Mac. See the
+shared with Zirmeto for Mac. See the
 [isolated recording tests](tests/recording/README.md) for validation.
 
 ## The format
 
-The reader in [`src/cassini_talk/portable.py`](src/cassini_talk/portable.py)
+The reader in [`src/zirmeto/portable.py`](src/zirmeto/portable.py)
 follows the [specification](https://format.gocassini.com/) and has no GTK
 dependency. It reports the specification's trust states (`ok`, `stale-audio`,
-`unverified`, `invalid-cassini-metadata`, …), and it verifies the
+`unverified`, `invalid-zirmeto-metadata`, …), and it verifies the
 `exact-opus-audio-v1` digest of the audio packets in a background thread.
 It passes the format's
 [conformance vectors](https://github.com/codemyriad/cassini-format/tree/main/spec/conformance),

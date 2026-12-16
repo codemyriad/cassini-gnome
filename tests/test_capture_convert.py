@@ -20,7 +20,7 @@ import gi  # noqa: E402
 gi.require_version("Gst", "1.0")
 from gi.repository import Gst  # noqa: E402
 
-from cassini_talk import native_recorder, native_tap  # noqa: E402
+from zirmeto import native_recorder, native_tap  # noqa: E402
 
 Gst.init(None)
 

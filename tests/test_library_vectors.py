@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.library import LibraryScanner
+from zirmeto.library import LibraryScanner
 
 ROOT = Path(__file__).resolve().parents[1]
 VECTORS = ROOT / "ux/library-vectors"
@@ -67,7 +67,7 @@ def test_shared_library_vector(case, shared_library):
             row["startMs"] = None
         rows.sort(key=lambda row: (row["title"].casefold(), row["title"], row["id"]))
         expected["groups"] = [dict(title="Date unknown", meetings=rows)]
-    if artifact_root := os.environ.get("CASSINI_UX_ARTIFACTS"):
+    if artifact_root := os.environ.get("ZIRMETO_UX_ARTIFACTS"):
         output = Path(artifact_root) / "library-cases"
         output.mkdir(parents=True, exist_ok=True)
         (output / (case["id"] + ".json")).write_text(json.dumps(actual, ensure_ascii=False, indent=2) + "\n")
@@ -80,7 +80,7 @@ def scan(root, activity=None):
 
 def outcome(root):
     """Shared test 8: the real Details lines, as GNOME's Details dialog shows them."""
-    from cassini_talk.capture_details import read_details
+    from zirmeto.capture_details import read_details
 
     (meeting,) = scan(root).meetings
     lines = [(line.id, line.text, line.warning, line.gap_lines) for line in read_details(meeting).audio]
@@ -90,8 +90,8 @@ def outcome(root):
 
 def expected_outcome(case):
     """Render the hand-written catalog ids and arguments with GNOME's own catalog and formats."""
-    from cassini_talk.strings import ENTRIES, text
-    from cassini_talk.ux_formats import details_duration
+    from zirmeto.strings import ENTRIES, text
+    from zirmeto.ux_formats import details_duration
 
     value = OUTCOMES["cases"][case]
     lines = []
@@ -106,7 +106,7 @@ def expected_outcome(case):
 
 
 def dump(name, value):
-    if artifact_root := os.environ.get("CASSINI_UX_ARTIFACTS"):
+    if artifact_root := os.environ.get("ZIRMETO_UX_ARTIFACTS"):
         output = Path(artifact_root) / "outcome-lines"
         output.mkdir(parents=True, exist_ok=True)
         lines, no_speech, words = value

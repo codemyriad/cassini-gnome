@@ -21,7 +21,7 @@ function relay() {
 test('relay handshake belongs to the current worker instance; stale and incompatible replies never make it ready',()=>{
   const f=relay(),port=f.ports[0],responses=[];
   port.onMessage.emit({type:'relayHello',protocol:1,instanceId:'new-instance'});
-  f.runtime.emit({type:'cassini-connect'},{},value=>responses.push(value));
+  f.runtime.emit({type:'zirmeto-connect'},{},value=>responses.push(value));
   f.page({type:'hookReady',protocol:1,revision:5,instanceId:'old-instance'});
   f.page({type:'hookReady',protocol:2,revision:3,instanceId:'new-instance'});
   assert.equal(responses.length,0);
@@ -34,13 +34,13 @@ test('a MAIN hook installed after the isolated relay receives the pending worker
   const f=relay();
   f.ports[0].onMessage.emit({type:'relayHello',protocol:1,instanceId:'current'});
   const before=f.controls.length;
-  for (const installed of f.handlers.get('cassini-hook-installed')) installed();
+  for (const installed of f.handlers.get('zirmeto-hook-installed')) installed();
   assert.ok(f.controls.slice(before).some(message=>message.type==='handshake' && message.instanceId==='current'));
 });
 test('a hook from before the screen-share exclusion or WebAudio lineage (revision 1 or 2) is reload-required at once, never ready',()=>{
   const f=relay(),port=f.ports[0],responses=[];
   port.onMessage.emit({type:'relayHello',protocol:1,instanceId:'current'});
-  f.runtime.emit({type:'cassini-connect'},{},value=>responses.push(value));
+  f.runtime.emit({type:'zirmeto-connect'},{},value=>responses.push(value));
   // A page opened under 0.2.26 keeps that hook after an update: it answers without a revision.
   f.page({type:'hookReady',protocol:1,instanceId:'current'});
   assert.deepEqual(responses.map(r=>[r.connected,r.needsReload]),[[false,true]]);
@@ -56,22 +56,22 @@ test('a hook from before the screen-share exclusion or WebAudio lineage (revisio
 test('an old hook times out explicitly and later probes receive reload-required without hanging',()=>{
   const f=relay(),port=f.ports[0],responses=[];
   port.onMessage.emit({type:'relayHello',protocol:1,instanceId:'current'});
-  f.runtime.emit({type:'cassini-connect'},{},value=>responses.push(value));
+  f.runtime.emit({type:'zirmeto-connect'},{},value=>responses.push(value));
   [...f.timers.values()].find(timer=>timer.ms===1500).fn();
   assert.equal(responses[0].needsReload,true);
   assert.equal(responses[0].connected,false);
-  f.runtime.emit({type:'cassini-connect'},{},value=>responses.push(value));
+  f.runtime.emit({type:'zirmeto-connect'},{},value=>responses.push(value));
   assert.equal(responses.length,2);
 });
 test('reinjection is idempotent, and an invalidated idle relay removes its listeners instead of swallowing the failure',()=>{
   const f=relay();f.inject();
   assert.equal(f.ports.length,1);
-  for (const name of ['pagehide','pageshow','cassini-hook-installed']) assert.equal(f.handlers.get(name).size,1);
+  for (const name of ['pagehide','pageshow','zirmeto-hook-installed']) assert.equal(f.handlers.get(name).size,1);
   f.invalidate();
   assert.doesNotThrow(()=>f.page({type:'discovery',sourceCount:1,callId:'call'}));
   assert.equal([...f.handlers.values()].reduce((n,set)=>n+set.size,0),0);
   assert.equal(f.ports[0].disconnected,true);
-  assert.equal(f.context.__cassiniRelay.valid(),false);
+  assert.equal(f.context.__zirmetoRelay.valid(),false);
 });
 test('invalidated recording relay drains both admitted and late requests before tearing down',()=>{
   const f=relay(),port=f.ports[0];port.onMessage.emit({type:'start',token:'old'});
@@ -109,7 +109,7 @@ test('only Start publishes capture URLs and oversized requests receive a source 
 
 test('a silent worker settles every connect waiter even before relayHello', () => {
   const f = relay(), replies = [];
-  const probe = () => f.runtime.emit({type:'cassini-connect'}, {}, reply => replies.push(reply.connected));
+  const probe = () => f.runtime.emit({type:'zirmeto-connect'}, {}, reply => replies.push(reply.connected));
   probe();
   probe();
   assert.deepEqual(replies, []);

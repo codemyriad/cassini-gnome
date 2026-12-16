@@ -28,12 +28,12 @@ cd "$(dirname "$0")/../.."
 [ "${1:-}" != tag ] || CONTAINER_ENGINE=${CONTAINER_ENGINE:-none}
 . build-aux/container.sh
 REPO=ghcr.io/codemyriad/cassini-gnome-ci
-EPOCH=${CASSINI_HARNESS_EPOCH:-$(date -u +%G-W%V)}
+EPOCH=${ZIRMETO_HARNESS_EPOCH:-$(date -u +%G-W%V)}
 
 inputs() {
   case $1 in
     deb) echo build-aux/deb/Dockerfile debian/control ;;
-    rpm) echo build-aux/rpm/cassini-talk.spec build-aux/ci/prepare_tumbleweed.sh ;;
+    rpm) echo build-aux/rpm/zirmeto.spec build-aux/ci/prepare_tumbleweed.sh ;;
     source) echo build-aux/install-deps.sh build-aux/ci/prepare_tumbleweed.sh ;;
     *) echo "unknown kind: $1" >&2; return 2 ;;
   esac
@@ -69,27 +69,27 @@ context() {  # KIND DIR: the Dockerfile and only the files it needs
       cp debian/control "$2/control"
       ;;
     rpm)
-      cp build-aux/rpm/cassini-talk.spec build-aux/ci/prepare_tumbleweed.sh build-aux/ci/retry.sh "$2/"
+      cp build-aux/rpm/zirmeto.spec build-aux/ci/prepare_tumbleweed.sh build-aux/ci/retry.sh "$2/"
       cat > "$2/Dockerfile" <<'DOCKERFILE'
 ARG BASE
 FROM ${BASE}
-COPY cassini-talk.spec prepare_tumbleweed.sh retry.sh /tmp/cassini-ci/
+COPY zirmeto.spec prepare_tumbleweed.sh retry.sh /tmp/zirmeto-ci/
 # The same installs as build-aux/rpm/build.sh's build container, which skips them when this marker exists.
-RUN set -eu; . /tmp/cassini-ci/retry.sh; spec=/tmp/cassini-ci/cassini-talk.spec; \
-    mkdir -p /etc/rpm; printf '%%_install_langs en:it:fr:es:pt_BR:pt_PT\n' > /etc/rpm/macros.zz-cassini-languages; \
+RUN set -eu; . /tmp/zirmeto-ci/retry.sh; spec=/tmp/zirmeto-ci/zirmeto.spec; \
+    mkdir -p /etc/rpm; printf '%%_install_langs en:it:fr:es:pt_BR:pt_PT\n' > /etc/rpm/macros.zz-zirmeto-languages; \
     if command -v dnf >/dev/null 2>&1; then \
       retry dnf -y install rpm-build tar xz "dnf-command(builddep)"; \
       retry dnf -y --setopt=install_weak_deps=False builddep "$spec"; \
       retry dnf -y install rpmlint || true; \
       dnf clean all; \
     elif command -v zypper >/dev/null 2>&1; then \
-      retry sh /tmp/cassini-ci/prepare_tumbleweed.sh; \
+      retry sh /tmp/zirmeto-ci/prepare_tumbleweed.sh; \
       retry zypper -n install rpm-build tar xz; \
       retry zypper -n install $(rpmspec -q --buildrequires "$spec" | tr -d ' '); \
       retry zypper -n install rpmlint || true; \
       zypper -n clean -a; \
     else echo "no dnf or zypper" >&2; exit 1; fi; \
-    rm -rf /tmp/cassini-ci; touch /etc/cassini-rpm-deps-installed
+    rm -rf /tmp/zirmeto-ci; touch /etc/zirmeto-rpm-deps-installed
 DOCKERFILE
       ;;
     source)
@@ -97,14 +97,14 @@ DOCKERFILE
       cat > "$2/Dockerfile" <<'DOCKERFILE'
 ARG BASE
 FROM ${BASE}
-COPY install-deps.sh prepare_tumbleweed.sh retry.sh /tmp/cassini-ci/
+COPY install-deps.sh prepare_tumbleweed.sh retry.sh /tmp/zirmeto-ci/
 # The same steps as build-aux/check-distros.sh: align a Tumbleweed container's snapshot first (a no-op
 # elsewhere), then install-deps.sh, which check-distros.sh skips when this marker exists.
-RUN set -eu; . /tmp/cassini-ci/retry.sh; \
-    retry sh /tmp/cassini-ci/prepare_tumbleweed.sh; \
-    if command -v dnf >/dev/null 2>&1; then retry sh /tmp/cassini-ci/install-deps.sh --all --yes --required-only; dnf clean all; \
-    else retry sh /tmp/cassini-ci/install-deps.sh --all --yes; fi; \
-    rm -rf /tmp/cassini-ci /var/lib/apt/lists/*; touch /etc/cassini-deps-installed
+RUN set -eu; . /tmp/zirmeto-ci/retry.sh; \
+    retry sh /tmp/zirmeto-ci/prepare_tumbleweed.sh; \
+    if command -v dnf >/dev/null 2>&1; then retry sh /tmp/zirmeto-ci/install-deps.sh --all --yes --required-only; dnf clean all; \
+    else retry sh /tmp/zirmeto-ci/install-deps.sh --all --yes; fi; \
+    rm -rf /tmp/zirmeto-ci /var/lib/apt/lists/*; touch /etc/zirmeto-deps-installed
 DOCKERFILE
       ;;
   esac

@@ -1,10 +1,17 @@
 # Library layout draft, v1 (W1-M1)
 
-HARMONY §§3–4 is authoritative. Both apps use literal `~/Music/Cassini`; tests inject another
-root. Scanning never creates, repairs or rewrites the Library. No recording save dialog.
+HARMONY §§3–4 is authoritative. GNOME, macOS and their browser native hosts MUST use the same Library for reads
+and writes. Use the shared saved location first, even if temporarily unavailable.
+Otherwise use an existing `~/Music/Cassini` (it wins when both exist), then
+an existing `~/Music/Zirmeto`, otherwise default to the latter on first write.
+Use literal paths. Report access errors without switching roots. When both exist,
+the app must show any unselected folder in Library settings and offer to open it.
+Never silently move, merge or delete recordings.
+
+Tests inject another root. Scanning never creates, repairs or rewrites the Library. No recording save dialog.
 
 ```
-Music/Cassini/
+Music/Zirmeto/
   Recording-<uuid>/
     session.json, track-*.wav      # capture-owned; names come from session.json
     meeting.json                  # app-owned, schema alongside this document
@@ -24,7 +31,7 @@ all use the same PCM16 header. The safe track-*.wav basenames in session.json ar
 UUID is the Library identity, matching `meeting.json.id` and (when readable) `session.json.id`.
 Only direct children with these prefixes and valid UUIDs are meetings. All file references are
 single basenames; reject traversal, absolute paths and escaping symlinks. Voiceprints are
-NEVER here: app-data `cassini/voices` on GNOME; Application Support/Cassini/voices on macOS.
+NEVER here: app-data `zirmeto/voices` on GNOME; Application Support/Zirmeto/voices on macOS.
 
 ## meeting.json
 
@@ -55,7 +62,7 @@ provenance in their derived model; do not invent automatic recognition or "named
 Optional app-owned `cassini.speaker-turns.v1` sidecar, atomically written alongside
 the transcript. D24 defines the pinned model, parameters and per-group turns. It
 allows reuse for unchanged audio groups so typed names retain their voice IDs.
-This cache is never exported; Cassini exports carry only the resulting words,
+This cache is never exported; Zirmeto exports carry only the resulting words,
 speakers and names. Unknown optional cache fields may be ignored.
 
 ## Field sources (HARMONY §3)
@@ -104,4 +111,4 @@ read-only/unsupported, never destructively rewritten. Capture files remain captu
 
 Each app may build its own rebuildable index/search cache in app data. Deleting that cache
 must not delete or rename a meeting or change metadata. No authoritative SQLite/index in
-Music/Cassini. A missing root is an empty Library; a failed scan is distinct from empty.
+the selected Library. Only a missing fresh default counts as empty. Report a missing saved root or failed scan.

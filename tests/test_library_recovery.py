@@ -19,13 +19,13 @@ from durable import Finished, durable
 from library_v2_support import simple_session
 from test_recorder import spin_until
 
-from cassini_talk import library_publication
-from cassini_talk.library import LibraryScanner
-from cassini_talk.library_location import capture_busy
-from cassini_talk.library_recovery import LibraryRecovery
-from cassini_talk.library_v2 import finalize
-from cassini_talk.meeting_store import read_metadata
-from cassini_talk.transcription import TranscriptionQueue, should_auto_write
+from zirmeto import library_publication
+from zirmeto.library import LibraryScanner
+from zirmeto.library_location import capture_busy
+from zirmeto.library_recovery import LibraryRecovery
+from zirmeto.library_v2 import finalize
+from zirmeto.meeting_store import read_metadata
+from zirmeto.transcription import TranscriptionQueue, should_auto_write
 
 
 class App:
@@ -48,7 +48,7 @@ class App:
 
 
 def test_startup_publishes_on_worker_with_a_live_saving_owner(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     sid, directory = simple_session(tmp_path, 0.1)
     entered, release = threading.Event(), threading.Event()
@@ -82,7 +82,7 @@ def test_startup_publishes_on_worker_with_a_live_saving_owner(tmp_path, monkeypa
 
 
 def test_closing_recovery_cancels_a_queued_encode_without_waiting_for_other_meeting(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     sid, directory = simple_session(tmp_path, 0.1)
     entered, release = threading.Event(), threading.Event()
@@ -113,13 +113,13 @@ def test_closing_recovery_cancels_a_queued_encode_without_waiting_for_other_meet
 
 
 def test_transcriber_saves_intent_without_starting_before_publication(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     sid, directory = simple_session(tmp_path, 0.1)
     complete = threading.Event()
 
     def no_engine(*_args, **_kwargs):
-        raise AssertionError("Recognition started before the Cassini file was published")
+        raise AssertionError("Recognition started before the Zirmeto file was published")
 
     queue = TranscriptionQueue(
         lambda _path: None, lambda _path: complete.set(), root=tmp_path, bundle=tmp_path, client_factory=no_engine
@@ -146,10 +146,10 @@ def test_a_shorter_failing_retry_of_a_published_meeting_keeps_the_longer_snapsho
     retry how many words to retain: the validated working sidecar does. Try again
     and quit-time intent resumed at the next start both go through that rule.
     """
-    from cassini_talk import portable
-    from cassini_talk.capture_guard import queue_saved_for_later
+    from zirmeto import portable
+    from zirmeto.capture_guard import queue_saved_for_later
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     sid, directory = simple_session(tmp_path, 0.1)
     finalize.finalize(tmp_path, sid)
@@ -210,7 +210,7 @@ def test_try_again_rewrites_a_damaged_snapshot(tmp_path, monkeypatch, published,
     """
     from test_library import capture
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     if published:
         sid, directory = simple_session(tmp_path, 0.1)
@@ -271,9 +271,9 @@ def test_publication_transition_enables_automatic_writing_once(tmp_path):
 def test_file_only_write_down_recreates_only_optional_working_cache(tmp_path, monkeypatch):
     import shutil
 
-    from cassini_talk import portable
+    from zirmeto import portable
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     sid, directory = simple_session(tmp_path, 0.1)
     result = finalize.finalize(tmp_path, sid)
@@ -358,7 +358,7 @@ def wait_recovery(condition, description):
 
 
 def test_publication_retry_recovers_retained_audio_without_an_app_restart(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     sid, directory = simple_session(tmp_path, 0.1)
     original = finalize.finalize
@@ -386,7 +386,7 @@ def test_publication_retry_recovers_retained_audio_without_an_app_restart(tmp_pa
 
 
 def test_retry_requested_during_a_sweep_is_not_lost_when_the_older_attempt_fails(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     _sid, directory = simple_session(tmp_path, 0.1)
     entered, release = threading.Event(), threading.Event()
@@ -432,7 +432,7 @@ def test_retry_requested_during_a_sweep_is_not_lost_when_the_older_attempt_fails
 def test_scans_do_not_restart_sweeps_for_unstopped_or_empty_sessions(tmp_path, state, ended, frames, eligible):
     from types import SimpleNamespace
 
-    from cassini_talk.library import LibrarySnapshot, Meeting
+    from zirmeto.library import LibrarySnapshot, Meeting
 
     directory = tmp_path / ".cassini/sessions/Recording-12345678-1234-1234-1234-123456789abc"
     meeting = Meeting(
@@ -458,9 +458,9 @@ def test_scans_do_not_restart_sweeps_for_unstopped_or_empty_sessions(tmp_path, s
 def test_retry_does_not_read_routing_or_resolve_paths_on_gtk(tmp_path, monkeypatch):
     from pathlib import Path
 
-    from cassini_talk import library_location
+    from zirmeto import library_location
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     _sid, directory = simple_session(tmp_path, 0.1)
     app = App()
@@ -486,11 +486,11 @@ def test_retry_does_not_read_routing_or_resolve_paths_on_gtk(tmp_path, monkeypat
 
 
 def test_retry_resolves_a_moved_dialog_path_on_the_worker(tmp_path, monkeypatch):
-    from cassini_talk import library_location
+    from zirmeto import library_location
 
     root = tmp_path / "new"
     root.mkdir()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     _sid, directory = simple_session(root, 0.1)
     original = finalize.finalize

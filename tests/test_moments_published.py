@@ -13,10 +13,10 @@ except ValueError:
 
 from library_v2_support import simple_session
 
-from cassini_talk import meeting_store, moments, portable
-from cassini_talk.library import LibraryScanner
-from cassini_talk.library_edits import commit_metadata, transaction
-from cassini_talk.library_v2 import finalize, xschema
+from zirmeto import meeting_store, moments, portable
+from zirmeto.library import LibraryScanner
+from zirmeto.library_edits import commit_metadata, transaction
+from zirmeto.library_v2 import finalize, xschema
 
 
 def file_x(root):
@@ -31,7 +31,7 @@ def audio_digest(path):
 
 
 def test_moments_marked_while_recording_are_published_with_the_file(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     sid, directory = simple_session(tmp_path, 0.1)
     moments.mark_meeting(directory, 50)
@@ -45,7 +45,7 @@ def test_moments_marked_while_recording_are_published_with_the_file(tmp_path, mo
 
 
 def test_marking_and_removing_on_a_published_meeting_rewrites_only_metadata(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     sid, directory = simple_session(tmp_path, 0.1)
     result = finalize.finalize(tmp_path, sid, zone="Europe/Rome")
@@ -63,7 +63,7 @@ def test_marking_and_removing_on_a_published_meeting_rewrites_only_metadata(tmp_
 
 
 def test_a_pre_d116_passthrough_copy_moves_into_meeting_with_ids_on_the_next_edit(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     sid, directory = simple_session(tmp_path, 0.1)
     finalize.finalize(tmp_path, sid, zone="Europe/Rome")

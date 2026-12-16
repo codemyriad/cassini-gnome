@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""S-12 §7.1 conformance: every case and every crash point of the vendored cassini-ux
+"""S-12 §7.1 conformance: every case and every crash point of the vendored zirmeto-ux
 `trash-vectors.json`, replayed against library_v2.trash on a real filesystem.
 
 The vectors' meeting files hold the reference model's text identities (`opus id=<folder>`,
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.library_v2 import journal, trash
+from zirmeto.library_v2 import journal, trash
 
 ROOT = Path(__file__).resolve().parents[1]
 VECTORS = json.loads((ROOT / "tests/ux/library-v2/trash-vectors.json").read_text(encoding="utf-8"))

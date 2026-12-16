@@ -11,7 +11,7 @@ import sys
 import threading
 from pathlib import Path
 
-if os.environ.get("CASSINI_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Private test display required")
 parser = argparse.ArgumentParser()
 parser.add_argument("--build", required=True)
@@ -20,7 +20,7 @@ args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 schemas = Path(os.environ["XDG_RUNTIME_DIR"]) / "companion-schemas"
 schemas.mkdir(exist_ok=True)
-shutil.copyfile(root / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml")
+shutil.copyfile(root / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
 subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
 os.environ["GSETTINGS_SCHEMA_DIR"] = str(schemas)
 import gi  # noqa: E402
@@ -31,12 +31,12 @@ gi.require_version("Gst", "1.0")
 from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
 sys.path.insert(0, str(root / "src"))
-Gio.resources_register(Gio.Resource.load(str(Path(args.build) / "src/cassini-talk.gresource")))
-from cassini_talk import companion_bundle  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(args.build) / "src/zirmeto.gresource")))
+from zirmeto import companion_bundle  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
 
 companion_bundle.bundle_directory = lambda: Path(args.bundle)
-app = CassiniApplication("com.gocassini.CompanionInstallTest", "test", "development")
+app = ZirmetoApplication("com.gozirmeto.CompanionInstallTest", "test", "development")
 
 
 def dispatch(packet):
@@ -62,7 +62,7 @@ def dispatch(packet):
             app.on_preferences()
             settings = app.settings_dialog
             settings.set_visible_page_name("browserCompanion")
-            assert settings.browser_add.get_label() == "Add from Cassini" and settings.browser_add.get_sensitive()
+            assert settings.browser_add.get_label() == "Add from Zirmeto" and settings.browser_add.get_sensitive()
             settings.browser_add.emit("clicked")
         setup = getattr(app, "companion_setup", None)
         guide = getattr(setup, "local_dialog", None)

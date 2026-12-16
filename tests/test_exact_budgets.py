@@ -70,7 +70,7 @@ def test_cpu_budget_fails_above_safe_regression_ceiling_and_supports_per_runner_
     budgets = load_budgets()
 
     # Outside the nightly/full-ci perf gate, ceiling overruns emit structured diagnostics without failing PRs.
-    monkeypatch.delenv("CASSINI_PERF_GATE", raising=False)
+    monkeypatch.delenv("ZIRMETO_PERF_GATE", raising=False)
     ungated = budgets.check_cpu_budget(
         "4h-diarized",
         "openWorstFrameCpuMs",
@@ -82,7 +82,7 @@ def test_cpu_budget_fails_above_safe_regression_ceiling_and_supports_per_runner_
     assert ungated["measuredMs"] == 96.0 and ungated["overTarget"] is True
     assert "CPU_BUDGET" in ungated_out and "::notice::4h-diarized openWorstFrameCpuMs CPU 96.000 ms" in ungated_out
 
-    monkeypatch.setenv("CASSINI_PERF_GATE", "1")
+    monkeypatch.setenv("ZIRMETO_PERF_GATE", "1")
     with pytest.raises(AssertionError, match=">= safe ceiling 96.000 ms"):
         budgets.check_cpu_budget(
             "4h-diarized",

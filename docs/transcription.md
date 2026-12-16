@@ -1,6 +1,6 @@
 # Bundled meeting transcription (UX13)
 
-Cassini queues a native or browser meeting after its capture has stopped. One
+Zirmeto queues a native or browser meeting after its capture has stopped. One
 FIFO and one persistent child serve the app. Existing queued/running work resumes
 when the Library is reopened. Historical recordings with no transcript wait for
 **Write it down**. Received audio also requires that action; it appears in the
@@ -14,7 +14,7 @@ The usable count is the minimum of `os.cpu_count()`, its affinity mask and
 visible cgroup-v2 CPU quotas (including ancestors, rounded down to whole CPUs).
 Unavailable limits are ignored; if no count is available, use one before the
 minimum. This preserves explicit Python CPU-count overrides as an upper bound.
-Whistle retains the `CASSINI_WHISTLE_THREADS` override. Silero stays at one
+Whistle retains the `ZIRMETO_WHISTLE_THREADS` override. Silero stays at one
 intra-op and one inter-op thread; Nemotron and CAM++ stay at two.
 
 The same default applies to a queued recording even if another capture starts
@@ -29,12 +29,12 @@ to recognition, while a new recording can start without a scheduling-policy race
 If the sandbox denies the priority adjustment, recognition still runs.
 
 The child plans and recognises each track separately. It uses the shared
-`cassini-fir-48k-16k-v1` coefficients, float64 ascending-tap accumulation and final
+`zirmeto-fir-48k-16k-v1` coefficients, float64 ascending-tap accumulation and final
 float32 rounding. Stereo averages to mono first. 16 kHz passes through; other
 rates are rejected for now. Seekable one-second blocks retain FIR context, and
 recognition holds at most one bounded segment in memory.
 
-SpeechGate follows cassini-live's 512-sample Silero frames, 64-sample recurrent
+SpeechGate follows zirmeto-live's 512-sample Silero frames, 64-sample recurrent
 context, 2-of-3 start vote, 0.5/0.35 hysteresis, 320 ms preroll, quiet termination
 and 15-second cap with pause preference. State resets per track. Whistle uses
 language=None and word_timestamps=true. Word positions include the segment and
@@ -74,7 +74,7 @@ package") describes how each format does it. In short: `build-aux/whistle-cache.
 downloads the pinned artifacts once (sha256-checked, with retries); Meson
 with `-Dwhistle=enabled` runs `whistle/fetch.py --offline` (no download,
 fails closed), `whistle/verify.py`, and installs the bundle under
-`share/cassini-talk/whistle`, never stripped. Main Meson always installs the
+`share/zirmeto/whistle`, never stripped. Main Meson always installs the
 app's queue, worker and pipeline Python modules. `-Dwhistle` defaults to
 disabled, for source builds, Alpine and other architectures.
 
@@ -89,7 +89,7 @@ Runtime dependencies now include **NumPy and ONNX Runtime CPU** for the app's
 Python, alongside PyGObject/GStreamer for child-process Opus decoding. NumPy is
 the distribution's own (the Flatpak installs the pinned cp313 NumPy 2.5.4
 wheel). ONNX Runtime is not: every package carries the pinned upstream PyPI
-wheel of ORT 1.31.0 (cassini-live's version) for its Python's ABI
+wheel of ORT 1.31.0 (zirmeto-live's version) for its Python's ABI
 (`whistle/pins.json` pins cp311 to cp314, with their sha256), because the
 distributions' packages cost far more than the engine they serve. Fedora 44's
 python3-onnxruntime requires sympy, whose weak dependencies (matplotlib,
@@ -111,10 +111,10 @@ the same pre-filled cache, unpacks it without `transformers/`,
 adapter, which import sympy, onnx and packaging) and the separate C API
 library (the extension module links the runtime statically), about 31 MB, and
 `whistle/verify.py --onnxruntime` checks every file against the wheel's
-RECORD. It is installed in `<libdir>/cassini-talk/python` (for example
-/usr/lib/x86_64-linux-gnu/cassini-talk/python on Debian, /usr/lib64/... on
+RECORD. It is installed in `<libdir>/zirmeto/python` (for example
+/usr/lib/x86_64-linux-gnu/zirmeto/python on Debian, /usr/lib64/... on
 Fedora and openSUSE, /usr/lib/... on Arch, /app/lib/... in the Flatpak), never
-stripped, and Meson writes that path to `cassini_talk/paths.json`. Only the
+stripped, and Meson writes that path to `zirmeto/paths.json`. Only the
 recognition child puts it first on `sys.path`, after checking it against
 RECORD again; the GTK process never does. Without a private copy for the
 running Python's ABI (a source run, a build with `-Dwhistle=disabled`), the
@@ -135,7 +135,7 @@ disables telemetry before import. The engine remains confined to the child;
 GTK imports neither Needle nor ORT. The spike's glibc x86_64 engine limitation
 remains until another pinned platform engine is independently validated.
 
-Developers/tests can explicitly point CASSINI_WHISTLE_BUNDLE at a bundle
+Developers/tests can explicitly point ZIRMETO_WHISTLE_BUNDLE at a bundle
 directory. Without a usable bundle (not installed, not Linux glibc x86_64) or
 without NumPy or an ORT (private or the Python's own), the app hides **Write
 it down** and **Try again**, does not queue recordings, and logs "Writing down
@@ -173,7 +173,7 @@ metadata edits during recognition, failed/newer/unsafe metadata, vote/cap/FIR ed
 conditions and broker-lag prevention. Recording integration continues to validate
 actual private Pulse sources and source-separation thresholds.
 
-## Closing Cassini
+## Closing Zirmeto
 
 Closing the last window or quitting cancels inference without changing a running
 job into a failed job. Cancellation signals the child immediately; its IO thread
@@ -239,7 +239,7 @@ exact geometry, which Mac must match:
   rotated entry's files are framed each from their own first sample, and their
   counts are summed.
 
-This is not gocassini's envelope geometry (frameStats sees a 16 kHz mono
+This is not the Go recorder's envelope geometry (frameStats sees a 16 kHz mono
 downmix in overlapping 32 ms windows at a 16 ms hop); only the "any sample != 0"
 test is shared.
 

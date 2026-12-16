@@ -8,12 +8,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk import portable
-from cassini_talk.export_model import markdown, model_projection
-from cassini_talk.library import LibraryScanner
-from cassini_talk.library_v2 import xschema
-from cassini_talk.meeting_store import atomic_json, read_metadata, update_metadata
-from cassini_talk.meeting_text import (
+from zirmeto import portable
+from zirmeto.export_model import markdown, model_projection
+from zirmeto.library import LibraryScanner
+from zirmeto.library_v2 import xschema
+from zirmeto.meeting_store import atomic_json, read_metadata, update_metadata
+from zirmeto.meeting_text import (
     background_runs,
     find_transcript_matches,
     match_owner,
@@ -21,10 +21,10 @@ from cassini_talk.meeting_text import (
     reading_markup_signature,
     reading_turns,
 )
-from cassini_talk.portable_writer import descriptors
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.search_index import SearchIndex
-from cassini_talk.speaker_edits import current_meeting, restore_speakers, save_speakers, save_summary
+from zirmeto.portable_writer import descriptors
+from zirmeto.recording_session import RecordingSession
+from zirmeto.search_index import SearchIndex
+from zirmeto.speaker_edits import current_meeting, restore_speakers, save_speakers, save_summary
 
 ROOT = Path(__file__).resolve().parents[1]
 VECTOR = ROOT / "ux/library-vectors/round-trip/background-voice"
@@ -36,7 +36,7 @@ SPOKEN = (("a", "alpha"), ("c", "charlie"), ("d", "delta"), ("b", "bravo"), ("c"
 @pytest.fixture
 def meeting(tmp_path, monkeypatch):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     session = RecordingSession(root, source="gnome")
     session.add_track("system", None, "system", 16000, 1)
@@ -170,7 +170,7 @@ def test_opus_share_keeps_every_speaker_and_word(meeting):
 
 
 def test_shared_round_trip_vector_rebuilds_the_field():
-    """cassini-ux D112 (D-1171) background-voice vector: meeting.json -> .opus -> meeting.json."""
+    """zirmeto-ux D112 (D-1171) background-voice vector: meeting.json -> .opus -> meeting.json."""
     expected = json.loads(VECTOR.with_suffix(".expected.json").read_text())
     embedded = portable.read_meeting(str(VECTOR.with_suffix(".opus")))
     ours = embedded.manifest["x"][xschema.DOMAIN]
@@ -203,9 +203,9 @@ def test_save_summary_is_one_toast_for_everything_that_changed(changes, expected
 
 
 def test_auto_naming_never_names_or_enrols_a_background_voice():
-    from cassini_talk.transcription import may_recognise
+    from zirmeto.transcription import may_recognise
 
-    source = (ROOT / "src/cassini_talk/transcription.py").read_text()
+    source = (ROOT / "src/zirmeto/transcription.py").read_text()
     # apply_names (naming) and auto_eligible (enrolment) share one rule.
     assert "if may_recognise(identifier, previous)" in source
     assert 'if not may_recognise(s["id"], s)' in source
@@ -214,7 +214,7 @@ def test_auto_naming_never_names_or_enrols_a_background_voice():
 
 
 def test_meeting_reader_defaults_older_speakers_to_not_background():
-    from cassini_talk.library import _speakers
+    from zirmeto.library import _speakers
 
     words = [SimpleNamespace(speaker="a", start_ms=0, end_ms=10, text="x", low_confidence=False)]
     values = [dict(id="a", name="A", provenance="user", colourIndex=0)]

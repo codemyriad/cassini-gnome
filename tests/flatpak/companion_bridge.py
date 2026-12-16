@@ -27,7 +27,7 @@ from pathlib import Path
 
 
 def worker(application, private, report):
-    assert str(private).startswith("/tmp/cassini-flatpak-bridge-")
+    assert str(private).startswith("/tmp/zirmeto-flatpak-bridge-")
     assert Path(os.environ["HOME"]) == private / "home" and not os.environ.get("WAYLAND_DISPLAY")
     base = [
         "flatpak",
@@ -45,7 +45,7 @@ def worker(application, private, report):
         "-I",
         "-c",
     ]
-    prefix = "import sys;sys.path.insert(0,'/app/share/cassini-talk');"
+    prefix = "import sys;sys.path.insert(0,'/app/share/zirmeto');"
 
     def until(check, description="installed bridge state"):
         from gi.repository import GLib
@@ -105,19 +105,19 @@ def worker(application, private, report):
     # D39 copies the installed reviewed extension into the host data directory,
     # without any filesystem grant for that directory in the sandbox.
     prepared = inside(
-        "import hashlib,json,os;from cassini_talk.companion_bundle import prepare,bundle_directory,_run;"
+        "import hashlib,json,os;from zirmeto.companion_bundle import prepare,bundle_directory,_run;"
         "p=prepare();raw=_run('inspect',p);"
         "assert raw==(bundle_directory()/'manifest.json').read_bytes();"
         "assert not (p/'manifest.json').exists();"
         "print(json.dumps(dict(folder=str(p),sha256=hashlib.sha256(raw).hexdigest(),"
         "sandboxData=os.environ['XDG_DATA_HOME'],sandboxCannotReadHostPath=True)))"
     )
-    assert Path(prepared["folder"]) == private / "data/cassini/browser-companion"
+    assert Path(prepared["folder"]) == private / "data/zirmeto/browser-companion"
     assert not Path(prepared["folder"]).is_relative_to(prepared["sandboxData"])
     manifest = Path(prepared["folder"]) / "manifest.json"
     original_version = json.loads(manifest.read_text())["version"]
     first = manifest.stat()
-    again = inside("import json;from cassini_talk.companion_bundle import prepare;print(json.dumps(str(prepare())))")
+    again = inside("import json;from zirmeto.companion_bundle import prepare;print(json.dumps(str(prepare())))")
     assert again == prepared["folder"]
     assert (manifest.stat().st_ino, manifest.stat().st_mtime_ns) == (first.st_ino, first.st_mtime_ns)
     prepared.update(inode=first.st_ino, mtime=first.st_mtime_ns)
@@ -126,7 +126,7 @@ def worker(application, private, report):
     # host filesystem. No sandbox filesystem grant is needed for publication.
     prepared["upgradedVersion"] = inside(
         "import json,shutil,tempfile;from pathlib import Path;"
-        "from cassini_talk.companion_bundle import prepare,bundle_directory,_run;"
+        "from zirmeto.companion_bundle import prepare,bundle_directory,_run;"
         "temporary=tempfile.TemporaryDirectory();p=Path(temporary.name)/'extension';"
         "shutil.copytree(bundle_directory(),p);m=json.loads((p/'manifest.json').read_text());"
         "v=m['version'].split('.');v[-1]=str(int(v[-1])+1);m['version']='.'.join(v);(p/'manifest.json').write_text(json.dumps(m));"
@@ -147,7 +147,7 @@ def worker(application, private, report):
     failing.write_text("#!/bin/sh\nexit 42\n")
     failing.chmod(0o700)
     failure = inside(
-        "import json;from pathlib import Path;from cassini_talk import companion;\n"
+        "import json;from pathlib import Path;from zirmeto import companion;\n"
         f"browser=companion.Browser('Chrome',{str(failing)!r},Path({str(private / 'config')!r}))\n"
         "try:\n companion.check_browser_launch(companion.open_new_tab(browser))\n"
         "except OSError as error:\n print(json.dumps(str(error)))\n"
@@ -158,7 +158,7 @@ def worker(application, private, report):
     # Session-helper inherits this host PATH, not the sandbox's /app/bin PATH.
     # Activation happens only after these private executables are in place.
     info = inside(
-        "import json,os;from cassini_talk import companion,flatpak_bridge;"
+        "import json,os;from zirmeto import companion,flatpak_bridge;"
         "flatpak_bridge.deployment();flatpak_bridge.host_info();"
         "assert companion.available();browsers=companion.installed_browsers();"
         "written=companion.register();child=companion.open_add(browsers[0]);assert child.wait(5)==0;"
@@ -173,9 +173,9 @@ def worker(application, private, report):
     )
     (private / "home/release-browser").touch()
     assert not inside(
-        "import json;from cassini_talk import companion;print(json.dumps(companion.available()))", deny=True
+        "import json;from zirmeto import companion;print(json.dumps(companion.available()))", deny=True
     ), "An effective permission override must retain the unusable-bridge gate"
-    assert len(info["paths"]) == 8
+    assert len(info["paths"]) == 16
     hosts = {}
     for name in info["paths"]:
         path = Path(name)
@@ -184,13 +184,13 @@ def worker(application, private, report):
         assert manifest["allowed_origins"] == ["chrome-extension://pcafdaahfhjiolfpfnlhmljfgoabbaij/"]
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
         executable = Path(manifest["path"])
-        assert executable.is_relative_to(private / "data/cassini/native-hosts" / application)
+        assert executable.is_relative_to(private / "data/zirmeto/native-hosts" / application)
         assert stat.S_IMODE(executable.stat().st_mode) == 0o700
         hosts[manifest["name"]] = str(executable)
 
     def status():
         return inside(
-            "import json;from cassini_talk.browser_service import request,ensure_service;"
+            "import json;from zirmeto.browser_service import request,ensure_service;"
             "print(json.dumps(request(path=ensure_service())))"
         )
 
@@ -229,7 +229,7 @@ def worker(application, private, report):
         # The app starts the browser service; a native host only connects to a
         # running one and exits quietly otherwise (D-1440).
         status()
-        control = launch("io.codemyriad.cassini.control")
+        control = launch("io.codemyriad.zirmeto.control")
         hello = dict(type="hello", version=1, capabilities=["independent-sessions-v1", "calls-v2"])
         send(control, hello)
         assert receive(control) == dict(type="configure", capabilities=["calls-v2"])
@@ -256,7 +256,7 @@ def worker(application, private, report):
             with ThreadPoolExecutor(1) as pool:
                 asking = pool.submit(
                     inside,
-                    "import json;from cassini_talk.browser_service import request,ensure_service;"
+                    "import json;from zirmeto.browser_service import request,ensure_service;"
                     + "print(json.dumps(request('start-all',path=ensure_service(),microphone=False,only="
                     + repr(only)
                     + ")))",
@@ -266,7 +266,7 @@ def worker(application, private, report):
                 assert command["callGeneration"] == row["callId"]
                 # As the companion does: open the native audio link for this
                 # request, and only then answer the command.
-                audio = launch("io.codemyriad.cassini")
+                audio = launch("io.codemyriad.zirmeto")
                 send(
                     audio,
                     dict(
@@ -289,7 +289,7 @@ def worker(application, private, report):
                 result = asking.result(20)
                 assert result["attempted"] == 1 and not result["failures"]
             directory = Path(reply["path"])
-            assert directory.parent == private / "Musica/Cassini/.cassini/sessions"
+            assert directory.parent == private / "home/Music/Zirmeto/.cassini/sessions"
             directories.append(directory)
             send(
                 audio,
@@ -337,20 +337,20 @@ def worker(application, private, report):
             identifier = directory.name.removeprefix("Recording-")
             published = until(
                 lambda identifier=identifier: inside(
-                    "import json;from cassini_talk.library_v2 import journal,publish;"
-                    "from cassini_talk.library_location import primary;"
+                    "import json;from zirmeto.library_v2 import journal,publish;"
+                    "from zirmeto.library_location import primary;"
                     "root=primary();found=publish.find_file(journal.Layout(root),'Recording'," + repr(identifier) + ");"
                     "print(json.dumps(str(root/found) if found else None))"
                 ),
-                "each stopped browser recording publishes its Cassini file",
+                "each stopped browser recording publishes its Zirmeto file",
             )
-            assert Path(published).parent == private / "Musica/Cassini"
+            assert Path(published).parent == private / "home/Music/Zirmeto"
             assert Path(published).is_file(), "Published audio is not on the host's persistent Library"
             published_files.append(published)
 
         assert inside(
             "import json;from gi.repository import Gio,GLib;"
-            "from cassini_talk.browser_service import service_path;"
+            "from zirmeto.browser_service import service_path;"
             "path=service_path();loop=GLib.MainLoop();"
             "monitor=Gio.File.new_for_path(str(path)).monitor_file(Gio.FileMonitorFlags.NONE,None);"
             "monitor.connect('changed',lambda *_: loop.quit() if not path.exists() else None);"
@@ -395,7 +395,7 @@ def worker(application, private, report):
                     process.wait(5)
         # Removing only this private broker's directory releases its serve loop.
         inside(
-            "import shutil,json;from cassini_talk.browser_service import service_path;"
+            "import shutil,json;from zirmeto.browser_service import service_path;"
             "shutil.rmtree(service_path().parent,ignore_errors=True);print(json.dumps(True))"
         )
         for log in logs:
@@ -415,7 +415,7 @@ def main():
         ["flatpak", "info", "--user", "--show-permissions", args.application], text=True
     )
     assert "org.freedesktop.Flatpak=talk" in permissions, "Installed manifest lacks the bridge permission"
-    assert "filesystems=xdg-music/Cassini:create;" in permissions
+    assert "~/Music/Zirmeto:create;" in permissions and "~/Music/Cassini;" in permissions
     assert "filesystems=home" not in permissions and ";home" not in permissions
     location = subprocess.check_output(
         ["flatpak", "info", "--user", "--show-location", args.application], text=True
@@ -424,7 +424,7 @@ def main():
     assert repository != location
     args.output = args.output.resolve()
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="cassini-flatpak-bridge-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="zirmeto-flatpak-bridge-") as temporary:
         private = Path(temporary)
         for name in ("home", "config", "data", "cache", "runtime", "Musica"):
             (private / name).mkdir(mode=0o700)
@@ -461,7 +461,7 @@ def main():
             PATH=str(private / "bin") + ":" + os.environ["PATH"],
             PULSE_SERVER="unix:" + str(private / "no-audio.sock"),
         )
-        for key in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "CASSINI_LIBRARY_DIR"):
+        for key in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "ZIRMETO_LIBRARY_DIR"):
             env.pop(key, None)
         subprocess.run(
             [

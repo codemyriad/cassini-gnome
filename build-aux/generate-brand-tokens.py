@@ -185,7 +185,7 @@ def _pre_w1_fallback_lines(text: str) -> set[int]:
 
 
 def _has_unapplied_w1_roles(root: Path) -> bool:
-    tokens_py = root / "src/cassini_talk/tokens.py"
+    tokens_py = root / "src/zirmeto/tokens.py"
     if not tokens_py.is_file():
         return False
     src_dir = str(root / "src")
@@ -194,9 +194,9 @@ def _has_unapplied_w1_roles(root: Path) -> bool:
         sys.path.insert(0, src_dir)
         added = True
     try:
-        namespace: dict[str, object] = {"__package__": "cassini_talk"}
+        namespace: dict[str, object] = {"__package__": "zirmeto"}
         brand_ns: dict[str, object] = {}
-        exec((root / "src/cassini_talk/_brand_tokens.py").read_text(encoding="utf-8"), brand_ns)
+        exec((root / "src/zirmeto/_brand_tokens.py").read_text(encoding="utf-8"), brand_ns)
         code = tokens_py.read_text(encoding="utf-8").replace(
             "from ._brand_tokens import DERIVED_TOKENS, TOKENS, UPSTREAM_COMMIT",
             "",
@@ -225,11 +225,11 @@ def scan_source_literals(root: Path = ROOT, *, allow_pre_w1: bool | None = None)
     src_root = root / "src"
     generated = {
         src_root / "tokens.css",
-        src_root / "cassini_talk/_brand_tokens.py",
+        src_root / "zirmeto/_brand_tokens.py",
     }
     pre_w1_files = {
         src_root / "style.css",
-        src_root / "cassini_talk/tokens.py",
+        src_root / "zirmeto/tokens.py",
     }
     if allow_pre_w1 is None:
         allow_pre_w1 = _has_unapplied_w1_roles(root)
@@ -279,14 +279,14 @@ def check_all(root: Path = ROOT) -> None:
     expected_py = render_brand_tokens_py(commit, tokens, derived)
 
     css_path = root / "src/tokens.css"
-    py_path = root / "src/cassini_talk/_brand_tokens.py"
+    py_path = root / "src/zirmeto/_brand_tokens.py"
     if not css_path.is_file() or css_path.read_text(encoding="utf-8") != expected_css:
         raise ValueError(
             "src/tokens.css differs from ux/brand/tokens.json; run python3 build-aux/generate-brand-tokens.py"
         )
     if not py_path.is_file() or py_path.read_text(encoding="utf-8") != expected_py:
         raise ValueError(
-            "src/cassini_talk/_brand_tokens.py differs from ux/brand/tokens.json; run python3 build-aux/generate-brand-tokens.py"
+            "src/zirmeto/_brand_tokens.py differs from ux/brand/tokens.json; run python3 build-aux/generate-brand-tokens.py"
         )
 
     violations = scan_source_literals(root)
@@ -297,7 +297,7 @@ def check_all(root: Path = ROOT) -> None:
 def write_all(root: Path = ROOT) -> None:
     commit, tokens, derived = load_and_validate_vendored(root)
     (root / "src/tokens.css").write_text(render_tokens_css(commit, tokens, derived), encoding="utf-8")
-    (root / "src/cassini_talk/_brand_tokens.py").write_text(
+    (root / "src/zirmeto/_brand_tokens.py").write_text(
         render_brand_tokens_py(commit, tokens, derived), encoding="utf-8"
     )
     check_all(root)
@@ -314,7 +314,7 @@ def main() -> int:
             print("Verified vendored brand/tokens.json, generated token files, and src/ literal scan.")
         else:
             write_all(args.root)
-            print("Generated src/tokens.css and src/cassini_talk/_brand_tokens.py.")
+            print("Generated src/tokens.css and src/zirmeto/_brand_tokens.py.")
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

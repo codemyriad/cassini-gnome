@@ -14,12 +14,12 @@ import pytest
 from test_library import write_metadata
 from test_turn_breaks import grouped, rejoined, stored_track, words_of
 
-from cassini_talk.library import LibraryScanner, turn_gaps
-from cassini_talk.library_v2.mixdown import session_spans
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.search_index import search_turns
-from cassini_talk.source_ownership import gap_ranges
-from cassini_talk.transcription import REFERENCE, prepare_tracks
+from zirmeto.library import LibraryScanner, turn_gaps
+from zirmeto.library_v2.mixdown import session_spans
+from zirmeto.recording_session import RecordingSession
+from zirmeto.search_index import search_turns
+from zirmeto.source_ownership import gap_ranges
+from zirmeto.transcription import REFERENCE, prepare_tracks
 
 # Source s: a sounds over [0, 1000); b overlaps it with a 300 ms gap at [300, 600).
 A = ("a", "s", [(0, 16000)])

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 import gi  # noqa: E402
@@ -17,10 +17,10 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 from painted import painted_node  # noqa: E402
 
-from cassini_talk.browser_connection import BrowserConnection  # noqa: E402
-from cassini_talk.companion import Browser  # noqa: E402
-from cassini_talk.companion_setup import CompanionSetup  # noqa: E402
-from cassini_talk.strings import text  # noqa: E402
+from zirmeto.browser_connection import BrowserConnection  # noqa: E402
+from zirmeto.companion import Browser  # noqa: E402
+from zirmeto.companion_setup import CompanionSetup  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
 
 
 def until(check):
@@ -61,7 +61,7 @@ def peer(identifier="profile-1", check=True, version="0.2.20", value=None, caps=
     )
 
 
-app = Adw.Application(application_id="com.gocassini.HealthTest")
+app = Adw.Application(application_id="com.gozirmeto.HealthTest")
 app.register(None)
 window = Adw.ApplicationWindow(application=app, default_width=1000, default_height=900)
 window.present()
@@ -125,7 +125,7 @@ for scheme, suffix in [(Adw.ColorScheme.FORCE_LIGHT, "light"), (Adw.ColorScheme.
     node = painted_node(window)
     texture = window.get_renderer().render_texture(node, node.get_bounds())
     assert texture.save_to_png(
-        str(Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_name("companion-health-" + suffix + ".png"))
+        str(Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_name("companion-health-" + suffix + ".png"))
     )
 observe([], False)
 assert not dialog.done.get_sensitive() and not dialog.health_rows and not dialog.health_scroller.get_visible()

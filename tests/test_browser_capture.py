@@ -8,7 +8,7 @@ from pathlib import Path
 
 from browser_fixture import Tap, asked_audio, local, remote, wait_for
 
-from cassini_talk.browser_service import request
+from zirmeto.browser_service import request
 
 
 def recording_ids(service):

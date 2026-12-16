@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Deterministic teardown barrier for in-process GTK recording tests.
 
-Scripts that drive CassiniApplication via register()/activate() without app.run()
+Scripts that drive ZirmetoApplication via register()/activate() without app.run()
 do not enter do_shutdown(), and production begin_exit()/close() calls use
 shutdown(wait=False) so GTK never blocks on worker threads. Before deleting a
 test Library directory, tests must join every worker within a bounded deadline
@@ -145,9 +145,9 @@ def _join_future(label, future, deadline, clock, outstanding):
 
 def _publication_encoder():
     try:
-        from cassini_talk import library_publication
+        from zirmeto import library_publication
     except ImportError:
-        library_publication = sys.modules.get("cassini_talk.library_publication")
+        library_publication = sys.modules.get("zirmeto.library_publication")
     return getattr(library_publication, "_ENCODER", None) if library_publication is not None else None
 
 
@@ -213,7 +213,7 @@ def drain_recording_app(app, *, timeout=25, clock=time.monotonic):
 
         if windows:
             try:
-                from cassini_talk.capture_guard import finish_close
+                from zirmeto.capture_guard import finish_close
             except ImportError:
                 finish_close = None
             if finish_close is not None and _glib() is not None:
@@ -355,7 +355,7 @@ def recording_app_teardown(
     app,
     *,
     directory=None,
-    prefix="cassini-recording-",
+    prefix="zirmeto-recording-",
     on_error=None,
     stop_active=None,
     after_drain_on_error=None,

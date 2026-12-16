@@ -1,4 +1,4 @@
-# Cassini talk — translation glossary (it, fr, es, pt-BR, pt-PT)
+# Zirmeto — translation glossary (it, fr, es, pt-BR, pt-PT)
 
 Decision D50 (i18n) with D45 (product name). Source catalog: `strings.json` (shared UX strings).
 Italian follows the shipped iOS and Android translations (`ref/ios-it.json`, `ref/android-it.json`)
@@ -21,9 +21,9 @@ How to use it:
 
 | English | it | fr | es | pt-BR | pt-PT | Note |
 |---|---|---|---|---|---|---|
-| Cassini talk / Cassini | Cassini talk / Cassini | Cassini talk / Cassini | Cassini talk / Cassini | Cassini talk / Cassini | Cassini talk / Cassini | Never translated, never inflected. "talk" stays lowercase. No article in it/fr/es; pt-BR may use "o Cassini" when the sentence needs it. When grammar needs a gender, use **masculine** in all four (it: "Cassini si è chiuso", "Cassini è stato aggiornato"). iOS/Android Italian mix "si è chiusa"/"si è chiuso": masculine is the pick. Prefer phrasings that avoid agreement. |
+| Zirmeto / Zirmeto | Zirmeto / Zirmeto | Zirmeto / Zirmeto | Zirmeto / Zirmeto | Zirmeto / Zirmeto | Zirmeto / Zirmeto | Never translated, never inflected. "talk" stays lowercase. No article in it/fr/es; pt-BR may use "o Zirmeto" when the sentence needs it. When grammar needs a gender, use **masculine** in all four (it: "Zirmeto si è chiuso", "Zirmeto è stato aggiornato"). iOS/Android Italian mix "si è chiusa"/"si è chiuso": masculine is the pick. Prefer phrasings that avoid agreement. |
 | Library (the meeting list) | Libreria | Bibliothèque | Biblioteca | Biblioteca | Biblioteca | A named place: capitalise it like a proper noun when English does ("Back to Library" → "Torna alla Libreria"). Never "Archivio", "Documenti", "Réunions". |
-| meeting | riunione (f) | réunion (f) | reunión (f) | reunião (f) | reunião (f) | The item in the Library. Never call a meeting a "file"/"fichier"/"archivo"/"arquivo" (except "Cassini file", see below). Feminine in all four: agree participles with it ("Ricevuta", "Reçue", "Recibida", "Recebida"). |
+| meeting | riunione (f) | réunion (f) | reunión (f) | reunião (f) | reunião (f) | The item in the Library. Never call a meeting a "file"/"fichier"/"archivo"/"arquivo" (except "Zirmeto file", see below). Feminine in all four: agree participles with it ("Ricevuta", "Reçue", "Recibida", "Recebida"). |
 | Untitled meeting | Riunione senza titolo | Réunion sans titre | Reunión sin título | Reunião sem título | Reunião sem título | |
 | browser meeting | riunione nel browser | réunion dans le navigateur | reunión en el navegador | reunião no navegador | reunião no navegador | A Zoom/Meet/etc. call in a browser tab. |
 | recording (noun, the audio) | registrazione (f) | enregistrement (m) | grabación (f) | gravação (f) | gravação (f) | fr: masculine, unlike "réunion". |
@@ -61,11 +61,11 @@ How to use it:
 | title (of a meeting) | titolo | titre | título | título | título | |
 | note (Add a Note…) | nota | note | nota | nota | nota | |
 | summary | riassunto | résumé | resumen | resumo | resumo | Filter "Has summary": "Con riassunto" / "Avec résumé" / "Con resumen" / "Com resumo". |
-| Cassini file | file Cassini | fichier Cassini | archivo Cassini | arquivo Cassini | ficheiro Cassini | The exported/shared single file. Android "documento Cassini" is the mobile term for the same thing; desktop strings say "file", so use "file" here. |
+| Zirmeto file | file Zirmeto | fichier Zirmeto | archivo Zirmeto | arquivo Zirmeto | ficheiro Zirmeto | The exported/shared single file. Android "documento Zirmeto" is the mobile term for the same thing; desktop strings say "file", so use "file" here. |
 | Markdown | Markdown | Markdown | Markdown | Markdown | Markdown | Format name, never translated. |
 | folder | cartella | dossier | carpeta | pasta | pasta | |
 | Library folder | Cartella della Libreria | Dossier de la bibliothèque | Carpeta de la biblioteca | Pasta da biblioteca | Pasta da Biblioteca | fr/es/pt: inside a phrase, lowercase is fine. |
-| Music/Cassini | Music/Cassini | Music/Cassini | Music/Cassini | Music/Cassini | Music/Cassini | Literal path (HARMONY 4). Never use the localised XDG/Finder name ("Musica", "Musique", "Música"). |
+| Music/Zirmeto | Music/Zirmeto | Music/Zirmeto | Music/Zirmeto | Music/Zirmeto | Music/Zirmeto | Literal path (HARMONY 4). Never use the localised XDG/Finder name ("Musica", "Musique", "Música"). |
 | drive (Library offline) | unità | disque | unidad | unidade | unidade | |
 | space (disk) | spazio | espace | espacio | espaço | espaço | "Only {n} minutes of space left" talks about recording time left. |
 | Trash | Cestino | Corbeille | Papelera | Lixeira | Lixo | Capitalised, as GNOME and macOS do. iOS uses Apple’s "Eliminati di recente": that is iOS-only. |
@@ -137,7 +137,7 @@ Button forms: it imperative (tu); fr, es, pt-BR infinitive. See section 4.
 | Details / Recording details… | Dettagli / Dettagli della registrazione… | Détails / Détails de l’enregistrement… | Detalles / Detalles de la grabación… | Detalhes / Detalhes da gravação… | Detalhes / Detalhes da gravação… | |
 | Copy details | Copia i dettagli | Copier les détails | Copiar detalles | Copiar detalhes | Copiar detalhes | |
 | Open folder / Show | Apri cartella / Mostra | Ouvrir le dossier / Afficher | Abrir carpeta / Mostrar | Abrir pasta / Mostrar | Abrir pasta / Mostrar | |
-| Open Cassini | Apri Cassini | Ouvrir Cassini | Abrir Cassini | Abrir o Cassini | Abrir o Cassini | |
+| Open Zirmeto | Apri Zirmeto | Ouvrir Zirmeto | Abrir Zirmeto | Abrir o Zirmeto | Abrir o Zirmeto | |
 | Open Settings / Open System Settings | Apri le impostazioni / Apri Impostazioni di Sistema | Ouvrir les réglages / Ouvrir Réglages Système | Abrir Ajustes / Abrir Ajustes del Sistema | Abrir Ajustes / Abrir Ajustes do Sistema | Abrir Definições / Abrir Definições do Sistema | Follow the Preferences/Settings split above on GNOME. |
 | Check sound settings / Check | Controlla le impostazioni audio / Controlla | Vérifier les réglages du son / Vérifier | Revisar la configuración de sonido / Revisar | Verificar as configurações de som / Verificar | Verificar definições de som / Verificar | |
 | Download | Scarica | Télécharger | Descargar | Baixar | Transferir | Noun "download": it "download" (m, invariable), fr "téléchargement", es "descarga", pt "download". |
@@ -149,7 +149,7 @@ Button forms: it imperative (tu); fr, es, pt-BR infinitive. See section 4.
 | Update (verb) | Aggiorna | Mettre à jour | Actualizar | Atualizar | Atualizar | |
 | Restart (the app) | Riavvia | Relancer | Reiniciar | Reiniciar | Reiniciar | fr: "Relancer" for an app ("Redémarrer" is for the computer). |
 | Check for Updates… | Controlla aggiornamenti… | Rechercher des mises à jour… | Buscar actualizaciones… | Verificar atualizações… | Procurar atualizações… | |
-| Quit Cassini | Esci da Cassini | Quitter Cassini | Salir de Cassini | Sair do Cassini | Sair do Cassini | |
+| Quit Zirmeto | Esci da Zirmeto | Quitter Zirmeto | Salir de Zirmeto | Sair do Zirmeto | Sair do Zirmeto | |
 | Settings… (menu item) | Impostazioni… | Réglages… | Ajustes… | Ajustes… | Definições… | macOS label; on GNOME use the Preferences word. |
 | More actions / Main menu | Altre azioni / Menu principale | Plus d’actions / Menu principal | Más acciones / Menú principal | Mais ações / Menu principal | Mais ações / Menu principal | it "Altre azioni" from Android. |
 | Back to Library | Torna alla Libreria | Retour à la bibliothèque | Volver a la biblioteca | Voltar à biblioteca | Voltar à Biblioteca | |
@@ -169,7 +169,7 @@ Button forms: it imperative (tu); fr, es, pt-BR infinitive. See section 4.
 | Not set up | Non configurata | Non configurée | Sin configurar | Não configurada | Não configurada | Agrees with the extension (f). |
 | Named by you / Not named yet | Nome dato da te / Ancora senza nome | Nommé par vous / Pas encore nommé | Nombrado por ti / Sin nombre todavía | Nomeado por você / Ainda sem nome | Nome dado por si / Ainda sem nome | |
 | Listening inside your browser | In ascolto nel browser | À l’écoute dans votre navigateur | Escuchando en tu navegador | Ouvindo no seu navegador | A ouvir no seu navegador | |
-| Ready to record browser meetings | Pronto a registrare le riunioni nel browser | Prêt à enregistrer les réunions dans le navigateur | Listo para grabar reuniones en el navegador | Pronto para gravar reuniões no navegador | Pronto para gravar reuniões no navegador | Agrees with Cassini (m). |
+| Ready to record browser meetings | Pronto a registrare le riunioni nel browser | Prêt à enregistrer les réunions dans le navigateur | Listo para grabar reuniones en el navegador | Pronto para gravar reuniões no navegador | Pronto para gravar reuniões no navegador | Agrees with Zirmeto (m). |
 | Not recorded | Non registrato | Non enregistré | Sin grabar | Não gravado | Não gravado | |
 
 ## 4. Voice and tone, per language
@@ -178,7 +178,7 @@ Shared rules for all four:
 
 - **Sentence case** for everything: titles, headings, buttons, menu items, tabs. English Title Case
   ("Rename Meeting", "Stop Recording", "Check for Updates…", "Copy Address and Open {browser}") becomes
-  sentence case. Capitalise only the first word, proper nouns (Cassini, Chrome, GNOME) and the
+  sentence case. Capitalise only the first word, proper nouns (Zirmeto, Chrome, GNOME) and the
   named places Library/Trash where this glossary capitalises them.
 - **Errors are lines with one action**: say what happened, then what is still safe. No "Error:",
   no blame, no exclamation marks, no raw error text, no "please" padding. Keep the reassurance
@@ -195,7 +195,7 @@ Shared rules for all four:
   progress states). Never three dots.
 - **Placeholders**: keep `{name}` exactly; reorder freely. Never build possessives by gluing text to a
   placeholder ("{name}’s" → "di {name}", "de {name}"). Avoid adjectives that must agree with `{name}`
-  (gender unknown): rephrase ("Cassini riconoscerà {name}" rather than "{name} sarà riconosciuto").
+  (gender unknown): rephrase ("Zirmeto riconoscerà {name}" rather than "{name} sarà riconosciuto").
   When the subject is `{title}` (a meeting), agree with "meeting" (feminine in all four).
 - **Plurals**: give `one` and `other`, and also `many` (= the `other` text) for apps whose plural
   tables have it. In **fr and pt-BR, `one` covers 0 and 1**: write `{n}` in the `one` form
@@ -222,7 +222,7 @@ Shared rules for all four:
   "l’audio". Accented capitals as real characters: "È", never "E’".
 - No space before punctuation. Percent without space: "{percent}%".
 - English loanwords already used by the apps stay: browser, download, background, privacy, file
-  (in "file Cassini"). Do not introduce new ones.
+  (in "file Zirmeto"). Do not introduce new ones.
 - Status lines often drop the verb: "In pausa", "In trascrizione", "Registrazione in corso".
 - Errors: "Impossibile avviare la registrazione. La registrazione fin qui è salvata." Prefer
   "fin qui" (iOS majority) over "fatta finora".
@@ -230,7 +230,7 @@ Shared rules for all four:
 ### French (fr)
 
 - **vous** throughout, imperatives with vous in sentences: "Choisissez un autre dossier",
-  "Réessayez", "Autorisez Cassini à enregistrer le son de cet ordinateur."
+  "Réessayez", "Autorisez Zirmeto à enregistrer le son de cet ordinateur."
 - Buttons and menu items: infinitive ("Enregistrer", "Arrêter", "Exporter", "Télécharger", "Réessayer").
 - French typography:
   - Narrow no-break space U+202F before ; ? ! and %, and inside guillemets: « {title} ».
@@ -256,18 +256,18 @@ Shared rules for all four:
 ### Portuguese, Brazil (pt-BR)
 
 - **você**, imperatives in the você form in sentences: "Escolha outra pasta", "Tente novamente",
-  "Permita que o Cassini grave o som deste computador."
+  "Permita que o Zirmeto grave o som deste computador."
 - Buttons and menu items: infinitive ("Gravar", "Parar", "Exportar", "Baixar", "Tentar novamente").
 - Brazilian vocabulary: baixar (not descarregar), arquivo (not ficheiro), tela, salvar, excluir,
   Lixeira, compartilhar, mesclar.
 - Quotes “ ”. Percent without space: "{percent}%".
-- Article with product and browser names when the sentence needs one: "o Cassini", "no Chrome".
+- Article with product and browser names when the sentence needs one: "o Zirmeto", "no Chrome".
 - Errors: "Não foi possível iniciar a gravação." "Não foi possível transcrever esta reunião. O áudio está intacto."
 
 ### Portuguese, Portugal (pt-PT)
 
 - **No "você"**: sentences use 3rd-person imperatives ("Escolha outra pasta", "Tente novamente",
-  "Permita que o Cassini grave o som deste computador.") and impersonal or possessive forms
+  "Permita que o Zirmeto grave o som deste computador.") and impersonal or possessive forms
   ("o seu microfone", "Nome dado por si", "Pode parar qualquer gravação"). Where English has "you" as
   the subject, drop the pronoun or rephrase ("Antes de gravar", "Depois de esquecer uma voz…").
 - Buttons and menu items: infinitive ("Gravar", "Parar", "Exportar", "Transferir", "Tentar novamente").
@@ -281,7 +281,7 @@ Shared rules for all four:
   "A transferir, {percent}%", "Os outros não estão a ser gravados".
 - Quotes « » without inner spaces, replacing English “ ”: "Exportar «{title}»", "«{name}» já é uma voz
   guardada.", "Requer primeiro «Distinguir oradores»". Percent without space: "{percent}%".
-- Article with product and browser names when the sentence needs one: "o Cassini", "no Chrome", "ao {browser}".
+- Article with product and browser names when the sentence needs one: "o Zirmeto", "no Chrome", "ao {browser}".
 - Settings split: GNOME "Preferências", macOS "Definições"; the OS app is "Definições do Sistema" (macOS)
   / "Definições" (GNOME). Strings without a mac variant that point to the app's settings use the generic lowercase noun
   "definições" ("Abrir definições", "nas definições"), so they read correctly next to GNOME's "Preferências".
@@ -292,13 +292,13 @@ Shared rules for all four:
 
 ## 5. Never translate
 
-- Product names: **Cassini talk**, **Cassini** (also as the menu/a11y label `hidden.menu.a11y`).
+- Product names: **Zirmeto**, **Zirmeto** (also as the menu/a11y label `hidden.menu.a11y`).
 - Model names: **Whistle**, **Parakeet Ultra**, **Nemotron** (translate only their descriptions).
 - Brands and platforms: Chrome, Chromium, Edge, Brave, Firefox, Safari, GNOME, macOS, Mac, iOS,
   Android, Finder, Zoom, Google Meet, Microsoft Teams, GitHub.
 - Format and file names: Markdown, Opus, M4A, WAV, MP3, FLAC, JSON, and every file extension (.md, .opus, …),
   `{filename}` values, `meeting.json`, `people.json`, `models.json`.
-- The literal path **Music/Cassini**.
+- The literal path **Music/Zirmeto**.
 - Browser addresses: `chrome://extensions/`, `edge://extensions/`, `brave://extensions/`.
 - IDs and keys: string ids, `io.codemyriad.*` identifiers, extension IDs, licence names (GPLv3,
   GNU General Public License).
@@ -315,7 +315,7 @@ Shared rules for all four:
 | Topic | iOS | Android | Pick |
 |---|---|---|---|
 | Stop (recording) | "Ferma" (Ferma e conserva i progressi, Ferma il campione) | notification "Interrompi" | **Ferma** |
-| Cassini’s gender | "si è chiusa" and "si è chiuso" | same mix | **masculine**, avoid when possible |
+| Zirmeto’s gender | "si è chiusa" and "si è chiuso" | same mix | **masculine**, avoid when possible |
 | speaker | "voce" | "voce", once "distinguere chi parla" | **voce** |
 | Trash | "Eliminati di recente" (Apple) | "cestino" (lowercase) | desktop **Cestino** (capitalised, as GNOME/macOS) |
 | "so far" | "fin qui" | "fin qui" / "fatta finora" | **fin qui** |

@@ -17,13 +17,13 @@ from types import SimpleNamespace
 import pytest
 from test_library import capture, write_metadata
 
-from cassini_talk import draft_titles, library_location, local_llm, summary_models, summary_service
-from cassini_talk.draft_titles import draft, recording_day, topics, transcript_language
-from cassini_talk.library import LibraryScanner
-from cassini_talk.meeting_rename import rename_meeting
-from cassini_talk.meeting_store import read_metadata, update_metadata
-from cassini_talk.portable import Word
-from cassini_talk.transcription import REFERENCE, TranscriptionQueue
+from zirmeto import draft_titles, library_location, local_llm, summary_models, summary_service
+from zirmeto.draft_titles import draft, recording_day, topics, transcript_language
+from zirmeto.library import LibraryScanner
+from zirmeto.meeting_rename import rename_meeting
+from zirmeto.meeting_store import read_metadata, update_metadata
+from zirmeto.portable import Word
+from zirmeto.transcription import REFERENCE, TranscriptionQueue
 
 # codemyriad/cassini-ux vectors/titles, vendored byte for byte.
 VECTORS = Path(__file__).parent / "ux/titles"
@@ -54,7 +54,7 @@ GERMAN = (
 @pytest.fixture
 def untitled(tmp_path, monkeypatch):
     """An untitled, transcribed recording; no summary directory is set."""
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.delenv(summary_service.PREVIEW, raising=False)
     directory = capture(tmp_path).directory
     session = json.loads((directory / "session.json").read_text())
@@ -138,7 +138,7 @@ def test_vectors_and_stop_list_are_the_shared_ones():
         assert hashlib.sha256((VECTORS / name).read_bytes()).hexdigest() == digest, (name, UX_COMMIT)
     assert draft_titles.STOP_LISTS.read_bytes() == (VECTORS / "stop.json").read_bytes()
     assert ORACLE["STOP"] == draft_titles.STOP
-    assert "'cassini_talk/title-stop.json'" in (VECTORS.parents[2] / "src/meson.build").read_text()
+    assert "'zirmeto/title-stop.json'" in (VECTORS.parents[2] / "src/meson.build").read_text()
     assert {group: len(cases) for group, cases in CASES.items()} == dict(drafts=30, writes=28, budgets=8)
     assert ORACLE["verify"]() == 66
 
@@ -165,7 +165,7 @@ def test_shared_write_vectors(untitled, monkeypatch, case, expected):
     """Each case runs through the real draft or summary write. Only its text and model gate are given."""
     from contextlib import nullcontext
 
-    from cassini_talk import local_summary
+    from zirmeto import local_summary
 
     current = dict(case["current"])
     automatic = current.pop("automaticTitle", None)
@@ -377,7 +377,7 @@ def test_optional_model_refines_the_draft(untitled, monkeypatch):
 
     from test_local_summary import VALID, Fake
 
-    from cassini_talk import local_summary
+    from zirmeto import local_summary
 
     directory = untitled(ENGLISH)
     assert draft(directory)
@@ -408,7 +408,7 @@ def test_title_only_model_refines_a_topic_from_the_middle_of_a_long_meeting(unti
 
     from test_local_summary import Fake
 
-    from cassini_talk import local_summary
+    from zirmeto import local_summary
 
     small_talk = "Okay, good morning. Yeah, thanks. " * 60
     directory = untitled(small_talk + ENGLISH + " " + small_talk)
@@ -528,8 +528,8 @@ def test_unicode_words_match_the_contract():
 
 def test_topics_need_neither_numpy_nor_the_language_model():
     code = (
-        "import sys; sys.modules['numpy'] = None; sys.modules['cassini_talk.cohere_language'] = None\n"
-        "from cassini_talk.draft_titles import topics\n"
+        "import sys; sys.modules['numpy'] = None; sys.modules['zirmeto.cohere_language'] = None\n"
+        "from zirmeto.draft_titles import topics\n"
         "assert topics(['The solar panels. The solar panels.']) == []\n"
         "assert topics(['The of solar panels. And the solar panels.']) == ['solar panels']\n"
     )
@@ -560,9 +560,9 @@ def test_long_transcripts_stay_linear():
 def test_generated_title_renames_the_published_file(tmp_path, monkeypatch, language, expected):
     from test_library_edits import simple_session
 
-    from cassini_talk.library_v2 import finalize
+    from zirmeto.library_v2 import finalize
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     sid, directory = simple_session(tmp_path, 0.1, title="")
     finalize.finalize(tmp_path, sid, zone="Europe/Rome")
     items = [dict(speaker="me", startMs=0, endMs=50, text=word) for word in ENGLISH.split()]
@@ -583,11 +583,11 @@ def moving(tmp_path, monkeypatch):
     """An untitled, transcribed, published meeting with a Library Move requested."""
     from test_library_edits import simple_session
 
-    from cassini_talk.library_v2 import finalize
+    from zirmeto.library_v2 import finalize
 
     old, new = tmp_path / "old", tmp_path / "new"
     old.mkdir()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(old))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(old))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     sid, source = simple_session(old, 0.1, title="")
     finalize.finalize(old, sid)
@@ -601,7 +601,7 @@ def moving(tmp_path, monkeypatch):
 @pytest.mark.parametrize("destination", ["untitled", "renamed"])
 def test_draft_follows_a_published_move_that_kept_its_source(moving, monkeypatch, destination):
     """Only the destination counts, however untitled the retained source still looks."""
-    from cassini_talk import library_move_pair
+    from zirmeto import library_move_pair
 
     class Interrupted(BaseException):
         pass

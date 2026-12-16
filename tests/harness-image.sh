@@ -6,43 +6,43 @@
 # archive (apt-get dist-upgrade, D68: the cache saves time, never freshness), then
 # installs app.deb on top, so apt resolves its dependencies there, every run.
 #
-#   tests/harness-image.sh pin NAME...  CASSINI_HARNESS_BASES, with every NAME's base pinned
+#   tests/harness-image.sh pin NAME...  ZIRMETO_HARNESS_BASES, with every NAME's base pinned
 #   tests/harness-image.sh base NAME    NAME's base image at its digest, for --build-arg BASE
 #   tests/harness-image.sh tag NAME     the image tag for harness NAME
 #   tests/harness-image.sh depends      debian/control's static Depends, for apt-get satisfy
 #   tests/harness-image.sh prune NAME   remove NAME's harness images other than the current tag
 #
 # The harness stage is built FROM ${BASE}: the image its Dockerfile's ARG BASE
-# names (CASSINI_BROWSER_TEST_BASE for browser-setup), pinned to the digest of
-# this platform's manifest. CASSINI_HARNESS_BASES holds the pins, IMAGE@sha256:...
+# names (ZIRMETO_BROWSER_TEST_BASE for browser-setup), pinned to the digest of
+# this platform's manifest. ZIRMETO_HARNESS_BASES holds the pins, IMAGE@sha256:...
 # separated by spaces, at most one per image; an image it lacks is resolved from
 # the registry (one GET of its index: one Docker Hub pull), and a base that
 # cannot be resolved is an error, never an unpinned build. Pin once (run.sh, or
 # CI's cache key for the whole job) and reuse it: the tag and the build then name
 # the same base, so a cached harness and a fresh one are byte for byte the same
-# base. A base named by digest (CASSINI_BROWSER_TEST_BASE=IMAGE@sha256:...) is
+# base. A base named by digest (ZIRMETO_BROWSER_TEST_BASE=IMAGE@sha256:...) is
 # immutable: it is resolved itself, never replaced by a pin of the same image.
-# Setting CASSINI_HARNESS_BASES only skips the lookup (tests, or Docker Hub's rate
+# Setting ZIRMETO_HARNESS_BASES only skips the lookup (tests, or Docker Hub's rate
 # limit); the build still pulls that digest and every run still runs apt-get.
 # A digest: `docker buildx imagetools inspect --raw IMAGE`, the linux/ARCH entry.
 #
 # The tag hashes every input of the harness stage (its Dockerfile, debian/control,
 # the pinned base, this script) and ends with the epoch, the ISO week unless
-# CASSINI_HARNESS_EPOCH says otherwise. A new week, a moved base or any changed
+# ZIRMETO_HARNESS_EPOCH says otherwise. A new week, a moved base or any changed
 # input names a new image, built with --pull, so a harness is never older than a
 # week or its base, and never outlives the file that defines it. CI caches these
 # images (saved from main only).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-epoch=${CASSINI_HARNESS_EPOCH:-$(date -u +%G-W%V)}
-[[ $epoch =~ ^[0-9A-Za-z-]{1,32}$ ]] || { echo "CASSINI_HARNESS_EPOCH must be 1 to 32 letters, digits or dashes" >&2; exit 2; }
+epoch=${ZIRMETO_HARNESS_EPOCH:-$(date -u +%G-W%V)}
+[[ $epoch =~ ^[0-9A-Za-z-]{1,32}$ ]] || { echo "ZIRMETO_HARNESS_EPOCH must be 1 to 32 letters, digits or dashes" >&2; exit 2; }
 
-read -ra pinned <<<"${CASSINI_HARNESS_BASES:-}"
+read -ra pinned <<<"${ZIRMETO_HARNESS_BASES:-}"
 for pin in "${pinned[@]}"; do
-  [[ $pin =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]] || { echo "CASSINI_HARNESS_BASES: $pin is not IMAGE@sha256:<64 hex digits>" >&2; exit 2; }
+  [[ $pin =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]] || { echo "ZIRMETO_HARNESS_BASES: $pin is not IMAGE@sha256:<64 hex digits>" >&2; exit 2; }
 done
 pinned_names=$(for pin in "${pinned[@]}"; do echo "${pin%@sha256:*}"; done | sort | uniq -d)
-[ -z "$pinned_names" ] || { echo "CASSINI_HARNESS_BASES pins $pinned_names more than once" >&2; exit 2; }
+[ -z "$pinned_names" ] || { echo "ZIRMETO_HARNESS_BASES pins $pinned_names more than once" >&2; exit 2; }
 
 dockerfile() {
   case "$1" in
@@ -63,11 +63,11 @@ image() {
   file=$(dockerfile "$1") || return
   default=$(sed -n 's/^ARG BASE=\([^[:space:]]\{1,\}\)$/\1/p' "$root/$file")
   [ "$(printf '%s\n' "$default" | wc -w)" = 1 ] || { echo "$file must name its base once, as ARG BASE=IMAGE" >&2; return 2; }
-  if [ "$1" = browser-setup ] && [ -n "${CASSINI_BROWSER_TEST_BASE:-}" ]; then default=$CASSINI_BROWSER_TEST_BASE; fi
+  if [ "$1" = browser-setup ] && [ -n "${ZIRMETO_BROWSER_TEST_BASE:-}" ]; then default=$ZIRMETO_BROWSER_TEST_BASE; fi
   echo "$default"
 }
 
-# IMAGE@DIGEST: the pin CASSINI_HARNESS_BASES holds for the image, or else the
+# IMAGE@DIGEST: the pin ZIRMETO_HARNESS_BASES holds for the image, or else the
 # digest of the manifest the registry serves this Docker host's platform. A
 # reference that names its own digest is resolved itself, never by a pin.
 base() {
@@ -103,7 +103,7 @@ if len(found) != 1:
 print(found[0])
 ' "$platform") || digest=
   [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || {
-    echo "cannot resolve the $platform digest of $reference; to skip the registry lookup, set CASSINI_HARNESS_BASES=$name@sha256:..." >&2
+    echo "cannot resolve the $platform digest of $reference; to skip the registry lookup, set ZIRMETO_HARNESS_BASES=$name@sha256:..." >&2
     return 1
   }
   echo "$name@$digest"
@@ -131,12 +131,12 @@ case "${1:-}" in
     mapfile -t files <<<"$list"
     pin=$(base "$2")
     hash=$(cd "$root" && { cat "${files[@]}" tests/harness-image.sh; printf 'base=%s\n' "$pin"; } | sha256sum | cut -c1-16)
-    echo "cassini-harness-$2:$hash-$epoch"
+    echo "zirmeto-harness-$2:$hash-$epoch"
     ;;
   depends)
-    # The cassini-talk stanza's Depends, continuation lines joined, without the
+    # The zirmeto stanza's Depends, continuation lines joined, without the
     # ${...} substitution variables only the package build can fill in.
-    awk '/^Package:/ { pkg = ($2 == "cassini-talk") }
+    awk '/^Package:/ { pkg = ($2 == "zirmeto") }
          /^[^ \t]/ { field = 0 }
          pkg && /^Depends:/ { field = 1; sub(/^Depends:/, "") }
          field { printf "%s ", $0 }' "$root/debian/control" |
@@ -145,7 +145,7 @@ case "${1:-}" in
     ;;
   prune)
     current=$("$0" tag "${2:?harness name}")
-    docker image ls --format '{{.Repository}}:{{.Tag}}' "cassini-harness-$2" |
+    docker image ls --format '{{.Repository}}:{{.Tag}}' "zirmeto-harness-$2" |
       { grep -vxF "$current" || true; } | xargs -r docker image rm >/dev/null 2>&1 || true
     ;;
   *)

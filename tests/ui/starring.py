@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -23,10 +23,10 @@ from dispatch_wait import dispatch_until  # noqa: E402
 from gi.repository import Gio, Gtk  # noqa: E402
 from painted import apply_screenshot_scheme, painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
 
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.strings import text  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
 
 
 def until(check):
@@ -96,24 +96,22 @@ def prepare(tmp):
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(tmp / "fixtures")], check=True)
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     library = tmp / "fixtures/main/root"
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(library),
-        CASSINI_SCREENSHOT_ACTIVITY=str(tmp / "fixtures/main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(library),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(tmp / "fixtures/main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     return library
 
 
 def startup(scenario):
     """A fresh launch with Starred remembered (D-1040): no unstarred meeting leaks in."""
-    from cassini_talk import stars
-    from cassini_talk.library import LibraryScanner
+    from zirmeto import stars
+    from zirmeto.library import LibraryScanner
 
     with tempfile.TemporaryDirectory() as temporary:
         library = prepare(Path(temporary))
@@ -123,7 +121,7 @@ def startup(scenario):
         if scenario == "mixed":
             stars.update(library, stars.star_key(oldest), True)
         Gtk.Settings.get_default().props.gtk_enable_animations = False
-        app = CassiniApplication(f"com.gocassini.StarringStartup.{scenario}", "test", "development")
+        app = ZirmetoApplication(f"com.gozirmeto.StarringStartup.{scenario}", "test", "development")
         # GSETTINGS_BACKEND=memory: the window reads what is set here before it exists.
         app.recording_settings.set_string("library-filter", "starred")
         app.register(None)
@@ -167,20 +165,20 @@ def startup(scenario):
     print(f"PASS: Starred remembered at startup ({scenario})")
 
 
-if scenario := os.environ.get("CASSINI_STARRING_STARTUP"):
-    os.environ.pop("CASSINI_SCREENSHOT_OUT", None)
+if scenario := os.environ.get("ZIRMETO_STARRING_STARTUP"):
+    os.environ.pop("ZIRMETO_SCREENSHOT_OUT", None)
     startup(scenario)
     raise SystemExit(0)
 
 for scenario in ("empty", "mixed"):
-    subprocess.run([sys.executable, __file__], check=True, env={**os.environ, "CASSINI_STARRING_STARTUP": scenario})
+    subprocess.run([sys.executable, __file__], check=True, env={**os.environ, "ZIRMETO_STARRING_STARTUP": scenario})
 
 with tempfile.TemporaryDirectory() as temporary:
     tmp = Path(temporary)
     library = prepare(tmp)
     apply_screenshot_scheme()
     Gtk.Settings.get_default().props.gtk_enable_animations = False
-    app = CassiniApplication("com.gocassini.StarringTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.StarringTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -344,7 +342,7 @@ with tempfile.TemporaryDirectory() as temporary:
     window._stars.flush()
     window.filter_all.set_active(True)
     until(lambda: visible_meeting_titles(window) == everything)
-    if out := os.environ.get("CASSINI_SCREENSHOT_OUT"):
+    if out := os.environ.get("ZIRMETO_SCREENSHOT_OUT"):
         # Board: the starred Library row and the meeting header star, side by side.
         meeting = next(m for m in window.snapshot.meetings if m.title == "Budget review")
         window.toggle_star(meeting)

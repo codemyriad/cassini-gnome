@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Four hours of one speaker interrupted by 899 brief replies."""
 
-from cassini_talk.portable import Word
+from zirmeto.portable import Word
 
 
 def long_turn_words():

@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import live_resources, recognition_cache
-from cassini_talk.live_resources import LiveTranscriptionGate, QuotaSample, Sample, free_cpus, read_sample
-from cassini_talk.live_transcript import LiveSegment, LiveTranscripts, segment_text
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.transcription import (
+from zirmeto import live_resources, recognition_cache
+from zirmeto.live_resources import LiveTranscriptionGate, QuotaSample, Sample, free_cpus, read_sample
+from zirmeto.live_transcript import LiveSegment, LiveTranscripts, segment_text
+from zirmeto.recording_session import RecordingSession
+from zirmeto.transcription import (
     RECOGNITION_CACHE_FILE,
     TranscriptionMode,
     TranscriptionQueue,
@@ -160,8 +160,8 @@ def write_stat(proc, busy_cpus, ticks, host_cpus=32):
 
 
 def test_free_cpus_counts_only_the_permitted_cpus(tmp_path):
-    # Review of #505: 32-CPU host, Cassini limited to CPUs 0-3, all four fully busy;
-    # 28 idle CPUs elsewhere are no room for Cassini.
+    # Review of #505: 32-CPU host, Zirmeto limited to CPUs 0-3, all four fully busy;
+    # 28 idle CPUs elsewhere are no room for Zirmeto.
     (tmp_path / "meminfo").write_text("MemAvailable: 8000000 kB\n")
     no_cgroup = tmp_path / "no-cgroup"
     permitted = {0, 1, 2, 3}
@@ -272,7 +272,7 @@ def test_free_cpus_under_a_cgroup_quota_counts_the_quota_and_takes_out_the_child
 
 
 def test_free_cpus_under_nested_cgroup_quotas_takes_the_tightest_remaining_headroom(tmp_path):
-    # Review of #505 round 2: Cassini's idle 4-CPU cgroup sits beneath an 8-CPU parent
+    # Review of #505 round 2: Zirmeto's idle 4-CPU cgroup sits beneath an 8-CPU parent
     # fully consumed by siblings; the gate must see ~0 free CPUs and defer recognition.
     proc = tmp_path / "proc"
     (proc / "self").mkdir(parents=True)
@@ -295,7 +295,7 @@ def test_free_cpus_under_nested_cgroup_quotas_takes_the_tightest_remaining_headr
     previous = sample()
     assert previous.quotas == (QuotaSample("/user.slice", 8.0, 0), QuotaSample("/user.slice/app", 4.0, 0))
 
-    # One second later: siblings exhaust the 8-CPU parent while Cassini's 4-CPU child is idle.
+    # One second later: siblings exhaust the 8-CPU parent while Zirmeto's 4-CPU child is idle.
     write_cgroup_scope(parent, 8, 8_000_000)
     write_cgroup_scope(app, 4, 0)
     write_stat(proc, set(range(8)), 2 * ticks)
@@ -315,7 +315,7 @@ def test_free_cpus_under_nested_cgroup_quotas_takes_the_tightest_remaining_headr
     now[0] = 2_000_000_000
     s0 = sample(worker_pid=7)
 
-    # Siblings use 3.5 CPUs, Cassini non-worker uses 0.5 CPUs, recognition child uses 2.0 CPUs:
+    # Siblings use 3.5 CPUs, Zirmeto non-worker uses 0.5 CPUs, recognition child uses 2.0 CPUs:
     # parent delta = 6.0 CPUs -> headroom 8.0 - (6.0 - 2.0) = 4.0;
     # app delta    = 2.5 CPUs -> headroom 4.0 - (2.5 - 2.0) = 3.5.
     write_worker_stat(proc, 7, 2 * ticks)
@@ -439,7 +439,7 @@ class ScriptedReader:
 
 def test_follow_loop_pause_stops_reading_and_recognising_until_resume(monkeypatch):
     pytest.importorskip("numpy")  # run_follow_loop builds its detector from speech_pipeline.
-    from cassini_talk import session_follower
+    from zirmeto import session_follower
 
     box = {}
 
@@ -511,7 +511,7 @@ def test_follow_loop_pause_stops_reading_and_recognising_until_resume(monkeypatc
 
 
 def test_whistle_client_sends_pause_and_resume_and_accepts_segment_events_while_draining():
-    from cassini_talk.whistle_client import WhistleClient
+    from zirmeto.whistle_client import WhistleClient
 
     class Pipe:
         def __init__(self):
@@ -774,7 +774,7 @@ def test_session_follower_reports_session_time_for_fresh_and_cached_segments(tmp
     np = pytest.importorskip("numpy")
     from fake_follow_worker import DeterministicDetector, DeterministicRecognizer
 
-    from cassini_talk.session_follower import SessionFollower
+    from zirmeto.session_follower import SessionFollower
 
     session = RecordingSession(tmp_path, "Segments", source="chromium")
     session.add_track("microphone", None, "microphone", 48000, 1, filename="track-microphone.wav")
@@ -870,7 +870,7 @@ class LiveFollowClient(FollowClient):
 
 
 def test_live_speakers_reach_the_store_and_a_saved_voice_names_them_in_place(follow_env):
-    from cassini_talk import voices_logic
+    from zirmeto import voices_logic
 
     session, _bundle, make = follow_env
     alex = [0.0] * voices_logic.DIMENSION
@@ -926,7 +926,7 @@ def test_live_speakers_reach_the_store_and_a_saved_voice_names_them_in_place(fol
         assert found is not None
         serial, snapshot = found
         segment = queue.live_since(session.directory)[0][0]
-        from cassini_talk.live_speakers import speaker_label
+        from zirmeto.live_speakers import speaker_label
 
         label = speaker_label(segment, snapshot)
         assert (label.key, label.text, label.provisional) == ("system~0", "Alex", False)
@@ -941,7 +941,7 @@ def test_live_speakers_reach_the_store_and_a_saved_voice_names_them_in_place(fol
 def test_a_weaker_later_print_never_takes_a_saved_name_from_a_better_match(follow_env, strong_first):
     # Review of #515: prints are matched together (voices_logic.match weighs rival speakers),
     # so whichever arrives first, Alex names live 0 (cosine 1.00), never live 1 (cosine 0.80).
-    from cassini_talk import voices_logic
+    from zirmeto import voices_logic
 
     session, _bundle, make = follow_env
     alex = [0.0] * voices_logic.DIMENSION

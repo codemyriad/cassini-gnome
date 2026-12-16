@@ -16,7 +16,7 @@ the gallery sets that DPI. Scale factor is 1.
 
 The data comes from the shared Library fixtures (`ux/library-vectors/make.py`,
 plus `tests/ui/recording-fixture.py` for the live recording). The fixture
-library is moved to `~/Music/Cassini` in the private home, so paths on screen
+library is moved to `~/Music/Zirmeto` in the private home, so paths on screen
 look like a real user's. Each window is grabbed from the Xvfb root, so menus
 (which have their own surfaces) appear in the shot. Xvfb has no compositor, so
 there is no shadow and there are no rounded corners to trim.

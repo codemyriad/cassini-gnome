@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -22,10 +22,10 @@ from types import SimpleNamespace  # noqa: E402
 from gi.repository import Adw, Gdk, GLib, Graphene, Gtk  # noqa: E402
 from painted import apply_screenshot_scheme, painted_node  # noqa: E402
 
-from cassini_talk.spectro_source import SpectroSource  # noqa: E402
-from cassini_talk.spectro_view_model import DisplayModel  # noqa: E402
-from cassini_talk.spectro_views import NativeFeed, WindowSpectrograms  # noqa: E402
-from cassini_talk.spectrogram_strip import SpectrogramStrip  # noqa: E402
+from zirmeto.spectro_source import SpectroSource  # noqa: E402
+from zirmeto.spectro_view_model import DisplayModel  # noqa: E402
+from zirmeto.spectro_views import NativeFeed, WindowSpectrograms  # noqa: E402
+from zirmeto.spectrogram_strip import SpectrogramStrip  # noqa: E402
 
 
 def until(predicate):
@@ -112,13 +112,13 @@ window.add_tick_callback(lambda *_: (frames.append(True), len(frames) < 3)[1])
 window.queue_draw()
 until(lambda: len(frames) >= 2)
 scale = window.get_scale_factor()
-assert scale == int(os.environ.get("CASSINI_SCREENSHOT_SCALE", "1"))
+assert scale == int(os.environ.get("ZIRMETO_SCREENSHOT_SCALE", "1"))
 node = painted_node(window, scale=scale)
 viewport = Graphene.Rect()
 viewport.init(5 * scale, 5 * scale, 1120 * scale, 720 * scale)
 texture = window.get_renderer().render_texture(node, viewport)
 assert (texture.get_width(), texture.get_height()) == (1120 * scale, 720 * scale)
-assert texture.save_to_png(os.environ["CASSINI_SCREENSHOT_OUT"])
+assert texture.save_to_png(os.environ["ZIRMETO_SCREENSHOT_OUT"])
 # Re-bake on theme change; data remains bounded, and a detached view frees it.
 for strip in strips:
     strip.configure(dark=not strip.dark, reduced_motion=strip.reduced_motion)

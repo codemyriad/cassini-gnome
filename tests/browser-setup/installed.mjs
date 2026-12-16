@@ -15,17 +15,17 @@ const root = await mkdtemp(path.join(output, 'fresh-'));
 const home = path.join(root, 'home'), config = path.join(root, 'config');
 const env = {...process.env, HOME: home, XDG_CONFIG_HOME: config,
  XDG_DATA_HOME: path.join(root, 'data'), XDG_CACHE_HOME: path.join(root, 'cache'),
- XDG_RUNTIME_DIR: path.join(root, 'run'), CASSINI_LIBRARY_DIR: path.join(root, 'Library'),
+ XDG_RUNTIME_DIR: path.join(root, 'run'), ZIRMETO_LIBRARY_DIR: path.join(root, 'Library'),
  PATH: path.join(root, 'bin') + ':/opt/node/bin:/usr/bin:/bin'};
 for (const folder of [home, config, env.XDG_DATA_HOME, env.XDG_CACHE_HOME, env.XDG_RUNTIME_DIR,
- env.CASSINI_LIBRARY_DIR, path.join(root, 'bin')]) await mkdir(folder, {recursive: true, mode: 0o700});
+ env.ZIRMETO_LIBRARY_DIR, path.join(root, 'bin')]) await mkdir(folder, {recursive: true, mode: 0o700});
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 const wrapper = path.join(root, 'bin/chromium');
 await writeFile(wrapper, '#!/bin/sh\nexec ' + quote(chromium.executablePath()) + ' "$@"\n');
 await chmod(wrapper, 0o700);
 const profile = path.join(config, 'chromium');
-const extension = '/usr/share/cassini-talk/browser-extension';
-const names = ['io.codemyriad.cassini', 'io.codemyriad.cassini.control'];
+const extension = '/usr/share/zirmeto/browser-extension';
+const names = ['io.codemyriad.zirmeto', 'io.codemyriad.zirmeto.control', 'io.codemyriad.cassini', 'io.codemyriad.cassini.control'];
 const files = names.map(name => path.join(profile, 'NativeMessagingHosts', name + '.json'));
 const log = openSync(path.join(output, 'application.log'), 'w', 0o600);
 let app, appError, context, status;
@@ -42,17 +42,17 @@ async function poll(check, label, milliseconds = 20000) {
  throw new Error(label + (last ? ': ' + last.message : ''));
 }
 try {
- assert.equal((await execute('dpkg', ['--verify', 'cassini-talk'])).stdout.trim(), '', 'installed package was modified');
- report.package = (await execute('dpkg-query', ['-W', '-f=${Version}', 'cassini-talk'])).stdout;
+ assert.equal((await execute('dpkg', ['--verify', 'zirmeto'])).stdout.trim(), '', 'installed package was modified');
+ report.package = (await execute('dpkg-query', ['-W', '-f=${Version}', 'zirmeto'])).stdout;
  await assert.rejects(stat(profile), {code: 'ENOENT'});
- app = spawn('/usr/bin/cassini-talk', [], {env, stdio: ['ignore', log, log]});
+ app = spawn('/usr/bin/zirmeto', [], {env, stdio: ['ignore', log, log]});
  app.on('error', error => {appError = error;});
- await poll(async () => (await Promise.all(files.map(file => stat(file)))).length === 2, 'automatic host registration');
+ await poll(async () => (await Promise.all(files.map(file => stat(file)))).length === names.length, 'automatic host registration');
  const manifests = await Promise.all(files.map(async file => JSON.parse(await readFile(file, 'utf8'))));
  for (let i = 0; i < names.length; i++) {
   assert.equal(manifests[i].name, names[i]);
   assert.equal(manifests[i].type, 'stdio');
-  assert.equal(manifests[i].path, '/usr/bin/cassini-browser-' + (i ? 'control-host' : 'host'));
+  assert.equal(manifests[i].path, '/usr/bin/zirmeto-browser-' + (i % 2 ? 'control-host' : 'host'));
   assert.deepEqual(manifests[i].allowed_origins, ['chrome-extension://pcafdaahfhjiolfpfnlhmljfgoabbaij/']);
  }
  const before = await Promise.all(files.map(async file => {const s = await stat(file, {bigint: true}); return [s.ino, s.mtimeNs];}));
@@ -65,8 +65,8 @@ try {
  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker', {timeout: 15000});
  assert.equal(await worker.evaluate(() => chrome.runtime.id), id);
  await poll(async () => {
-  const value = await execute('python3', ['-c', 'import json;from cassini_talk.browser_service import request;print(json.dumps(request()))'],
-   {env: {...env, PYTHONPATH: '/usr/share/cassini-talk'}, timeout: 4000});
+  const value = await execute('python3', ['-c', 'import json;from zirmeto.browser_service import request;print(json.dumps(request()))'],
+   {env: {...env, PYTHONPATH: '/usr/share/zirmeto'}, timeout: 4000});
   status = JSON.parse(value.stdout);
   return status.connectedBrowsers >= 1;
  }, 'real extension hello without Connect');
@@ -77,7 +77,7 @@ try {
  report.hosts = names;
  report.manifestsUnchanged = true;
  await context.close(); context = null;
- await execute('gapplication', ['action', 'io.codemyriad.CassiniTalk', 'quit'], {env, timeout: 4000});
+ await execute('gapplication', ['action', 'io.codemyriad.Zirmeto', 'quit'], {env, timeout: 4000});
  const deadline = Date.now() + 5000;
  while (app.exitCode === null && app.signalCode === null && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
  assert.equal(app.exitCode, 0, 'application did not quit promptly');

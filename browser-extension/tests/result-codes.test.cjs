@@ -89,7 +89,7 @@ test('result codes: a page whose frames are gone by Start is pageUnreachable', a
     const lookup = app.chrome.tabs.get;
     let once = true; // Only the Start lookup: a snapshot's lookup must not disconnect again.
     app.chrome.tabs.get = async id => { if (once) { once = false; app.pages[0].onDisconnect.emit(); } return lookup(id); };
-    await refusal(app, start('unreachable'), 'pageUnreachable', 'Cassini cannot reach this page yet. Try again from the meeting tab.');
+    await refusal(app, start('unreachable'), 'pageUnreachable', 'Zirmeto cannot reach this page yet. Try again from the meeting tab.');
     assert.equal(app.audio.length, 0);
   } finally { app.close(); }
 });
@@ -107,7 +107,7 @@ test('result codes: a full command table is limit', async () => {
     ports[0].onMessage.emit(start('one-too-many'));
     const result = ports[0].sent.find(m => m.type === 'result' && m.requestId === 'one-too-many');
     assert.deepEqual({ ...result }, { type: 'result', requestId: 'one-too-many', ok: false,
-      error: 'Cassini has received too many commands. Reconnect and try again.', code: 'limit' });
+      error: 'Zirmeto has received too many commands. Reconnect and try again.', code: 'limit' });
   } finally { control.close(); }
 });
 

@@ -15,8 +15,8 @@ import threading
 import time
 import uuid
 
-from cassini_talk.browser_service import BrowserService, connect, read_packet, request, send_packet
-from cassini_talk.call_history import CallHistory
+from zirmeto.browser_service import BrowserService, connect, read_packet, request, send_packet
+from zirmeto.call_history import CallHistory
 
 BOUND = 20
 
@@ -248,7 +248,7 @@ def status(service):
 
 
 def history(service):
-    from cassini_talk import call_history
+    from zirmeto import call_history
 
     return call_history.read(service.history_path)
 

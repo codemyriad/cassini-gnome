@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from cassini_talk import summary
+from zirmeto import summary
 
 TEXT = """# Summary
 

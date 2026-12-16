@@ -1,0 +1,780 @@
+{
+ "type": "object",
+ "properties": {
+  "version": {
+   "type": "integer",
+   "const": 1
+  },
+  "revision": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 9007199254740991
+  },
+  "id": {
+   "type": "string",
+   "format": "uuid"
+  },
+  "title": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "minLength": 1,
+   "maxLength": 500
+  },
+  "titleSource": {
+   "enum": [
+    "meeting-window",
+    "user"
+   ],
+   "description": "D123. Preserve the v1 sources. A user title always wins."
+  },
+  "notes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "atMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 100000
+     }
+    },
+    "required": [
+     "atMs",
+     "text"
+    ],
+    "additionalProperties": true
+   }
+  },
+  "speakers": {
+   "type": "array",
+   "maxItems": 1000,
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "provenance": {
+      "enum": [
+       "user",
+       "recognised",
+       "unnamed",
+       "source"
+      ]
+     },
+     "colourIndex": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     },
+     "nameCleared": {
+      "type": "boolean",
+      "const": true,
+      "$comment": "D25 amendment (GNOME question). Optional; version stays 1. Written only by an explicit Clear in the Speakers dialog, only with provenance unnamed, and removed when a nonempty name is saved. While present, automatic recognition (AUTO) never names this speaker; SUGGESTED rows (Likely) may still be shown. Readers that don't know it ignore it."
+     },
+     "background": {
+      "type": "boolean",
+      "const": true,
+      "$comment": "D112 (L-86). Optional; version stays 1. Absent means not a background voice; switching it off removes the key (never false). The speaker's name and provenance are kept as they are so switching back restores them; no voiceprint is enrolled while it is on; speakerMerges and transcript bodies are unchanged. Readers leave background speakers out of the header names row, Library card names, Search, text/subtitle exports and Copy, and fold consecutive background turns into '{n} background voices hidden'. Older readers ignore it."
+     },
+     "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "$comment": "D48 (R60). Optional; version stays 1. The label this speaker's words were originally produced with, kept verbatim in the writer's language (D47), including for unnamed voices (e.g. 'Parlante 19'). Written when words are produced and when a name is saved or cleared; Merge never changes it. Undo merge restores the manifest label of the merged-away id from it. Readers that don't know it ignore it; it is never a display-time rule."
+     },
+     "voiceSource": {
+      "type": "object",
+      "description": "D56 (R74, G12): the diarization input this diarized voice id was made from. Set only by a writer that diarizes, when it creates the voice; kept unchanged by renames and merges; preserved verbatim by every other writer, never invented. A writer that re-diarizes rewrites it with the new ids or removes it. When it differs from the current input, names, nameCleared and merges of that id are reset.",
+      "properties": {
+       "inputSHA256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+       },
+       "turnsSHA256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+       }
+      },
+      "required": [
+       "inputSHA256",
+       "turnsSHA256"
+      ],
+      "additionalProperties": true
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "provenance",
+     "colourIndex"
+    ],
+    "additionalProperties": true,
+    "allOf": [
+     {
+      "if": {
+       "properties": {
+        "provenance": {
+         "const": "unnamed"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "name": {
+         "type": "null"
+        }
+       }
+      },
+      "else": {
+       "properties": {
+        "name": {
+         "type": "string",
+         "minLength": 1
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "transcript": {
+   "type": "object",
+   "properties": {
+    "status": {
+     "enum": [
+      "none",
+      "queued",
+      "running",
+      "done",
+      "failed",
+      "damaged"
+     ]
+    },
+    "reference": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "const": "sidecar"
+        },
+        "file": {
+         "const": "transcript.json"
+        },
+        "format": {
+         "const": "cassini.words.v1"
+        }
+       },
+       "required": [
+        "kind",
+        "file",
+        "format"
+       ],
+       "additionalProperties": true
+      },
+      {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "const": "embedded"
+        },
+        "file": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 255,
+         "pattern": "^[^/\\\\]+$",
+         "not": {
+          "enum": [
+           ".",
+           ".."
+          ]
+         }
+        },
+        "transcriptId": {
+         "type": "string",
+         "minLength": 1
+        }
+       },
+       "required": [
+        "kind",
+        "file"
+       ],
+       "additionalProperties": true
+      }
+     ]
+    },
+    "model": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Speech model that produced the transcript: \"whistle\" or \"<dist id>@<source_sha256>\" (D16). Optional; absent means unknown."
+    }
+   },
+   "required": [
+    "status",
+    "reference"
+   ],
+   "additionalProperties": true
+  },
+  "etaMinutes": {
+   "oneOf": [
+    {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "error": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "action": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "minLength": 1
+      }
+     },
+     "required": [
+      "id",
+      "action"
+     ],
+     "additionalProperties": true
+    }
+   ]
+  },
+  "quoteOverride": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "atMs": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "text": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100000
+      }
+     },
+     "required": [
+      "atMs",
+      "text"
+     ],
+     "additionalProperties": true
+    }
+   ]
+  },
+  "received": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "originalName": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 255,
+       "pattern": "^[^/\\\\]+\\.opus$",
+       "not": {
+        "enum": [
+         ".",
+         ".."
+        ]
+       }
+      },
+      "originalFolderName": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 255,
+       "pattern": "^[^/\\\\]+$",
+       "not": {
+        "enum": [
+         ".",
+         ".."
+        ]
+       }
+      },
+      "sha256": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      },
+      "importedAtMs": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "required": [
+      "originalName",
+      "sha256",
+      "importedAtMs"
+     ],
+     "additionalProperties": true
+    }
+   ]
+  },
+  "speakerMerges": {
+   "type": "array",
+   "maxItems": 1000,
+   "items": {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+     },
+     "into": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+     }
+    },
+    "required": [
+     "from",
+     "into"
+    ],
+    "additionalProperties": true
+   },
+   "$comment": "D24/UX16. Optional; version stays 1. An ordered history: readers apply entries in order and resolve chains (A->B then B->C shows A and B as C) for display, export and Search; transcript.json is never rewritten. Undo merge removes the last entry, so undoing B->C restores A->B. Writers append only when from and into are both speakers visible after resolution and from != into, so no cycle is written. Readers ignore an entry whose from or into is unknown, or that would create a cycle."
+  },
+  "recordingDetails": {
+   "type": "object",
+   "description": "Optional D28 Part A design draft facts, app-owned. On-disk version stays 1. Capture session.json and its event contract are unchanged; older readers ignore and preserve this member.",
+   "properties": {
+    "end": {
+     "type": "object",
+     "properties": {
+      "reason": {
+       "enum": [
+        "user",
+        "callEnded",
+        "tabClosed",
+        "pageGone",
+        "disk",
+        "error",
+        "appQuit"
+       ]
+      },
+      "atMs": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991,
+       "description": "Final recorded audio endpoint, floor(offset + frames*1000/rate). Optional when timing is unknown; never align from an assumed offset."
+      }
+     },
+     "required": [
+      "reason"
+     ],
+     "additionalProperties": true
+    },
+    "writingDown": {
+     "type": "object",
+     "properties": {
+      "wallDurationMs": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991,
+       "description": "Monotonic wall duration of this successful attempt, excluding queue wait and previous interrupted attempts; includes worker setup, recognition, separation, voice extraction and publication before the final done write."
+      },
+      "resumed": {
+       "type": "boolean",
+       "description": "True when this attempt resumed a previously queued/running job. Duration covers this attempt only."
+      },
+      "speechSegments": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991,
+       "description": "Optional actual number of planned speech segments, including zero. Absent when the worker did not report it."
+      },
+      "speakerSeparation": {
+       "type": "object",
+       "properties": {
+        "status": {
+         "enum": [
+          "completed",
+          "partial",
+          "skipped",
+          "failed"
+         ]
+        },
+        "modelId": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200
+        },
+        "modelRevision": {
+         "type": "string",
+         "pattern": "^[0-9a-f]{64}$"
+        },
+        "speakersFound": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 1000
+        },
+        "reused": {
+         "type": "boolean"
+        },
+        "reason": {
+         "enum": [
+          "modelsNotInstalled",
+          "modelNotReady",
+          "unavailable",
+          "notApplicable",
+          "tooShort",
+          "processingFailed",
+          "lowDisk"
+         ]
+        }
+       },
+       "required": [
+        "status"
+       ],
+       "additionalProperties": true,
+       "allOf": [
+        {
+         "if": {
+          "properties": {
+           "status": {
+            "enum": [
+             "completed",
+             "partial"
+            ]
+           }
+          }
+         },
+         "then": {
+          "required": [
+           "modelId",
+           "modelRevision",
+           "speakersFound",
+           "reused"
+          ]
+         }
+        },
+        {
+         "if": {
+          "properties": {
+           "status": {
+            "enum": [
+             "skipped",
+             "failed"
+            ]
+           }
+          }
+         },
+         "then": {
+          "required": [
+           "reason"
+          ]
+         }
+        }
+       ]
+      },
+      "offsetsAssumedZero": {
+       "type": "boolean",
+       "description": "D55 (M9): true when this attempt placed at least one track at an assumed offset of 0 because its offset was unknown. Absent or false otherwise. Replaced with each attempt. Playback never aligns from an assumed offset (D19)."
+      },
+      "silentTracks": {
+       "type": "array",
+       "description": "D56 (R75 Q1): track ids this attempt left out of recognition and speaker separation because they had fewer than 32 non-zero 32 ms frames (any sample != 0). Omitted when empty; replaced with each attempt. The tracks stay in the published mixdown.",
+       "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+       },
+       "maxItems": 1001,
+       "uniqueItems": true
+      },
+      "recognitionProfile": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "description": "D-1353: optional versioned recognition profile revision selected for this transcription attempt (for example 'cohere-vad-final-v1'). Omitted when not applicable."
+      }
+     },
+     "required": [
+      "wallDurationMs",
+      "resumed",
+      "speakerSeparation"
+     ],
+     "additionalProperties": true
+    },
+    "captureRecord": {
+     "type": "object",
+     "required": [
+      "version"
+     ],
+     "properties": {
+      "version": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "sources": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "captureExpected": {
+          "type": "boolean",
+          "$comment": "D52.1 R69. Optional; missing means true. False only if the source was never selected and never opened a span."
+         }
+        },
+        "additionalProperties": true
+       }
+      },
+      "refusals": {
+       "description": "D58 (R79), documentation only (R81): a verbatim copy of session.json refusals [{atMs, side, code, detail?, message?}], sides that were requested but never opened, at most 16 (the first 15 plus the latest); null means absent. No validation here: readers apply the lenient reading rules (a non-list value is ignored, a bad entry is skipped for display, unknown members and codes are preserved), so this member never makes a meeting.json invalid. Never changes state, problem, problemKind or captureOutcome."
+      }
+     },
+     "additionalProperties": true,
+     "$comment": "D52.1 R65. Optional; version 1. Source outcome rows (every announced source, incl. never-opened), whitelisted track diagnostics and S-6 events, kept through publication and cache deletion. Readers preserve unknown fields and never downgrade a newer version. Shape owned by GNOME #144 (docs/d52-capture-record.md); Mac writes the same."
+    }
+   },
+   "additionalProperties": true
+  },
+  "namePrefix": {
+   "type": "string",
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}--[0-9]{2}\\.[0-9]{2}-$",
+   "description": "S-12 §2: Library v2 file-name prefix, chosen once and kept."
+  },
+  "namePrefixSource": {
+   "enum": [
+    "recorded",
+    "legacy-device-tz",
+    "date-tag",
+    "import-time"
+   ],
+   "description": "S-12 §11 Q12: where namePrefix came from."
+  },
+  "published": {
+   "type": "boolean",
+   "description": "S-12 §4.6: true once the meeting's Zirmeto file was durably published."
+  },
+  "startedAt": {
+   "type": "string",
+   "format": "date-time",
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|\\+(?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00)|-(?:00:(?:0[1-9]|[1-5][0-9])|(?:0[1-9]|1[01]):[0-5][0-9]|12:00))$",
+   "not": {
+    "pattern": "-00:00$"
+   },
+   "description": "D112 (L-87, aligned with A4 and S-12 Q17): meeting start time as RFC 3339 with explicit UTC offset (-12:00..+14:00 or Z, never -00:00, boundary minutes 00 only), seconds floored. Paired with startedAtSource. Never invented from import, copy, or file mtime."
+  },
+  "startedAtSource": {
+   "enum": [
+    "user"
+   ],
+   "description": "D112 (L-87): where startedAt came from. 'user' means set by the person in Set date and time; wins over every other start timestamp."
+  },
+  "moments": {
+   "type": "array",
+   "maxItems": 10000,
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Stable unique identifier (UUID string). Writers MUST always emit a non-empty UUID string id (used as the key for removing or addressing a moment). Readers MUST accept a missing id (for legacy or third-party data) and assign a UUID string the next time they write."
+     },
+     "atMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     },
+     "label": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Optional user-authored label. Writers MUST omit label when the person gave none and MUST NEVER write an empty string or placeholder default (such as 'Marked moment' or 'Moment at m:ss'). Readers MUST treat an absent/empty/whitespace-only label or legacy iOS placeholder defaults ('Marked moment', 'Moment at m:ss', 'Moment at h:mm:ss') as no label."
+     }
+    },
+    "required": [
+     "atMs"
+    ],
+    "additionalProperties": true
+   },
+   "$comment": "D116 (D-1289; supersedes D53.1 for marked moments). Optional; version stays 1. Portable across devices in .opus x[\"codemyriad.io\"].meeting.moments (writers NEVER place moments in passthrough; readers accept legacy pre-D116 passthrough.moments and migrate it into meeting.moments on next write; legacy x[\"gocassini.com\"].notes per D32 stays untouched). Writers MUST always write a non-empty UUID string id and MUST omit label when the person gave none (never writing placeholder defaults like 'Marked moment' or 'Moment at m:ss'). Readers MUST accept a missing id (assigning a UUID on next write) and treat legacy iOS placeholder labels as no label. Sorted ascending by atMs; writers enforce a 1 s dedupe rule (|existing.atMs - atMs| < 1000 ms). Absent stays absent (never normalised to []). Readers preserve unknown fields on each moment item. Kept out of Markdown (.md) and other text/subtitle exports."
+  },
+  "summary": {
+   "type": "object",
+   "description": "D123. Optional verified Markdown and provenance committed together. See LOCAL-LLM-TIERS.md for digest and stale-result rules.",
+   "properties": {
+    "markdown": {
+     "type": "string",
+     "minLength": 1,
+     "pattern": "\\S"
+    },
+    "modelId": {
+     "type": "string",
+     "minLength": 1,
+     "pattern": "\\S"
+    },
+    "promptVersion": {
+     "type": "string",
+     "minLength": 1,
+     "pattern": "\\S"
+    },
+    "generatedAtUtc": {
+     "type": "string",
+     "format": "date-time",
+     "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$",
+     "maxLength": 20
+    },
+    "transcriptDigest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "maxLength": 64
+    }
+   },
+   "required": [
+    "markdown",
+    "modelId",
+    "promptVersion",
+    "generatedAtUtc",
+    "transcriptDigest"
+   ],
+   "additionalProperties": true
+  },
+  "titleGeneration": {
+   "enum": [
+    "instant",
+    "refined"
+   ],
+   "description": "D123. Writers set only with a nonempty meeting-window title and no automatic name. Ignore stale markers after legacy rename or clear."
+  }
+ },
+ "dependentRequired": {
+  "startedAt": [
+   "startedAtSource"
+  ],
+  "startedAtSource": [
+   "startedAt"
+  ]
+ },
+ "required": [
+  "version",
+  "revision",
+  "id",
+  "title",
+  "titleSource",
+  "notes",
+  "speakers",
+  "transcript",
+  "etaMinutes",
+  "error",
+  "quoteOverride",
+  "received"
+ ],
+ "additionalProperties": true,
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Zirmeto app-owned meeting metadata, v1",
+ "$comment": "Folder prefix and matching UUID, safe nonescaping paths, unique speaker IDs, preservation of unknown members, and cross-process revision/lock rules are additional reader/writer checks in LIBRARY.md. D6.1: etaMinutes may be null while queued/running (shown as 'Transcribing…'). Folder context (not expressible here): a Received-<uuid> folder requires a non-null received object; a Recording-<uuid> folder requires received null. D11.2: provenance 'source' = a name that comes from the capture source (Me, The others); the name is required and non-null, like 'user'.",
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "titleSource": {
+      "const": "user"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "transcript": {
+      "properties": {
+       "status": {
+        "enum": [
+         "queued",
+         "running"
+        ]
+       },
+       "model": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Speech model that produced the transcript: \"whistle\" or \"<dist id>@<source_sha256>\" (D16). Optional; absent means unknown."
+       }
+      }
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "etaMinutes": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
+   },
+   "else": {
+    "properties": {
+     "etaMinutes": {
+      "type": "null"
+     }
+    }
+   }
+  }
+ ]
+}

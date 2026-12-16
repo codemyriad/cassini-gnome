@@ -24,18 +24,18 @@ from pathlib import Path
 
 from queue_models import Models
 
-from cassini_talk import portable, recognition_cache
-from cassini_talk import speech_pipeline as speech
-from cassini_talk.library_publication import capture_parent, publish_stopped
-from cassini_talk.meeting_store import atomic_json, read_metadata
-from cassini_talk.parakeet import Parakeet
-from cassini_talk.parakeet_client import ParakeetClient
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.speech_threads import background_worker_priority
-from cassini_talk.transcription import TranscriptionQueue
-from cassini_talk.voice_store import VoiceStore
-from cassini_talk.whistle_client import WhistleClient
-from cassini_talk.whistle_worker import PRIVACY, onnxruntime_dir, verify_bundle, verify_onnxruntime
+from zirmeto import portable, recognition_cache
+from zirmeto import speech_pipeline as speech
+from zirmeto.library_publication import capture_parent, publish_stopped
+from zirmeto.meeting_store import atomic_json, read_metadata
+from zirmeto.parakeet import Parakeet
+from zirmeto.parakeet_client import ParakeetClient
+from zirmeto.recording_session import RecordingSession
+from zirmeto.speech_threads import background_worker_priority
+from zirmeto.transcription import TranscriptionQueue
+from zirmeto.voice_store import VoiceStore
+from zirmeto.whistle_client import WhistleClient
+from zirmeto.whistle_worker import PRIVACY, onnxruntime_dir, verify_bundle, verify_onnxruntime
 
 WATERMARK = struct.Struct("<Q")
 
@@ -173,7 +173,7 @@ def cache_entries(completed, stop):
 def run(args, library, live):
     library.mkdir()
     os.environ.update(
-        CASSINI_LIBRARY_DIR=str(library),
+        ZIRMETO_LIBRARY_DIR=str(library),
         XDG_CONFIG_HOME=str(library.parent / (library.name + "-config")),
         XDG_DATA_HOME=str(library.parent / (library.name + "-data")),
     )
@@ -386,7 +386,7 @@ def main():
     os.environ.update(PRIVACY)
     verify_bundle(args.bundle)
     if args.follow:
-        from cassini_talk.whistle_worker import block_network
+        from zirmeto.whistle_worker import block_network
 
         sys.addaudithook(block_network)
         precompute(args, args.follow)

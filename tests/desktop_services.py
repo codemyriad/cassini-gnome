@@ -32,7 +32,7 @@ class DesktopServices:
         self.notifications = {}
         self.history = []
         self.calls = []
-        self.session = "/org/freedesktop/portal/desktop/session/cassini_test"
+        self.session = "/org/freedesktop/portal/desktop/session/zirmeto_test"
         self.denied = False
         self.background_denied = False
         self.background_defer = False

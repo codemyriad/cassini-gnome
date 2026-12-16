@@ -196,7 +196,7 @@ def rewrite_content(rel_path: str, text: str, pins: dict) -> str:
     if rel_path in HARNESS_WORKFLOWS:
         hb = harness_bases_value(pins)
         text = re.sub(
-            r"^(\s*CASSINI_HARNESS_BASES:\s*).*$",
+            r"^(\s*ZIRMETO_HARNESS_BASES:\s*).*$",
             rf"\g<1>{hb}",
             text,
             flags=re.M,
@@ -216,8 +216,8 @@ def rewrite_content(rel_path: str, text: str, pins: dict) -> str:
         ):
             out_lines.append(line)
             continue
-        # Only rewrite CASSINI_HARNESS_BASES via the dedicated block above.
-        if stripped.startswith("CASSINI_HARNESS_BASES:"):
+        # Only rewrite ZIRMETO_HARNESS_BASES via the dedicated block above.
+        if stripped.startswith("ZIRMETO_HARNESS_BASES:"):
             out_lines.append(line)
             continue
         is_schedule_line = bool(schedule_rolling) and "github.event_name == 'schedule'" in line
@@ -453,8 +453,8 @@ def check_repo(root: Path = ROOT) -> list[str]:
     expected_hb = harness_bases_value(pins)
     for rel_path in HARNESS_WORKFLOWS:
         path = root / rel_path
-        if path.is_file() and f"CASSINI_HARNESS_BASES: {expected_hb}" not in path.read_text():
-            problems.append(f"{rel_path}: missing CASSINI_HARNESS_BASES: {expected_hb}")
+        if path.is_file() and f"ZIRMETO_HARNESS_BASES: {expected_hb}" not in path.read_text():
+            problems.append(f"{rel_path}: missing ZIRMETO_HARNESS_BASES: {expected_hb}")
 
     problems.extend(_check_rolling_nightly_wiring(root, pins))
 

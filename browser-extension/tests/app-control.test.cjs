@@ -13,8 +13,8 @@ test('app control: ignores uncorrelatable commands and reconnects with the Chrom
     const before = app.ports[0].sent.length;
     app.ports[0].onMessage.emit({ type: 'command', requestId: {}, action: 'start', tabId: 2, mode: 'tracks' });
     await new Promise(resolve => setImmediate(resolve)); assert.equal(app.audio.length, 0); assert.equal(app.ports[0].sent.length, before);
-    app.ports[0].disconnect(); assert.equal(app.alarms.get('cassini-app-control').periodInMinutes, 1);
-    app.chrome.alarms.onAlarm.emit({ name: 'cassini-app-control' }); assert.equal(app.ports.length, 2);
+    app.ports[0].disconnect(); assert.equal(app.alarms.get('zirmeto-app-control').periodInMinutes, 1);
+    app.chrome.alarms.onAlarm.emit({ name: 'zirmeto-app-control' }); assert.equal(app.ports.length, 2);
   } finally { app.close(); }
 });
 
@@ -65,7 +65,7 @@ for (const phase of ['discovery', 'inventory']) test('app control: lifecycle sta
     const key = phase === 'discovery' ? 'connected' : 'snapshot', lookup = target[key];
     target[key] = async (...args) => { entered=true; await gate; return lookup.apply(target,args); };
     app.ports.at(-1).disconnect();
-    app.chrome.alarms.onAlarm.emit({name:'cassini-app-control'});
+    app.chrome.alarms.onAlarm.emit({name:'zirmeto-app-control'});
     await until(()=>entered);
     const port = app.ports.at(-1);
     app.chrome.webNavigation.onCommitted.emit({tabId:2,frameId:0,documentId:'new',url:app.tabs.get(2).url});
@@ -171,7 +171,7 @@ for(const rejected of [false,true])test('app control: recovery notifications wai
   await app.command({type:'command',requestId:'record',action:'start',tabId:2,mode:'tracks',independent:true,keepOnNavigation:true});
   await app.api.appControl.publishing;
   app.api.appControl.connected=async()=>{entered();await gate};
-  app.ports.at(-1).disconnect();app.chrome.alarms.onAlarm.emit({name:'cassini-app-control'});
+  app.ports.at(-1).disconnect();app.chrome.alarms.onAlarm.emit({name:'zirmeto-app-control'});
   await probing;
   const port=app.ports.at(-1);
   app.frame(2,0); // relayHello/relayReady publish while repair is in flight.
@@ -195,7 +195,7 @@ test('app control: a snapshot started on the old port cannot publish through rep
   control.snapshot=async()=>{enteredSnapshot();await snapshotGate;return snapshot()};
   control.publish();await snapshotEntered;
   control.connected=async()=>{enteredRecovery();await recoveryGate};
-  app.ports.at(-1).disconnect();app.chrome.alarms.onAlarm.emit({name:'cassini-app-control'});await recoveryEntered;
+  app.ports.at(-1).disconnect();app.chrome.alarms.onAlarm.emit({name:'zirmeto-app-control'});await recoveryEntered;
   const port=app.ports.at(-1);
   control.publish();releaseSnapshot();await control.publishing;
   assert.deepEqual(port.sent.map(m=>m.type),['hello']);assert.equal(control.ready,false);
@@ -209,7 +209,7 @@ test('app control: a stale failed recovery cannot finish recovery of the replace
   const control=app.api.appControl;
   control.connected=()=>new Promise((resolve,reject)=>gates.push({resolve,reject}));
   for(let count=1;count<=2;count++){
-   app.ports.at(-1).disconnect();app.chrome.alarms.onAlarm.emit({name:'cassini-app-control'});
+   app.ports.at(-1).disconnect();app.chrome.alarms.onAlarm.emit({name:'zirmeto-app-control'});
    await until(()=>gates.length===count);
   }
   const port=app.ports.at(-1);

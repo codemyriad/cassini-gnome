@@ -40,7 +40,7 @@ from windowless import (
     windows,
 )
 
-MENU_ROW_IDS = {"Open Cassini": 2, "Stop Recording": 3, "Quit Cassini": 5}
+MENU_ROW_IDS = {"Open Zirmeto": 2, "Stop Recording": 3, "Quit Zirmeto": 5}
 MENU_WIRE_CLICKS = []
 
 
@@ -219,7 +219,7 @@ def wait_for_recording(root, appid, description):
     try:
         return until(lambda: recording(root), description)
     except AssertionError:
-        roots = (root, HOME / ".var/app" / appid / "data/cassini/Library")
+        roots = (root, HOME / ".var/app" / appid / "data/zirmeto/Library")
         sessions = []
         for candidate in roots:
             for path in sorted(candidate.glob(".cassini/sessions/Recording-*/session.json"))[-12:]:
@@ -305,12 +305,12 @@ def menu_click(appid, label):
 
     # Click the real menu row through the compositor's virtual pointer. The
     # extension receives a real Clutter event and forwards its dbusmenu Event
-    # to Cassini. (Virtual Return on a focused row was not delivered once the
+    # to Zirmeto. (Virtual Return on a focused row was not delivered once the
     # pointer had clicked inside a client window.)
     for attempt in range(3):
         if expected_row in MENU_WIRE_CLICKS[wire_before:]:
             break
-        activations_before = shell("global._cassiniQaActivations?.length??0")
+        activations_before = shell("global._zirmetoQaActivations?.length??0")
         try:
             until(row_shown, "SNI menu row " + label)
         except AssertionError:
@@ -339,17 +339,17 @@ def menu_click(appid, label):
         # click, because row replacement can emit PopupMenuBase::activate
         # locally while dropping the outbound dbusmenu call.
         assert shell(
-            "(() => {const a=" + actor(appid) + ";if(!a)return false;global._cassiniQaActivations??=[];"
-            "if(!a.menu._cassiniQaWatched){a.menu._cassiniQaWatched=true;"
-            "a.menu.connect('activate',(_m,i)=>global._cassiniQaActivations.push(i.label?.text??''));}return true;})()"
+            "(() => {const a=" + actor(appid) + ";if(!a)return false;global._zirmetoQaActivations??=[];"
+            "if(!a.menu._zirmetoQaWatched){a.menu._zirmetoQaWatched=true;"
+            "a.menu.connect('activate',(_m,i)=>global._zirmetoQaActivations.push(i.label?.text??''));}return true;})()"
         )
         pointer_click(centre[0], centre[1], "SNI menu row " + label)
-        # Retry only when the click did not reach Cassini's dbusmenu over the
+        # Retry only when the click did not reach Zirmeto's dbusmenu over the
         # bus, so no action can run twice.
         try:
             until(
                 lambda activations_before=activations_before: (
-                    shell("global._cassiniQaActivations?.length??0") > activations_before
+                    shell("global._zirmetoQaActivations?.length??0") > activations_before
                     and expected_row in MENU_WIRE_CLICKS[wire_before:]
                 ),
                 "real menu activation and D-Bus click " + label,
@@ -364,7 +364,7 @@ def menu_click(appid, label):
                 menu_diagnostic(appid, label, MENU_WIRE_CLICKS[wire_before:])
                 raise
     assert MENU_WIRE_CLICKS[wire_before:] == [expected_row], (label, MENU_WIRE_CLICKS[wire_before:])
-    assert shell("global._cassiniQaActivations?.at(-1)") == label
+    assert shell("global._zirmetoQaActivations?.at(-1)") == label
 
 
 def kept(manifest):
@@ -463,14 +463,14 @@ def browser_only(appid, microphone):
     """
     import sys
 
-    sys.path.insert(0, "/usr/share/cassini-talk")
+    sys.path.insert(0, "/usr/share/zirmeto")
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from browser_fixture import Companion
 
-    from cassini_talk.browser_service import request
+    from zirmeto.browser_service import request
 
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
-    socket = (runtime / "app" / appid if appid.endswith(".Devel") else runtime) / "cassini" / "browser-v2.sock"
+    socket = (runtime / "app" / appid if appid.endswith(".Devel") else runtime) / "zirmeto" / "browser-v2.sock"
     until(socket.exists, "browser broker socket")
     # A sender-me-v1 calls-v2 companion: the app's Record asks it, and it opens the audio link.
     companion = Companion(socket, microphone=microphone)
@@ -563,19 +563,19 @@ until(
 )
 until(lambda: capture_inputs() == [] and not privacy_indicator()["visible"], "clean privacy baseline")
 results = dict(shell=version, baseline=privacy_indicator(), cases=[])
-root = HOME / "Music/Cassini"
+root = HOME / "Music/Zirmeto"
 appids = (
-    ("io.codemyriad.CassiniTalk", "io.codemyriad.CassiniTalk.Devel")
-    if os.environ.get("CASSINI_QA_INCLUDE_FLATPAK", "1") == "1"
-    else ("io.codemyriad.CassiniTalk",)
+    ("io.codemyriad.Zirmeto", "io.codemyriad.Zirmeto.Devel")
+    if os.environ.get("ZIRMETO_QA_INCLUDE_FLATPAK", "1") == "1"
+    else ("io.codemyriad.Zirmeto",)
 )
 for appid in appids:
     flatpak = appid.endswith(".Devel")
     command = ["flatpak", "run", "--user", "--command=gsettings", appid] if flatpak else ["gsettings"]
     # D107 §1: Preferences greys automatic recording until the browser companion has been set up.
     for key in ("skip-record-first", "browser-ever-connected"):
-        subprocess.run([*command, "set", "io.codemyriad.CassiniTalk", key, "true"], check=True)
-    subprocess.run([*command, "set", "io.codemyriad.CassiniTalk", "background-notification-shown", "false"], check=True)
+        subprocess.run([*command, "set", "io.codemyriad.Zirmeto", key, "true"], check=True)
+    subprocess.run([*command, "set", "io.codemyriad.Zirmeto", "background-notification-shown", "false"], check=True)
     if flatpak:
         subprocess.run(["flatpak", "permission-set", "background", "background", appid, "yes"], check=True)
     launch(appid)
@@ -625,7 +625,7 @@ for appid in appids:
     assert idle["label"] == "", "an idle panel item shows only the icon"
     assert "Stop Recording" not in idle["menu"], idle
     screenshot("indicator-idle-" + appid + ".png")
-    menu_click(appid, "Open Cassini")
+    menu_click(appid, "Open Zirmeto")
     until(lambda appid=appid: windows(appid), "SNI Open reopens Library")
     assert pid(appid) == initial_pid
     until(lambda appid=appid: passive_indicator(appid), "idle SNI hidden with Library visible")
@@ -682,14 +682,14 @@ for appid in appids:
     click("Keep Recording in Background")
     until(lambda appid=appid: not windows(appid), "second recording hidden")
     until(lambda appid=appid: recording_indicator(appid), "windowless recording SNI")
-    menu_click(appid, "Quit Cassini")
+    menu_click(appid, "Quit Zirmeto")
     try:
         until(lambda appid=appid: not owner(appid), "SNI Quit stops and exits")
     except AssertionError:
         print(
             "SNI quit diagnostic",
             indicator(appid),
-            shell("global._cassiniQaActivations"),
+            shell("global._zirmetoQaActivations"),
             "wireClicks",
             MENU_WIRE_CLICKS,
             "windows",
@@ -709,7 +709,7 @@ for appid in appids:
     assert third not in (manifest, second) and windows(appid)
     until(lambda appid=appid: recording_indicator(appid), "recording SNI with the Library open")
     [(menu_owner, _path)] = assert_one_indicator(appid)
-    menu_click(appid, "Quit Cassini")
+    menu_click(appid, "Quit Zirmeto")
     try:
         until(lambda appid=appid: not owner(appid), "SNI Quit with the Library open stops and exits")
     except AssertionError:
@@ -720,7 +720,7 @@ for appid in appids:
                 menuOwner=menu_owner,
                 state=json.loads(third.read_text())["state"],
                 windows=windows(appid),
-                activations=shell("global._cassiniQaActivations"),
+                activations=shell("global._zirmetoQaActivations"),
                 wireClicks=MENU_WIRE_CLICKS,
             ),
             flush=True,

@@ -1,6 +1,6 @@
-# Maintainer: Codemyriad <cassini@codemyriad.io>
+# Maintainer: Codemyriad <zirmeto@codemyriad.io>
 #
-# Builds Cassini talk from a tarball of the local source tree, staged next
+# Builds Zirmeto from a tarball of the local source tree, staged next
 # to this file by build-aux/arch/build.sh. Keep pkgver equal to the version
 # in meson.build; build.sh refuses to build when they differ.
 #
@@ -9,12 +9,13 @@
 #   sha256sums=('...')   # fill in with: updpkgsums
 #   _srcdir=cassini-gnome-$pkgver      # GitHub names the top directory after the repo
 
-pkgname=cassini-talk
+pkgname=zirmeto
 pkgver=0.4.4
 pkgrel=1
-replaces=(cassini-viewer)
-conflicts=(cassini-viewer)
-pkgdesc='Record meetings and read along with their transcripts in the Cassini portable meeting format'
+replaces=(cassini-viewer cassini-talk)
+conflicts=(cassini-viewer cassini-talk)
+provides=("cassini-talk=$pkgver")
+pkgdesc='Record meetings and read along with their transcripts in the Zirmeto portable meeting format'
 # The offline writing-down engine is a pinned glibc x86_64 binary.
 arch=(x86_64)
 url='https://github.com/codemyriad/cassini-gnome'
@@ -81,18 +82,18 @@ build() {
 check() {
   # A missing GTK/Adw typelib fails the check instead of skipping the
   # application tests (G11: CI's Source job relies on this one).
-  CASSINI_TEST_REQUIRE_GTK=1 meson test -C build --num-processes=2 --print-errorlogs
+  ZIRMETO_TEST_REQUIRE_GTK=1 meson test -C build --num-processes=2 --print-errorlogs
 }
 
 package() {
   meson install -C build --destdir "$pkgdir"
-  python "$_srcdir/whistle/verify.py" "$pkgdir/usr/share/cassini-talk/whistle"
-  python "$_srcdir/whistle/verify.py" --onnxruntime "$pkgdir/usr/lib/cassini-talk/python"
-  python "$_srcdir/sherpa/fetch.py" --cache "$srcdir" --verify "$pkgdir/usr/lib/cassini-talk/sherpa"
+  python "$_srcdir/whistle/verify.py" "$pkgdir/usr/share/zirmeto/whistle"
+  python "$_srcdir/whistle/verify.py" --onnxruntime "$pkgdir/usr/lib/zirmeto/python"
+  python "$_srcdir/sherpa/fetch.py" --cache "$srcdir" --verify "$pkgdir/usr/lib/zirmeto/sherpa"
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/sherpa" \
     "$_srcdir/sherpa/NOTICE.md" "$_srcdir/sherpa/LICENSE-sherpa-Apache-2.0.txt" "$_srcdir/sherpa/LICENSE-ONNXRuntime-MIT.txt"
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" \
-    "$_srcdir/src/cassini_talk/CLDR-LICENSE.txt" \
+    "$_srcdir/src/zirmeto/CLDR-LICENSE.txt" \
     "$_srcdir/whistle/NOTICE.md" "$_srcdir/whistle/LICENSE-Apache-2.0.txt" "$_srcdir/whistle/LICENSE-Silero-MIT.txt" \
     "$_srcdir/whistle/LICENSE-ONNXRuntime-MIT.txt"
 }

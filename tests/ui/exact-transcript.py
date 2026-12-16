@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Exact transcript UI regression and CPU budgets; isolated desktop, synthetic only.
 
-Register compiled src/cassini-talk.gresource in CASSINI_CUSTOM_BUILD, compile
+Register compiled src/zirmeto.gresource in ZIRMETO_CUSTOM_BUILD, compile
 schemas there, set GSETTINGS_SCHEMA_DIR there, and PYTHONPATH=src:tests.
 Results use frame-clock observations and thread CPU time, never sleep polling.
 """
@@ -18,7 +18,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1":
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1":
     raise SystemExit("Run in the private UI harness")
 
 import gi  # noqa: E402
@@ -30,13 +30,12 @@ from gi.repository import Gio, GLib, Gst, Gtk  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests"), str(Path(__file__).parent)]
-BASELINE = os.environ.get("CASSINI_TRANSCRIPT_RENDER") == "listview"
-os.environ["CASSINI_SCREENSHOT_ISOLATED"] = "1"
+BASELINE = os.environ.get("ZIRMETO_TRANSCRIPT_RENDER") == "listview"
+os.environ["ZIRMETO_SCREENSHOT_ISOLATED"] = "1"
 os.environ["GSETTINGS_BACKEND"] = "memory"
 Gio.resources_register(
     Gio.Resource.load(
-        os.environ.get("CASSINI_CUSTOM_BUILD", os.environ.get("CASSINI_TEST_BUILD", "") + "/src")
-        + "/cassini-talk.gresource"
+        os.environ.get("ZIRMETO_CUSTOM_BUILD", os.environ.get("ZIRMETO_TEST_BUILD", "") + "/src") + "/zirmeto.gresource"
     )
 )
 from exact_budgets import (  # noqa: E402
@@ -52,9 +51,9 @@ from exact_interactions import native_scroll  # noqa: E402
 from transcript_measurements import check_measurements  # noqa: E402
 from transcript_scroll_support import hour_meeting  # noqa: E402
 
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_text import reading_turns, speaker_turns  # noqa: E402
-from cassini_talk.open_meeting import load_open_meeting  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_text import reading_turns, speaker_turns  # noqa: E402
+from zirmeto.open_meeting import load_open_meeting  # noqa: E402
 
 faulthandler.dump_traceback_later(120, repeat=True)
 
@@ -217,11 +216,11 @@ def memory_check():
 
 with tempfile.TemporaryDirectory() as temporary:
     root = Path(temporary)
-    os.environ["CASSINI_LIBRARY_DIR"] = str(root / "EmptyLibrary")
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(root / "EmptyLibrary")
     opus = hour_meeting(root / "Hour", mixed=True)
-    only_plain = os.environ.get("CASSINI_CUSTOM_CASE") == "plain"
-    only_hour = os.environ.get("CASSINI_CUSTOM_CASE") == "hour"
-    only_long = os.environ.get("CASSINI_CUSTOM_CASE") == "long"
+    only_plain = os.environ.get("ZIRMETO_CUSTOM_CASE") == "plain"
+    only_hour = os.environ.get("ZIRMETO_CUSTOM_CASE") == "hour"
+    only_long = os.environ.get("ZIRMETO_CUSTOM_CASE") == "long"
     memory_check()
     long_opus = opus if only_plain or only_hour else hour_meeting(root / "FourHours", mixed=True, hours=4)
     meeting = load_open_meeting(opus, root / "Hour")
@@ -234,7 +233,7 @@ with tempfile.TemporaryDirectory() as temporary:
         listening_turns=speaker_turns(plain_words),
         speakers=(),
     )
-    app = CassiniApplication("com.gocassini.ExactTranscriptTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.ExactTranscriptTest", "test", "development")
     app.transcription_enabled = False
     app.register(None)
     app.activate()
@@ -260,7 +259,7 @@ with tempfile.TemporaryDirectory() as temporary:
         print("START", name, len(model.words), len(model.turns), flush=True)
         if name == "4h-diarized":
             memory_check()
-        if os.environ.get("CASSINI_EXACT_INTERACTIONS_ONLY"):
+        if os.environ.get("ZIRMETO_EXACT_INTERACTIONS_ONLY"):
             window.open_meeting(model, external=True)
             page = window.meeting_page
             until(lambda page=page: page.list.ready and window.player._prerolled)
@@ -290,7 +289,7 @@ with tempfile.TemporaryDirectory() as temporary:
                 print("BASELINE ATSPI", json.dumps(accessible(window, page, paint, until, baseline=True)), flush=True)
             rss = int(Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1048576
             reports.append(dict(name=name, rssMiB=rss, boundRows=len(page.bound)))
-            Path(os.environ["CASSINI_CUSTOM_OUT"]).write_text(json.dumps(reports, indent=2))
+            Path(os.environ["ZIRMETO_CUSTOM_OUT"]).write_text(json.dumps(reports, indent=2))
             print(json.dumps(reports[-1]), flush=True)
             window.back_to_library()
             paint(window)
@@ -438,7 +437,7 @@ with tempfile.TemporaryDirectory() as temporary:
         report["peakRssMiB"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
         report["boundRows"] = len(page.bound)
         # All host and folded-word URIs seek to the retained timed atom.
-        from cassini_talk.meeting_text import reading_word
+        from zirmeto.meeting_text import reading_word
 
         for turn in model.turns:
             for i, word in enumerate(turn.words):
@@ -522,7 +521,7 @@ with tempfile.TemporaryDirectory() as temporary:
             until(lambda page=page, widths=widths: page.list.ready and page.list.layout_width == widths[0])
             paint(window)
         reports.append(report)
-        Path(os.environ["CASSINI_CUSTOM_OUT"]).write_text(json.dumps(reports, indent=2))
+        Path(os.environ["ZIRMETO_CUSTOM_OUT"]).write_text(json.dumps(reports, indent=2))
         print(
             json.dumps(
                 {
@@ -545,7 +544,7 @@ with tempfile.TemporaryDirectory() as temporary:
         window.back_to_library()
         paint(window)
     if not BASELINE and len(reports) == 3:
-        if os.environ.get("CASSINI_PERF_GATE") == "1":
+        if os.environ.get("ZIRMETO_PERF_GATE") == "1":
             assert reports[1]["openMeasurementCpuMs"] < 8 * reports[0]["openMeasurementCpuMs"], "Superlinear indexing"
         from exact_long_turn import check_long_turn
 
@@ -557,7 +556,7 @@ with tempfile.TemporaryDirectory() as temporary:
             ),
             flush=True,
         )
-    Path(os.environ["CASSINI_CUSTOM_OUT"]).write_text(json.dumps(reports, indent=2))
+    Path(os.environ["ZIRMETO_CUSTOM_OUT"]).write_text(json.dumps(reports, indent=2))
     app.on_quit()
     app.do_shutdown()
 print("PASS custom transcript measurements", flush=True)

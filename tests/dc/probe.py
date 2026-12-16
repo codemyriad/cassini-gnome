@@ -16,7 +16,7 @@ parser.add_argument("output", type=Path)
 parser.add_argument("--modules", type=Path, required=True)
 args = parser.parse_args()
 sys.path.insert(0, str(args.modules))
-from cassini_talk.whistle_worker import PRIVACY, onnxruntime_dir, verify_onnxruntime  # noqa: E402
+from zirmeto.whistle_worker import PRIVACY, onnxruntime_dir, verify_onnxruntime  # noqa: E402
 
 os.environ.update(PRIVACY)
 private = onnxruntime_dir()
@@ -24,13 +24,13 @@ if private is not None:
     sys.path.insert(0, str(verify_onnxruntime(private)))
 import numpy as np  # noqa: E402
 
-from cassini_talk.speech_pipeline import SpeechDetector, segment_ranges  # noqa: E402
+from zirmeto.speech_pipeline import SpeechDetector, segment_ranges  # noqa: E402
 
 assert {name for _, name in socket.if_nameindex()} == {"lo"}
 root = Path(__file__).resolve().parent
 # Silero VAD v6.3 (D11.6). README.md asserts a, b and e were measured on
 # v6.2.1 (6 segments, 251 frames, max 0.718, filter-off 0 segments); the
-# v6.3 windows are the ones cassini-ux vectors/dc/whistle-reference/v1 pins
+# v6.3 windows are the ones zirmeto-ux vectors/dc/whistle-reference/v1 pins
 # for the production pipeline. Asserts c and d (filter output) are unchanged.
 EXPECTED = [
     [16384, 57856, "silence"],

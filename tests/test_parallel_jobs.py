@@ -31,10 +31,10 @@ def test_parse_reads_name_command_pairs_and_rejects_malformed_files():
 
 def test_worker_count_is_bounded_and_validated():
     assert 1 <= jobs_mod.workers({}) <= 4
-    assert jobs_mod.workers({"CASSINI_PARALLEL_JOBS": "3"}) == 3
+    assert jobs_mod.workers({"ZIRMETO_PARALLEL_JOBS": "3"}) == 3
     for bad in ("0", "-1", "two", "65"):
         with pytest.raises(ValueError):
-            jobs_mod.workers({"CASSINI_PARALLEL_JOBS": bad})
+            jobs_mod.workers({"ZIRMETO_PARALLEL_JOBS": bad})
 
 
 def test_every_job_runs_after_a_failure_and_each_log_prints_whole(tmp_path):
@@ -59,7 +59,7 @@ def test_concurrent_jobs_get_distinct_display_ranges(tmp_path):
     barrier.mkdir()
     # Each job announces itself, then waits until both are running.
     wait = (
-        f'touch "{barrier}/$CASSINI_XVFB_SERVERNUM"; '
+        f'touch "{barrier}/$ZIRMETO_XVFB_SERVERNUM"; '
         f'for _ in $(seq 200); do [ "$(ls "{barrier}" | wc -l)" -ge 2 ] && exit 0; sleep 0.05; done; exit 1'
     )
     out = io.StringIO()
@@ -73,4 +73,4 @@ def test_ux_shots_runs_every_screen_through_the_runner():
     assert 'python3 build-aux/ci/parallel-jobs.py "$jobs"' in script
     assert script.index("parallel-jobs.py") < script.index("ux_shots_manifest.py")
     wrapper = (ROOT / "build-aux/ux-screenshot.sh").read_text()
-    assert 'xvfb-run -a "${xvfb_from[@]}"' in wrapper and 'xvfb_from=(-n "$CASSINI_XVFB_SERVERNUM")' in wrapper
+    assert 'xvfb-run -a "${xvfb_from[@]}"' in wrapper and 'xvfb_from=(-n "$ZIRMETO_XVFB_SERVERNUM")' in wrapper

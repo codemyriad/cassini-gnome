@@ -2,7 +2,7 @@
 
 Tell speakers apart uses `nemotron-3-diarization-int8`, downloaded only on an
 explicit request in Settings → Transcription → Speakers. The registry is
-`src/cassini_talk/models.json`. Both the manifest and the compressed and raw
+`src/zirmeto/models.json`. Both the manifest and the compressed and raw
 files must match its pins. The model's licence is **OpenMDW-1.1**; the actual dist
 notice is retained with the revision. The weights are not included in a package.
 
@@ -137,7 +137,7 @@ then speakers (3 CPUs, 1.25 GiB), then recognition (2 CPUs, 768 MiB); capture
 is never touched. Live speakers need at least 6 logical CPUs. Each rung resumes
 only after the one below it, with its own hysteresis.
 
-At Stop, the live ASR cache (`cassini.recognition-cache.v2`) is reused as
+At Stop, the live ASR cache (`zirmeto.recognition-cache.v2`) is reused as
 before. The windowed live speakers are not batch-equivalent to D24's
 whole-group pass (`live_speakers.batch_equivalent`), so Stop always reruns D24
 over the complete audio and the published transcript is unchanged

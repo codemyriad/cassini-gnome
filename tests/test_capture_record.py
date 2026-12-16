@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from test_browser_host import invoke
 
-from cassini_talk.capture_sources import BrowserStreams
-from cassini_talk.recording_session import BrowserHost, ProtocolError, WAVWriter
+from zirmeto.capture_sources import BrowserStreams
+from zirmeto.recording_session import BrowserHost, ProtocolError, WAVWriter
 
 
 def declare(identifier, root=None):
@@ -587,9 +587,9 @@ def test_rotation_checkpoint_refuses_retired_source_before_pending_pcm(tmp_path,
     import os
     import wave
 
-    from cassini_talk.rotating_wav import RotatingWAV
+    from zirmeto.rotating_wav import RotatingWAV
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path / "Library"))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path / "Library"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     host = BrowserHost()
     host.handle(dict(type="start", features=["source-outcomes-v1"], captureId="capture-a"))

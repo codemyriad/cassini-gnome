@@ -37,7 +37,7 @@ def compat(monkeypatch):
     gi.require_version("Adw", "1")
     from gi.repository import Adw, GLib
 
-    from cassini_talk import adw_compat
+    from zirmeto import adw_compat
 
     def original_force_close(dialog):
         dialog.force_calls += 1

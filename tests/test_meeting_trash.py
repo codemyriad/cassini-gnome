@@ -23,17 +23,17 @@ except ValueError:
     pytest.skip("GIO/Adwaita available in distro jobs", allow_module_level=True)
 from gi.repository import Gio, GLib  # noqa: E402
 
-from cassini_talk import meeting_trash as module  # noqa: E402
-from cassini_talk.library import LibraryScanner  # noqa: E402
-from cassini_talk.library_v2 import journal  # noqa: E402
-from cassini_talk.library_v2 import trash as storage  # noqa: E402
-from cassini_talk.voice_store import VoiceStore  # noqa: E402
+from zirmeto import meeting_trash as module  # noqa: E402
+from zirmeto.library import LibraryScanner  # noqa: E402
+from zirmeto.library_v2 import journal  # noqa: E402
+from zirmeto.library_v2 import trash as storage  # noqa: E402
+from zirmeto.voice_store import VoiceStore  # noqa: E402
 
 
 @pytest.fixture
 def roots(tmp_path, monkeypatch):
     library = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(library))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(library))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     store = VoiceStore(tmp_path / "private" / "voices")
 
@@ -55,7 +55,7 @@ def meeting_for(library, directory):
 
 
 def test_trash_cancels_summary_job(roots, monkeypatch):
-    from cassini_talk import summary_service
+    from zirmeto import summary_service
 
     library, _ = roots
     directory = capture(library).directory
@@ -93,7 +93,7 @@ def test_invalid_external_folder_is_refused_before_anything_moves(roots, tmp_pat
 
 
 def test_busy_capture_is_refused_and_nothing_changes(roots):
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.recording_session import RecordingSession
 
     library, _store = roots
     session = RecordingSession(None, source="gnome")
@@ -366,7 +366,7 @@ def test_a_discarded_recording_forgets_its_history_on_the_worker(tmp_path, monke
     )
     controller = controller_for(app)
     scanner = SimpleNamespace(scan=lambda: SimpleNamespace(meetings=[meeting]))
-    monkeypatch.setattr("cassini_talk.library.LibraryCollectionScanner", lambda: scanner)
+    monkeypatch.setattr("zirmeto.library.LibraryCollectionScanner", lambda: scanner)
     monkeypatch.setattr(module, "trash_meeting", lambda m, **_: (order.append("moved"), (tmp_path, "e1"))[1])
 
     def forget_history(path):

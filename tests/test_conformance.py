@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Run the reader against the format's published conformance vectors.
 
-The vectors and index.json are vendored from cassini-format's
+The vectors and index.json are vendored from zirmeto-format's
 spec/conformance/ (CC0-1.0).
 """
 
@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import portable
-from cassini_talk.portable import State
+from zirmeto import portable
+from zirmeto.portable import State
 
 HERE = Path(__file__).parent / "conformance"
 INDEX = json.loads((HERE / "index.json").read_text())
@@ -27,7 +27,7 @@ def observe(path: Path):
     for entry in meeting.transcripts:
         try:
             word_counts[entry.id] = len(portable.load_words(meeting, entry.id))
-        except portable.CassiniError as exc:
+        except portable.ZirmetoError as exc:
             unavailable[entry.id] = exc.code
     check = portable.verify_audio(str(path), meeting)
     return meeting, word_counts, unavailable, check

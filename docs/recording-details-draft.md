@@ -47,7 +47,7 @@ No recognition, audio, VAD, diarization or voiceprint input changes.
 ## Optional app-owned metadata (D28 Part A draft)
 
 The on-disk version stays integer `1`. The optional top-level `recordingDetails`
-object is defined in `src/cassini_talk/meeting.schema.json`; all other root and
+object is defined in `src/zirmeto/meeting.schema.json`; all other root and
 nested unknown members remain preserved. This is bookkeeping in `meeting.json`,
 not an extension of `session.json` or the browser protocol.
 
@@ -104,7 +104,7 @@ browser control messages and fallback behaviour are unchanged.
 
 The synthetic review fixtures contain sparse silent PCM plus a generated DC-only
 microphone sample. Their optional `end` entry is reader-test input, not a claim
-that released Cassini already writes it. Real GTK screenshots are emitted by
+that released Zirmeto already writes it. Real GTK screenshots are emitted by
 `tests/ui/recording-details.py` into the `ux-boards` artifact:
 
 - `recording-details-browser-fallback.png`

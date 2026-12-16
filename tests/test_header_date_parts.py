@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import ux_formats as fmt
-from cassini_talk.i18n import LANGUAGES, using_language
+from zirmeto import ux_formats as fmt
+from zirmeto.i18n import LANGUAGES, using_language
 
 ROOT = Path(__file__).resolve().parents[1]
 FORMATS = json.loads((ROOT / "tests/ux/format-vectors.json").read_bytes())

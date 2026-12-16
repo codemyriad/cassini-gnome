@@ -10,9 +10,9 @@ import pytest
 import test_model_download
 from durable import DURABLE_BOUND, Changes, idle
 
-from cassini_talk import diarization_models, nemotron_model
-from cassini_talk.diarization_models import DiarizationModels
-from cassini_talk.model_download import ModelStore
+from zirmeto import diarization_models, nemotron_model
+from zirmeto.diarization_models import DiarizationModels
+from zirmeto.model_download import ModelStore
 
 
 class Probe:
@@ -70,7 +70,7 @@ def test_explicit_pinned_download_runtime_gate_remove_and_notice(fixture):
     download(models)
     assert models.snapshot()["ready"] and models.snapshot()["downloaded"] and not models.snapshot()["error"]
     assert len(Probe.calls) == 1
-    assert (store.root / nemotron_model.MODEL_ID / nemotron_model.REVISION / ".cassini-NOTICE.txt").is_file()
+    assert (store.root / nemotron_model.MODEL_ID / nemotron_model.REVISION / ".zirmeto-NOTICE.txt").is_file()
     options = models.request(store.root, origin="received")
     assert options["origin"] == "received" and options["realtimeFactor"] == 0.05
     models.measured(0.012)
@@ -188,7 +188,7 @@ def test_close_signals_a_busy_capability_child_without_joining_gtk(fixture):
         # Preserve the 100 ms CPU ceiling; the event protocol separately detects
         # joins/lock waits. The durable guard only lets a broken join unwind.
         elapsed_cpu_ns = time.thread_time_ns() - started_cpu
-        if os.environ.get("CASSINI_PERF_GATE") == "1":
+        if os.environ.get("ZIRMETO_PERF_GATE") == "1":
             assert elapsed_cpu_ns < 100_000_000
         assert not timed_out.is_set(), "Close waited for the held capability worker"
         assert cancelled.is_set(), "Close did not signal the active capability child"

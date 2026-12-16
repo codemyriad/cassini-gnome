@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk import embedding_model as pin
-from cassini_talk.model_manifest import Artifact, Model, ModelFile
+from zirmeto import embedding_model as pin
+from zirmeto.model_manifest import Artifact, Model, ModelFile
 
 
 def desktop_model():
@@ -32,7 +32,7 @@ def test_manifest_verifies_both_forms_and_urls_before_downloading():
 
 
 def test_model_controller_tracks_verified_publication_and_removal(tmp_path):
-    from cassini_talk.embedding_models import EmbeddingModels
+    from zirmeto.embedding_models import EmbeddingModels
 
     model = desktop_model()
     operations = []
@@ -75,7 +75,7 @@ def test_model_controller_tracks_verified_publication_and_removal(tmp_path):
     ],
 )
 def test_download_failures_keep_lexical_available(tmp_path, exception, message):
-    from cassini_talk.embedding_models import EmbeddingModels
+    from zirmeto.embedding_models import EmbeddingModels
 
     def fail(**_):
         raise exception

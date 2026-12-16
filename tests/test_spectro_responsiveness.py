@@ -10,8 +10,8 @@ import pytest
 from test_spectro_analysis import tone
 from test_spectro_source import feed
 
-from cassini_talk import spectro_analysis
-from cassini_talk.spectro_source import SpectroSource
+from zirmeto import spectro_analysis
+from zirmeto.spectro_source import SpectroSource
 
 
 @pytest.fixture(autouse=True)
@@ -25,7 +25,7 @@ def test_frame_hide_and_remap_finish_while_the_producer_is_blocked(monkeypatch, 
     pytest.importorskip("gi")
     from test_spectro_views import Strip, Window
 
-    from cassini_talk.spectro_views import NativeFeed, WindowSpectrograms
+    from zirmeto.spectro_views import NativeFeed, WindowSpectrograms
 
     source = SpectroSource()
     recorder = SimpleNamespace(spectrogram=source, _start_us=0)

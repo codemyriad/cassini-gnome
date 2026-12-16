@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import {joinNextcloudTalk, talkMediaState} from '../../browser-protocol/scenarios/nextcloud-talk.mjs';
 
 export async function run({context, remoteBrowser, call, automatic, poll, samples, startsSent, evidence}) {
- const url = process.env.CASSINI_TEST_TALK_URL;
+ const url = process.env.ZIRMETO_TEST_TALK_URL;
  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname), 'disposable local Talk room required');
  // calls-v2 hooks meeting sites only: turn on call detection for this local Talk site first.
  const meeting = await context.newPage(), participants = [];
  try {
   await automatic(true);
-  await joinNextcloudTalk(meeting, {url, name: 'Cassini automatic receiver', muted: true});
-  for (const name of ['Cassini remote one', 'Cassini remote two']) {
+  await joinNextcloudTalk(meeting, {url, name: 'Zirmeto automatic receiver', muted: true});
+  for (const name of ['Zirmeto remote one', 'Zirmeto remote two']) {
    const guest = await remoteBrowser.newContext({permissions: ['microphone', 'camera']});
    participants.push(guest);
    await joinNextcloudTalk(await guest.newPage(), {url, name});

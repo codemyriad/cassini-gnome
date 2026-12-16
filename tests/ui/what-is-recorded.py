@@ -12,7 +12,7 @@ from concurrent.futures import Future
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -24,11 +24,11 @@ gi.require_version("Gst", "1.0")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 from painted import painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.session_events import SourceState  # noqa: E402
-from cassini_talk.strings import text  # noqa: E402
-from cassini_talk.what_is_recorded import explain_fallback  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.session_events import SourceState  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
+from zirmeto.what_is_recorded import explain_fallback  # noqa: E402
 
 
 def until(check):
@@ -46,7 +46,7 @@ def until(check):
 
 
 def shot(window, suffix):
-    target = Path(os.environ["CASSINI_SCREENSHOT_OUT"])
+    target = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"])
     manager = Adw.StyleManager.get_default()
     try:
         for scheme, extra in ((Adw.ColorScheme.FORCE_LIGHT, ""), (Adw.ColorScheme.FORCE_DARK, "-dark")):
@@ -67,23 +67,21 @@ with tempfile.TemporaryDirectory() as temporary:
     tmp = Path(temporary)
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     fixtures = tmp / "fixtures"
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(fixtures)], check=True)
     subprocess.run([sys.executable, str(ROOT / "tests/ui/recording-fixture.py"), str(fixtures)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(fixtures / "recording/root"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(fixtures / "recording/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(fixtures / "recording/root"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(fixtures / "recording/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     Gtk.Settings.get_default().props.gtk_font_name = "Cantarell 11"
     Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
-    app = CassiniApplication("com.gocassini.SourcesBoardTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.SourcesBoardTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -117,10 +115,10 @@ with tempfile.TemporaryDirectory() as temporary:
     window.close()
     app.do_shutdown()
 
-    os.environ["CASSINI_LIBRARY_DIR"] = str(tmp / "native-library")
-    os.environ.pop("CASSINI_SCREENSHOT_ACTIVITY", None)
-    os.environ.pop("CASSINI_SCREENSHOT_NOW", None)
-    app = CassiniApplication("com.gocassini.SourcesNativeTest", "test", "development")
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(tmp / "native-library")
+    os.environ.pop("ZIRMETO_SCREENSHOT_ACTIVITY", None)
+    os.environ.pop("ZIRMETO_SCREENSHOT_NOW", None)
+    app = ZirmetoApplication("com.gozirmeto.SourcesNativeTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -174,7 +172,7 @@ with tempfile.TemporaryDirectory() as temporary:
     # system side's first buffer until that scan has happened: no timing guess.
     from gi.repository import Gst
 
-    from cassini_talk.native_recorder import NativeRecorder
+    from zirmeto.native_recorder import NativeRecorder
 
     held, branch = {}, NativeRecorder._branch
 
@@ -269,7 +267,7 @@ with tempfile.TemporaryDirectory() as temporary:
     # page, and Try again reopens it as a turn-on. A start where nothing
     # opens leaves no folder and shows the start banner, never raw text.
     class Refusing(Gst.Bin):
-        __gtype_name__ = "CassiniUiRefusingBin"
+        __gtype_name__ = "ZirmetoUiRefusingBin"
 
         def do_change_state(self, transition):
             if transition == Gst.StateChange.READY_TO_PAUSED:
@@ -339,7 +337,7 @@ with tempfile.TemporaryDirectory() as temporary:
     app.stop_native()
     until(lambda: no_system.pipeline is None and not no_system.stopping)
 
-    library = Path(os.environ["CASSINI_LIBRARY_DIR"])
+    library = Path(os.environ["ZIRMETO_LIBRARY_DIR"])
     before = set(library.rglob("Recording-*"))
     with patch.object(NativeRecorder, "_branch", lambda recorder, kind: Refusing()):
         app.start_native(test=True)

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Cassini talk GNOME translations; terminology: docs/i18n-glossary.md.
+# Zirmeto GNOME translations; terminology: docs/i18n-glossary.md.
 msgid ""
-msgstr "Project-Id-Version: cassini-talk 0.3.0\nReport-Msgid-Bugs-To: https://github.com/codemyriad/cassini-gnome/issues\nPO-Revision-Date: 2026-11-01 11:00+0000\nLast-Translator: Cassini contributors\nLanguage-Team: es\nLanguage: es\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+msgstr "Project-Id-Version: zirmeto 0.3.0\nReport-Msgid-Bugs-To: https://github.com/codemyriad/cassini-gnome/issues\nPO-Revision-Date: 2026-11-01 11:00+0000\nLast-Translator: Zirmeto contributors\nLanguage-Team: es\nLanguage: es\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid "@APP_NAME@"
 msgstr "@APP_NAME@"
@@ -18,8 +18,8 @@ msgstr "Graba tus reuniones y transcríbelas en este equipo"
 msgid "Record meetings and write them down"
 msgstr "Graba y transcribe tus reuniones"
 
-msgid "Cassini records your meetings and writes them down on this computer, offline. There is no account and nothing is uploaded."
-msgstr "Cassini graba tus reuniones y las transcribe en este equipo, sin conexión. No necesitas una cuenta y no se sube nada."
+msgid "Zirmeto records your meetings and writes them down on this computer, offline. There is no account and nothing is uploaded."
+msgstr "Zirmeto graba tus reuniones y las transcribe en este equipo, sin conexión. No necesitas una cuenta y no se sube nada."
 
 msgid "Record your microphone and this computer’s sound, or calls in your browser with each person kept apart"
 msgstr "Graba tu micrófono y el sonido de este equipo, o las llamadas en tu navegador con cada persona por separado"
@@ -33,11 +33,11 @@ msgstr "Distingue a los hablantes, ponles nombre y reconoce las voces guardadas 
 msgid "Search every meeting by phrase, speaker or date"
 msgstr "Busca en todas las reuniones por frase, hablante o fecha"
 
-msgid "Import audio files and export meetings as Cassini files, Markdown, text or subtitles"
-msgstr "Importa archivos de audio y exporta las reuniones como archivos Cassini, Markdown, texto o subtítulos"
+msgid "Import audio files and export meetings as Zirmeto files, Markdown, text or subtitles"
+msgstr "Importa archivos de audio y exporta las reuniones como archivos Zirmeto, Markdown, texto o subtítulos"
 
-msgid "Cassini files are ordinary Ogg Opus audio files that carry their transcript, speakers and notes inside, and play in any audio player."
-msgstr "Los archivos Cassini son archivos de audio Ogg Opus normales que llevan dentro su transcripción, sus hablantes y sus notas, y se reproducen en cualquier reproductor de audio."
+msgid "Zirmeto files are ordinary Ogg Opus audio files that carry their transcript, speakers and notes inside, and play in any audio player."
+msgstr "Los archivos Zirmeto son archivos de audio Ogg Opus normales que llevan dentro su transcripción, sus hablantes y sus notas, y se reproducen en cualquier reproductor de audio."
 
 msgid "The Library with sample meetings"
 msgstr "La Biblioteca con reuniones de ejemplo"
@@ -69,8 +69,8 @@ msgstr "Distingue hablantes, ponles nombre y fusiónalos, y recuerda las voces g
 msgid "Keep audio aligned through input interruptions without adding silence for gradual clock drift"
 msgstr "Mantén el audio alineado durante las interrupciones de entrada sin añadir silencio por la deriva gradual del reloj"
 
-msgid "Record meetings: the microphone and desktop audio, and browser meetings source by source through the Cassini companion extension. Cassini now names missing libraries and plugins at startup instead of failing."
-msgstr "Graba reuniones: el micrófono y el audio del equipo, y las reuniones en el navegador fuente por fuente con la extensión de Cassini. Al iniciar, Cassini ahora indica las bibliotecas y los complementos que faltan en lugar de fallar."
+msgid "Record meetings: the microphone and desktop audio, and browser meetings source by source through the Zirmeto companion extension. Zirmeto now names missing libraries and plugins at startup instead of failing."
+msgstr "Graba reuniones: el micrófono y el audio del equipo, y las reuniones en el navegador fuente por fuente con la extensión de Zirmeto. Al iniciar, Zirmeto ahora indica las bibliotecas y los complementos que faltan en lugar de fallar."
 
 msgid "Fix transcript-click crashes and label sizing warnings. Keep participants visible, rejoin interrupted speech with inline interjections, and preserve interjections in exports."
 msgstr "Corrige cierres al hacer clic en la transcripción y avisos de tamaño de etiquetas. Mantiene visibles a los participantes, une el habla interrumpida con interjecciones intercaladas y conserva estas en las exportaciones."
@@ -126,8 +126,8 @@ msgstr "Mantén visible la palabra pronunciada durante la reproducción."
 msgid "_Keyboard Shortcuts"
 msgstr "_Atajos de teclado"
 
-msgid "_About Cassini"
-msgstr "_Acerca de Cassini"
+msgid "_About Zirmeto"
+msgstr "_Acerca de Zirmeto"
 
 msgid "Open a Meeting"
 msgstr "Abrir una reunión"
@@ -175,7 +175,7 @@ msgid "Recording a meeting"
 msgstr "Grabando una reunión"
 
 msgid "translator-credits"
-msgstr "Colaboradores de Cassini"
+msgstr "Colaboradores de Zirmeto"
 
 msgid "Recording browser meeting"
 msgstr "Grabando una reunión en el navegador"

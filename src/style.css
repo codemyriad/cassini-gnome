@@ -228,13 +228,13 @@ button.plain-action { background: transparent; color: var(--app-accent-ink); }
   color: var(--app-window-fg);
 }
 .brand-wordmark { font-size: 13.5pt; font-weight: 500; color: var(--app-window-fg); }
-.library-window .cassini-record { background: var(--app-record-bg); color: var(--app-record-fg); font-weight: 600; font-size: 11.25pt; min-width: 98px; min-height: 34px; padding: 0 14px; border-radius: 999px; }
-.library-window .cassini-record:not(:disabled):hover,
+.library-window .zirmeto-record { background: var(--app-record-bg); color: var(--app-record-fg); font-weight: 600; font-size: 11.25pt; min-width: 98px; min-height: 34px; padding: 0 14px; border-radius: 999px; }
+.library-window .zirmeto-record:not(:disabled):hover,
 .library-window .static-stop:not(:disabled):hover { filter: brightness(0.92); }
-.library-window .cassini-record:not(:disabled):active,
+.library-window .zirmeto-record:not(:disabled):active,
 .library-window .static-stop:not(:disabled):active { filter: brightness(0.84); }
 .library-window .record-button-dot { background: var(--app-record-fg); border-radius: 999px; }
-.library-window .cassini-record:disabled .record-button-dot { background: currentColor; }
+.library-window .zirmeto-record:disabled .record-button-dot { background: currentColor; }
 .library-window .big-record { min-width: 74px; border-radius: 999px; min-height: 44px; padding: 0 22px; font-size: 11.25pt; }
 .library-window .record-dot { font-size: 9pt; }
 /* D105 (L-70, L-71, P2FirstRun-Desktop): one left edge; the group sits 20 px above centre, as drawn. */
@@ -397,13 +397,13 @@ popover.transcribing-popover button.transcribing-popover-stop:not(:disabled):act
 /* D78 Parakeet suggestion (D-1060): a card inside content, never a bar above the header bars. */
 .suggestion-card > label, .suggestion-card button.flat { color: var(--app-accent-ink); }
 .library-sidebar .parakeet-suggestion { margin: 0 10px 8px; }
-.cassini-preferences .parakeet-suggestion { margin-top: 12px; }
+.zirmeto-preferences .parakeet-suggestion { margin-top: 12px; }
 /* D107 §1 (L-58): sections 26 px apart, headings 12 px from their card (6 px box spacing + 6 px). */
-.cassini-preferences preferencespage > scrolledwindow > viewport > clamp > box { border-spacing: 26px; }
-.cassini-preferences preferencesgroup > box > box.header { margin-bottom: 6px; }
+.zirmeto-preferences preferencespage > scrolledwindow > viewport > clamp > box { border-spacing: 26px; }
+.zirmeto-preferences preferencesgroup > box > box.header { margin-bottom: 6px; }
 /* Information under its card; the privacy footnote at the foot of the page. */
-.cassini-preferences label.preferences-caption { margin: 2px 12px 0; font-size: 9.75pt; }
-.cassini-preferences .preferences-footnote { margin-top: 10px; }
+.zirmeto-preferences label.preferences-caption { margin: 2px 12px 0; font-size: 9.75pt; }
+.zirmeto-preferences .preferences-footnote { margin-top: 10px; }
 /* The companion's status: green when connected, red when not set up. */
 .status-dot { min-width: 8px; min-height: 8px; border-radius: 50%; }
 .status-dot-connected { background: var(--cx-success); }
@@ -418,7 +418,7 @@ popover.transcribing-popover button.transcribing-popover-stop:not(:disabled):act
 .meeting-player .player-rate-badge > button { min-height: 22px; min-width: 0; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--cx-line); background: transparent; font-size: 9.75pt; font-weight: 600; color: var(--cx-ink); }
 .inline-line { border-radius: 10px; padding: 12px; margin-bottom: 8px; }
 .error-line { background-color: var(--app-error-line-bg); color: var(--app-error-line-fg); border-radius: 10px; padding: 10px 12px; }
-.cassini-preferences label.error-line { margin-top: 8px; }
+.zirmeto-preferences label.error-line { margin-top: 8px; }
 row.error-line { background-color: var(--app-error-line-bg); color: var(--app-error-line-fg); }
 row.error-line .title { color: var(--app-error-line-fg); }
 .warn-line { background: var(--app-warn-line-bg); }
@@ -556,7 +556,7 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
   }
 }
 
-.cassini-preferences .speech-model-selected { background: var(--app-model-selected-bg); }
+.zirmeto-preferences .speech-model-selected { background: var(--app-model-selected-bg); }
 
 /* UX10: pending/connected companion steps. */
 .companion-setup { font-size: 11.25pt; }
@@ -812,7 +812,7 @@ button.background-fold:hover .background-fold-label { text-decoration-line: unde
 .background-turn { opacity: 0.55; }
 
 /* D-1140: Gtk.FlowBox stands in for Adw.WrapBox on libadwaita 1.5. */
-.cassini-wrap-box > flowboxchild { padding: 0; }
+.zirmeto-wrap-box > flowboxchild { padding: 0; }
 /* D-1162 (L-77): Trash rows: a compact Restore, then "Delete now…" as red text, under the title and date. */
 button.trash-restore { min-height: 28px; padding: 0 12px; }
 button.trash-delete-now { color: var(--cx-error); font-weight: bold; min-height: 28px; padding: 0 4px; }
@@ -855,12 +855,12 @@ menubutton.edge-button > button:checked,
 /* D-1162: one Stop. While the Recording screen is open the sidebar pill shows the time only. */
 .library-window .live-pill.time-only { padding-right: 13px; }
 /* D-1162 (L-90): narrow Preferences keep their tabs at the top, under the title. */
-.cassini-preferences viewswitcher.preferences-inline-tabs {
+.zirmeto-preferences viewswitcher.preferences-inline-tabs {
   margin: 0 10px 8px; padding: 3px; border-radius: 10px; border-spacing: 4px;
   background: color-mix(in srgb, var(--cx-ink) 6%, transparent);
 }
-.cassini-preferences viewswitcher.preferences-inline-tabs > button { border-radius: 8px; margin: 0; }
-.cassini-preferences viewswitcher.preferences-inline-tabs > button:checked {
+.zirmeto-preferences viewswitcher.preferences-inline-tabs > button { border-radius: 8px; margin: 0; }
+.zirmeto-preferences viewswitcher.preferences-inline-tabs > button:checked {
   background: var(--cx-surface); box-shadow: 0 1px 2px var(--cx-shadow);
 }
 

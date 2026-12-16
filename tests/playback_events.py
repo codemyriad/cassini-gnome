@@ -41,7 +41,7 @@ def gated_sink():
         from gi.repository import Gst
 
         class GatedSink(Gst.Bin):
-            __gtype_name__ = "CassiniTestGatedSink"
+            __gtype_name__ = "ZirmetoTestGatedSink"
 
             def __init__(self):
                 super().__init__()

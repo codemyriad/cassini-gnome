@@ -6,7 +6,7 @@ ARG BASE=ubuntu:26.04
 ARG HARNESS=harness
 FROM ${BASE} AS harness
 # Bound mirror acquisition and reject incomplete indexes instead of using stale ones.
-RUN printf '%s\n' 'Acquire::Retries "5";' 'Acquire::Retries::Delay "true";' 'Acquire::Retries::Delay::Maximum "5";' 'Acquire::http::Timeout "15";' 'Acquire::https::Timeout "15";' 'APT::Update::Error-Mode "any";' > /etc/apt/apt.conf.d/80cassini-network
+RUN printf '%s\n' 'Acquire::Retries "5";' 'Acquire::Retries::Delay "true";' 'Acquire::Retries::Delay::Maximum "5";' 'Acquire::http::Timeout "15";' 'Acquire::https::Timeout "15";' 'APT::Update::Error-Mode "any";' > /etc/apt/apt.conf.d/80zirmeto-network
 ENV DEBIAN_FRONTEND=noninteractive
 COPY depends /tmp/depends
 # Verify the complete package payload, including man pages that minimal OCI
@@ -27,8 +27,8 @@ ARG TEST_UID=1000
 ARG TEST_GID=1000
 # dbus-daemon needs a passwd entry for the runtime UID (hosted runners use
 # 1001; the Ubuntu image only provides 1000). No login or host account data.
-RUN if ! getent group "$TEST_GID" >/dev/null; then printf 'cassini-test:x:%s:\n' "$TEST_GID" >> /etc/group; fi \
-    && if ! getent passwd "$TEST_UID" >/dev/null; then printf 'cassini-test:x:%s:%s::/tmp:/bin/sh\n' "$TEST_UID" "$TEST_GID" >> /etc/passwd; fi
+RUN if ! getent group "$TEST_GID" >/dev/null; then printf 'zirmeto-test:x:%s:\n' "$TEST_GID" >> /etc/group; fi \
+    && if ! getent passwd "$TEST_UID" >/dev/null; then printf 'zirmeto-test:x:%s:%s::/tmp:/bin/sh\n' "$TEST_UID" "$TEST_GID" >> /etc/passwd; fi
 COPY app.deb /tmp/app.deb
 # Mirror stalls fail over and fail fast: build-aux/ci/apt-install-bounded.sh.
 COPY apt-install-bounded.sh /tmp/apt-install-bounded.sh

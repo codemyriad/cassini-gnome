@@ -23,15 +23,17 @@ def prepare(root, profile, recordings):
     scripts = profile.parent / "hosts"
     scripts.mkdir(mode=0o700, parents=True, exist_ok=True)
     scripts.chmod(0o700)
-    for name, module, arguments in [
-        ("io.codemyriad.cassini", "browser_host", f"directory={str(recordings)!r}, open_completed=False"),
-        ("io.codemyriad.cassini.control", "browser_control_host", ""),
-    ]:
+    from zirmeto.companion import HOST_NAMES
+
+    for name in HOST_NAMES:
+        control = name.endswith(".control")
+        module = "browser_control_host" if control else "browser_host"
+        arguments = "" if control else f"directory={str(recordings)!r}, open_completed=False"
         script = scripts / f"{name}.py"
         script.write_text(
             "#!/usr/bin/python3\nimport sys\n"
             f"sys.path.insert(0, {str(root / 'src')!r})\n"
-            f"from cassini_talk.{module} import main\n"
+            f"from zirmeto.{module} import main\n"
             f"sys.exit(main({arguments}))\n"
         )
         script.chmod(0o700)
@@ -39,7 +41,7 @@ def prepare(root, profile, recordings):
             json.dumps(
                 dict(
                     name=name,
-                    description="Cassini development browser",
+                    description="Zirmeto development browser",
                     path=str(script),
                     type="stdio",
                     allowed_origins=[f"chrome-extension://{identifier}/"],
@@ -57,7 +59,7 @@ def main():
     parser.add_argument("--recordings", required=True)
     args = parser.parse_args()
     identifier = prepare(Path(__file__).resolve().parents[1], args.profile, args.recordings)
-    print(f"Cassini extension and both native hosts ready: {identifier}")
+    print(f"Zirmeto extension and both native hosts ready: {identifier}")
 
 
 if __name__ == "__main__":

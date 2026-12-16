@@ -21,7 +21,7 @@ import gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib  # noqa: E402
 
-assert os.environ.get("CASSINI_QA_DESKTOP") == "1" and not os.environ.get("DISPLAY")
+assert os.environ.get("ZIRMETO_QA_DESKTOP") == "1" and not os.environ.get("DISPLAY")
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 OUT = Path("/out")
 HOME = Path.home()
@@ -175,7 +175,7 @@ def status_row(appid, *, recording=False):
     # The portal lists every sandbox instance of the app: the UI process and,
     # when it runs, the browser broker (a separate `flatpak run` instance).
     # GNOME Shell merges them into one entry. Exactly one instance carries the
-    # status, and the person sees exactly one Cassini entry showing it.
+    # status, and the person sees exactly one Zirmeto entry showing it.
     def wanted(message):
         return message.startswith("Recording,") if recording else message == "Ready to record browser meetings"
 
@@ -275,12 +275,12 @@ def host_status_probe(appid):
     program = r"""
 import json,logging,sys
 from gi.repository import GLib
-sys.path.insert(0,'/usr/share/cassini-talk')
-from cassini_talk.background_recording import BackgroundRecording
+sys.path.insert(0,'/usr/share/zirmeto')
+from zirmeto.background_recording import BackgroundRecording
 messages=[]
 class Capture(logging.Handler):
  def emit(self,record): messages.append(record.getMessage())
-logger=logging.getLogger('cassini_talk.background_recording')
+logger=logging.getLogger('zirmeto.background_recording')
 logger.setLevel(logging.INFO);logger.addHandler(Capture())
 portal=BackgroundRecording(sys.argv[1],native=True)
 loop=GLib.MainLoop();result={}
@@ -328,8 +328,8 @@ def sandbox_diagnostic(appid):
                     labels[value] = str(error)
     report["labels"] = labels
     program = (
-        "import json,sys;from gi.repository import GLib;sys.path.insert(0,'/app/share/cassini-talk');"
-        "from cassini_talk.background_recording import BackgroundRecording;"
+        "import json,sys;from gi.repository import GLib;sys.path.insert(0,'/app/share/zirmeto');"
+        "from zirmeto.background_recording import BackgroundRecording;"
         "p=BackgroundRecording(sys.argv[1]);l=GLib.MainLoop();r={};"
         "s=lambda ok:(r.__setitem__('status',ok),l.quit());"
         "g=lambda ok:(r.__setitem__('granted',ok),p.status('QA probe',s) if ok else l.quit());"
@@ -371,7 +371,7 @@ def idle_notifications(appid):
     return shell(
         "Main.messageTray.getSources().filter(s=>s._appId==="
         + json.dumps(appid)
-        + ").flatMap(s=>s.notifications??[]).filter(n=>n.title==='Cassini is still running').length"
+        + ").flatMap(s=>s.notifications??[]).filter(n=>n.title==='Zirmeto is still running').length"
     )
 
 
@@ -430,9 +430,9 @@ def pointer_move(x, y, label):
         # it may ignore that event's x coordinate. Moving is idempotent: keep
         # placing it until the compositor reports the actual target position.
         shell(
-            "(() => {global._cassiniQaPointer??=imports.gi.Clutter.get_default_backend().get_default_seat().create_virtual_device("
+            "(() => {global._zirmetoQaPointer??=imports.gi.Clutter.get_default_backend().get_default_seat().create_virtual_device("
             "imports.gi.Clutter.InputDeviceType.POINTER_DEVICE);"
-            f"global._cassiniQaPointer.notify_absolute_motion(imports.gi.GLib.get_monotonic_time(),{x},{y});return true;}})()"
+            f"global._zirmetoQaPointer.notify_absolute_motion(imports.gi.GLib.get_monotonic_time(),{x},{y});return true;}})()"
         )
         return False
 
@@ -445,9 +445,9 @@ def pointer_click(x, y, label):
     # Clutter button 1 is the primary button; Mutter maps it to BTN_LEFT.
     assert shell(
         "(() => {const t=imports.gi.GLib.get_monotonic_time();"
-        "global._cassiniQaPointer.notify_button(t,1,imports.gi.Clutter.ButtonState.PRESSED);"
+        "global._zirmetoQaPointer.notify_button(t,1,imports.gi.Clutter.ButtonState.PRESSED);"
         "imports.gi.GLib.idle_add(imports.gi.GLib.PRIORITY_DEFAULT_IDLE,()=>{"
-        "global._cassiniQaPointer.notify_button(imports.gi.GLib.get_monotonic_time(),1,imports.gi.Clutter.ButtonState.RELEASED);"
+        "global._zirmetoQaPointer.notify_button(imports.gi.GLib.get_monotonic_time(),1,imports.gi.Clutter.ButtonState.RELEASED);"
         "return imports.gi.GLib.SOURCE_REMOVE;});return true;})()"
     )
 
@@ -567,7 +567,7 @@ def prepare_desktop():
     # timer-driven mechanism that keeps "speakers" running. An audiotestsrc
     # driver node stalled at random steps (pw-top: quantum 0 while IDLE), so
     # even a fresh capture of it produced no sample. The feed is a link, not a
-    # stream: no capture stream exists until Cassini opens one, so an idle
+    # stream: no capture stream exists until Zirmeto opens one, so an idle
     # privacy indicator remains a meaningful baseline.
     for args, resource, name in (
         (["load-module", "module-null-sink", "sink_name=voice"], "sinks", "voice"),
@@ -625,7 +625,7 @@ def prepare_desktop():
             b"".join(struct.pack("<h", round(6000 * math.sin(2 * math.pi * 440 * i / 48000))) for i in range(48000))
         )
     subprocess.Popen(
-        ["sh", "-c", 'while true; do paplay --device=speakers "$1"; done', "cassini-qa-tone", str(tone)],
+        ["sh", "-c", 'while true; do paplay --device=speakers "$1"; done', "zirmeto-qa-tone", str(tone)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -636,7 +636,7 @@ def prepare_desktop():
             b"".join(struct.pack("<h", round(6000 * math.sin(2 * math.pi * 660 * i / 48000))) for i in range(48000))
         )
     subprocess.Popen(
-        ["sh", "-c", 'while true; do paplay --device=micfeed "$1"; done', "cassini-qa-voice", str(voice)],
+        ["sh", "-c", 'while true; do paplay --device=micfeed "$1"; done', "zirmeto-qa-voice", str(voice)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -650,11 +650,11 @@ def main():
         ["dpkg-query", "-W", "xdg-desktop-portal", "xdg-desktop-portal-gnome", "flatpak"], text=True
     )
     results = {"shell": version, "packages": versions, "cases": []}
-    root = HOME / "Music/Cassini"
+    root = HOME / "Music/Zirmeto"
     appids = (
-        ("io.codemyriad.CassiniTalk", "io.codemyriad.CassiniTalk.Devel")
-        if os.environ.get("CASSINI_QA_INCLUDE_FLATPAK", "1") == "1"
-        else ("io.codemyriad.CassiniTalk",)
+        ("io.codemyriad.Zirmeto", "io.codemyriad.Zirmeto.Devel")
+        if os.environ.get("ZIRMETO_QA_INCLUDE_FLATPAK", "1") == "1"
+        else ("io.codemyriad.Zirmeto",)
     )
     for appid in appids:
         flatpak = appid.endswith(".Devel")
@@ -663,7 +663,7 @@ def main():
         # up, so this profile has connected it before.
         for key in ("skip-record-first", "browser-ever-connected"):
             subprocess.run(
-                [*prefix, *([] if flatpak else ["gsettings"]), "set", "io.codemyriad.CassiniTalk", key, "true"],
+                [*prefix, *([] if flatpak else ["gsettings"]), "set", "io.codemyriad.Zirmeto", key, "true"],
                 check=True,
             )
         # Explicit pre-consent isolates the Background Apps journey from the desktop

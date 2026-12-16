@@ -6,9 +6,9 @@ import json
 import pytest
 from test_capture_record import declare, pcm
 
-from cassini_talk.capture_sources import BrowserStreams
-from cassini_talk.library_v2 import mixdown, xschema
-from cassini_talk.recording_session import BrowserHost, clock_facts, document_generation
+from zirmeto.capture_sources import BrowserStreams
+from zirmeto.library_v2 import mixdown, xschema
+from zirmeto.recording_session import BrowserHost, clock_facts, document_generation
 
 FACTS = dict(clockMethod="roundTrip", clockUncertaintyMs=9, clockClampMs=3)
 

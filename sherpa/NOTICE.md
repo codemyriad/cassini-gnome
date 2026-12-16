@@ -1,4 +1,4 @@
-Cassini bundles the sherpa-onnx C API from codemyriad/sherpa-onnx-go-linux
+Zirmeto bundles the sherpa-onnx C API from codemyriad/sherpa-onnx-go-linux
 03a94bc4bfc1e1bd455cd2fa62b93e8d73817a85 (v1.13.7-cassini.8), built from
 codemyriad/sherpa-onnx 0c2ee3f3f5f16bb06d234a0f98632810296ba0eb.
 

@@ -12,7 +12,7 @@ import sys
 import traceback
 from pathlib import Path
 
-if not os.environ.get("CASSINI_ISOLATED_AUDIO") or os.environ.get("WAYLAND_DISPLAY"):
+if not os.environ.get("ZIRMETO_ISOLATED_AUDIO") or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use tests/recording/run.sh")
 parser = argparse.ArgumentParser()
 parser.add_argument("--build", type=Path, required=True)
@@ -32,14 +32,14 @@ from gst_evidence import GstEvidence  # noqa: E402
 from readiness import PCMProgress, wait_until  # noqa: E402
 from teardown import recording_app_teardown  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(args.build.resolve() / "src/cassini-talk.gresource")))
-from cassini_talk import native_recorder  # noqa: E402
-from cassini_talk.global_shortcut import GlobalShortcut  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_store import read_metadata  # noqa: E402
-from cassini_talk.recording_session import RecordingSession  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(args.build.resolve() / "src/zirmeto.gresource")))
+from zirmeto import native_recorder  # noqa: E402
+from zirmeto.global_shortcut import GlobalShortcut  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_store import read_metadata  # noqa: E402
+from zirmeto.recording_session import RecordingSession  # noqa: E402
 
-artifacts = Path(os.environ["CASSINI_TEST_ARTIFACTS"])
+artifacts = Path(os.environ["ZIRMETO_TEST_ARTIFACTS"])
 errors, producers, probes, observers = [], [], [], []
 report = {}
 
@@ -161,28 +161,26 @@ def _close_harness():
 
 with recording_app_teardown(
     lambda: app,
-    prefix="cassini-comfort-",
+    prefix="zirmeto-comfort-",
     on_error=_on_failure,
     stop_active=_stop_active,
     after_drain_on_error=_copy_library_on_error,
     before_cleanup=_close_harness,
 ) as private_dir:
     directory = Path(private_dir)
-    os.environ["CASSINI_LIBRARY_DIR"] = str(directory / "Library")
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(directory / "Library")
     schemas = directory / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ["GSETTINGS_SCHEMA_DIR"] = str(schemas)
-    app = CassiniApplication("com.gocassini.RecordingComfortTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.RecordingComfortTest", "test", "development")
     app.transcription_enabled = False  # Offline ML integration owns the real inference proof.
     app.register(None)
     app.activate()
     window = app.get_active_window()
     until(lambda: not window._pending, "empty Library ready")
-    for device, frequency in (("cassini_microphone", 440), ("cassini_desktop", 880)):
+    for device, frequency in (("zirmeto_microphone", 440), ("zirmeto_desktop", 880)):
         source = Gst.parse_launch(
             f"audiotestsrc name=tone is-live=true freq={frequency} volume=0.2 ! audioconvert ! audioresample ! pulsesink device={device}"
         )
@@ -292,7 +290,7 @@ with recording_app_teardown(
     assert [b["label"] for b in payload["buttons"]] == ["Stop", "Show"]
     assert "browser" not in payload["body"], "Native notification claims browser capture"
     services.app_action(app, "open-recording")
-    until(window.get_visible, "notification Open action restores Cassini")
+    until(window.get_visible, "notification Open action restores Zirmeto")
     app.on_quit()
     dialog = app._capture_confirmation
     dialog.emit("response", "keep")

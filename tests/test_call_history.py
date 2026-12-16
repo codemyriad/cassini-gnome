@@ -3,8 +3,8 @@
 
 import json
 
-from cassini_talk import call_history
-from cassini_talk.call_history import RETENTION_MS, CallHistory
+from zirmeto import call_history
+from zirmeto.call_history import RETENTION_MS, CallHistory
 
 
 class Wall:

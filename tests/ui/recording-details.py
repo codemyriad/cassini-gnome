@@ -14,15 +14,15 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 # Preserve all stderr, but fail only on Gtk diagnostics in a dialog-open scope.
 # A parent process observes C/structured GTK logging as well as Python output.
-SCOPE_BEGIN, SCOPE_END = "CASSINI_DETAILS_OPEN", "CASSINI_DETAILS_CLOSED"
-if os.environ.get("CASSINI_DETAILS_TEST_CHILD") != "1":
+SCOPE_BEGIN, SCOPE_END = "ZIRMETO_DETAILS_OPEN", "ZIRMETO_DETAILS_CLOSED"
+if os.environ.get("ZIRMETO_DETAILS_TEST_CHILD") != "1":
     result = subprocess.run(
         [sys.executable, __file__],
-        env=dict(os.environ, CASSINI_DETAILS_TEST_CHILD="1"),
+        env=dict(os.environ, ZIRMETO_DETAILS_TEST_CHILD="1"),
         capture_output=True,
         text=True,
         check=False,
@@ -43,7 +43,7 @@ if os.environ.get("CASSINI_DETAILS_TEST_CHILD") != "1":
     if warnings:
         raise SystemExit("Gtk warning/critical while Recording details was open:\n" + "\n".join(warnings))
     assert opened == 0, "Unbalanced dialog warning scope"
-    target = Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_name("recording-details-checks.json")
+    target = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_name("recording-details-checks.json")
     checks = json.loads(target.read_text())
     checks.update(warningScopes=scopes, gtkDiagnostics=[])
     target.write_text(json.dumps(checks, indent=2) + "\n")
@@ -71,10 +71,10 @@ from details_fixture import build_library, build_many_spans, write_json  # noqa:
 from gi.repository import Adw, Gdk, GdkX11, Gio, GLib, Gtk  # noqa: E402
 from painted import painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.library import LibraryScanner  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.strings import text  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.library import LibraryScanner  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
 
 
 def labels(widget):
@@ -110,7 +110,7 @@ def shot(window, name):
             node = painted_node(window)
             texture = window.get_renderer().render_texture(node, node.get_bounds())
             assert (texture.get_width(), texture.get_height()) == (1120, 720)
-            target = Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_name(f"recording-details-{name}{extra}.png")
+            target = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_name(f"recording-details-{name}{extra}.png")
             assert texture.save_to_png(str(target))
     finally:
         manager.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
@@ -201,20 +201,18 @@ with tempfile.TemporaryDirectory() as temporary:
     write_json(private / "activity.json", {live["id"]: "recording"})
     schemas = private / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(private / "Library"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(private / "activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793267225000",
+        ZIRMETO_LIBRARY_DIR=str(private / "Library"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(private / "activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793267225000",
     )
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     Gtk.Settings.get_default().props.gtk_font_name = "Cantarell 11"
     Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
-    app = CassiniApplication("com.gocassini.RecordingDetailsTest", "draft", "development")
+    app = ZirmetoApplication("com.gozirmeto.RecordingDetailsTest", "draft", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -285,7 +283,7 @@ with tempfile.TemporaryDirectory() as temporary:
                     content = child.get_first_child()
                     while content:
                         if isinstance(content, Gtk.Label) and content.get_label() == (
-                            "Some audio couldn’t be recorded. Cassini keeps recording the rest."
+                            "Some audio couldn’t be recorded. Zirmeto keeps recording the rest."
                         ):
                             return page.lines.get_visible()
                         content = content.get_next_sibling()
@@ -330,7 +328,7 @@ with tempfile.TemporaryDirectory() as temporary:
     shutil.copytree(paths["microphone"], outside)
     outside_metadata = json.loads((outside / "meeting.json").read_text())
     outside_metadata["title"] = "Opened outside this Library"
-    from cassini_talk.nemotron_model import MODEL_ID, REVISION
+    from zirmeto.nemotron_model import MODEL_ID, REVISION
 
     outside_metadata["recordingDetails"]["writingDown"].update(
         wallDurationMs=15680,
@@ -440,7 +438,7 @@ with tempfile.TemporaryDirectory() as temporary:
     end_details()
     app.stop_native()
     until(lambda: native.pipeline is None and not native._finishing)
-    from cassini_talk.capture_details import read_details
+    from zirmeto.capture_details import read_details
 
     terminal = [event for event in native.session.manifest.get("events", []) if event["type"] == "end"]
     assert len(terminal) == 1 and terminal[0]["reason"] == "user" and terminal[0]["atMs"] > 0
@@ -450,7 +448,7 @@ with tempfile.TemporaryDirectory() as temporary:
 
     # Closing during a slow read must not retain a timer, touch closed widgets,
     # block GTK or take an application hold.
-    from cassini_talk import capture_details_dialog
+    from zirmeto import capture_details_dialog
 
     entered, release = threading.Event(), threading.Event()
     original = capture_details_dialog.read_details
@@ -474,7 +472,7 @@ with tempfile.TemporaryDirectory() as temporary:
     window.monitor.close()
     window.destroy()
     app.quit()
-target = Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_name("recording-details-checks.json")
+target = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_name("recording-details-checks.json")
 target.write_text(
     json.dumps(dict(refreshes=refresh_checks, contentHeights=heights, escapeLiveAndSaved=True), indent=2) + "\n"
 )

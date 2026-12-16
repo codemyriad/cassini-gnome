@@ -19,10 +19,10 @@ ROOT = Path(__file__).parents[1]
 WORKFLOWS = ROOT / ".github/workflows"
 BOUND = 'timeout --kill-after=30 "$limit" '
 # GNU timeout 0 never times out: a limit must be whole seconds, from 1 to 999999999.
-LIMIT_CHECK = '[[ $limit =~ ^0*[1-9][0-9]{0,8}$ ]] || { echo "CASSINI_RUN_TIMEOUT must be whole seconds, from 1 to 999999999" >&2; exit 2; }'
+LIMIT_CHECK = '[[ $limit =~ ^0*[1-9][0-9]{0,8}$ ]] || { echo "ZIRMETO_RUN_TIMEOUT must be whole seconds, from 1 to 999999999" >&2; exit 2; }'
 ENTRYPOINT_CHECK = "docker image inspect -f '{{json .Config.Entrypoint}}' "
-LIMIT = re.compile(r"^limit=\$\{CASSINI_RUN_TIMEOUT:-\d+\}\n" + re.escape(LIMIT_CHECK) + "$", re.M)
-# D-1242: the vendored cassini-ux screenshot refresh (never edited here) takes its refresh job's runner and
+LIMIT = re.compile(r"^limit=\$\{ZIRMETO_RUN_TIMEOUT:-\d+\}\n" + re.escape(LIMIT_CHECK) + "$", re.M)
+# D-1242: the vendored zirmeto-ux screenshot refresh (never edited here) takes its refresh job's runner and
 # budget from GNOME's entry in the vendored apps.json, through the gate job's outputs.
 REFRESH_WORKFLOW = "screenshot-refresh.yml"
 REFRESH_GNOME = json.loads((ROOT / ".github/screenshot-refresh/apps.json").read_text())["apps"]["gnome"]
@@ -434,7 +434,7 @@ def test_runner_selection_falls_back_to_github_for_every_other_value_and_for_for
             ), (where, event_name, other)
         # Fork PRs (and deleted-fork PRs) never run on self-hosted runners even when both variables are set.
         both_enabled = {"CM_RUNNER": "hetzner", "CM_RUNNER_DESKTOP": "hetzner"}
-        for untrusted_head in ("fork/cassini-gnome", "codemyriad/other-repo", "", None):
+        for untrusted_head in ("fork/zirmeto-gnome", "codemyriad/other-repo", "", None):
             assert (
                 select_runner(value, both_enabled, event_name="pull_request", head_repo=untrusted_head)
                 == "ubuntu-26.04"
@@ -449,7 +449,7 @@ def test_runner_selection_falls_back_to_github_for_every_other_value_and_for_for
             "repository_dispatch",
             "",
         ):
-            for candidate_head in ("codemyriad/cassini-gnome", "fork/cassini-gnome", None):
+            for candidate_head in ("codemyriad/cassini-gnome", "fork/zirmeto-gnome", None):
                 assert (
                     select_runner(value, both_enabled, event_name=prohibited_event, head_repo=candidate_head)
                     == "ubuntu-26.04"
@@ -498,7 +498,7 @@ def test_runner_variables_move_the_intended_jobs():
         ("release.yml", "main-inputs"),
         ("release.yml", "packages"),
         ("release.yml", "publish"),
-        # Vendored from cassini-ux (D-1138): gate and publish are hosted by design; refresh runs on
+        # Vendored from zirmeto-ux (D-1138): gate and publish are hosted by design; refresh runs on
         # apps.json's GNOME runs_on (resolve_refresh_gate), a hosted image.
         (REFRESH_WORKFLOW, "gate"),
         (REFRESH_WORKFLOW, "refresh"),
@@ -667,7 +667,7 @@ def test_harness_images_install_the_app_on_top_of_the_cached_stage():
             # The per-run stage is rebuilt every run: no local layer cache keeps an old refresh.
             if name == "whistle":
                 assert 'refresh-image.sh" build "$harness" "$offline_job"' in script.read_text()
-                assert 'refresh-image.sh" check "$CASSINI_OFFLINE_HARNESS_IMAGE"' in script.read_text()
+                assert 'refresh-image.sh" check "$ZIRMETO_OFFLINE_HARNESS_IMAGE"' in script.read_text()
                 refresh = commands(ROOT / "tests/whistle/refresh-image.sh")
                 current = [line for line in refresh if '--build-arg HARNESS="$image"' in line]
             else:
@@ -685,7 +685,7 @@ HARNESS_BASES = " ".join(f"{image}@sha256:{'0' * 64}" for image in ("ubuntu:26.0
 def harness_tag(root, name, epoch="2026-W45", **env):
     return subprocess.run(
         ["bash", str(root / "tests/harness-image.sh"), "tag", name],
-        env={"PATH": os.environ["PATH"], "CASSINI_HARNESS_EPOCH": epoch, "CASSINI_HARNESS_BASES": HARNESS_BASES, **env},
+        env={"PATH": os.environ["PATH"], "ZIRMETO_HARNESS_EPOCH": epoch, "ZIRMETO_HARNESS_BASES": HARNESS_BASES, **env},
         check=True,
         capture_output=True,
         text=True,
@@ -699,9 +699,9 @@ def test_a_harness_image_tag_changes_with_every_input_and_every_epoch(tmp_path):
         shutil.copy(ROOT / path, tmp_path / path)
     tags = {name: harness_tag(tmp_path, name) for name in HARNESS_IMAGES}
     assert len(set(tags.values())) == len(tags)
-    assert all(re.fullmatch(rf"cassini-harness-{name}:[0-9a-f]{{16}}-2026-W45", tag) for name, tag in tags.items())
+    assert all(re.fullmatch(rf"zirmeto-harness-{name}:[0-9a-f]{{16}}-2026-W45", tag) for name, tag in tags.items())
     assert harness_tag(tmp_path, "desktop", "2026-W46") != tags["desktop"]
-    assert harness_tag(tmp_path, "browser-setup", CASSINI_BROWSER_TEST_BASE="debian:testing") != tags["browser-setup"]
+    assert harness_tag(tmp_path, "browser-setup", ZIRMETO_BROWSER_TEST_BASE="debian:testing") != tags["browser-setup"]
     inputs = {"tests/harness-image.sh": set(HARNESS_IMAGES), "debian/control": set(HARNESS_IMAGES) - {"whistle"}}
     inputs |= {path: {name} for name, path in HARNESS_IMAGES.items()}
     for path, names in inputs.items():
@@ -715,7 +715,7 @@ def test_a_harness_image_tag_changes_with_every_input_and_every_epoch(tmp_path):
 
 def test_the_harness_stage_installs_the_static_runtime_depends():
     control = (ROOT / "debian/control").read_text()
-    stanza = control[control.index("\nPackage: cassini-talk\n") :]
+    stanza = control[control.index("\nPackage: zirmeto\n") :]
     field = re.search(r"^Depends:(.*(?:\n[ \t].*)*)", stanza, re.M)[1]
     expected = [d.strip() for d in field.split(",") if d.strip() and not d.strip().startswith("${")]
     depends = subprocess.run(
@@ -742,7 +742,7 @@ def test_the_meson_tests_run_beside_the_build_products_and_gate_every_run():
         assert f'test "${var}" = success ||' in ci["pytest-coverage"]
     (tests,) = dict(jobs(WORKFLOWS / "meson-tests.yml")).values()
     products = dict(jobs(WORKFLOWS / "build.yml"))["products"]
-    for line in ("meson test -C _build-core --print-errorlogs", "meson compile -C _build-core cassini-talk-pot"):
+    for line in ("meson test -C _build-core --print-errorlogs", "meson compile -C _build-core zirmeto-pot"):
         assert line in tests and line not in products
     assert re.search(r"container: ubuntu:26\.04@sha256:[0-9a-f]{64}\b", tests) and not re.search(
         r"^    if:", tests, re.M
@@ -808,7 +808,7 @@ def test_rpm_canary_workflow_separates_preflight_so_rpm_build_is_visibly_skipped
 def test_rpm_canary_guard_runs_pinned_abi_and_skips_unpinned_until_pypi_ships_wheel(tmp_path, monkeypatch):
     guard = _load_rpm_canary_guard()
     pins = ROOT / "whistle/pins.json"
-    spec = ROOT / "build-aux/rpm/cassini-talk.spec"
+    spec = ROOT / "build-aux/rpm/zirmeto.spec"
 
     # 1. Pinned ABI (cp314) builds immediately without querying PyPI.
     out_pinned = tmp_path / "out_pinned"
@@ -864,7 +864,7 @@ def test_rpm_canary_guard_runs_pinned_abi_and_skips_unpinned_until_pypi_ships_wh
     assert rc == 1 and out_ready.read_text().strip() == "should_build=false"
     assert "onnxruntime-1.32.0-cp315-cp315-manylinux_2_28_x86_64.whl" in summary_ready.read_text()
 
-    # 4. Pin mismatches between whistle/pins.json and cassini-talk.spec fail preflight in both directions.
+    # 4. Pin mismatches between whistle/pins.json and zirmeto.spec fail preflight in both directions.
     pins_with_cp315 = tmp_path / "pins_mismatch.json"
     pins_data = json.loads(pins.read_text())
     pins_data["onnxruntime"]["wheels"]["cp315"] = {"url": "https://example.invalid/ort.whl", "sha256": "0" * 64}
@@ -882,7 +882,7 @@ def test_rpm_canary_guard_runs_pinned_abi_and_skips_unpinned_until_pypi_ships_wh
     assert rc == 1 and out_mismatch_a.read_text().strip() == "should_build=false"
     assert "pin mismatch" in summary_mismatch_a.read_text()
 
-    spec_with_cp315 = tmp_path / "cassini-talk-mismatch.spec"
+    spec_with_cp315 = tmp_path / "zirmeto-mismatch.spec"
     spec_with_cp315.write_text(spec.read_text() + '\n%if "%{?python3_version_nodots}" == "315"\n%endif\n')
     out_mismatch_b = tmp_path / "out_mismatch_b"
     rc = guard.evaluate(
@@ -999,7 +999,7 @@ def test_pr_two_distro_legs_and_full_ci_label_wiring():
         in ci_jobs["desktop"]
     )
     bg_text = (WORKFLOWS / "background-apps.yml").read_text()
-    assert "tests/desktop/run.sh --deb-only _desktop-packages/deb/cassini-talk_*.deb desktop-evidence" in bg_text
+    assert "tests/desktop/run.sh --deb-only _desktop-packages/deb/zirmeto_*.deb desktop-evidence" in bg_text
 
     # Every checkout in ci.yml and its called workflows must use default GITHUB_SHA
     # (no custom ref:), so referenced_workflows[*].sha names the exact tested tree.
@@ -1131,7 +1131,7 @@ def test_all_ci_container_images_are_digest_pinned_and_bump_script_validates(tmp
         ),
         (
             ".github/workflows/deb.yml",
-            lambda s: re.sub(r"CASSINI_HARNESS_BASES: .*", "CASSINI_HARNESS_BASES: ubuntu:26.04@sha256:" + "f" * 64, s),
+            lambda s: re.sub(r"ZIRMETO_HARNESS_BASES: .*", "ZIRMETO_HARNESS_BASES: ubuntu:26.04@sha256:" + "f" * 64, s),
         ),
         (
             "tests/recording/Audio.Dockerfile",
@@ -1220,7 +1220,7 @@ def test_nightly_and_full_ci_perf_gates_are_wired_and_forwarded():
         "cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}" in trigger
     )
     assert "tests/ui/exact-transcript.py exact-results/exact.png" in exact
-    assert 'if [ "${CASSINI_PERF_GATE:-}" = "1" ]; then\n            CASSINI_TRANSCRIPT_RENDER=listview' in exact
+    assert 'if [ "${ZIRMETO_PERF_GATE:-}" = "1" ]; then\n            ZIRMETO_TRANSCRIPT_RENDER=listview' in exact
 
     for name in (
         "source.yml",
@@ -1233,12 +1233,12 @@ def test_nightly_and_full_ci_perf_gates_are_wired_and_forwarded():
         "exact-transcript.yml",
     ):
         text = (WORKFLOWS / name).read_text()
-        assert f"CASSINI_PERF_GATE: {PERF_GATE_EXPR}" in text, name
+        assert f"ZIRMETO_PERF_GATE: {PERF_GATE_EXPR}" in text, name
 
     container_sh = (ROOT / "build-aux/container.sh").read_text()
-    assert '${CASSINI_PERF_GATE:+-e CASSINI_PERF_GATE="$CASSINI_PERF_GATE"}' in container_sh
+    assert '${ZIRMETO_PERF_GATE:+-e ZIRMETO_PERF_GATE="$ZIRMETO_PERF_GATE"}' in container_sh
     whistle_run = (ROOT / "tests/whistle/run.sh").read_text()
-    assert '${CASSINI_PERF_GATE:+-e CASSINI_PERF_GATE="$CASSINI_PERF_GATE"}' in whistle_run
+    assert '${ZIRMETO_PERF_GATE:+-e ZIRMETO_PERF_GATE="$ZIRMETO_PERF_GATE"}' in whistle_run
 
     recording = (WORKFLOWS / "recording.yml").read_text()
     assert "--test-skip-pattern" not in recording
@@ -1252,7 +1252,7 @@ def test_nightly_and_full_ci_perf_gates_are_wired_and_forwarded():
     assert len(host_pytest_steps) == 1
     host_pytest_if = re.search(r"^        if:\s*(.+)$", host_pytest_steps[0], re.M)
     assert host_pytest_if is not None
-    rec_perf_expr = re.search(r"^  CASSINI_PERF_GATE:\s*(.+)$", recording, re.M).group(1)
+    rec_perf_expr = re.search(r"^  ZIRMETO_PERF_GATE:\s*(.+)$", recording, re.M).group(1)
     for evt, act, lbls, expected_gate in (
         ("pull_request", "opened", (), False),
         ("pull_request", "synchronize", ("bug", "ui-shots"), False),
@@ -1270,7 +1270,7 @@ def test_nightly_and_full_ci_perf_gates_are_wired_and_forwarded():
                 event=evt,
                 action=act,
                 labels=lbls,
-                env={"CASSINI_PERF_GATE": gate_val},
+                env={"ZIRMETO_PERF_GATE": gate_val},
             )
         )
         assert step_runs is expected_gate, (evt, act, lbls, step_runs)
@@ -1297,12 +1297,12 @@ def test_nightly_and_full_ci_perf_gates_are_wired_and_forwarded():
     )
 
     meeting_ui = (ROOT / "tests/ui/meeting.py").read_text()
-    assert "CASSINI_PERF_GATE" not in meeting_ui
+    assert "ZIRMETO_PERF_GATE" not in meeting_ui
     # D-1062: the 2× rate is stream time over the pipeline clock, not a wall-clock window.
     assert '\n    assert 1.75 <= rate <= 2.25, ("2× playback rate against the pipeline clock",' in meeting_ui
 
     browser_rec = (ROOT / "tests/recording/browser.mjs").read_text()
-    assert "CASSINI_PERF_GATE" not in browser_rec
+    assert "ZIRMETO_PERF_GATE" not in browser_rec
     assert "\n  assert.ok(Math.abs(mutePosition+original.startOffsetMs/1000-wallMutePosition)<.4," in browser_rec
     assert "\n  for(const measure of continuity) assert.ok(Math.abs(measure.error)<.25," in browser_rec
 
@@ -1596,7 +1596,7 @@ def test_prepare_tumbleweed_origin_and_cdn_fallback(tmp_path):
     fake_zypper.write_text(
         "#!/bin/sh\n"
         "set -eu\n"
-        'repos_state=$(grep "^baseurl=" "$CASSINI_ZYPP_REPOS_DIR"/oss.repo)\n'
+        'repos_state=$(grep "^baseurl=" "$ZIRMETO_ZYPP_REPOS_DIR"/oss.repo)\n'
         'printf "%s|%s\\n" "$*" "$repos_state" >> "$ZYPPER_LOG"\n'
         'case "$*|$repos_state" in\n'
         "  *refresh*|*dist-upgrade*)\n"
@@ -1624,8 +1624,8 @@ def test_prepare_tumbleweed_origin_and_cdn_fallback(tmp_path):
         env = dict(
             os.environ,
             PATH=f"{bin_dir}:{os.environ.get('PATH', '')}",
-            CASSINI_OS_RELEASE=str(os_release),
-            CASSINI_ZYPP_REPOS_DIR=str(repos),
+            ZIRMETO_OS_RELEASE=str(os_release),
+            ZIRMETO_ZYPP_REPOS_DIR=str(repos),
             ZYPPER_LOG=str(log_file),
             FAIL_HOSTS=fail_hosts,
         )
@@ -1790,7 +1790,7 @@ def test_ci_images_cover_every_pinned_package_and_source_base():
     used = set()
     for wf in ("deb.yml", "packages.yml", "source.yml"):
         for line in (WORKFLOWS / wf).read_text().splitlines():
-            if "CASSINI_HARNESS_BASES" not in line:  # the test harness images' bases, not build bases
+            if "ZIRMETO_HARNESS_BASES" not in line:  # the test harness images' bases, not build bases
                 used |= {b for b in pinned.findall(line) if not b.startswith("alpine:")}
     published = set(pinned.findall((WORKFLOWS / "ci-images.yml").read_text()))
     assert published == used
@@ -1804,7 +1804,7 @@ def test_ci_image_tag_is_pinned_only_and_input_hashed(tmp_path):
     for tool in ("sh", "cat", "sed", "sha256sum", "cut", "tr", "dirname", "date"):
         (bin_dir / tool).symlink_to(shutil.which(tool))
     env = {k: v for k, v in os.environ.items() if k != "CONTAINER_ENGINE"}
-    env |= {"CASSINI_HARNESS_EPOCH": "2026-W46", "PATH": str(bin_dir)}
+    env |= {"ZIRMETO_HARNESS_EPOCH": "2026-W46", "PATH": str(bin_dir)}
     base = "fedora:44@sha256:" + "0" * 64
     tag = subprocess.run(["sh", script, "tag", "rpm", base], capture_output=True, text=True, env=env, check=True).stdout
     assert re.fullmatch(r"ghcr\.io/codemyriad/cassini-gnome-ci:rpm-[\w.-]+-[0-9a-f]{16}-2026-W46\n", tag), tag
@@ -1822,13 +1822,13 @@ def test_ci_image_rpm_tag_ignores_the_stamped_version_but_not_build_requires(tmp
         "build-aux/ci/ci-image.sh",
         "build-aux/container.sh",
         "build-aux/ci/retry.sh",
-        "build-aux/rpm/cassini-talk.spec",
+        "build-aux/rpm/zirmeto.spec",
         "build-aux/ci/prepare_tumbleweed.sh",
     ):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / rel, tmp_path / rel)
-    spec = tmp_path / "build-aux/rpm/cassini-talk.spec"
-    env = {**os.environ, "CASSINI_HARNESS_EPOCH": "2026-W46", "CONTAINER_ENGINE": "true"}
+    spec = tmp_path / "build-aux/rpm/zirmeto.spec"
+    env = {**os.environ, "ZIRMETO_HARNESS_EPOCH": "2026-W46", "CONTAINER_ENGINE": "true"}
     base = "fedora:44@sha256:" + "0" * 64
 
     def tag():
@@ -1840,7 +1840,7 @@ def test_ci_image_rpm_tag_ignores_the_stamped_version_but_not_build_requires(tmp
     assert re.search(r"^Version:\s*\S+", text, re.M)
     spec.write_text(re.sub(r"^Version:\s*\S+", "Version:        0.9.9~beta.20261113", text, count=1, flags=re.M))
     assert tag() == before
-    spec.write_text(spec.read_text() + "BuildRequires:  cassini-test-only-package\n")
+    spec.write_text(spec.read_text() + "BuildRequires:  zirmeto-test-only-package\n")
     assert tag() != before
 
 

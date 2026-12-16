@@ -60,8 +60,8 @@ jobs:
       # 2026-11-03 (last commit "Close this branch", README only).
       - uses: flathub-infra/flatpak-github-actions/flatpak-builder@933e9e8ca36e85046ebca8e211f0785c6becac40 # master, 2026-11-03
         with:
-          bundle: cassini-talk-devel.flatpak
-          manifest-path: build-aux/flatpak/io.codemyriad.CassiniTalk.Devel.json
+          bundle: zirmeto-devel.flatpak
+          manifest-path: build-aux/flatpak/io.codemyriad.Zirmeto.Devel.json
           # G8: keyed on the manifest, which pins every downloaded source, so
           # a run restores the last build of the same manifest (numpy and the
           # downloads; the app module is rebuilt from the checkout anyway).
@@ -69,7 +69,7 @@ jobs:
           # a pull request with main's manifest reuses main's entry and adds
           # none. Not `cache: false` on PRs: in this action that also turns
           # off the restore.
-          cache-key: flatpak-builder-devel-${{ hashFiles('build-aux/flatpak/io.codemyriad.CassiniTalk.Devel.json') }}
+          cache-key: flatpak-builder-devel-${{ hashFiles('build-aux/flatpak/io.codemyriad.Zirmeto.Devel.json') }}
       - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/parakeet-models
@@ -81,7 +81,7 @@ jobs:
       # only in the ID and -Dprofile, which no recognition code reads. The stable
       # bundle below, the stable profile, decodes the full goldens.
       - name: Smoke-test the installed Flatpak offline
-        run: build-aux/flatpak/smoke.sh cassini-talk-devel.flatpak io.codemyriad.CassiniTalk.Devel --without-goldens
+        run: build-aux/flatpak/smoke.sh zirmeto-devel.flatpak io.codemyriad.Zirmeto.Devel --without-goldens
       # Keep stable-profile build/install coverage; D51 removes only old-ID
       # rebase/migration work, not validation of the release package itself.
       # It builds against the system SDK the steps above already updated (G4
@@ -90,24 +90,24 @@ jobs:
       # D45.4: no Flatpak is published anywhere. This build stays as a build
       # check of the stable profile; the bundle has no update remote, so it is a
       # test package from main only and no release publishes or attaches it.
-      - name: Build, validate and freshly install the stable Cassini talk profile
+      - name: Build, validate and freshly install the stable Zirmeto profile
         env:
-          CASSINI_PARAKEET_TEST_CACHE: ${{ runner.temp }}/parakeet-models
+          ZIRMETO_PARAKEET_TEST_CACHE: ${{ runner.temp }}/parakeet-models
         run: |
           flatpak-builder --install-deps-from=flathub --force-clean --disable-rofiles-fuse \
             --repo="$RUNNER_TEMP/talk-stable-repo" "$RUNNER_TEMP/talk-stable-build" \
-            build-aux/flatpak/io.codemyriad.CassiniTalk.json
+            build-aux/flatpak/io.codemyriad.Zirmeto.json
           version=$(sed -n "s/^ *version: *'\([^']*\)'.*/\1/p" meson.build | head -n1)
           flatpak build --unshare=network --filesystem="$PWD:ro" "$RUNNER_TEMP/talk-stable-build" \
             python3 "$PWD/build-aux/ci/validate_installed.py" "$version" --prefix /app
           flatpak build-bundle \
             --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            "$RUNNER_TEMP/talk-stable-repo" cassini-talk.flatpak io.codemyriad.CassiniTalk
-          build-aux/flatpak/smoke.sh cassini-talk.flatpak io.codemyriad.CassiniTalk
+            "$RUNNER_TEMP/talk-stable-repo" zirmeto.flatpak io.codemyriad.Zirmeto
+          build-aux/flatpak/smoke.sh zirmeto.flatpak io.codemyriad.Zirmeto
       - uses: actions/upload-artifact@v7
         with:
           name: flatpak-stable
-          path: cassini-talk.flatpak
+          path: zirmeto.flatpak
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: ${{ failure() || (github.event_name != 'pull_request' && always()) }}

@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.export_model import markdown
-from cassini_talk.library import turn_gaps
-from cassini_talk.meeting_text import reading_turns
-from cassini_talk.portable import Word
-from cassini_talk.source_ownership import speaker_gap_ranges, turn_break
-from cassini_talk.transcript import SEAM_GAP_MS, build_turns
+from zirmeto.export_model import markdown
+from zirmeto.library import turn_gaps
+from zirmeto.meeting_text import reading_turns
+from zirmeto.portable import Word
+from zirmeto.source_ownership import speaker_gap_ranges, turn_break
+from zirmeto.transcript import SEAM_GAP_MS, build_turns
 
 ROOT = Path(__file__).parents[1] / "browser-protocol/conformance/multistream"
 WRITEDOWN = json.loads((ROOT / "writedown.json").read_text())
@@ -232,8 +232,8 @@ def foreign_file(path, tracks):
     """A conformance file whose x["codemyriad.io"] carries `tracks` (another writer's)."""
     from test_library import ROOT
 
-    from cassini_talk import portable
-    from cassini_talk.library_v2 import edit
+    from zirmeto import portable
+    from zirmeto.library_v2 import edit
 
     source = ROOT / "tests/conformance/opus/001-minimal-v1.opus"
     manifest = portable.read_meeting(str(source)).manifest
@@ -253,9 +253,9 @@ def test_a_malformed_foreign_file_keeps_its_meeting_the_scan_and_its_good_breaks
 
     from test_library import write_metadata
 
-    from cassini_talk import portable_writer
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.open_meeting import load_open_meeting
+    from zirmeto import portable_writer
+    from zirmeto.library import LibraryScanner
+    from zirmeto.open_meeting import load_open_meeting
 
     # Another writer's ASCII JSON can carry a lone surrogate as an escape; ours writes UTF-8.
     ascii_json = SimpleNamespace(dumps=lambda value, **options: json.dumps(value, **dict(options, ensure_ascii=True)))
@@ -379,8 +379,8 @@ def test_an_unreadable_track_keeps_its_speakers_empty_entry(tmp_path):
     # A recorded folder whose s~1 track file is gone: session.json still lists the track.
     from test_library import write_metadata
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.library import LibraryScanner
+    from zirmeto.recording_session import RecordingSession
 
     session = RecordingSession(tmp_path, "Tilde")
     session.add_track("a", "S", "remote", 16000, 1, source_track_id="s")

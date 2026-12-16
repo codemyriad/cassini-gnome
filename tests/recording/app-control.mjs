@@ -10,15 +10,15 @@ import os from 'node:os';
 import {createInterface} from 'node:readline';
 import {createWriteStream} from 'node:fs';
 import {chromium} from 'playwright';
-assert.equal(process.env.CASSINI_ISOLATED_AUDIO, '1', 'Use private recording harness');
+assert.equal(process.env.ZIRMETO_ISOLATED_AUDIO, '1', 'Use private recording harness');
 assert.ok(!process.env.WAYLAND_DISPLAY);
-assert.match(process.env.PULSE_SERVER || '', /^unix:\/tmp\/cassini-audio-/);
+assert.match(process.env.PULSE_SERVER || '', /^unix:\/tmp\/zirmeto-audio-/);
 const root = path.resolve(import.meta.dirname, '../..');
-const artifacts = process.env.CASSINI_TEST_ARTIFACTS;
-process.env.CASSINI_LIBRARY_DIR = artifacts;
-const extension = process.env.CASSINI_TEST_EXTENSION || path.join(root, 'browser-extension');
-const build = process.env.CASSINI_TEST_BUILD || path.join(root, '_build');
-const profile = await mkdtemp(path.join(os.tmpdir(), 'cassini-app-control-'));
+const artifacts = process.env.ZIRMETO_TEST_ARTIFACTS;
+process.env.ZIRMETO_LIBRARY_DIR = artifacts;
+const extension = process.env.ZIRMETO_TEST_EXTENSION || path.join(root, 'browser-extension');
+const build = process.env.ZIRMETO_TEST_BUILD || path.join(root, '_build');
+const profile = await mkdtemp(path.join(os.tmpdir(), 'zirmeto-app-control-'));
 const fixture = await readFile(path.join(root, 'tests/recording/fixture.html'));
 const server = createServer((_req, res) => {res.setHeader('Content-Type', 'text/html'); res.end(fixture);});
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -78,11 +78,11 @@ async function join(title, localHz, remoteHz, id, {silent = false} = {}) {
  pairs.push({meeting, remote});
  for (const [page, url] of [[meeting, site + encodeURIComponent(title)], [remote, `http://127.0.0.1:${server.address().port}/`]]) {
   await page.addInitScript(() => {
-   window.cassiniDiscoveryEvidence = [];
+   window.zirmetoDiscoveryEvidence = [];
    window.addEventListener('message', event => {
-    if (event.source === window && event.data?.channel === 'cassini-page' && event.data.type === 'discovery') {
-     cassiniDiscoveryEvidence.push({sourceCount: event.data.sourceCount, heard: event.data.heard});
-     if (cassiniDiscoveryEvidence.length > 8) cassiniDiscoveryEvidence.shift();
+    if (event.source === window && event.data?.channel === 'zirmeto-page' && event.data.type === 'discovery') {
+     zirmetoDiscoveryEvidence.push({sourceCount: event.data.sourceCount, heard: event.data.heard});
+     if (zirmetoDiscoveryEvidence.length > 8) zirmetoDiscoveryEvidence.shift();
     }
    });
   });
@@ -132,8 +132,8 @@ try {
  await mkdir(path.join(profile, 'NativeMessagingHosts'), {recursive: true});
  // Both hosts are thin relays to the service the app starts; the control relay
  // also logs every frame it hands Chrome, so commands are checked as sent.
- await hostManifest('io.codemyriad.cassini', `#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'audio-host.log'))},'a',buffering=1)\nfrom cassini_talk.browser_host import main\nsys.exit(main())\n`, id);
- await hostManifest('io.codemyriad.cassini.control', `#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'control-host.log'))},'a',buffering=1)\nfrom cassini_talk import browser_host as relay, browser_control_host as host\nwrite=relay._write_all\ndef trace(fd,data):\n if fd==1:\n  with open(${JSON.stringify(path.join(artifacts, 'host-commands.jsonl'))},'a') as log: log.write(data[4:].decode()+'\\n')\n write(fd,data)\nrelay._write_all=trace\nsys.exit(host.main())\n`, id);
+ await hostManifest('io.codemyriad.zirmeto', `#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'audio-host.log'))},'a',buffering=1)\nfrom zirmeto.browser_host import main\nsys.exit(main())\n`, id);
+ await hostManifest('io.codemyriad.zirmeto.control', `#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'control-host.log'))},'a',buffering=1)\nfrom zirmeto import browser_host as relay, browser_control_host as host\nwrite=relay._write_all\ndef trace(fd,data):\n if fd==1:\n  with open(${JSON.stringify(path.join(artifacts, 'host-commands.jsonl'))},'a') as log: log.write(data[4:].decode()+'\\n')\n write(fd,data)\nrelay._write_all=trace\nsys.exit(host.main())\n`, id);
  ui = spawn('/usr/bin/python3', [path.join(root, 'tests/recording/browser-ui.py'), '--build', build], {stdio: ['pipe', 'pipe', 'pipe'], env: {...process.env}});
  ui.stderr.pipe(createWriteStream(path.join(artifacts, 'gnome-ui.log')));
  createInterface({input: ui.stdout}).on('line', line => {try {pending.shift()?.(JSON.parse(line));} catch {evidence.console.push(line);}});
@@ -142,8 +142,8 @@ try {
  const virtualMic = path.join(root, 'tests/recording/virtual-microphone.py');
  microphone = spawn('/usr/bin/python3', [virtualMic, 'produce'], {stdio: ['ignore', 'ignore', 'pipe']});
  microphone.stderr.pipe(createWriteStream(path.join(artifacts, 'microphone-producer.log')));
- execFileSync('pactl', ['--server', process.env.PULSE_SERVER, 'set-sink-mute', 'cassini_desktop', '1']);
- assert.match(execFileSync('pactl', ['--server', process.env.PULSE_SERVER, 'get-sink-mute', 'cassini_desktop'], {encoding: 'utf8'}), /yes/);
+ execFileSync('pactl', ['--server', process.env.PULSE_SERVER, 'set-sink-mute', 'zirmeto_desktop', '1']);
+ assert.match(execFileSync('pactl', ['--server', process.env.PULSE_SERVER, 'get-sink-mute', 'zirmeto_desktop'], {encoding: 'utf8'}), /yes/);
  // Observe real PCM through an independent Pulse client before opening any call.
  try {
   const {stdout} = await promisify(execFile)('/usr/bin/python3', [virtualMic, 'probe'], {timeout: 18000, killSignal: 'SIGKILL'});
@@ -161,7 +161,7 @@ try {
  await poll(async () => (await call()).connected > 0, 'actual companion handshake in Library');
  assert.ok((await call()).browserPeers.every(peer => peer.capabilities.includes('calls-v2')), 'the pinned companion negotiates calls-v2');
  remoteBrowser = await chromium.launch({headless: false, ignoreDefaultArgs: ['--mute-audio'], args: flags});
- if (process.env.CASSINI_TEST_TALK_URL) {
+ if (process.env.ZIRMETO_TEST_TALK_URL) {
   await (await import('./verified-talk.mjs')).run({context, remoteBrowser, call, automatic, poll, samples, startsSent, evidence});
  } else {
  await join('First browser meeting', 440, 880, id);
@@ -173,7 +173,7 @@ try {
  const powers = [];
  for (let i=0; i<directories.length; i++) {
   const audio = await samples(directories[i]);
-  // sender-me-v1: Me is the page's own sender track, and Cassini opens no OS microphone.
+  // sender-me-v1: Me is the page's own sender track, and Zirmeto opens no OS microphone.
   const microphone = audio.tracks.find(t => t.kind === 'local'), remote = audio.tracks.find(t => t.kind === 'remote');
   assert.ok(microphone && remote && !audio.tracks.some(t => t.kind === 'microphone'), 'page sender Me plus browser remote, without an OS microphone copy');
   const wanted = power(remote, [880, 990][i]), bleed = power(remote, [990, 880][i]), mic = power(microphone, 660);
@@ -299,7 +299,7 @@ try {
    gathering: window.meeting?.pc?.iceGatheringState,
    receivers: window.meeting?.pc?.getReceivers().map(receiver => ({kind: receiver.track?.kind, state: receiver.track?.readyState})),
    hookWrapped: RTCPeerConnection.prototype.createOffer.toString().includes('remember'),
-   discovery: window.cassiniDiscoveryEvidence
+   discovery: window.zirmetoDiscoveryEvidence
   })));} catch {}
  }
  throw error;

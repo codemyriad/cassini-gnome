@@ -14,14 +14,14 @@ from unittest.mock import Mock
 
 from gi.repository import Adw, Gtk
 
-from cassini_talk.i18n import using_language
-from cassini_talk.library import LibrarySpeaker, Meeting, PreviewTurn
-from cassini_talk.library_window import LibraryWindow
-from cassini_talk.meeting_page import MeetingPage
-from cassini_talk.portable import Word
-from cassini_talk.strings import text
-from cassini_talk.tokens import speaker_colour
-from cassini_talk.transcript import Turn
+from zirmeto.i18n import using_language
+from zirmeto.library import LibrarySpeaker, Meeting, PreviewTurn
+from zirmeto.library_window import LibraryWindow
+from zirmeto.meeting_page import MeetingPage
+from zirmeto.portable import Word
+from zirmeto.strings import text
+from zirmeto.tokens import speaker_colour
+from zirmeto.transcript import Turn
 
 
 def children(widget):

@@ -67,21 +67,21 @@ def _require_gtk():
         for namespace, version in (("Gtk", "4.0"), ("Adw", "1"), ("Gst", "1.0")):
             gi.require_version(namespace, version)
     except (ImportError, ValueError) as error:
-        raise pytest.UsageError(f"CASSINI_TEST_REQUIRE_GTK=1 but {error}") from error
+        raise pytest.UsageError(f"ZIRMETO_TEST_REQUIRE_GTK=1 but {error}") from error
     if shutil.which("glib-compile-resources") is None:
-        raise pytest.UsageError("CASSINI_TEST_REQUIRE_GTK=1 but glib-compile-resources is missing")
+        raise pytest.UsageError("ZIRMETO_TEST_REQUIRE_GTK=1 but glib-compile-resources is missing")
 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
-    if os.environ.get("CASSINI_TEST_REQUIRE_GTK") == "1":
+    if os.environ.get("ZIRMETO_TEST_REQUIRE_GTK") == "1":
         _require_gtk()
-    if os.environ.get("CASSINI_TEST_TIMINGS") == "1":
-        config.pluginmanager.register(_Durations(config), "cassini-live-durations")
-    if value := os.environ.get("CASSINI_TEST_SHARD"):
+    if os.environ.get("ZIRMETO_TEST_TIMINGS") == "1":
+        config.pluginmanager.register(_Durations(config), "zirmeto-live-durations")
+    if value := os.environ.get("ZIRMETO_TEST_SHARD"):
         index, count = shard_plan.parse(value)
         assignment = shard_plan.assign(_test_files(config), count)
-        root = Path(tempfile.mkdtemp(prefix=f"cassini-pytest-{index}of{count}-"))
+        root = Path(tempfile.mkdtemp(prefix=f"zirmeto-pytest-{index}of{count}-"))
         # Before the tmp_path factory reads it (tryfirst).
         config.option.basetemp = str(_isolate(root))
         mine = {name for name, shard in assignment.items() if shard == index}
@@ -124,7 +124,7 @@ def pytest_deselected(items):
 def _record_run(config, shard):
     """G11: what this shard ran with, for build-aux/ci/check_pytest_ran.py:
     the tests tree, the config file pytest read and anything deselected."""
-    build = os.environ.get("CASSINI_TEST_BUILD")
+    build = os.environ.get("ZIRMETO_TEST_BUILD")
     if not build or not (Path(build) / "meson-logs").is_dir():
         return
     record = dict(tests=shard.tests, inipath=str(config.inipath or ""), deselected=_deselected)
@@ -137,7 +137,7 @@ def pytest_sessionfinish(session, exitstatus):
         return
     _record_run(session.config, shard)
     elapsed = time.monotonic() - shard.started
-    budget = float(os.environ.get("CASSINI_TEST_BUDGET") or 0)
+    budget = float(os.environ.get("ZIRMETO_TEST_BUDGET") or 0)
     terminal = session.config.pluginmanager.getplugin("terminalreporter")
     line = f"pytest shard {shard.index}/{shard.count} took {elapsed:.1f}s"
     if budget and elapsed > budget / 2:
@@ -166,7 +166,7 @@ def ample_scratch_space(monkeypatch):
 
     Tests of the disk budget pass their own statvfs, or replace this again.
     """
-    from cassini_talk import scratch_budget
+    from zirmeto import scratch_budget
 
     ample = SimpleNamespace(f_bavail=1 << 50, f_frsize=1, f_blocks=1 << 51)
     monkeypatch.setattr(scratch_budget, "volume_usage", lambda _path: ample)
@@ -175,7 +175,7 @@ def ample_scratch_space(monkeypatch):
 @pytest.fixture(autouse=True)
 def private_broker_diagnostics(tmp_path, monkeypatch):
     """Never send test broker diagnostics to the caller's state or journal."""
-    from cassini_talk import broker_logging
+    from zirmeto import broker_logging
 
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(broker_logging, "journal_stream", lambda: None)
@@ -186,7 +186,7 @@ def sealed_at(monkeypatch):
     """A known document clock, independent of elapsed wall-clock test runtime."""
     from datetime import UTC, datetime
 
-    from cassini_talk import portable_writer
+    from zirmeto import portable_writer
 
     instant = datetime(2026, 11, 9, 9, 40, 48, 123000, UTC)
 

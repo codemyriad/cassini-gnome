@@ -7,11 +7,11 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-assert os.environ.get("CASSINI_SNI_TEST_ISOLATED") == "1" and not os.environ.get("WAYLAND_DISPLAY")
+assert os.environ.get("ZIRMETO_SNI_TEST_ISOLATED") == "1" and not os.environ.get("WAYLAND_DISPLAY")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from gi.repository import Gio, GLib  # noqa: E402
 
-from cassini_talk.status_notifier import ITEM, ITEM_PATH, MENU, MENU_PATH, WATCHER, StatusNotifier  # noqa: E402
+from zirmeto.status_notifier import ITEM, ITEM_PATH, MENU, MENU_PATH, WATCHER, StatusNotifier  # noqa: E402
 
 
 def until(check, label):
@@ -43,7 +43,7 @@ def connection():
 application, client, host = connection(), connection(), connection()
 errors, actions, registrations = [], [], []
 app = SimpleNamespace(
-    get_application_id=lambda: "io.codemyriad.CassiniTalk",
+    get_application_id=lambda: "io.codemyriad.Zirmeto",
     activate=lambda: actions.append("open"),
     activate_action=lambda name, _: actions.append(name),
 )
@@ -189,13 +189,13 @@ assert server.get_unique_name().startswith(":")
 discover_items()  # App registers first, then the host discovers its alias.
 assert registrations == [(server.get_unique_name(), server.get_unique_name())]
 assert prop("Status") == "Active"
-assert prop("IconName") == "io.codemyriad.CassiniTalk-symbolic"
+assert prop("IconName") == "io.codemyriad.Zirmeto-symbolic"
 revision, layout = call(MENU_PATH, MENU, "GetLayout", GLib.Variant("(iias)", (0, -1, [])))
 assert [r[1].get("label") for r in layout[2] if r[1].get("visible")] == [
     "Ready to record browser meetings",
-    "Open Cassini",
+    "Open Zirmeto",
     None,
-    "Quit Cassini",
+    "Quit Zirmeto",
 ]
 call(ITEM_PATH, ITEM, "Activate", GLib.Variant("(ii)", (0, 0)))
 call(MENU_PATH, MENU, "Event", GLib.Variant("(isvu)", (3, "clicked", GLib.Variant("s", ""), 0)))

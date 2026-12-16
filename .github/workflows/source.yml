@@ -36,7 +36,7 @@ permissions:
   contents: read
 env:
   CONTAINER_ENGINE: docker
-  CASSINI_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
+  ZIRMETO_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
 jobs:
   lint-and-test:
     name: Lint and test
@@ -77,7 +77,7 @@ jobs:
       matrix:
         # G11 (D66 rule 5, D20): the pytest suite is skipped only where
         # `pytest-in` names a package job that runs the identical suite in the
-        # identical image; its recipe sets CASSINI_TEST_REQUIRE_GTK, so its
+        # identical image; its recipe sets ZIRMETO_TEST_REQUIRE_GTK, so its
         # check fails rather than skips the GTK application tests. PR and main
         # pushes gate on ubuntu:26.04 (skipping to deb) plus fedora:44 (keeping
         # the non-package reference pytest run), adding any packaging legs whose
@@ -86,12 +86,12 @@ jobs:
         # unpinned tags outside merge and release gates.
         include: ${{ fromJSON(format('[{{"image":"ubuntu:26.04@sha256:065aa8626841f16057b78b027b464cd59c4fac36c204c72dcbf48d66f5fa8a96","pytest-in":"Debian package / Build .deb (ubuntu:26.04@sha256:065aa8626841f16057b78b027b464cd59c4fac36c204c72dcbf48d66f5fa8a96)"}},{0}{1}{2}{3}]', inputs.extra_distros && (github.event_name == 'schedule' && '{"image":"fedora:latest"},{"image":"alpine:edge"}' || '{"image":"fedora:latest@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c"},{"image":"alpine:edge@sha256:020dfcbaaf4cc1078bf2d9c7ba31a8466e334061dcd2f248001d68f79e52c000"}') || '{"image":"fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e"}', inputs.deb_testing && (github.event_name == 'schedule' && ',{"image":"debian:testing","pytest-in":"Debian package / Build .deb (debian:testing)"}' || ',{"image":"debian:testing@sha256:2d46f43b677a047cfab870549eea0d83d0a9bea2f55b3f481efc901043916c2a","pytest-in":"Debian package / Build .deb (debian:testing@sha256:2d46f43b677a047cfab870549eea0d83d0a9bea2f55b3f481efc901043916c2a)"}') || '', inputs.rpm_opensuse && (github.event_name == 'schedule' && ',{"image":"registry.opensuse.org/opensuse/tumbleweed:latest","pytest-in":"RPM and Arch packages / Build .rpm (registry.opensuse.org/opensuse/tumbleweed:latest)"}' || ',{"image":"registry.opensuse.org/opensuse/tumbleweed:latest@sha256:65d7630ee340fffc4d99e086481e22888231747b29b99681861aac962c70ab57","pytest-in":"RPM and Arch packages / Build .rpm (registry.opensuse.org/opensuse/tumbleweed:latest@sha256:65d7630ee340fffc4d99e086481e22888231747b29b99681861aac962c70ab57)"}') || '', inputs.arch && (github.event_name == 'schedule' && ',{"image":"archlinux:latest","pytest-in":"RPM and Arch packages / Build Arch package"}' || ',{"image":"archlinux:latest@sha256:d4594bb2300cba11f41c2f27923eb56f63d9988909c402f9c95517d1e362c899","pytest-in":"RPM and Arch packages / Build Arch package"}') || '')) }}
     env:
-      CASSINI_SKIP_PYTEST: ${{ matrix.pytest-in && '1' || '' }}
+      ZIRMETO_SKIP_PYTEST: ${{ matrix.pytest-in && '1' || '' }}
     steps:
       - uses: actions/checkout@v7
       - run: |
-          echo "CASSINI_TEST_LOGS=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"
-          echo "CASSINI_INSTALL_OUTCOME=$RUNNER_TEMP/install-outcome" >> "$GITHUB_ENV"
+          echo "ZIRMETO_TEST_LOGS=$RUNNER_TEMP/meson-logs" >> "$GITHUB_ENV"
+          echo "ZIRMETO_INSTALL_OUTCOME=$RUNNER_TEMP/install-outcome" >> "$GITHUB_ENV"
       - name: Name the job that runs this image's pytest suite
         if: matrix.pytest-in
         run: echo "::notice::pytest suite skipped here; ${{ matrix.pytest-in }} runs it in ${{ matrix.image }}"
@@ -108,8 +108,8 @@ jobs:
         id: pytest
         run: |
           . build-aux/container.sh
-          python3 build-aux/ci/check_pytest_ran.py --source "$CASSINI_TEST_LOGS" \
-            --install-outcome "$CASSINI_INSTALL_OUTCOME" --slug "$(image_slug "${{ matrix.image }}")" \
+          python3 build-aux/ci/check_pytest_ran.py --source "$ZIRMETO_TEST_LOGS" \
+            --install-outcome "$ZIRMETO_INSTALL_OUTCOME" --slug "$(image_slug "${{ matrix.image }}")" \
             --export "$RUNNER_TEMP/pytest" --github-output "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
@@ -122,7 +122,7 @@ jobs:
       # a shard over half its timeout becomes a warning annotation here.
       - name: Warn about pytest shards over half their budget
         if: always()
-        run: grep -rhs '^::warning ' "$CASSINI_TEST_LOGS" --include=testlog.txt || true
+        run: grep -rhs '^::warning ' "$ZIRMETO_TEST_LOGS" --include=testlog.txt || true
       - uses: actions/upload-artifact@v7
         if: ${{ failure() || (github.event_name != 'pull_request' && always()) }}
         with:

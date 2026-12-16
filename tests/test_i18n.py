@@ -17,7 +17,7 @@ from string import Formatter
 
 import pytest
 
-from cassini_talk import i18n, strings, ux_formats
+from zirmeto import i18n, strings, ux_formats
 
 ROOT = Path(__file__).parents[1]
 TAGS = dict(zip(i18n.LANGUAGES, ("en", "it", "fr", "es", "pt_BR", "pt_PT"), strict=True))
@@ -152,7 +152,7 @@ def test_search_context_omits_unknown_start_or_duration(lang, without_duration, 
 
 def test_ui_selection_does_not_mutate_time_or_number_locale(monkeypatch, tmp_path):
     before = locale.setlocale(locale.LC_TIME), locale.setlocale(locale.LC_NUMERIC)
-    domain, directory = gettext.textdomain(), gettext.bindtextdomain("cassini-talk")
+    domain, directory = gettext.textdomain(), gettext.bindtextdomain("zirmeto")
     monkeypatch.setenv("LANGUAGE", "en_GB")
     monkeypatch.setattr(i18n, "_localedir", i18n._localedir)
     try:
@@ -162,7 +162,7 @@ def test_ui_selection_does_not_mutate_time_or_number_locale(monkeypatch, tmp_pat
         assert (locale.setlocale(locale.LC_TIME), locale.setlocale(locale.LC_NUMERIC)) == before
     finally:
         gettext.textdomain(domain)
-        gettext.bindtextdomain("cassini-talk", directory)
+        gettext.bindtextdomain("zirmeto", directory)
 
 
 def po_entries(path):
@@ -212,7 +212,7 @@ def test_po_compiles_and_translates_actual_gnome_messages(lang, tmp_path):
 )
 def test_real_glib_language_names_in_a_fresh_process(names, expected):
     result = subprocess.run(
-        [sys.executable, "-c", "from cassini_talk.i18n import language; print(language())"],
+        [sys.executable, "-c", "from zirmeto.i18n import language; print(language())"],
         env=dict(os.environ, LANGUAGE=names, LC_ALL="C.UTF-8", PYTHONPATH=str(ROOT / "src")),
         capture_output=True,
         text=True,
@@ -222,7 +222,7 @@ def test_real_glib_language_names_in_a_fresh_process(names, expected):
 
 
 def test_generated_desktop_metainfo_and_mo_cover_all_six_languages():
-    if not (directory := os.environ.get("CASSINI_TEST_BUILD")):
+    if not (directory := os.environ.get("ZIRMETO_TEST_BUILD")):
         pytest.skip("Meson build outputs are checked by the build/package gates")
     build = Path(directory)
     desktop = next((build / "data").glob("*.desktop"))
@@ -242,7 +242,7 @@ def test_generated_desktop_metainfo_and_mo_cover_all_six_languages():
         # gettext 0.22+ writes BCP 47 tags (pt-BR); 0.21 (Ubuntu 24.04) the
         # POSIX ones (pt_BR). AppStream reads both.
         assert (summaries.get(language) or summaries.get(tag) or "").strip(), language
-        assert (build / "po" / tag / "LC_MESSAGES/cassini-talk.mo").is_file(), tag
+        assert (build / "po" / tag / "LC_MESSAGES/zirmeto.mo").is_file(), tag
 
 
 def test_po_only_changes_run_translated_board_gate():
@@ -255,10 +255,10 @@ def test_po_only_changes_run_translated_board_gate():
 def test_background_worker_finds_its_prefix_catalog_without_a_ui_launcher(tmp_path, monkeypatch):
     if not (compiler := shutil.which("msgfmt")):
         pytest.skip("gettext compiler is a build dependency")
-    destination = tmp_path / "share/locale/fr/LC_MESSAGES/cassini-talk.mo"
+    destination = tmp_path / "share/locale/fr/LC_MESSAGES/zirmeto.mo"
     destination.parent.mkdir(parents=True)
     subprocess.run([compiler, "-o", str(destination), str(ROOT / "po/fr.po")], check=True)
-    monkeypatch.setattr(i18n, "__file__", str(tmp_path / "share/cassini-talk/cassini_talk/i18n.py"))
+    monkeypatch.setattr(i18n, "__file__", str(tmp_path / "share/zirmeto/zirmeto/i18n.py"))
     monkeypatch.setattr(i18n, "_localedir", None)
     with i18n.using_language("fr"):
         assert i18n.gettext("Open…") == "Ouvrir…"
@@ -304,13 +304,13 @@ def test_every_gettext_source_message_is_in_english_po():
 def test_crosstalk_caption_is_translated_in_the_actual_po_catalog(lang, expected, tmp_path, monkeypatch):
     if not (compiler := shutil.which("msgfmt")):
         pytest.skip("gettext compiler is a build dependency")
-    destination = tmp_path / TAGS[lang] / "LC_MESSAGES/cassini-talk.mo"
+    destination = tmp_path / TAGS[lang] / "LC_MESSAGES/zirmeto.mo"
     destination.parent.mkdir(parents=True)
     subprocess.run([compiler, str(ROOT / "po" / (TAGS[lang] + ".po")), "-o", str(destination)], check=True)
     monkeypatch.setattr(i18n, "_localedir", str(tmp_path))
-    from cassini_talk.meeting_text import row_caption
-    from cassini_talk.portable import Word
-    from cassini_talk.transcript import Turn
+    from zirmeto.meeting_text import row_caption
+    from zirmeto.portable import Word
+    from zirmeto.transcript import Turn
 
     row = Turn(0, "a", [Word("a", 0, 400, "word", low_confidence=True)], 0, 0, 400)
     with i18n.using_language(lang):
@@ -356,7 +356,7 @@ def test_saved_voices_stale_notice_uses_localized_list_conjunctions(lang, expect
     gi = pytest.importorskip("gi")
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from cassini_talk.saved_voices_page import stale_notice_text
+    from zirmeto.saved_voices_page import stale_notice_text
 
     with i18n.using_language(lang):
         title, body = stale_notice_text(["Marta", "Rossi & Co", "Isabel"])

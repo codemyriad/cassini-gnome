@@ -17,12 +17,12 @@ parser.add_argument("output", type=Path)
 parser.add_argument("--modules", type=Path, required=True)
 args = parser.parse_args()
 sys.path.insert(0, str(args.modules))
-from cassini_talk.whistle_client import WhistleClient  # noqa: E402
-from cassini_talk.whistle_worker import PRIVACY  # noqa: E402
+from zirmeto.whistle_client import WhistleClient  # noqa: E402
+from zirmeto.whistle_worker import PRIVACY  # noqa: E402
 
-assert Path(sys.modules["cassini_talk.whistle_client"].__file__).is_relative_to(args.modules)
+assert Path(sys.modules["zirmeto.whistle_client"].__file__).is_relative_to(args.modules)
 
-assert os.environ.get("CASSINI_WHISTLE_NETWORK_NONE") == "1", "Use the networkless container harness"
+assert os.environ.get("ZIRMETO_WHISTLE_NETWORK_NONE") == "1", "Use the networkless container harness"
 assert set(os.listdir("/sys/class/net")) == {"lo"}, "Container must have only loopback"
 fixture = Path(__file__).with_name("jfk.wav")
 assert (
@@ -38,7 +38,7 @@ with WhistleClient(args.bundle) as client:
     assert one["pid"] == two["pid"] == child.pid != parent
     assert one["text"] == two["text"] == mac["text"], (one, two, mac)
     assert re.findall(r"\w+", one["text"].lower()) == re.findall(r"\w+", reference.lower())
-    requested_threads = int(client.worker_environment()["CASSINI_WHISTLE_THREADS"])
+    requested_threads = int(client.worker_environment()["ZIRMETO_WHISTLE_THREADS"])
     # Retain the original one-helper allowance around the requested pool cap.
     assert 1 <= client.ready["threads"] <= requested_threads + 1, client.ready
     result = dict(

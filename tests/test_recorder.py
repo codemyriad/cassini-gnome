@@ -10,7 +10,7 @@ gi = pytest.importorskip("gi")
 gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst  # noqa: E402
 
-from cassini_talk.native_recorder import NativeRecorder  # noqa: E402
+from zirmeto.native_recorder import NativeRecorder  # noqa: E402
 
 Gst.init(None)
 
@@ -111,7 +111,7 @@ def test_stop_never_waits_for_source_stream_locks_on_main_context(tmp_path, monk
         recorder.stop()
         # Keep the original 200 ms synchronous-work ceiling as thread CPU.
         elapsed_cpu_ns = time.thread_time_ns() - before_cpu
-        if os.environ.get("CASSINI_PERF_GATE") == "1":
+        if os.environ.get("ZIRMETO_PERF_GATE") == "1":
             assert elapsed_cpu_ns < 200_000_000, "Stop monopolized the calling thread"
         assert not release.is_set() and all(thread != main for thread in threads)
         dispatch_until(lambda: len(threads) == 2 or errors)

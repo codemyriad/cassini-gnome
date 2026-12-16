@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The browser service's content-free call history (src/cassini_talk/call_history.py):
+// The browser service's content-free call history (src/zirmeto/call_history.py):
 // what the service did with each call signal. A scenario waits on its entries,
 // never on a fixed delay (D88), to know the service has processed an event.
 import {readFile} from 'node:fs/promises';
@@ -8,7 +8,7 @@ import path from 'node:path';
 
 // The private harness (run.sh) gives the app, its service and this script one HOME.
 export function historyPath() {
- return path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local/state'), 'cassini/call-history.jsonl');
+ return path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local/state'), 'zirmeto/call-history.jsonl');
 }
 
 export async function callHistory(event) {

@@ -9,11 +9,11 @@ ROOT = Path(__file__).parents[1]
 NOT_INSTALLED: dict[str, str] = {}
 
 
-def test_every_cassini_talk_module_is_in_the_meson_install_list():
-    listed = set(re.findall(r"'(cassini_talk/[^']+\.py)'", (ROOT / "src/meson.build").read_text()))
+def test_every_zirmeto_module_is_in_the_meson_install_list():
+    listed = set(re.findall(r"'(zirmeto/[^']+\.py)'", (ROOT / "src/meson.build").read_text()))
     present = {
         str(path.relative_to(ROOT / "src"))
-        for path in (ROOT / "src/cassini_talk").rglob("*.py")
+        for path in (ROOT / "src/zirmeto").rglob("*.py")
         if "__pycache__" not in path.parts
     }
     assert present - listed == set(NOT_INSTALLED), "add new modules to src/meson.build"

@@ -14,9 +14,9 @@ import traceback
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use tests/recording/run.sh")
-if not os.environ.get("PULSE_SERVER", "").startswith("unix:/tmp/cassini-audio-"):
+if not os.environ.get("PULSE_SERVER", "").startswith("unix:/tmp/zirmeto-audio-"):
     raise SystemExit("A private Pulse socket is required")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -26,10 +26,10 @@ gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst  # noqa: E402
 from readiness import capture_files, wait_until  # noqa: E402
 
-from cassini_talk.native_recorder import NativeRecorder  # noqa: E402
+from zirmeto.native_recorder import NativeRecorder  # noqa: E402
 
 Gst.init(None)
-artifacts = Path(os.environ["CASSINI_TEST_ARTIFACTS"])
+artifacts = Path(os.environ["ZIRMETO_TEST_ARTIFACTS"])
 native = NativeRecorder()
 errors, producers = [], []
 evidence = {}
@@ -73,7 +73,7 @@ def power(file, frequency):
 
 
 try:
-    for device, frequency in (("cassini_microphone", 660), ("cassini_desktop", 880)):
+    for device, frequency in (("zirmeto_microphone", 660), ("zirmeto_desktop", 880)):
         producer = Gst.parse_launch(
             f"audiotestsrc is-live=true freq={frequency} volume=0.25 ! audioconvert ! audioresample ! "
             f"audio/x-raw,rate=48000,channels=1 ! pulsesink device={device} sync=false"
@@ -83,8 +83,8 @@ try:
         assert producer.get_state(5 * Gst.SECOND).state == Gst.State.PLAYING
     # The old system source must keep recording if a newly requested mic
     # fails in the real Pulse/GStreamer startup path. No device is mocked.
-    from cassini_talk.browser_capture import BrowserCapture
-    from cassini_talk.native_tap import NativeTap
+    from zirmeto.browser_capture import BrowserCapture
+    from zirmeto.native_tap import NativeTap
 
     changes = []
     capture = BrowserCapture(lambda _capture, event: changes.append(event), parent=artifacts)
@@ -123,7 +123,7 @@ try:
             Gst,
             "parse_launch",
             side_effect=lambda description: parse(
-                description.replace("device=@DEFAULT_SOURCE@", "device=cassini-device-does-not-exist")
+                description.replace("device=@DEFAULT_SOURCE@", "device=zirmeto-device-does-not-exist")
             ),
         ):
             try:
@@ -158,7 +158,7 @@ try:
         def emit(self, record):
             refusing_logs.append(record.getMessage())
 
-    logging.getLogger("cassini_talk.native_recorder").addHandler(Refusals(logging.WARNING))
+    logging.getLogger("zirmeto.native_recorder").addHandler(Refusals(logging.WARNING))
     refusing.connect("started", lambda _r, path: refusing_signals.append(("started", path)))
     refusing.connect("error", lambda _r, message: refusing_signals.append(("error", message)))
     parse = Gst.parse_bin_from_description
@@ -166,7 +166,7 @@ try:
         Gst,
         "parse_bin_from_description",
         side_effect=lambda description, ghost: parse(
-            description.replace("device=@DEFAULT_SOURCE@", "device=cassini-device-does-not-exist"), ghost
+            description.replace("device=@DEFAULT_SOURCE@", "device=zirmeto-device-does-not-exist"), ghost
         ),
     ):
         refusing.start(artifacts)
@@ -216,7 +216,7 @@ try:
         Gst,
         "parse_bin_from_description",
         side_effect=lambda description, ghost: parse(
-            description.replace("device=@DEFAULT_MONITOR@", "device=cassini-device-does-not-exist"), ghost
+            description.replace("device=@DEFAULT_MONITOR@", "device=zirmeto-device-does-not-exist"), ghost
         ),
     ):
         failed = native.select(False, True)

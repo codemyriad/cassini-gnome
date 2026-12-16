@@ -27,7 +27,7 @@ BOUNDED = ROOT / "build-aux/bounded-run.sh"
 WRAPPERS = sorted(
     path.relative_to(ROOT).as_posix()
     for path in [ROOT / "build-aux/ux-screenshot.sh", *ROOT.glob("tests/*/run.sh")]
-    if "CASSINI_RUN_TIMEOUT" in path.read_text()
+    if "ZIRMETO_RUN_TIMEOUT" in path.read_text()
 )
 # 2**64 would wrap to 0 in bash arithmetic: a limit has at most 9 digits.
 NO_BOUND = ["", "0", "00", "-1", "1.5", "abc", " 5", "5s", "1000000000", "18446744073709551616"]
@@ -88,7 +88,7 @@ def scope_missing():
     """Why the scope mechanism cannot run here, or None."""
     result = subprocess.run(
         [str(BOUNDED), "10", "true"],
-        env={**os.environ, "CASSINI_BOUNDED_RUN_MECHANISM": "scope"},
+        env={**os.environ, "ZIRMETO_BOUNDED_RUN_MECHANISM": "scope"},
         capture_output=True,
         text=True,
         timeout=30,
@@ -112,7 +112,7 @@ def test_nothing_of_a_run_outlives_it(mechanism, ending):
         pytest.skip(f"no systemd --user scope: {reason}")
     limit, expected = ENDINGS[ending]
     ready, writer = os.pipe()
-    env = {**os.environ, "CASSINI_BOUNDED_RUN_MECHANISM": mechanism, "CASSINI_BOUNDED_RUN_KILL_AFTER": "1"}
+    env = {**os.environ, "ZIRMETO_BOUNDED_RUN_MECHANISM": mechanism, "ZIRMETO_BOUNDED_RUN_KILL_AFTER": "1"}
     run = subprocess.Popen(
         [str(BOUNDED), str(limit), sys.executable, "-c", COMMAND, str(writer), ending],
         pass_fds=[writer],
@@ -129,9 +129,9 @@ def test_nothing_of_a_run_outlives_it(mechanism, ending):
         pid = int(line)
         start = started(pid)
         if mechanism == "scope":
-            assert "/cassini-bounded-run-" in Path(f"/proc/{pid}/cgroup").read_text()
+            assert "/zirmeto-bounded-run-" in Path(f"/proc/{pid}/cgroup").read_text()
         else:
-            assert b"\0CASSINI_BOUNDED_RUN_" in b"\0" + Path(f"/proc/{pid}/environ").read_bytes()
+            assert b"\0ZIRMETO_BOUNDED_RUN_" in b"\0" + Path(f"/proc/{pid}/environ").read_bytes()
         assert os.getsid(pid) == pid
         if ending == "interrupt":
             run.send_signal(signal.SIGINT)
@@ -157,12 +157,12 @@ def test_bounded_run_refuses_a_limit_that_bounds_nothing(limit):
     )
     escalation = subprocess.run(
         [str(BOUNDED), "5", "true"],
-        env={**os.environ, "CASSINI_BOUNDED_RUN_KILL_AFTER": limit or "0"},
+        env={**os.environ, "ZIRMETO_BOUNDED_RUN_KILL_AFTER": limit or "0"},
         capture_output=True,
         text=True,
         timeout=30,
     )
-    message = "CASSINI_BOUNDED_RUN_KILL_AFTER must be whole seconds, from 1 to 999999999\n"
+    message = "ZIRMETO_BOUNDED_RUN_KILL_AFTER must be whole seconds, from 1 to 999999999\n"
     assert (escalation.returncode, escalation.stderr) == (2, message)
 
 
@@ -174,7 +174,7 @@ def test_every_wrapper_refuses_a_limit_that_bounds_nothing(script, tmp_path):
     for limit in [value for value in NO_BOUND if value] + ["5", "999999999"]:
         result = subprocess.run(
             [bash, ROOT / script],
-            env={"PATH": str(tmp_path), "CASSINI_RUN_TIMEOUT": limit},
+            env={"PATH": str(tmp_path), "ZIRMETO_RUN_TIMEOUT": limit},
             cwd=tmp_path,
             capture_output=True,
             text=True,
@@ -182,7 +182,7 @@ def test_every_wrapper_refuses_a_limit_that_bounds_nothing(script, tmp_path):
         )
         refused = (result.returncode, result.stderr) == (
             2,
-            "CASSINI_RUN_TIMEOUT must be whole seconds, from 1 to 999999999\n",
+            "ZIRMETO_RUN_TIMEOUT must be whole seconds, from 1 to 999999999\n",
         )
         assert refused == (limit not in ("5", "999999999")), (limit, result.returncode, result.stderr)
 
@@ -193,7 +193,7 @@ def test_the_sweep_kills_what_it_cannot_recognise(ending):
     ready, writer = os.pipe()
     finish, finish_writer = os.pipe()
     release, release_writer = os.pipe()
-    env = {**os.environ, "CASSINI_BOUNDED_RUN_MECHANISM": "sweep", "CASSINI_BOUNDED_RUN_KILL_AFTER": "1"}
+    env = {**os.environ, "ZIRMETO_BOUNDED_RUN_MECHANISM": "sweep", "ZIRMETO_BOUNDED_RUN_KILL_AFTER": "1"}
     run = subprocess.Popen(
         [str(BOUNDED), str(limit), sys.executable, "-c", HIDDEN, str(writer), ending, str(finish), str(release)],
         pass_fds=[writer, finish, release],
@@ -230,7 +230,7 @@ def test_a_process_that_leaves_the_scope_dies_too(tmp_path):
     if reason := scope_missing():
         pytest.skip(f"no systemd --user scope: {reason}")
     ready, writer = os.pipe()
-    env = {**os.environ, "CASSINI_BOUNDED_RUN_MECHANISM": "scope", "CASSINI_BOUNDED_RUN_KILL_AFTER": "1"}
+    env = {**os.environ, "ZIRMETO_BOUNDED_RUN_MECHANISM": "scope", "ZIRMETO_BOUNDED_RUN_KILL_AFTER": "1"}
     inner = f'trap "" TERM; exec "$0" 20 "$1" -c "$2" {writer} stubborn'
     # A file, not a pipe: a process that escaped would hold a pipe open.
     errors = tmp_path / "stderr"
@@ -283,13 +283,17 @@ def test_the_scope_stays_in_the_callers_slice(tmp_path):
     # must stay under its caller's limits, not move to app.slice.
     if reason := scope_missing():
         pytest.skip(f"no systemd --user scope: {reason}")
-    slice_ = f"cassini_bounded_run_test_{os.getpid()}.slice"  # a dash would nest it
+    slice_ = f"zirmeto_bounded_run_test_{os.getpid()}.slice"  # a dash would nest it
     caller = ["systemd-run", "--user", "--scope", "--quiet", "--collect", f"--slice={slice_}", "--"]
-    env = {**os.environ, "CASSINI_BOUNDED_RUN_MECHANISM": "scope"}
+    env = {**os.environ, "ZIRMETO_BOUNDED_RUN_MECHANISM": "scope"}
+    # Meson gives the test a private runtime directory. The outer caller,
+    # like bounded-run itself, needs the user manager's actual socket.
+    if not (Path(env.get("XDG_RUNTIME_DIR", "/")) / "systemd/private").is_socket():
+        env["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
     run, pid, start, errors = run_reporting(caller, env, tmp_path)
     try:
         cgroup = Path(f"/proc/{pid}/cgroup").read_text()
-        assert f"/{slice_}/cassini-bounded-run-" in cgroup, cgroup
+        assert f"/{slice_}/zirmeto-bounded-run-" in cgroup, cgroup
         assert (run.wait(timeout=60), errors.read_text()) == (7, "")
     finally:
         if run.poll() is None:
@@ -307,11 +311,11 @@ def test_a_scope_it_cannot_check_is_reported(tmp_path):
     # the sweep still kills what the run left behind.
     (tmp_path / "systemctl").write_text("#!/bin/sh\nexit 1\n")
     (tmp_path / "systemctl").chmod(0o755)
-    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "CASSINI_BOUNDED_RUN_MECHANISM": "scope"}
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "ZIRMETO_BOUNDED_RUN_MECHANISM": "scope"}
     run, pid, start, errors = run_reporting([], env, tmp_path)
     try:
         assert run.wait(timeout=60) == 7
-        assert re.fullmatch(r"bounded-run\.sh: could not check cassini-bounded-run-[\w-]+\.scope\n", errors.read_text())
+        assert re.fullmatch(r"bounded-run\.sh: could not check zirmeto-bounded-run-[\w-]+\.scope\n", errors.read_text())
         assert started(pid) != start, "the detached process outlived the run"
     finally:
         if run.poll() is None:

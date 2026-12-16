@@ -1,4 +1,4 @@
-// The popup's call verdict comes from the page alone: it must not depend on the Cassini app being connected,
+// The popup's call verdict comes from the page alone: it must not depend on the Zirmeto app being connected,
 // open or running, nor on the worker having already read the page before the popup opened.
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const {setup,until}=require('./support/app-control-harness.cjs');
@@ -14,7 +14,7 @@ async function coldTab({appPresent,gateFirstRead}){
   const secondRead=new Promise(resolve=>secondStarted=resolve);
   let reads=0;
   app.pages[0].onDisconnect.emit();
-  if(!appPresent)app.ports[0].onDisconnect.emit();      // the Cassini app is not running: no control port
+  if(!appPresent)app.ports[0].onDisconnect.emit();      // the Zirmeto app is not running: no control port
   app.chrome.scripting={async executeScript(request){
     if(request.world==='MAIN'){
       const index=++reads;

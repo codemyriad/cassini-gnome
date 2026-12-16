@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import live_resources, live_speakers, voices_logic
-from cassini_talk.live_resources import LiveTranscriptionGate
-from cassini_talk.live_speakers import (
+from zirmeto import live_resources, live_speakers, voices_logic
+from zirmeto.live_resources import LiveTranscriptionGate
+from zirmeto.live_speakers import (
     LiveSpeakers,
     WindowStitcher,
     batch_equivalent,
@@ -27,7 +27,7 @@ from cassini_talk.live_speakers import (
     turns_sha256,
     window_state,
 )
-from cassini_talk.live_transcript import LiveSegment, LiveTranscripts
+from zirmeto.live_transcript import LiveSegment, LiveTranscripts
 
 GIB = 1024**3
 
@@ -380,7 +380,7 @@ def feed(window, seconds, start=None):
 
 
 def engine_for(script, *, voices=True, extractor=None, loads=True):
-    from cassini_talk.live_diarizer import LiveSpeakerEngine
+    from zirmeto.live_diarizer import LiveSpeakerEngine
 
     events = []
     model = FakeModel(script)
@@ -399,7 +399,7 @@ def engine_for(script, *, voices=True, extractor=None, loads=True):
 
 def test_live_window_keeps_only_the_newest_window_and_is_due_every_hop():
     pytest.importorskip("numpy")
-    from cassini_talk.live_diarizer import LiveWindow
+    from zirmeto.live_diarizer import LiveWindow
 
     window = LiveWindow("sys", lambda sample: 1000 + sample * 1000 // 16000)
     feed(window, 3)
@@ -419,7 +419,7 @@ def test_live_window_keeps_only_the_newest_window_and_is_due_every_hop():
 
 def test_engine_emits_stable_live_turns_and_one_print_per_speaker():
     pytest.importorskip("numpy")
-    from cassini_talk.live_diarizer import LiveWindow
+    from zirmeto.live_diarizer import LiveWindow
 
     engine, events, model, diarizer, extractor = engine_for(
         [
@@ -452,7 +452,7 @@ def test_engine_prints_a_long_unbroken_turn_in_chunks_the_extractor_accepts():
     # Review of #515: one 14 s turn used to be one 13.6 s chunk, which CAM++ rejects, and
     # the failure switched live voice naming off for the rest of the recording.
     pytest.importorskip("numpy")
-    from cassini_talk.live_diarizer import MAX_CHUNK_SAMPLES, LiveWindow
+    from zirmeto.live_diarizer import MAX_CHUNK_SAMPLES, LiveWindow
 
     assert MAX_CHUNK_SAMPLES == 160000
     engine, events, _model, _diarizer, extractor = engine_for([[turn(0, 14000, 0), turn(14000, 28000, 1)]])
@@ -468,7 +468,7 @@ def test_engine_prints_a_long_unbroken_turn_in_chunks_the_extractor_accepts():
 
 def test_engine_sheds_prints_then_speakers_and_frees_the_print_model():
     pytest.importorskip("numpy")
-    from cassini_talk.live_diarizer import LiveWindow
+    from zirmeto.live_diarizer import LiveWindow
 
     engine, events, model, _diarizer, extractor = engine_for([[turn(0, 28000, 0)]] * 3)
     window = LiveWindow("sys", lambda sample: sample * 1000 // 16000)
@@ -489,7 +489,7 @@ def test_engine_sheds_prints_then_speakers_and_frees_the_print_model():
 
 def test_engine_gives_up_quietly_when_a_model_is_missing_or_fails():
     pytest.importorskip("numpy")
-    from cassini_talk.live_diarizer import LiveWindow
+    from zirmeto.live_diarizer import LiveWindow
 
     engine, events, _model, _diarizer, _extractor = engine_for([], loads=False)
     window = LiveWindow("sys", lambda sample: sample * 1000 // 16000)
@@ -535,7 +535,7 @@ class ScriptedReader:
 
 def test_follow_loop_runs_live_speakers_after_recognition_and_obeys_follow_live(monkeypatch):
     pytest.importorskip("numpy")
-    from cassini_talk import live_diarizer, session_follower
+    from zirmeto import live_diarizer, session_follower
 
     box = {}
 
@@ -638,7 +638,7 @@ def test_follow_loop_runs_live_speakers_after_recognition_and_obeys_follow_live(
 
 def test_follow_loop_has_no_live_speakers_without_d24(monkeypatch):
     pytest.importorskip("numpy")
-    from cassini_talk import session_follower
+    from zirmeto import session_follower
 
     seen = {}
 
@@ -681,7 +681,7 @@ def test_follow_loop_has_no_live_speakers_without_d24(monkeypatch):
 
 
 def test_whistle_client_sends_follow_live_and_live_speaker_options():
-    from cassini_talk.whistle_client import WhistleClient
+    from zirmeto.whistle_client import WhistleClient
 
     class Pipe:
         def __init__(self):
@@ -717,8 +717,8 @@ def test_session_follower_taps_the_mixed_track_and_labels_segments(tmp_path):
     np = pytest.importorskip("numpy")
     from fake_follow_worker import DeterministicDetector, DeterministicRecognizer
 
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.session_follower import SessionFollower
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.session_follower import SessionFollower
 
     session = RecordingSession(tmp_path, "Live speakers", source="chromium")
     session.add_track("microphone", None, "microphone", 48000, 1, filename="track-microphone.wav")

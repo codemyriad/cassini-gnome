@@ -8,10 +8,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from cassini_talk.library import LibrarySpeaker
-from cassini_talk.meeting_text import changed_header_rows, reading_markup_signature
-from cassini_talk.portable import Word
-from cassini_talk.transcript import Turn
+from zirmeto.library import LibrarySpeaker
+from zirmeto.meeting_text import changed_header_rows, reading_markup_signature
+from zirmeto.portable import Word
+from zirmeto.transcript import Turn
 
 
 def turn(index, speaker):
@@ -68,7 +68,7 @@ def page_class():
     gi = pytest.importorskip("gi")
     for name, version in [("Gtk", "4.0"), ("Adw", "1"), ("Gst", "1.0")]:
         gi.require_version(name, version)
-    from cassini_talk.meeting_page import MeetingPage
+    from zirmeto.meeting_page import MeetingPage
 
     return MeetingPage
 

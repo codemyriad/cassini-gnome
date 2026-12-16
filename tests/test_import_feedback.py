@@ -3,10 +3,10 @@
 
 import pytest
 
-from cassini_talk.batch_import import Result
-from cassini_talk.i18n import using_language
-from cassini_talk.import_feedback import progress, summary
-from cassini_talk.strings import text
+from zirmeto.batch_import import Result
+from zirmeto.i18n import using_language
+from zirmeto.import_feedback import progress, summary
+from zirmeto.strings import text
 
 
 @pytest.mark.parametrize("locale", ["en", "it", "fr", "es", "pt-BR", "pt-PT"])

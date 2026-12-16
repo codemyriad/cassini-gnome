@@ -1,7 +1,7 @@
-Source: cassini-talk
+Source: zirmeto
 Section: sound
 Priority: optional
-Maintainer: Codemyriad <cassini@codemyriad.io>
+Maintainer: Codemyriad <zirmeto@codemyriad.io>
 Build-Depends: debhelper-compat (= 13),
                meson (>= 1.3),
                python3:any,
@@ -27,14 +27,15 @@ Vcs-Browser: https://github.com/codemyriad/cassini-gnome
 Vcs-Git: https://github.com/codemyriad/cassini-gnome.git
 Rules-Requires-Root: no
 
-Package: cassini-talk
-Replaces: cassini-viewer (<< 0.4.0~)
+Package: zirmeto
+Provides: cassini-talk (= ${binary:Version})
+Replaces: cassini-talk, cassini-viewer (<< 0.4.0~)
 Breaks: cassini-viewer (<< 0.4.0~)
-Conflicts: cassini-viewer (<< 0.4.0~)
+Conflicts: cassini-talk, cassini-viewer (<< 0.4.0~)
 Architecture: amd64
 Depends: ${misc:Depends},
          ${shlibs:Depends},
-         ${cassini:Python},
+         ${zirmeto:Python},
          python3-gi,
          gir1.2-gtk-4.0 (>= 4.14),
          gir1.2-adw-1 (>= 1.5),
@@ -49,7 +50,7 @@ Recommends: python3-sentencepiece,
             pipewire-pulse | pulseaudio,
             gstreamer1.0-libav,
 Description: play and record meetings, and read along with their transcripts
- Cassini plays meeting recordings in the Cassini portable meeting format:
+ Zirmeto plays meeting recordings in the Zirmeto portable meeting format:
  ordinary Ogg Opus files that carry their own word-by-word transcript,
  speaker names and summary.
  .
@@ -58,7 +59,7 @@ Description: play and record meetings, and read along with their transcripts
  summary, verify that the audio matches its transcript, and export the
  transcript as text or WebVTT subtitles.
  .
- Cassini also records meetings. It captures the microphone and desktop audio
+ Zirmeto also records meetings. It captures the microphone and desktop audio
  into an Opus file through a PulseAudio-compatible sound server such as
  PipeWire. With its companion extension for Chromium-based browsers, which
  this package includes together with the extension's native messaging

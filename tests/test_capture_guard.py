@@ -4,10 +4,10 @@
 import pytest
 from test_library import capture, write_metadata
 
-from cassini_talk.capture_guard import queue_saved_for_later
-from cassini_talk.meeting_store import LOCK, read_metadata
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.transcription import REFERENCE
+from zirmeto.capture_guard import queue_saved_for_later
+from zirmeto.meeting_store import LOCK, read_metadata
+from zirmeto.recording_session import RecordingSession
+from zirmeto.transcription import REFERENCE
 
 WITHOUT_GI = """
 import ast, importlib, sys
@@ -31,8 +31,8 @@ for owner in ("capture_guard", "installed_build", "build_refresh"):
         if isinstance(node, ast.ImportFrom) and node.level == 1:
             modules.update([node.module] if node.module else [alias.name for alias in node.names])
 for module in sorted(modules):
-    importlib.import_module("cassini_talk." + module)
-from cassini_talk.capture_guard import capture_targets
+    importlib.import_module("zirmeto." + module)
+from zirmeto.capture_guard import capture_targets
 
 app = SimpleNamespace(get_windows=lambda: [], _browser_snapshot={}, _browser_answered_at=None)
 assert capture_targets(app) == ([], False)
@@ -51,9 +51,9 @@ def test_quit_and_build_checks_import_without_pygobject():
     import sys
     from pathlib import Path
 
-    import cassini_talk
+    import zirmeto
 
-    package = Path(cassini_talk.__file__).parent
+    package = Path(zirmeto.__file__).parent
     env = dict(os.environ, PYTHONPATH=str(package.parent))
     result = subprocess.run(
         [sys.executable, "-c", WITHOUT_GI, str(package)], env=env, capture_output=True, text=True, timeout=60
@@ -63,7 +63,7 @@ def test_quit_and_build_checks_import_without_pygobject():
 
 
 def test_close_save_does_not_queue_empty_capture(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     session = RecordingSession(tmp_path, source="gnome")
     session.add_track("mic", "Me", "microphone", 48000, 1)
     session.finish()
@@ -72,9 +72,9 @@ def test_close_save_does_not_queue_empty_capture(tmp_path, monkeypatch):
 
 
 def test_close_save_reads_and_updates_under_queue_lock(tmp_path, monkeypatch):
-    from cassini_talk import meeting_store
+    from zirmeto import meeting_store
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     session = capture(tmp_path)
     write_metadata(session.directory, transcript=dict(status="failed", reference=REFERENCE))
     original = meeting_store.read_metadata
@@ -93,7 +93,7 @@ def test_close_save_reads_and_updates_under_queue_lock(tmp_path, monkeypatch):
 
 
 def test_close_save_never_overwrites_newer_running_reference(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     session = capture(tmp_path)
     write_metadata(session.directory, transcript=dict(status="running", reference=REFERENCE))
     before = (session.directory / "meeting.json").read_bytes()
@@ -104,7 +104,7 @@ def test_close_save_never_overwrites_newer_running_reference(tmp_path, monkeypat
 def test_remember_browser_paths_before_library_scan_finishes(tmp_path):
     from types import SimpleNamespace
 
-    from cassini_talk.capture_guard import remember_capture_paths
+    from zirmeto.capture_guard import remember_capture_paths
 
     path = str(tmp_path / "Recording-new")
     window = SimpleNamespace(_activity_source=SimpleNamespace(paths={"new": path}, snapshot={"new": "recording"}))
@@ -114,10 +114,10 @@ def test_remember_browser_paths_before_library_scan_finishes(tmp_path):
 
 @pytest.mark.parametrize("reason", ["user", "disk", "error", "appQuit"])
 def test_browser_stop_records_the_same_requested_cause_in_optional_details(tmp_path, monkeypatch, reason):
-    from cassini_talk import browser_service
-    from cassini_talk.capture_guard import stop_browser_captures
+    from zirmeto import browser_service
+    from zirmeto.capture_guard import stop_browser_captures
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     session = capture(tmp_path)
     path = str(session.directory)
 
@@ -135,7 +135,7 @@ def test_browser_stop_records_the_same_requested_cause_in_optional_details(tmp_p
 def test_stopping_browser_capture_is_busy_and_its_path_is_retained(tmp_path):
     from types import SimpleNamespace
 
-    from cassini_talk.capture_guard import capture_targets, remember_capture_paths
+    from zirmeto.capture_guard import capture_targets, remember_capture_paths
 
     path = str(tmp_path / "Recording-12345678-1234-1234-1234-123456789abc")
     statuses = dict(statuses=[dict(recording=False, stopping=True, path=path)])

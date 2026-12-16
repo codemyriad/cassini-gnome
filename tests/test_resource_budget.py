@@ -26,7 +26,7 @@ pytest.importorskip("numpy")  # Core/Whistle-light profiles need no PCM worker d
 
 from test_voice_application import application_class  # noqa: E402, F401
 
-from cassini_talk import diarization_audio, scratch_budget, worker_diarization, worker_voices  # noqa: E402
+from zirmeto import diarization_audio, scratch_budget, worker_diarization, worker_voices  # noqa: E402
 
 RATE = 16000
 MEETING_S = 1800
@@ -179,7 +179,7 @@ def fake_extractor(monkeypatch, *, metadata=False):
         def close(self):
             pass
 
-    monkeypatch.setitem(sys.modules, "cassini_talk.campplus", types.SimpleNamespace(SpeakerExtractor=Extractor))
+    monkeypatch.setitem(sys.modules, "zirmeto.campplus", types.SimpleNamespace(SpeakerExtractor=Extractor))
     if not metadata:
         monkeypatch.setattr(worker_voices, "read_metadata", lambda _directory: {})
     return seen
@@ -252,7 +252,7 @@ def test_voice_temp_disk_and_memory_stay_one_group_whatever_the_number_of_source
     group = MEETING_S * RATE * 4  # 115.2 MB: one 30-minute group (460.8 MB at 2 h).
     assert few["peak"] == many["peak"] == group, (few["peak"], many["peak"])
     assert few["open"] == many["open"] == 0
-    if os.environ.get("CASSINI_PERF_GATE") == "1":
+    if os.environ.get("ZIRMETO_PERF_GATE") == "1":
         assert many_rss - few_rss < 24 << 20, (few_rss, many_rss)
     # Every source but Me gives a print from its own speech (merged r2 is read into r1), never zeros or a mix.
     assert set(few["chunks"]) == {"others", "track-r1"}
@@ -339,7 +339,7 @@ def test_without_a_live_recording_the_budget_keeps_only_the_1_gib_floor(tmp_path
 
 
 def test_a_live_recording_on_the_same_volume_keeps_the_recorder_reserve(tmp_path):
-    from cassini_talk.recording_details import disk_reserve
+    from zirmeto.recording_details import disk_reserve
 
     assert disk_reserve(75 << 30) == math.ceil((75 << 30) * 0.02)  # 2 % of 75 GiB beats 1 GiB.
     reserve = disk_reserve(500 << 30)
@@ -365,7 +365,7 @@ def test_a_live_recording_on_another_volume_keeps_only_the_floor(tmp_path):
 def test_low_disk_diarization_keeps_d11_without_a_temp_file(tmp_path, monkeypatch):
     tracks = [t for t in meeting(tmp_path, 1, 0) if t["kind"] == "system"]
     meter = Meter(monkeypatch)
-    monkeypatch.setitem(sys.modules, "cassini_talk.nemotron", None)  # Any model use would fail the import.
+    monkeypatch.setitem(sys.modules, "zirmeto.nemotron", None)  # Any model use would fail the import.
     low = usage(1 << 30, 10 << 30)
     result = worker_diarization.run(tracks, dict(scratch=tmp_path), lambda *_a, **_k: None, statvfs=low)
     assert meter.created == 0 and result["groupIds"] == []
@@ -387,12 +387,12 @@ def test_low_disk_diarization_still_writes_the_transcript(tmp_path, monkeypatch,
     """The queue passes the recordings live at job start; one on this volume raises the reserve."""
     from test_diarization_queue import Models
 
-    from cassini_talk.capture_details import read_details
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.meeting_store import read_metadata
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.strings import text
-    from cassini_talk.transcription import TranscriptionQueue
+    from zirmeto.capture_details import read_details
+    from zirmeto.library import LibraryScanner
+    from zirmeto.meeting_store import read_metadata
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.strings import text
+    from zirmeto.transcription import TranscriptionQueue
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))  # The default scratch folder.
     session = RecordingSession(tmp_path, source="gnome")
@@ -448,7 +448,7 @@ def test_low_disk_diarization_still_writes_the_transcript(tmp_path, monkeypatch,
         shown = dict(read_details(meeting).writing)[text("details.writing.separation")]
         assert shown == text("details.separation.lowDisk")
         assert meter.created == 0 and not (session.directory / "speaker-turns.json").exists()
-        assert (tmp_path / "cache/cassini/diarization").is_dir()  # Checked there, not in the real ~/.cache.
+        assert (tmp_path / "cache/zirmeto/diarization").is_dir()  # Checked there, not in the real ~/.cache.
         reserve = (2 << 30) if recording else 1 << 30  # 2 % of 100 GiB, or the floor.
         assert any(
             "diarization-kept-d11" in r.message and f"'reserveBytes': {reserve}" in r.message for r in caplog.records
@@ -459,8 +459,8 @@ def test_low_disk_diarization_still_writes_the_transcript(tmp_path, monkeypatch,
 
 def test_a_low_disk_skip_beside_a_diarized_group_is_partial_for_low_disk():
     """One group separated, one skipped for space: partial, and the reason says why."""
-    from cassini_talk.capture_facts import separation_result
-    from cassini_talk.nemotron_model import MODEL_TAG
+    from zirmeto.capture_facts import separation_result
+    from zirmeto.nemotron_model import MODEL_TAG
 
     group = dict(id="others", durationMs=3000, turns=[dict(startMs=0, endMs=1000, speaker=0)])
     skipped = dict(code="diarization-kept-d11", group="tab", reason="lowDisk", freeBytes=1)
@@ -483,7 +483,7 @@ def test_a_low_disk_skip_beside_a_diarized_group_is_partial_for_low_disk():
 def test_voice_diagnostics_reach_the_app_log(caplog):
     import io
 
-    from cassini_talk.whistle_client import WhistleClient
+    from zirmeto.whistle_client import WhistleClient
 
     client = WhistleClient.__new__(WhistleClient)
     client.process = types.SimpleNamespace(stdin=io.BytesIO())
@@ -531,7 +531,7 @@ def test_the_real_budget_reads_the_volume(monkeypatch, tmp_path):
 
 def worker_client(monkeypatch, words):
     """A client whose voice step is the real worker, its replies read by the real client parser."""
-    from cassini_talk.whistle_client import WhistleClient
+    from zirmeto.whistle_client import WhistleClient
 
     fake_extractor(monkeypatch, metadata=True)
 
@@ -582,11 +582,11 @@ def test_a_low_disk_voice_step_keeps_matches_and_rejections(tmp_path, monkeypatc
     """Writing down (commit_job) and a speaker edit (recompute) commit nothing without disk space."""
     from test_voice_store import embedding
 
-    from cassini_talk import voice_models
-    from cassini_talk.meeting_store import read_metadata
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.transcription import TranscriptionQueue
-    from cassini_talk.voice_store import VoiceStore
+    from zirmeto import voice_models
+    from zirmeto.meeting_store import read_metadata
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.transcription import TranscriptionQueue
+    from zirmeto.voice_store import VoiceStore
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     session = RecordingSession(tmp_path, source="gnome")
@@ -642,7 +642,7 @@ def test_a_low_disk_voice_step_keeps_matches_and_rejections(tmp_path, monkeypatc
 
 def test_each_print_frees_its_window_audio_before_the_next_speaker_is_read(tmp_path, monkeypatch, extractor):
     """Two diarized voices in one group: at most one speaker's windows are held at a time."""
-    from cassini_talk.nemotron_model import MODEL_TAG
+    from zirmeto.nemotron_model import MODEL_TAG
 
     path = tmp_path / "room.wav"
     frames = write_wav(path, 300, [])
@@ -670,7 +670,7 @@ def test_each_print_frees_its_window_audio_before_the_next_speaker_is_read(tmp_p
         return read(stream, start, end)
 
     monkeypatch.setattr(worker_voices, "read_window", counted)
-    model = sys.modules["cassini_talk.campplus"].SpeakerExtractor
+    model = sys.modules["zirmeto.campplus"].SpeakerExtractor
     embed = model.embed
 
     def released(self, chunks):
@@ -697,7 +697,7 @@ def test_a_speaker_merged_across_groups_holds_back_no_one_elses_audio(tmp_path, 
         return read(stream, start, end)
 
     monkeypatch.setattr(worker_voices, "read_window", counted)
-    model = sys.modules["cassini_talk.campplus"].SpeakerExtractor
+    model = sys.modules["zirmeto.campplus"].SpeakerExtractor
     embed = model.embed
 
     def released(self, chunks):
@@ -719,9 +719,9 @@ def test_a_speaker_merged_across_groups_holds_back_no_one_elses_audio(tmp_path, 
 
 
 def test_a_recording_started_while_writing_down_counts_for_the_voice_pass(tmp_path, monkeypatch, caplog):
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.transcription import TranscriptionQueue
-    from cassini_talk.voice_store import VoiceStore
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.transcription import TranscriptionQueue
+    from zirmeto.voice_store import VoiceStore
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     session = RecordingSession(tmp_path, source="gnome")

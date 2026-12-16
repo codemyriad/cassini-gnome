@@ -10,7 +10,7 @@ import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -22,20 +22,20 @@ gi.require_version("Gst", "1.0")
 from gi.repository import Gio, GLib, Gtk  # noqa: E402
 from painted import apply_screenshot_scheme, painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk import tokens, ux_formats  # noqa: E402
-from cassini_talk.i18n import language  # noqa: E402
-from cassini_talk.library import LibrarySnapshot, Meeting  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_state import MeetingError, import_entry_badge  # noqa: E402
-from cassini_talk.status_badge import (  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto import tokens, ux_formats  # noqa: E402
+from zirmeto.i18n import language  # noqa: E402
+from zirmeto.library import LibrarySnapshot, Meeting  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_state import MeetingError, import_entry_badge  # noqa: E402
+from zirmeto.status_badge import (  # noqa: E402
     BADGE_GAP_PX,
     BADGE_HEIGHT_PX,
     GLYPH_SIZE_PX,
     KIND_GLYPH,
     StatusBadge,
 )
-from cassini_talk.strings import text  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -98,19 +98,17 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(root / "fixtures")], check=True)
     schemas = root / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
-    is_dark = os.environ.get("CASSINI_SCREENSHOT_SCHEME") == "dark"
+    is_dark = os.environ.get("ZIRMETO_SCREENSHOT_SCHEME") == "dark"
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(root / "fixtures/main/root"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(root / "fixtures/main/root"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     apply_screenshot_scheme()
-    app = CassiniApplication("com.gocassini.W2BadgesTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.W2BadgesTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -190,7 +188,7 @@ with tempfile.TemporaryDirectory() as temporary:
     )
     importing = ImportingFixtureMeeting(**importing_fields)
 
-    # Freeze background scan callbacks and crash-recovery projection while keeping CASSINI_SCREENSHOT_ACTIVITY live.
+    # Freeze background scan callbacks and crash-recovery projection while keeping ZIRMETO_SCREENSHOT_ACTIVITY live.
     window._library_scanned = lambda _s: None
     app.library_recovery = None
     fixture_snapshot = LibrarySnapshot(
@@ -319,6 +317,6 @@ with tempfile.TemporaryDirectory() as temporary:
 
     node = painted_node(window)
     texture = window.get_renderer().render_texture(node, node.get_bounds())
-    assert texture.save_to_png(os.environ["CASSINI_SCREENSHOT_OUT"])
+    assert texture.save_to_png(os.environ["ZIRMETO_SCREENSHOT_OUT"])
     window.close()
 print("W2.2 status badges GUI passed")

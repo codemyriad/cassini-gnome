@@ -11,8 +11,8 @@ try:
     gi.require_version("Adw", "1")
 except ValueError:
     pytest.skip("GTK/Adwaita window integration runs in distro jobs", allow_module_level=True)
-from cassini_talk.library import Meeting  # noqa: E402
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
+from zirmeto.library import Meeting  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
 
 
 def meeting(tmp_path, name, instant):

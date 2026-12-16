@@ -117,7 +117,7 @@ def check_rows(snapshot):
     wall = [datetime.fromisoformat(value).timestamp() * 1000 for value in EXPECTED["concurrency"]["wallClock"]]
     assert [max(starts), min(ends)] == wall, "concurrent wall-clock window"
     assert min(ends) - max(starts) >= C["CONCURRENT_MIN_MS"], "the calls overlap"
-    from cassini_talk import ux_formats
+    from zirmeto import ux_formats
 
     for session in order:
         meeting = meetings[session["id"]]
@@ -131,7 +131,7 @@ def check_rows(snapshot):
 
 
 def test_scanner_rows_keep_the_concurrent_calls_apart(corpus):  # noqa: F811
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     check_rows(LibraryScanner(corpus.root).scan())
 
@@ -205,7 +205,7 @@ def check_constants(fallback, shared):
 
 
 def test_gnome_fallback_constants_match_the_corpus_and_the_oracle():
-    from cassini_talk import recognition_fallback as fallback
+    from zirmeto import recognition_fallback as fallback
 
     check_constants(fallback, oracle())
 
@@ -225,7 +225,7 @@ EDGES = {
 
 @pytest.mark.parametrize("codes", EDGES.values(), ids=EDGES.keys())
 def test_g10_floor_and_runs_match_the_oracle_at_their_edges(codes):
-    from cassini_talk import recognition_fallback as fallback
+    from zirmeto import recognition_fallback as fallback
 
     shared = oracle()
     meter = fallback.ActivityMeter()
@@ -252,7 +252,7 @@ def test_g10_edge_cases_hit_both_sides_of_each_rule():
 
 @pytest.mark.parametrize("frames", [15, 16])
 def test_a_window_needs_the_oracles_active_frames(frames):
-    from cassini_talk import recognition_fallback as fallback
+    from zirmeto import recognition_fallback as fallback
 
     total = fallback.WINDOW
     active = [True] * frames + [False] * (total // fallback.FRAME - frames)
@@ -262,8 +262,8 @@ def test_a_window_needs_the_oracles_active_frames(frames):
 
 def metered(job):
     """GNOME's ActivityMeter on one prepared job, fed the child's own FIR chunks."""
-    from cassini_talk import recognition_fallback as fallback
-    from cassini_talk.speech_pipeline import audio_chunks
+    from zirmeto import recognition_fallback as fallback
+    from zirmeto.speech_pipeline import audio_chunks
 
     meter = fallback.ActivityMeter(fallback.track_ranges(job.get("sessionPresence"), job["offsetMs"]))
     for _block in meter.wrap(audio_chunks(job)):
@@ -277,7 +277,7 @@ def within(value, band):
 
 def check_activity(jobs, session=CALL):
     """Per track: activeSeconds in its band, the windows exactly; per person: the pooled band and decision."""
-    from cassini_talk import recognition_fallback as fallback
+    from zirmeto import recognition_fallback as fallback
 
     rows = expected(session)
     facts = []
@@ -305,7 +305,7 @@ def check_activity(jobs, session=CALL):
 
 
 def test_activity_windows_and_the_pooled_decision_match_the_vectors(corpus):  # noqa: F811
-    from cassini_talk import recognition_fallback as fallback
+    from zirmeto import recognition_fallback as fallback
 
     only_pooled = set()
     for session in SESSIONS:
@@ -322,7 +322,7 @@ def test_activity_windows_and_the_pooled_decision_match_the_vectors(corpus):  # 
 
 
 def check_capture(meeting, session=CALL):
-    from cassini_talk import capture_report, source_report
+    from zirmeto import capture_report, source_report
 
     rows = expected(session)
     stored = json.loads((meeting.directory / "session.json").read_text())
@@ -346,8 +346,8 @@ def check_capture(meeting, session=CALL):
         # A dropped count equal to the padding is the same hole, shown once.
         assert len(fact.gap_lines) == bool(padding) + bool(dropped and dropped != padding), f"gap rows of {identity}"
         assert not fact.problem, f"{identity} was captured"
-    from cassini_talk.capture_details import read_details
-    from cassini_talk.strings import text
+    from zirmeto.capture_details import read_details
+    from zirmeto.strings import text
 
     report = read_details(meeting)
     health = dict(report.health)
@@ -365,8 +365,8 @@ def check_capture(meeting, session=CALL):
 
 
 def test_capture_record_and_details_report_the_corpus_sources(corpus, tmp_path):  # noqa: F811
-    from cassini_talk.capture_report import record_capture
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.capture_report import record_capture
+    from zirmeto.library import LibraryScanner
 
     meeting = copy_meeting(corpus, tmp_path)
     before = {p.name: p.read_bytes() for p in meeting.directory.iterdir()}
@@ -443,7 +443,7 @@ def check_no_words(run, session=CALL):
 
 def check_fallback(run, session=CALL):
     """G10 with the VAD rejecting everything: activity, floors and fallback words per track, the gate per person."""
-    from cassini_talk import recognition_fallback as fallback
+    from zirmeto import recognition_fallback as fallback
 
     rows = expected(session)
     breakdown = run.diagnostics("no-words-breakdown")
@@ -597,7 +597,7 @@ def test_word_ends_are_clamped_to_their_span(overrun):
 
 
 def check_turns(run, session=CALL):
-    from cassini_talk.transcript import build_turns, gap_break
+    from zirmeto.transcript import build_turns, gap_break
 
     gaps = run.meeting.turn_gaps
     turns = build_turns(list(run.meeting.words), gaps=gaps)
@@ -637,7 +637,7 @@ def test_turns_overlap_where_people_talk_at_once(accept_all):
 
 def check_rejoin(run, corpus, session=CALL):  # noqa: F811
     """Diarization input: each eligible group's rejoined audio is silent outside its presence."""
-    from cassini_talk.diarization_audio import rejoin
+    from zirmeto.diarization_audio import rejoin
 
     groups = corpus.groups[session]
     eligible = sorted(key for key, group in groups.items() if group["eligible"])
@@ -674,13 +674,13 @@ def test_module_runs_leave_no_fake_child_patched_behind(reject_all, reject_rejoi
     import sys
     import types
 
-    from cassini_talk import diarization_audio
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import diarization_audio
+    from zirmeto import speech_pipeline as pipeline
 
     patched = (pipeline.SpeechDetector, pipeline.resampled_chunks, pipeline.recognise_segment, diarization_audio.rejoin)
     for value in patched:
         assert "<locals>" not in value.__qualname__, f"{value.__qualname__} still patched"
-    assert not isinstance(sys.modules.get("cassini_talk.nemotron"), types.SimpleNamespace), "fake diarizer"
+    assert not isinstance(sys.modules.get("zirmeto.nemotron"), types.SimpleNamespace), "fake diarizer"
     for run in (reject_all, reject_rejoined, accept_all, overrun):
         assert os.environ.get("XDG_CACHE_HOME") != str(run.meeting.directory.parents[1] / "cache")
 
@@ -704,16 +704,16 @@ def rendering_sizes(case):
 def markdown_sizes(meeting, words):
     from dataclasses import replace
 
-    from cassini_talk.export_model import markdown, model_projection
+    from zirmeto.export_model import markdown, model_projection
 
     value = dict(model_projection(replace(meeting, words=tuple(words), transcript="done")), verbatim=True)
     return [len(line.split()) for line in markdown(value).split("\n") if line.startswith("w")]
 
 
 def check_turn_cases(meetings):
-    from cassini_talk.meeting_text import reading_turns
-    from cassini_talk.portable import Word
-    from cassini_talk.transcript import build_turns
+    from zirmeto.meeting_text import reading_turns
+    from zirmeto.portable import Word
+    from zirmeto.transcript import build_turns
 
     for session, meeting in meetings.items():
         rows = expected(session)
@@ -739,8 +739,8 @@ def test_turn_cases_split_only_at_gap_ranges(corpus):  # noqa: F811
 def test_scanned_meeting_splits_a_long_at_its_gap_in_every_grouper(corpus, tmp_path):  # noqa: F811
     from test_library import write_metadata
 
-    from cassini_talk.export_model import markdown, model_projection
-    from cassini_talk.library import LibraryScanner, turn_gaps
+    from zirmeto.export_model import markdown, model_projection
+    from zirmeto.library import LibraryScanner, turn_gaps
 
     (case,) = (c for c in expected()["turnCases"] if c["speaker"] == "source-a" and len(c["words"]) == 4)
     folder = copy_meeting(corpus, tmp_path / "library").directory
@@ -775,7 +775,7 @@ def pcm(path):
 
 def published(meeting):
     """The Library v2 mixdown's PCM before the limiter, exactly as finalize builds it."""
-    from cassini_talk.library_v2 import mixdown
+    from zirmeto.library_v2 import mixdown
 
     session = json.loads((meeting.directory / "session.json").read_text())
     timeline = mixdown.session_spans(meeting.directory, session)
@@ -811,8 +811,8 @@ def call_mix(corpus):  # noqa: F811
 
 
 def test_published_mix_and_export_hold_each_instant_once(corpus, call_mix):  # noqa: F811
-    from cassini_talk.export_audio import track_pcm
-    from cassini_talk.source_ownership import presence, samples
+    from zirmeto.export_audio import track_pcm
+    from zirmeto.source_ownership import presence, samples
 
     meeting = corpus.meetings[CALL]
     mix, timeline, wanted = call_mix
@@ -836,25 +836,25 @@ def test_published_mix_and_export_hold_each_instant_once(corpus, call_mix):  # n
 
 
 def no_ownership_mask(monkeypatch):
-    from cassini_talk.source_ownership import FrameMask
+    from zirmeto.source_ownership import FrameMask
 
     monkeypatch.setattr(FrameMask, "sections", lambda self, first, count: [(0, count)])
 
 
 def no_presence_mask(monkeypatch):
-    from cassini_talk import transcription
+    from zirmeto import transcription
 
     monkeypatch.setattr(transcription, "session_presence", lambda track: None)
 
 
 def no_track_floor(monkeypatch):
-    from cassini_talk.recognition_fallback import ACTIVE_DBFS, ActivityMeter
+    from zirmeto.recognition_fallback import ACTIVE_DBFS, ActivityMeter
 
     monkeypatch.setattr(ActivityMeter, "threshold_db", lambda self: (None, ACTIVE_DBFS))
 
 
 def no_word_clamp(monkeypatch):
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import speech_pipeline as pipeline
 
     original = pipeline.recognise_segment
 
@@ -879,7 +879,7 @@ def no_word_clamp(monkeypatch):
 
 
 def no_mix_ownership(monkeypatch):
-    from cassini_talk.library_v2 import mixdown
+    from zirmeto.library_v2 import mixdown
 
     monkeypatch.setattr(mixdown, "windows", lambda kind, events: None)
 
@@ -897,7 +897,7 @@ def mix_of(corpus, monkeypatch, tmp_path):  # noqa: F811
 
 
 def presence_of(corpus, monkeypatch, tmp_path):  # noqa: F811
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.transcription import prepare_tracks
 
     meeting = corpus.meetings[CALL]
     check_presence({job["id"]: job for job in prepare_tracks(meeting)[0]}, meeting)

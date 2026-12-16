@@ -651,9 +651,9 @@ tests/desktop/windowless.py,298,bounded-wait,gnome,review,"report = json.loads(s
 tests/desktop/windowless.py,319,bounded-wait,gnome,review,"result = subprocess.run(command, capture_output=True, text=True, timeout=20)"
 tests/desktop/windowless.py,336,timer-callback,gnome,review,"""p.request(g);GLib.timeout_add_seconds(15,l.quit);l.run();print(json.dumps(r))"""
 tests/desktop/windowless.py,342,bounded-wait,gnome,review,"timeout=40,"
-tests/desktop/windowless.py,435,clock-read,gnome,review,"f""global._cassiniQaPointer.notify_absolute_motion(imports.gi.GLib.get_monotonic_time(),{x},{y});return true;}})()"""
+tests/desktop/windowless.py,435,clock-read,gnome,review,"f""global._zirmetoQaPointer.notify_absolute_motion(imports.gi.GLib.get_monotonic_time(),{x},{y});return true;}})()"""
 tests/desktop/windowless.py,447,clock-read,gnome,review,"""(() => {const t=imports.gi.GLib.get_monotonic_time();"""
-tests/desktop/windowless.py,450,clock-read,gnome,review,"""global._cassiniQaPointer.notify_button(imports.gi.GLib.get_monotonic_time(),1,imports.gi.Clutter.ButtonState.RELEASED);"""
+tests/desktop/windowless.py,450,clock-read,gnome,review,"""global._zirmetoQaPointer.notify_button(imports.gi.GLib.get_monotonic_time(),1,imports.gi.Clutter.ButtonState.RELEASED);"""
 tests/desktop/windowless.py,502,bounded-wait,gnome,review,"until(lambda: selected(manifest, me, others), ""source selection "" + label, timeout=4)"
 tests/desktop/windowless.py,755,fixed-delay,gnome,review,time.sleep(2)
 tests/diarization/pipeline_probe.py,74,bounded-wait,gnome,review,"client = ParakeetClient(args.bundle, args.parakeet_model, runtime_path(), timeout=120)"
@@ -1253,7 +1253,7 @@ tests/test_recording_comfort.py,84,temporal-assertion,gnome,review,"assert comfo
 tests/test_recording_comfort.py,85,temporal-assertion,gnome,review,"assert comfort.status(meetings[1])[""levels""] == [0.6, 0.8]"
 tests/test_recording_comfort.py,86,temporal-assertion,gnome,review,assert comfort.elapsed(meetings[0]) == 125500
 tests/test_recording_comfort.py,87,temporal-assertion,gnome,review,assert comfort.elapsed(meetings[1]) == 65500
-tests/test_recording_comfort.py,88,temporal-assertion,gnome,review,"assert comfort.last_payload[""title""] == ""Cassini is recording"""
+tests/test_recording_comfort.py,88,temporal-assertion,gnome,review,"assert comfort.last_payload[""title""] == ""Zirmeto is recording"""
 tests/test_recording_comfort.py,89,temporal-assertion,gnome,review,"assert ""Earlier"" in comfort.last_payload[""body""]"
 tests/test_recording_comfort.py,93,temporal-assertion,gnome,review,assert set(comfort.active()) == {meetings[1].key}
 tests/test_recording_comfort.py,94,temporal-assertion,gnome,review,"assert comfort.status(meetings[1])[""levels""] == [0.6, 0.8]"
@@ -1285,7 +1285,7 @@ tests/test_recording_comfort.py,391,temporal-assertion,gnome,review,assert befor
 tests/test_recording_comfort.py,392,temporal-assertion,gnome,review,assert not comfort._observe_again
 tests/test_recording_comfort.py,393,temporal-assertion,gnome,review,assert alert not in app.notifications
 tests/test_recording_comfort.py,427,temporal-assertion,gnome,review,assert not capture_saving_only(app)
-tests/test_recording_comfort.py,429,temporal-assertion,gnome,review,"assert comfort.last_payload[""title""] == ""Cassini is recording"""
+tests/test_recording_comfort.py,429,temporal-assertion,gnome,review,"assert comfort.last_payload[""title""] == ""Zirmeto is recording"""
 tests/test_recording_comfort.py,430,temporal-assertion,gnome,review,"assert [b[""label""] for b in comfort.last_payload[""buttons""]] == [""Stop"", ""Show""]"
 tests/test_recording_comfort.py,435,temporal-assertion,gnome,review,assert capture_saving_only(app)
 tests/test_recording_comfort.py,437,temporal-assertion,gnome,review,"assert comfort.last_payload[""title""] == ""Saving the recording"""
@@ -1968,7 +1968,7 @@ tests/ui/spectrogram-browser.py,150,clock-read,gnome,review,"appCpuPercent=100 *
 tests/ui/spectrogram-browser.py,232,bounded-wait,gnome,review,child.wait(15)
 tests/ui/spectrogram-browser.py,235,bounded-wait,gnome,review,child.wait(5)
 tests/ui/spectrogram-live.py,52,bounded-wait,gnome,review,"timeout=15,"
-tests/ui/spectrogram-live.py,80,temporal-assertion,gnome,review,"assert scale == int(os.environ.get(""CASSINI_SCREENSHOT_SCALE"", ""1""))"
+tests/ui/spectrogram-live.py,80,temporal-assertion,gnome,review,"assert scale == int(os.environ.get(""ZIRMETO_SCREENSHOT_SCALE"", ""1""))"
 tests/ui/spectrogram-live.py,98,temporal-assertion,gnome,review,"assert (window.get_width(), window.get_height()) == (1120, 720), (window.get_width(), window.get_height())"
 tests/ui/spectrogram-live.py,100,temporal-assertion,gnome,review,"assert (texture.get_width(), texture.get_height()) == (1120 * scale, 720 * scale)"
 tests/ui/spectrogram-live.py,102,temporal-assertion,gnome,review,assert texture.save_to_png(str(path))

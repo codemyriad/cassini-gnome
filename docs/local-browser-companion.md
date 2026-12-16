@@ -1,8 +1,8 @@
 # Local browser companion setup (D39/D39.1)
 
-Cassini prepares its reviewed browser extension in the host data directory:
-`$XDG_DATA_HOME/cassini/browser-companion`, normally
-`~/.local/share/cassini/browser-companion`. The Flatpak uses the existing host
+Zirmeto prepares its reviewed browser extension in the host data directory:
+`$XDG_DATA_HOME/zirmeto/browser-companion`, normally
+`~/.local/share/zirmeto/browser-companion`. The Flatpak uses the existing host
 bridge and the host's data directory. It adds no filesystem or D-Bus permission
 and installs no host helper or Python dependency. Linux `flock` provides the
 shared lock (util-linux or BusyBox; no timeout extension is needed).
@@ -25,7 +25,7 @@ path, so swapping a folder symlink would pin the browser to an old generation.
 The browser reads an update at its next start. No browser preference, policy or
 extension-installation database is edited.
 
-`-Dstore_listing_public=false` is the default. It selects **Add from Cassini**.
+`-Dstore_listing_public=false` is the default. It selects **Add from Zirmeto**.
 When the listing is public, building with `true` selects the existing store
 entry point and leaves local setup as a secondary action. Copying the folder or
 opening a browser never marks setup complete: Done requires the actual native
@@ -72,7 +72,7 @@ and browser profile. It needs ImageMagick, at-spi2-core and gir1.2-atspi-2.0 in
 addition to the existing recording dependencies:
 
 ```sh
-CASSINI_TEST_BUILD="$PWD/_build" tests/recording/run.sh node tests/recording/companion-install.mjs
+ZIRMETO_TEST_BUILD="$PWD/_build" tests/recording/run.sh node tests/recording/companion-install.mjs
 ```
 
 The Recording integration gate runs this proof against its exact build product.

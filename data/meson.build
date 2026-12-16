@@ -4,8 +4,8 @@ desktop_conf.set('APP_ID', application_id)
 desktop_conf.set('APP_NAME', application_name)
 desktop_file = i18n.merge_file(
         input: configure_file(
-          input: 'io.codemyriad.CassiniTalk.desktop.in',
-          output: 'io.codemyriad.CassiniTalk.desktop.in.in',
+          input: 'io.codemyriad.Zirmeto.desktop.in',
+          output: 'io.codemyriad.Zirmeto.desktop.in.in',
           configuration: desktop_conf,
         ),
        output: application_id + '.desktop',
@@ -25,8 +25,8 @@ metainfo_conf.set('APP_ID', application_id)
 metainfo_conf.set('APP_NAME', application_name)
 appstream_file = i18n.merge_file(
         input: configure_file(
-          input: 'io.codemyriad.CassiniTalk.metainfo.xml.in',
-          output: 'io.codemyriad.CassiniTalk.metainfo.xml.in.in',
+          input: 'io.codemyriad.Zirmeto.metainfo.xml.in',
+          output: 'io.codemyriad.Zirmeto.metainfo.xml.in.in',
           configuration: metainfo_conf,
         ),
        output: application_id + '.metainfo.xml',
@@ -44,7 +44,7 @@ if appstreamcli.found() and appstreamcli.version().version_compare('>= 1.1.0')
     args: ['validate', '--no-net', '--explain', appstream_file])
 endif
 
-install_data('io.codemyriad.CassiniTalk.gschema.xml',
+install_data('io.codemyriad.Zirmeto.gschema.xml',
   install_dir: get_option('datadir') / 'glib-2.0' / 'schemas',
 )
 
@@ -54,11 +54,11 @@ if compile_schemas.found()
     args: ['--strict', '--dry-run', meson.current_source_dir()])
 endif
 
-install_data('icons/hicolor/scalable/apps/io.codemyriad.CassiniTalk.svg',
+install_data('icons/hicolor/scalable/apps/io.codemyriad.Zirmeto.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps',
   rename: application_id + '.svg',
 )
-install_data('icons/hicolor/symbolic/apps/io.codemyriad.CassiniTalk-symbolic.svg',
+install_data('icons/hicolor/symbolic/apps/io.codemyriad.Zirmeto-symbolic.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'symbolic' / 'apps',
   rename: application_id + '-symbolic.svg',
 )
@@ -67,10 +67,10 @@ service_conf = configuration_data()
 service_conf.set('APP_ID', application_id)
 service_conf.set('BINDIR', get_option('prefix') / get_option('bindir'))
 configure_file(
-  input: 'io.codemyriad.CassiniTalk.service.in',
+  input: 'io.codemyriad.Zirmeto.service.in',
   output: application_id + '.service',
   configuration: service_conf,
   install_dir: get_option('datadir') / 'dbus-1' / 'services',
 )
 
-install_man('cassini-talk.1')
+install_man('zirmeto.1')

@@ -7,7 +7,7 @@ export async function run({context,worker,id,artifacts,poll}) {
   const second = await context.browser().newContext({permissions:['microphone','camera']});
   const meeting=await context.newPage(), remote=await second.newPage();
   try {
-    for(const [page,name] of [[meeting,'Cassini Recorder'],[remote,'Cassini Remote']]) {
+    for(const [page,name] of [[meeting,'Zirmeto Recorder'],[remote,'Zirmeto Remote']]) {
       await page.goto(process.env.TALK_CALL_URL);
       await poll(async()=>{
         if(await page.getByRole('button',{name:'Leave call',exact:true}).isVisible()) return true;
@@ -26,9 +26,9 @@ export async function run({context,worker,id,artifacts,poll}) {
       await page.screenshot({path:path.join(artifacts,`talk-${name.replaceAll(' ','-')}.png`)});
     }
     await meeting.bringToFront();
-    await meeting.evaluate(()=>document.title='Cassini Talk Recorder Test');
+    await meeting.evaluate(()=>document.title='Zirmeto Recorder Test');
     const windowId=await poll(()=>{
-      try {return execFileSync('xdotool',['search','--onlyvisible','--name','Cassini Talk Recorder Test'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim().split('\n')[0];}
+      try {return execFileSync('xdotool',['search','--onlyvisible','--name','Zirmeto Recorder Test'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim().split('\n')[0];}
       catch {return false;}
     },'Talk window title reaches X11');
     execFileSync('xdotool',['windowfocus','--sync',windowId,'key','--clearmodifiers','ctrl+shift+9']);

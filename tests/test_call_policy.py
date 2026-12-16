@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import call_policy
-from cassini_talk.call_policy import PIPEWIRE, CallPolicy
+from zirmeto import call_policy
+from zirmeto.call_policy import PIPEWIRE, CallPolicy
 
 VECTORS = json.loads(
     (Path(__file__).resolve().parents[1] / "browser-protocol/conformance/calls/policy-vectors.json").read_text()

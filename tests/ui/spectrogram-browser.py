@@ -13,7 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests"), str(ROOT / "tests/recording")]
@@ -28,10 +28,10 @@ from gi.repository import Adw, Gio, GLib, Graphene, Gtk  # noqa: E402
 from readiness import wait_until  # noqa: E402
 from spectro_memory import render_state_bytes, source_digest  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.browser_watch import BrowserWatch  # noqa: E402
-from cassini_talk.capture_activity import BrowserActivity  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.browser_watch import BrowserWatch  # noqa: E402
+from zirmeto.capture_activity import BrowserActivity  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
 
 
 def until(predicate, description, diagnostics=lambda: {}):
@@ -73,11 +73,9 @@ with tempfile.TemporaryDirectory() as temporary:
     tmp = Path(temporary)
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
-    os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), CASSINI_LIBRARY_DIR=str(tmp / "Library"))
+    os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), ZIRMETO_LIBRARY_DIR=str(tmp / "Library"))
     path = tmp / "broker/browser.sock"
     child = subprocess.Popen(
         [sys.executable, str(ROOT / "tests/spectro_broker_probe.py"), str(tmp), str(path)],
@@ -89,7 +87,7 @@ with tempfile.TemporaryDirectory() as temporary:
     try:
         assert reply(child)["ready"]
         services = DesktopServices()
-        app = CassiniApplication("io.codemyriad.SpectrogramBrowserTest", "test", "development")
+        app = ZirmetoApplication("io.codemyriad.SpectrogramBrowserTest", "test", "development")
         app.register(None)
         app.activate()
         window = app.get_active_window()
@@ -119,7 +117,7 @@ with tempfile.TemporaryDirectory() as temporary:
             lambda: spectrogram_state(window, model),
         )
         frames = []
-        measure = os.environ.get("CASSINI_SPECTRO_MEASURE") == "D"
+        measure = os.environ.get("ZIRMETO_SPECTRO_MEASURE") == "D"
         if measure:
             source_hash = source_digest()
             before = dict(
@@ -157,7 +155,7 @@ with tempfile.TemporaryDirectory() as temporary:
                 late=model.late - before["late"],
             )
             assert report["selected"] == dict(me=1, others=3) and not report["errors"], report
-            Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_suffix(".json").write_text(
+            Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_suffix(".json").write_text(
                 json.dumps(report, indent=2) + "\n"
             )
             print(json.dumps(report))
@@ -197,7 +195,7 @@ with tempfile.TemporaryDirectory() as temporary:
                 ),
             )
         scale = window.get_scale_factor()
-        assert scale == int(os.environ.get("CASSINI_SCREENSHOT_SCALE", "1"))
+        assert scale == int(os.environ.get("ZIRMETO_SCREENSHOT_SCALE", "1"))
         for label, scheme in (("light", Adw.ColorScheme.FORCE_LIGHT), ("dark", Adw.ColorScheme.FORCE_DARK)):
             Adw.StyleManager.get_default().set_color_scheme(scheme)
             paintable = Gtk.WidgetPaintable.new(window)
@@ -217,7 +215,7 @@ with tempfile.TemporaryDirectory() as temporary:
             bounds.init(0, 0, 1120 * scale, 720 * scale)
             texture = window.get_renderer().render_texture(node, bounds)
             assert (texture.get_width(), texture.get_height()) == (1120 * scale, 720 * scale)
-            output = Path(os.environ["CASSINI_SCREENSHOT_OUT"])
+            output = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"])
             assert texture.save_to_png(str(output.with_name(output.stem + "-" + label + ".png")))
         window.set_visible(False)
         until(

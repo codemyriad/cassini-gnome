@@ -12,14 +12,14 @@ import pytest
 from durable import DURABLE_BOUND, Changes, Finished, durable
 from test_library import capture, write_metadata
 
-from cassini_talk.library import LibraryScanner
-from cassini_talk.meeting_store import read_metadata, update_metadata
-from cassini_talk.transcription import TranscriptionQueue
+from zirmeto.library import LibraryScanner
+from zirmeto.meeting_store import read_metadata, update_metadata
+from zirmeto.transcription import TranscriptionQueue
 
 
 @pytest.fixture(autouse=True)
 def configured_library(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
 
 
 def until(check, bound=5):
@@ -47,7 +47,7 @@ def test_done_empty_transcript_can_be_written_again_through_the_normal_queue(tmp
     from dataclasses import replace
 
     session = capture(tmp_path)
-    from cassini_talk.transcription import REFERENCE
+    from zirmeto.transcription import REFERENCE
 
     write_metadata(session.directory, transcript=dict(status="done", reference=REFERENCE))
     (session.directory / "transcript.json").write_text(
@@ -341,7 +341,7 @@ def test_newer_metadata_is_not_overwritten_and_unsafe_metadata_is_not_followed(t
 
 
 def test_broker_poll_lag_never_starts_recognition_before_capture_stop(tmp_path):
-    from cassini_talk.transcription import should_auto_write
+    from zirmeto.transcription import should_auto_write
 
     session = capture(tmp_path, completed=False)
     try:
@@ -357,7 +357,7 @@ def test_broker_poll_lag_never_starts_recognition_before_capture_stop(tmp_path):
 
 
 def test_salvaged_untyped_tracks_do_not_invent_capture_source_names(tmp_path):
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.transcription import prepare_tracks
 
     session = capture(tmp_path)
     (session.directory / "session.json").write_bytes(b"{bad")
@@ -369,8 +369,8 @@ def test_salvaged_untyped_tracks_do_not_invent_capture_source_names(tmp_path):
 
 
 def test_browser_span_identity_uses_utf8_bound_and_never_labels(tmp_path):
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.transcription import prepare_tracks
 
     session = RecordingSession(tmp_path)
     identities = ["", "é" * 101, "é" * 100, "é" * 100]
@@ -445,7 +445,7 @@ signal.pause()
         start = time.thread_time()
         queue.close()
         caller_cpu = time.thread_time() - start
-        if os.environ.get("CASSINI_PERF_GATE") == "1":
+        if os.environ.get("ZIRMETO_PERF_GATE") == "1":
             assert caller_cpu < 0.5, "close used too much caller CPU"
         durable(owner_leaving, "the active recognition worker observed cancellation")
         assert not owner_timed_out.is_set() and first in queue.pending, "close waited for the held recognition owner"
@@ -471,7 +471,7 @@ signal.pause()
 
 
 def test_prepared_tracks_only_use_validated_identity_and_keep_ambiguous_sources_separate(tmp_path):
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.transcription import prepare_tracks
 
     session = capture(tmp_path)
     path = session.directory / "session.json"
@@ -498,7 +498,7 @@ def test_prepared_tracks_only_use_validated_identity_and_keep_ambiguous_sources_
 
 
 def test_browser_mixed_sources_do_not_claim_system_sound_or_invent_people():
-    from cassini_talk.transcription import track_speaker
+    from zirmeto.transcription import track_speaker
 
     for kind in ("tab", "media", "application", "unknown"):
         assert track_speaker(dict(id="source", kind=kind)) == ("track-source", None, "unnamed")
@@ -506,7 +506,7 @@ def test_browser_mixed_sources_do_not_claim_system_sound_or_invent_people():
 
 
 def test_progress_keeps_speaker_edits_made_after_enqueue_and_between_segments(tmp_path):
-    from cassini_talk.transcription import update_progress_metadata
+    from zirmeto.transcription import update_progress_metadata
 
     session = capture(tmp_path)
     update_metadata(
@@ -528,7 +528,7 @@ def _available_platform(monkeypatch, bundle):
     import platform
     import sys
 
-    from cassini_talk import transcription
+    from zirmeto import transcription
 
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(platform, "machine", lambda: "x86_64")
@@ -547,7 +547,7 @@ def test_unavailable_reason_is_none_with_bundle_and_runtime_on_glibc_x86_64(monk
 
 
 def test_unavailable_reason_accepts_the_private_onnxruntime_without_a_system_one(monkeypatch, tmp_path):
-    from cassini_talk import transcription
+    from zirmeto import transcription
 
     reason, found = _available_platform(monkeypatch, tmp_path / "whistle")
     found.discard("onnxruntime")
@@ -574,16 +574,16 @@ def test_unavailable_reason_names_each_missing_requirement(monkeypatch, tmp_path
 
 def test_unavailable_reason_defaults_to_the_configured_bundle(monkeypatch, tmp_path):
     reason, _found = _available_platform(monkeypatch, tmp_path / "whistle")
-    monkeypatch.setenv("CASSINI_WHISTLE_BUNDLE", str(tmp_path / "whistle"))
+    monkeypatch.setenv("ZIRMETO_WHISTLE_BUNDLE", str(tmp_path / "whistle"))
     assert reason() is None
-    monkeypatch.setenv("CASSINI_WHISTLE_BUNDLE", str(tmp_path / "elsewhere"))
+    monkeypatch.setenv("ZIRMETO_WHISTLE_BUNDLE", str(tmp_path / "elsewhere"))
     assert "not installed" in reason()
 
 
 @pytest.mark.parametrize(("status", "resume"), [("failed", False), ("running", True)])
 def test_retry_keeps_partial_words_until_recomputation_catches_up(tmp_path, status, resume):
-    from cassini_talk.meeting_store import atomic_json
-    from cassini_talk.transcription import REFERENCE
+    from zirmeto.meeting_store import atomic_json
+    from zirmeto.transcription import REFERENCE
 
     session = capture(tmp_path)
     write_metadata(session.directory, transcript=dict(status=status, reference=REFERENCE))
@@ -643,7 +643,7 @@ def test_retry_keeps_partial_words_until_recomputation_catches_up(tmp_path, stat
 
 
 def test_enqueue_resume_while_prepare_is_in_flight_does_not_strand_queued_meeting(tmp_path):
-    from cassini_talk.transcription import REFERENCE
+    from zirmeto.transcription import REFERENCE
 
     session = capture(tmp_path)
     write_metadata(session.directory, transcript=dict(status="queued", reference=REFERENCE))
@@ -706,7 +706,7 @@ def test_enqueue_resume_while_prepare_is_in_flight_does_not_strand_queued_meetin
 
 
 def test_enqueue_resume_right_after_prepared_releases_lock_never_loses_resume_handoff(tmp_path):
-    from cassini_talk.transcription import REFERENCE
+    from zirmeto.transcription import REFERENCE
 
     session = capture(tmp_path)
     write_metadata(session.directory, transcript=dict(status="queued", reference=REFERENCE))
@@ -935,9 +935,9 @@ def test_stop_queued_and_published_library_v2_transcription(tmp_path, monkeypatc
     import shutil
     from concurrent.futures import CancelledError
 
-    from cassini_talk import portable
-    from cassini_talk.library_publication import capture_parent
-    from cassini_talk.library_v2 import finalize, mixdown
+    from zirmeto import portable
+    from zirmeto.library_publication import capture_parent
+    from zirmeto.library_v2 import finalize, mixdown
 
     def copy_plain_opus(_spans, dest, _choice, _cancel=None):
         shutil.copyfile(Path(__file__).parent / "conformance" / "opus" / "002-plain-audio.opus", dest)
@@ -1044,8 +1044,8 @@ def test_stop_queued_and_published_library_v2_transcription(tmp_path, monkeypatc
 
 
 def test_stop_during_voice_extraction_preserves_dirty_recognition_cache_and_words(tmp_path):
-    from cassini_talk.voice_store import VoiceStore
-    from cassini_talk.voices_logic import DIMENSION
+    from zirmeto.voice_store import VoiceStore
+    from zirmeto.voices_logic import DIMENSION
 
     session = capture(tmp_path)
     store = VoiceStore(tmp_path / "private")
@@ -1176,7 +1176,7 @@ def test_stop_during_voice_extraction_preserves_dirty_recognition_cache_and_word
 
 @pytest.mark.parametrize("profile", ["cohere-vad-final-v1", "cohere-vad-final-v1-cjk1"])
 def test_cohere_queue_saves_final_label_and_revision_without_new_words(tmp_path, profile):
-    from cassini_talk.cohere_model import MODEL_ID
+    from zirmeto.cohere_model import MODEL_ID
 
     class Client:
         def process_tracks(self, tracks, notify):

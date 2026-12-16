@@ -8,9 +8,9 @@ gnome-NN-screen[-narrow|-large-text]-light|dark.png. The window is grabbed from
 the private Xvfb root so menus (their own surfaces) are in the picture; Xvfb
 has no compositor, so there is no shadow and no rounded corner to trim.
 
-Environment: CASSINI_GALLERY_SCREEN (a key of SCREENS), CASSINI_GALLERY_SIZE
-(wide or narrow), CASSINI_GALLERY_LARGE_TEXT=1 (GNOME Large Text, scale 1.25),
-CASSINI_SCREENSHOT_SCHEME=dark, CASSINI_SCREENSHOT_OUT (any file in the output
+Environment: ZIRMETO_GALLERY_SCREEN (a key of SCREENS), ZIRMETO_GALLERY_SIZE
+(wide or narrow), ZIRMETO_GALLERY_LARGE_TEXT=1 (GNOME Large Text, scale 1.25),
+ZIRMETO_SCREENSHOT_SCHEME=dark, ZIRMETO_SCREENSHOT_OUT (any file in the output
 folder).
 """
 
@@ -25,7 +25,7 @@ import tempfile
 import time
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -38,16 +38,16 @@ gi.require_version("GdkX11", "4.0")
 gi.require_version("Graphene", "1.0")
 from gi.repository import Adw, GdkX11, Gio, GLib, Graphene, Gst, Gtk  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.main import CassiniApplication  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.main import ZirmetoApplication  # noqa: E402
 
 SIZES = {"wide": (1130, 730), "narrow": (370, 790)}
 NOW = "1793107080000"
-SCREEN = os.environ["CASSINI_GALLERY_SCREEN"]
-SIZE = os.environ.get("CASSINI_GALLERY_SIZE", "wide")
-LARGE = os.environ.get("CASSINI_GALLERY_LARGE_TEXT") == "1"
-DARK = os.environ.get("CASSINI_SCREENSHOT_SCHEME") == "dark"
-OUT = Path(os.environ["CASSINI_SCREENSHOT_OUT"]).parent
+SCREEN = os.environ["ZIRMETO_GALLERY_SCREEN"]
+SIZE = os.environ.get("ZIRMETO_GALLERY_SIZE", "wide")
+LARGE = os.environ.get("ZIRMETO_GALLERY_LARGE_TEXT") == "1"
+DARK = os.environ.get("ZIRMETO_SCREENSHOT_SCHEME") == "dark"
+OUT = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).parent
 
 
 def until(check, message="Gallery screen did not settle", seconds=20):
@@ -160,7 +160,7 @@ def shoot_with_scroll(window, stem, container):
 
 def quiet_player(window):
     """Fixture audio plays into a fakesink, never into the host."""
-    from cassini_talk.folder_player import FolderPlayer
+    from zirmeto.folder_player import FolderPlayer
 
     window.player.shutdown()
     sink = Gst.ElementFactory.make("fakesink", None)
@@ -199,7 +199,7 @@ def models_on(app):
 
 
 def seed_voices(app, window):
-    from cassini_talk.voice_board import seed
+    from zirmeto.voice_board import seed
 
     chosen = meeting(window, "Client call, Rossi & Partners")
     window.monitor._executor.submit(seed, app, chosen).result(timeout=5)
@@ -236,7 +236,7 @@ def search(app, window):
 
 
 def live_recording(app, window):
-    from cassini_talk.recording_details import recording_observation
+    from zirmeto.recording_details import recording_observation
 
     chosen = meeting(window, test=lambda m: m.lifecycle == "recording")
     observed = window.monitor._executor.submit(recording_observation, chosen, freshness_seconds=None).result(timeout=5)
@@ -253,7 +253,7 @@ def recording(app, window):
 
 def recording_live(app, window):
     """D-1283: the recording view with lines written down while recording."""
-    from cassini_talk.live_transcript import LiveSegment
+    from zirmeto.live_transcript import LiveSegment
 
     chosen = live_recording(app, window)
     queue = app._ensure_transcriber()
@@ -420,7 +420,7 @@ def activate_menu_item(popover, label):
 
 def rename(app, window):
     """Rename through the meeting menu, as a person does."""
-    from cassini_talk.strings import text
+    from zirmeto.strings import text
 
     open_meeting(window, "Budget review")
     menu = window.meeting_page.more_menu
@@ -434,7 +434,7 @@ def rename(app, window):
 
 def set_date_dialog(window):
     """D112: Set date and time… from the meeting menu of the imported meeting with no date."""
-    from cassini_talk.strings import text
+    from zirmeto.strings import text
 
     chosen = meeting(window, test=lambda m: m.directory.name.startswith("Received-"))
     # Saved at 15:12 UTC the day before and 34 min long: the dialog suggests 34 min earlier, local time.
@@ -462,7 +462,7 @@ def set_date(app, window):
 
 def set_date_saved(app, window):
     """After Save the meeting moves to its day and "Date unknown" disappears when it's empty."""
-    from cassini_talk.strings import text
+    from zirmeto.strings import text
 
     dialog = set_date_dialog(window)
     directory = dialog.meeting.directory
@@ -573,22 +573,20 @@ def main():
         tmp = Path(temporary)
         schemas = tmp / "schemas"
         schemas.mkdir()
-        shutil.copyfile(
-            ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-        )
+        shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
         subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
         fixtures = tmp / "fixtures"
         subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(fixtures)], check=True)
         subprocess.run([sys.executable, str(ROOT / "tests/ui/recording-fixture.py"), str(fixtures)], check=True)
         # The usual place, so paths on screen read like a person's own (D-1157).
-        library_dir = Path.home() / "Music/Cassini"
+        library_dir = Path.home() / "Music/Zirmeto"
         library_dir.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(fixtures / case / "root", library_dir)  # keeps the sparse WAVs sparse
         os.environ.update(
             GSETTINGS_SCHEMA_DIR=str(schemas),
-            CASSINI_LIBRARY_DIR=str(library_dir),
-            CASSINI_SCREENSHOT_ACTIVITY=str(fixtures / case / "activity.json"),
-            CASSINI_SCREENSHOT_NOW=NOW,
+            ZIRMETO_LIBRARY_DIR=str(library_dir),
+            ZIRMETO_SCREENSHOT_ACTIVITY=str(fixtures / case / "activity.json"),
+            ZIRMETO_SCREENSHOT_NOW=NOW,
         )
         settings = Gtk.Settings.get_default()
         settings.props.gtk_enable_animations = False
@@ -601,7 +599,7 @@ def main():
             Adw.ColorScheme.FORCE_DARK if DARK else Adw.ColorScheme.FORCE_LIGHT
         )
         version = re.search(r"version: '([^']+)'", (ROOT / "meson.build").read_text()).group(1)
-        app = CassiniApplication("com.gocassini.GalleryTest", version, "development")
+        app = ZirmetoApplication("com.gozirmeto.GalleryTest", version, "development")
         app.register(None)
         app.activate()
         window = app.get_active_window()

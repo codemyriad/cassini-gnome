@@ -15,7 +15,7 @@ on:
       - build-aux/ci/ci-image.sh
       - build-aux/deb/Dockerfile
       - debian/control
-      - build-aux/rpm/cassini-talk.spec
+      - build-aux/rpm/zirmeto.spec
       - build-aux/ci/prepare_tumbleweed.sh
       - build-aux/install-deps.sh
       - build-aux/container.sh

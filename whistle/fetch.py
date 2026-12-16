@@ -143,7 +143,7 @@ def build_onnxruntime(out, cache, abi, *, offline=False):
 
 def onnxruntime_verify(path):
     sys.path.insert(0, str(HERE.parent / "src"))
-    from cassini_talk.whistle_worker import verify_onnxruntime
+    from zirmeto.whistle_worker import verify_onnxruntime
 
     return verify_onnxruntime(path)
 
@@ -154,7 +154,7 @@ def fetch(out, cache, *, offline=False):
         if json.loads((out / "pins.json").read_text()) != pins:
             raise ValueError("Existing bundle pins differ")
         manifest = json.loads((out / "manifest.json").read_text())
-        if set(manifest) != {*pins["installed"], "libcassini_whistle_cpu.so"}:
+        if set(manifest) != {*pins["installed"], "libzirmeto_whistle_cpu.so"}:
             raise ValueError("Existing bundle manifest differs")
         for name, expected in pins["installed"].items():
             if manifest[name] != expected:
@@ -179,12 +179,12 @@ def fetch(out, cache, *, offline=False):
         subprocess.run(
             shlex.split(os.environ.get("CC", "cc"))
             + BRIDGE_FLAGS
-            + [str(HERE / "cpu_limit.c"), "-o", str(stage / "libcassini_whistle_cpu.so"), "-ldl"],
+            + [str(HERE / "cpu_limit.c"), "-o", str(stage / "libzirmeto_whistle_cpu.so"), "-ldl"],
             check=True,
         )
         manifest = dict(pins["installed"])
-        manifest["libcassini_whistle_cpu.so"] = hashlib.sha256(
-            (stage / "libcassini_whistle_cpu.so").read_bytes()
+        manifest["libzirmeto_whistle_cpu.so"] = hashlib.sha256(
+            (stage / "libzirmeto_whistle_cpu.so").read_bytes()
         ).hexdigest()
         (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         shutil.copyfile(HERE / "cpu_limit.c", stage / "cpu_limit.c")

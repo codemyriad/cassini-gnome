@@ -15,9 +15,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk import zstd_stream
-from cassini_talk.model_download import DownloadInterrupted, InsufficientSpace, IntegrityError, ModelStore
-from cassini_talk.model_manifest import Manifest
+from zirmeto import zstd_stream
+from zirmeto.model_download import DownloadInterrupted, InsufficientSpace, IntegrityError, ModelStore
+from zirmeto.model_manifest import Manifest
 
 ID, REVISION = "fixture-model", "a" * 64
 NOTICE = b"Fixture model notices. These synthetic test weights are CC0.\n"
@@ -175,7 +175,7 @@ def test_verified_seekable_install_reuse_without_network_and_remove(remote, tmp_
     result = client.download(ID, REVISION, manifest=manifest)
     assert result == client.root / ID / REVISION
     assert (result / "weights.onnx").read_bytes() == remote.data
-    assert (result / ".cassini-NOTICE.txt").read_bytes() == (client.root / "NOTICE.txt").read_bytes() == NOTICE
+    assert (result / ".zirmeto-NOTICE.txt").read_bytes() == (client.root / "NOTICE.txt").read_bytes() == NOTICE
     assert client.installed(ID, REVISION)
     count = len(remote.requests)
     assert client.download(ID, REVISION) == result  # No manifest/HEAD/NOTICE/weight request on reuse.
@@ -292,7 +292,7 @@ def test_notice_interruption_preserves_verified_decoded_file_for_retry(remote, t
     assert remote.counts["/" + remote.key] == 1
     remote.notice_mode = "normal"
     result = download(client, remote)
-    assert (result / ".cassini-NOTICE.txt").read_bytes() == NOTICE
+    assert (result / ".zirmeto-NOTICE.txt").read_bytes() == NOTICE
     assert remote.counts["/" + remote.key] == 1
 
 
@@ -322,7 +322,7 @@ def test_wrong_origin_and_redirect_are_rejected(remote, tmp_path):
 
 @pytest.mark.parametrize(
     "bad",
-    [".", "../escape", "/absolute", "a/../../bad", "a\\bad", ".cassini-model.json", ".cassini-NOTICE.txt", "a//b"],
+    [".", "../escape", "/absolute", "a/../../bad", "a\\bad", ".zirmeto-model.json", ".zirmeto-NOTICE.txt", "a//b"],
 )
 def test_manifest_rejects_unsafe_destination_paths_before_network(remote, bad):
     remote.manifest["models"][0]["files"][0]["path"] = bad
@@ -487,7 +487,7 @@ def test_original_model_notice_filename_is_preserved_separately_from_distributio
     client = store(tmp_path, remote)
     result = download(client, remote)
     assert (result / "NOTICE.txt").read_bytes() == remote.data
-    assert (result / ".cassini-NOTICE.txt").read_bytes() == NOTICE
+    assert (result / ".zirmeto-NOTICE.txt").read_bytes() == NOTICE
     assert (client.root / "NOTICE.txt").read_bytes() == NOTICE
     assert client.installed(ID, REVISION)
 
@@ -570,7 +570,7 @@ def test_installed_revision_rejects_unchecked_extra_files(remote, tmp_path, extr
 def test_supplied_manifest_pins_win_over_a_self_consistent_forged_receipt(remote, tmp_path):
     client = store(tmp_path, remote)
     final = download(client, remote)
-    receipt_path = final / ".cassini-model.json"
+    receipt_path = final / ".zirmeto-model.json"
     receipt = json.loads(receipt_path.read_text())
     replacement = b"Different self-consistent model bytes"
     (final / "weights.onnx").write_bytes(replacement)
@@ -584,7 +584,7 @@ def test_supplied_manifest_pins_win_over_a_self_consistent_forged_receipt(remote
 
 
 def test_200_restart_invalidates_validator_before_truncation_can_fail(remote, tmp_path, monkeypatch):
-    from cassini_talk import model_download
+    from zirmeto import model_download
 
     client = store(tmp_path, remote)
     remote.mode = "truncate"
@@ -674,14 +674,14 @@ def test_every_model_request_and_redirect_hop_names_the_app(remote, tmp_path):
 
 @pytest.mark.parametrize("packaging", ["flatpak", "deb", "rpm", "arch", "source"])
 def test_user_agent_names_only_the_app_version_and_packaging(packaging):
-    from cassini_talk.model_download import user_agent
+    from zirmeto.model_download import user_agent
 
     assert user_agent("0.3.0-dev", packaging) == f"CassiniTalk/0.3.0-dev (GNOME; Linux; {packaging})"
 
 
 @pytest.mark.parametrize("version,packaging", [("", "source"), (None, "deb"), ("0.3.0", "snap")])
 def test_user_agent_refuses_an_unknown_identity(version, packaging):
-    from cassini_talk.model_download import user_agent
+    from zirmeto.model_download import user_agent
 
     with pytest.raises(ValueError):
         user_agent(version, packaging)
@@ -691,11 +691,11 @@ def test_a_store_without_the_app_user_agent_is_refused(tmp_path):
     with pytest.raises(TypeError):
         ModelStore(tmp_path)
     with pytest.raises(ValueError):
-        ModelStore(tmp_path, user_agent="Cassini/0.2")
+        ModelStore(tmp_path, user_agent="Zirmeto/0.2")
 
 
 def test_installed_packaging_comes_from_the_build(tmp_path):
-    from cassini_talk.model_download import installed_packaging
+    from zirmeto.model_download import installed_packaging
 
     config = tmp_path / "paths.json"
     assert installed_packaging(config) == "source"  # a source run has no paths.json
@@ -706,7 +706,7 @@ def test_installed_packaging_comes_from_the_build(tmp_path):
 
 
 def test_title_only_install_is_explicit_verified_and_removable(remote, tmp_path, monkeypatch):
-    from cassini_talk import summary_models as models
+    from zirmeto import summary_models as models
 
     client = store(tmp_path, remote)
     identifier = models.TITLE_ID
@@ -778,3 +778,48 @@ def test_title_only_install_is_explicit_verified_and_removable(remote, tmp_path,
     assert models.title_status(*args).reason == "titles.invalid"
     models.remove_title(*args)
     assert not final.exists() and not remote.requests
+
+
+def test_upgrade_profile(remote, tmp_path, monkeypatch):
+    import subprocess
+    from pathlib import Path
+
+    Gio = pytest.importorskip("gi.repository.Gio")
+
+    from zirmeto.browser_service import BrowserService
+    from zirmeto.identity import settings
+    from zirmeto.model_download import has_downloaded_models
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    old = tmp_path / "cassini"
+    old.mkdir()
+    (old / "browser.json").write_text('{"autoRecord": true}')
+    service = BrowserService()
+    try:
+        assert service.auto_record
+    finally:
+        service.close()
+
+    shutil.copy(Path(__file__).parents[1] / "data/io.codemyriad.Zirmeto.gschema.xml", tmp_path)
+    subprocess.run(["glib-compile-schemas", "--strict", str(tmp_path)], check=True)
+    source = Gio.SettingsSchemaSource.new_from_directory(str(tmp_path), None, False)
+    keyfile = tmp_path / "preferences.ini"
+    keyfile.write_text("[io/codemyriad/CassiniTalk]\nremember-voices=false\nspeech-model='parakeet-ultra-0.6b-int8'\n")
+    backend = Gio.keyfile_settings_backend_new(str(keyfile), "/", None)
+    current = settings(source=source, backend=backend)
+    assert not current.get_boolean("remember-voices")
+    assert current.get_string("speech-model") == "parakeet-ultra-0.6b-int8"
+    current.reset("remember-voices")
+    assert settings(source=source, backend=backend).get_user_value("remember-voices") is None
+
+    revision = download(store(old, remote), remote)
+    (revision / ".zirmeto-model.json").rename(revision / ".cassini-model.json")
+    (revision / ".zirmeto-NOTICE.txt").rename(revision / ".cassini-NOTICE.txt")
+    client = store(tmp_path / "zirmeto", remote)
+    client.root.mkdir(parents=True)
+    assert has_downloaded_models()
+    assert client.installed(ID, REVISION)
+    assert client.download(ID, REVISION) == revision
+    client.remove(ID, REVISION)
+    assert not client.installed(ID, REVISION)

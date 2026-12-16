@@ -11,11 +11,11 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {energy} from './signal.mjs';
 import {replacementSpan} from './replacement-span.mjs';
-if (!process.env.CASSINI_ISOLATED_AUDIO || process.env.WAYLAND_DISPLAY) throw new Error('Run through tests/recording/run.sh to isolate desktop and audio.');
+if (!process.env.ZIRMETO_ISOLATED_AUDIO || process.env.WAYLAND_DISPLAY) throw new Error('Run through tests/recording/run.sh to isolate desktop and audio.');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const artifacts = path.resolve(process.env.CASSINI_TEST_ARTIFACTS || path.join(root, 'tests/recording/artifacts/browser'));
+const artifacts = path.resolve(process.env.ZIRMETO_TEST_ARTIFACTS || path.join(root, 'tests/recording/artifacts/browser'));
 await mkdir(artifacts, {recursive:true});
-const profile = await mkdtemp(path.join(os.tmpdir(), 'cassini-chromium-'));
+const profile = await mkdtemp(path.join(os.tmpdir(), 'zirmeto-chromium-'));
 const fixture = await readFile(path.join(root, 'tests/recording/fixture.html'));
 const server = createServer((req,res) => {res.setHeader('Content-Type','text/html');res.end(fixture);});
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -67,7 +67,7 @@ try {
       '--autoplay-policy=no-user-gesture-required','--allow-loopback-in-peer-connection',
       '--disable-features=WebRtcHideLocalIpsWithMdns','--no-sandbox','--ozone-platform=x11','--use-fake-device-for-media-stream',
       // The fake UI auto-accepts only enumerated devices, so it refuses tabCapture (Requested device not found).
-      ...(process.env.CASSINI_TALK_ONLY ? ['--use-fake-ui-for-media-stream'] : [])]
+      ...(process.env.ZIRMETO_TALK_ONLY ? ['--use-fake-ui-for-media-stream'] : [])]
   });
   const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   worker.on('console',msg=>evidence.console.push({source:'worker',text:msg.text()}));
@@ -76,22 +76,22 @@ try {
   // thin hosts relaying to it. The audio relay records its pid for the stall below.
   await mkdir(path.join(profile,'NativeMessagingHosts'), {recursive:true});
   for (const [name, body] of [
-    ['io.codemyriad.cassini', `import os\nopen(${JSON.stringify(path.join(artifacts,"host.pid"))},"w").write(str(os.getpid()))\nsys.stderr=open(${JSON.stringify(path.join(artifacts,'host.log'))},'a',buffering=1)\nfrom cassini_talk.browser_host import main\n`],
-    ['io.codemyriad.cassini.control', `sys.stderr=open(${JSON.stringify(path.join(artifacts,'control-host.log'))},'a',buffering=1)\nfrom cassini_talk.browser_control_host import main\n`],
+    ['io.codemyriad.zirmeto', `import os\nopen(${JSON.stringify(path.join(artifacts,"host.pid"))},"w").write(str(os.getpid()))\nsys.stderr=open(${JSON.stringify(path.join(artifacts,'host.log'))},'a',buffering=1)\nfrom zirmeto.browser_host import main\n`],
+    ['io.codemyriad.zirmeto.control', `sys.stderr=open(${JSON.stringify(path.join(artifacts,'control-host.log'))},'a',buffering=1)\nfrom zirmeto.browser_control_host import main\n`],
   ]) {
     const shim=path.join(profile,name+'.py');
     await writeFile(shim,`#!/usr/bin/python3\nimport sys\nsys.path.insert(0,${JSON.stringify(root+'/src')})\n${body}raise SystemExit(main())\n`);
     await chmod(shim,0o700);
     await writeFile(path.join(profile,'NativeMessagingHosts',name+'.json'),JSON.stringify({
-      name,description:'Cassini integration test',path:shim,type:'stdio',allowed_origins:[`chrome-extension://${id}/`]
+      name,description:'Zirmeto integration test',path:shim,type:'stdio',allowed_origins:[`chrome-extension://${id}/`]
     }));
   }
-  const socket=execFileSync('/usr/bin/python3',['-I','-c',`import sys\nsys.path.insert(0,${JSON.stringify(root+'/src')})\nfrom cassini_talk.browser_wire import service_path\nprint(service_path())`],{encoding:'utf8'}).trim();
-  service=spawn('/usr/bin/python3',['-c',`import sys\nsys.path.insert(0,${JSON.stringify(root+'/src')})\nsys.argv=['browser_service','--serve',${JSON.stringify(socket)}]\nfrom cassini_talk.browser_service import main\nmain()\n`],
-    {env:{...process.env,CASSINI_LIBRARY_DIR:artifacts},stdio:['ignore','ignore','pipe']});
+  const socket=execFileSync('/usr/bin/python3',['-I','-c',`import sys\nsys.path.insert(0,${JSON.stringify(root+'/src')})\nfrom zirmeto.browser_wire import service_path\nprint(service_path())`],{encoding:'utf8'}).trim();
+  service=spawn('/usr/bin/python3',['-c',`import sys\nsys.path.insert(0,${JSON.stringify(root+'/src')})\nsys.argv=['browser_service','--serve',${JSON.stringify(socket)}]\nfrom zirmeto.browser_service import main\nmain()\n`],
+    {env:{...process.env,ZIRMETO_LIBRARY_DIR:artifacts},stdio:['ignore','ignore','pipe']});
   service.stderr.pipe(createWriteStream(path.join(artifacts,'service.log')));
   await poll(()=>access(socket).then(()=>true,()=>false),'the browser service listens');
-  if (process.env.CASSINI_TALK_ONLY) {
+  if (process.env.ZIRMETO_TALK_ONLY) {
     await (await import('./talk.mjs')).run({context,worker,id,artifacts,poll});
   } else {
   const meeting=await context.newPage(), remote=await context.newPage();
@@ -101,7 +101,7 @@ try {
   await context.route(site+'/**',route=>route.fulfill({status:200,contentType:'text/html',body:fixture}));
   // 'processed' Me opens the fake capture device: a permission grant, not --use-fake-ui-for-media-stream.
   await context.grantPermissions(['microphone'],{origin:site});
-  for(const [page,url] of [[meeting,site+'/cassini-browser-test'],[remote,`http://127.0.0.1:${server.address().port}/`]]) {
+  for(const [page,url] of [[meeting,site+'/zirmeto-browser-test'],[remote,`http://127.0.0.1:${server.address().port}/`]]) {
     page.on('pageerror',e=>evidence.errors.push(e.message));
     page.on('console',msg=>evidence.console.push({source:'page',text:msg.text()}));
     await page.goto(url);
@@ -118,7 +118,7 @@ try {
   await meeting.bringToFront();
   assert.ok((await worker.evaluate(()=>chrome.commands.getAll())).some(c=>c.name==='_execute_action' && c.shortcut==='Ctrl+Shift+9'),'extension action shortcut registered');
   // Invoke the extension's real Chrome action, granting activeTab as a user does.
-  execFileSync('xdotool',['search','--onlyvisible','--name','Cassini deterministic meeting','windowfocus','--sync','key','--clearmodifiers','ctrl+shift+9']);
+  execFileSync('xdotool',['search','--onlyvisible','--name','Zirmeto deterministic meeting','windowfocus','--sync','key','--clearmodifiers','ctrl+shift+9']);
   await poll(async()=>(await worker.evaluate(()=>chrome.runtime.getContexts({}))).some(c=>c.contextType==='POPUP'),'real extension action');
   const popup=await context.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
@@ -258,7 +258,7 @@ try {
   // Repeated start, then navigation: retain playable partial files with an explicit interruption state.
   const again=await command('start','tracks');
   await poll(async()=> (await snapshot(again.path)).tracks.some(t=>t.audio.bytes.length>48000*2),'audio before navigation');
-  await meeting.goto(site+'/cassini-browser-test?navigated');
+  await meeting.goto(site+'/zirmeto-browser-test?navigated');
   const interrupted=await poll(async()=>{
     const state=await command('status');
     return !state.recording && state;
@@ -280,7 +280,7 @@ try {
     window.mediaTone={context,osc,element};
   });
   await meeting.bringToFront();
-  execFileSync('xdotool',['search','--onlyvisible','--name','Cassini deterministic meeting','windowfocus','--sync','key','--clearmodifiers','ctrl+shift+9']);
+  execFileSync('xdotool',['search','--onlyvisible','--name','Zirmeto deterministic meeting','windowfocus','--sync','key','--clearmodifiers','ctrl+shift+9']);
   const mediaStart=await command('start','tracks');
   await poll(async()=> (await snapshot(mediaStart.path)).tracks.some(t=>t.audio.bytes.length>48000*2*1.6),'media capture');
   const mediaResult=await stop();const media=await snapshot(mediaResult.path,true);
@@ -296,7 +296,7 @@ try {
     const gain=context.createGain();gain.gain.value=.2;osc.connect(gain).connect(context.destination);osc.start();await context.resume();window.tabTone={context,osc};
   });
   await meeting.bringToFront();
-  execFileSync('xdotool',['search','--onlyvisible','--name','Cassini deterministic meeting','windowfocus','--sync','key','--clearmodifiers','ctrl+shift+9']);
+  execFileSync('xdotool',['search','--onlyvisible','--name','Zirmeto deterministic meeting','windowfocus','--sync','key','--clearmodifiers','ctrl+shift+9']);
   const tabStart=await command('start','tab');
   await poll(async()=> (await snapshot(tabStart.path)).tracks.some(t=>t.audio.bytes.length>t.channels*48000*2*2.2),'tab capture');
   const tabResult=await stop();

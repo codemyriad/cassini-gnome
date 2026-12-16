@@ -33,21 +33,21 @@ from test_session_follower import (  # noqa: E402
     wait_on_queue,
 )
 
-from cassini_talk import (  # noqa: E402
+from zirmeto import (  # noqa: E402
     diarization_audio,
     nemotron_model,
     session_follower,
     speech_pipeline,
     worker_diarization,
 )
-from cassini_talk.diarization import turns_sha256, voice_source  # noqa: E402
-from cassini_talk.library import LibraryScanner  # noqa: E402
-from cassini_talk.library_publication import capture_parent  # noqa: E402
-from cassini_talk.parakeet_model import MODEL_ID as PARAKEET_MODEL_ID  # noqa: E402
-from cassini_talk.recording_session import RecordingSession, WAVWriter  # noqa: E402
-from cassini_talk.rotating_wav import RotatingWAV  # noqa: E402
-from cassini_talk.session_follower import SessionFollower  # noqa: E402
-from cassini_talk.transcription import (  # noqa: E402
+from zirmeto.diarization import turns_sha256, voice_source  # noqa: E402
+from zirmeto.library import LibraryScanner  # noqa: E402
+from zirmeto.library_publication import capture_parent  # noqa: E402
+from zirmeto.parakeet_model import MODEL_ID as PARAKEET_MODEL_ID  # noqa: E402
+from zirmeto.recording_session import RecordingSession, WAVWriter  # noqa: E402
+from zirmeto.rotating_wav import RotatingWAV  # noqa: E402
+from zirmeto.session_follower import SessionFollower  # noqa: E402
+from zirmeto.transcription import (  # noqa: E402
     RECOGNITION_CACHE_FILE,
     TranscriptionMode,
     TranscriptionQueue,
@@ -405,7 +405,7 @@ def test_rejoin_with_staged_bit_exact_across_rotating_spans_warped_and_nonzero_o
 def test_negative_controls_reject_staged_prefix_and_fall_back_to_exact_full_rejoin(
     tmp_path, monkeypatch, mutation_kind
 ):
-    monkeypatch.setattr("cassini_talk.nemotron.Nemotron", DeterministicNemotron)
+    monkeypatch.setattr("zirmeto.nemotron.Nemotron", DeterministicNemotron)
     scratch = tmp_path / "scratch"
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -585,7 +585,7 @@ def test_solo_mic_discards_staged_file_immediately_when_remote_track_joins(tmp_p
 
 
 def test_scratch_budget_shortfall_and_low_memory_skip_cleanly_without_disturbing_recording(tmp_path, monkeypatch):
-    monkeypatch.setattr("cassini_talk.nemotron.Nemotron", DeterministicNemotron)
+    monkeypatch.setattr("zirmeto.nemotron.Nemotron", DeterministicNemotron)
     meter = _TempFileMeter(monkeypatch)
     scratch = tmp_path / "scratch"
     lib = tmp_path / "lib"
@@ -717,7 +717,7 @@ def test_multi_group_remote_then_system_tight_disk_and_max_one_scratch_file(tmp_
             assert len(meter.open_files) <= 1, "G14 violation: >1 scratch file open during Nemotron.infer"
             return super().infer(samples, progress)
 
-    monkeypatch.setattr("cassini_talk.nemotron.Nemotron", GuardedNemotron)
+    monkeypatch.setattr("zirmeto.nemotron.Nemotron", GuardedNemotron)
 
     def tight_statvfs(_path):
         observed_open_counts.append(len(meter.open_files))
@@ -809,7 +809,7 @@ def test_multi_group_remote_then_system_tight_disk_and_max_one_scratch_file(tmp_
     #    ("others", index 1) holds a 229,376-byte StagedDiarization (e.g., if remote-1 already crossed
     #    its first checkpoint before diarization became ready).
     def build_staged_for_track(track_id: str, filename: str, pcm_prefix: bytes, *, statvfs_fn=tight_statvfs):
-        from cassini_talk.speech_pipeline import resampled_chunks
+        from zirmeto.speech_pipeline import resampled_chunks
 
         stager = diarization_audio.TrackDiarizationStager(
             str(session.directory.resolve()),
@@ -1415,7 +1415,7 @@ from pathlib import Path
 from types import SimpleNamespace
 sys.modules["numpy"] = None
 sys.path.insert(0, sys.argv[1])
-from cassini_talk import worker_diarization
+from zirmeto import worker_diarization
 
 summary = worker_diarization.complete(dict(language="en"), [], None, lambda *_a, **_k: None, diarization_store={})
 assert summary == dict(language="en")

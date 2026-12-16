@@ -11,11 +11,11 @@ from dataclasses import replace
 
 import pytest
 
-from cassini_talk.capture_details import read_details
-from cassini_talk.library import scan_library
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.strings import text
-from cassini_talk.ux_formats import details_duration, position
+from zirmeto.capture_details import read_details
+from zirmeto.library import scan_library
+from zirmeto.recording_session import RecordingSession
+from zirmeto.strings import text
+from zirmeto.ux_formats import details_duration, position
 
 RATE = 48000
 STORED = "because the computer could not keep up"

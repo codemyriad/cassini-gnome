@@ -11,12 +11,12 @@ import pytest
 import test_model_download
 from durable import idle
 
-from cassini_talk import cohere, cohere_abi, cohere_model, recognition_cache, speech_threads
-from cassini_talk.i18n import LANGUAGES, using_language
-from cassini_talk.model_download import ModelStore
-from cassini_talk.speech_models import SpeechModels
-from cassini_talk.strings import text
-from cassini_talk.transcription import recognition_cache_model
+from zirmeto import cohere, cohere_abi, cohere_model, recognition_cache, speech_threads
+from zirmeto.i18n import LANGUAGES, using_language
+from zirmeto.model_download import ModelStore
+from zirmeto.speech_models import SpeechModels
+from zirmeto.strings import text
+from zirmeto.transcription import recognition_cache_model
 
 
 class FakeTranscribeAPI:
@@ -39,7 +39,7 @@ class FakeTranscribeAPI:
         self.on_run = None
 
     def transcribe_version_commit(self):
-        return b"fcdf11ce+cassini-cjk1"
+        return b"fcdf11ce+zirmeto-cjk1"
 
     def transcribe_version(self):
         return b"0.6.0"
@@ -392,7 +392,7 @@ def test_speech_models_cohere_local_override(tmp_path, monkeypatch):
     local_gguf = tmp_path / cohere_model.GGUF_FILENAME
     local_gguf.write_bytes(payload)
     monkeypatch.setattr(cohere_model, "FILES", {cohere_model.GGUF_FILENAME: (len(payload), sha, len(payload))})
-    monkeypatch.setenv("CASSINI_COHERE_MODEL", str(local_gguf))
+    monkeypatch.setenv("ZIRMETO_COHERE_MODEL", str(local_gguf))
 
     store = ModelStore(tmp_path / "models", user_agent="CassiniTalk/test")
     started = []
@@ -454,7 +454,7 @@ def test_recognition_cache_and_strings_and_details(tmp_path):
             assert "Parakeet Ultra" in text("models.cohereNano.tradeoffNote")
 
     # Verify capture_details maps the cohere model tag to details.model.cohereNano.
-    from cassini_talk import capture_details
+    from zirmeto import capture_details
 
     meeting = SimpleNamespace(
         title="Test",
@@ -477,7 +477,7 @@ def test_recognition_cache_and_strings_and_details(tmp_path):
 
 
 def test_cohere_only_installation_gates_parakeet_controls_selection_and_promotion(remote, tmp_path, monkeypatch):
-    from cassini_talk import parakeet_model, parakeet_suggestion
+    from zirmeto import parakeet_model, parakeet_suggestion
 
     remote.manifest["models"][0].update(id=cohere_model.MODEL_ID, source_sha256=cohere_model.REVISION)
     remote.manifest["models"][0]["files"][0]["path"] = cohere_model.GGUF_FILENAME
@@ -541,7 +541,7 @@ def test_cohere_only_installation_gates_parakeet_controls_selection_and_promotio
 
 
 def test_cohere_cache_hashes_versioned_runtime(tmp_path):
-    from cassini_talk.transcribe_runtime import runtime_identity
+    from zirmeto.transcribe_runtime import runtime_identity
 
     binary = tmp_path / "libtranscribe.so.0.6.0"
     (tmp_path / "libtranscribe.so").symlink_to(binary.name)
@@ -553,10 +553,10 @@ def test_cohere_cache_hashes_versioned_runtime(tmp_path):
 @pytest.mark.parametrize("coarse", [False, True])
 def test_auto_mixed_script_alignment_and_reader(tmp_path, monkeypatch, coarse):
     np = pytest.importorskip("numpy")
-    from cassini_talk.meeting_text import find_transcript_matches, reading_markup, reading_target, reading_turns
-    from cassini_talk.portable import Word
-    from cassini_talk.speech_pipeline import recognise_segment
-    from cassini_talk.transcript import join_items, row_text
+    from zirmeto.meeting_text import find_transcript_matches, reading_markup, reading_target, reading_turns
+    from zirmeto.portable import Word
+    from zirmeto.speech_pipeline import recognise_segment
+    from zirmeto.transcript import join_items, row_text
 
     monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
     phrase = "北京，您好！"
@@ -611,10 +611,10 @@ def test_auto_mixed_script_alignment_and_reader(tmp_path, monkeypatch, coarse):
     ],
 )
 def test_auto_cjk_reader_find_and_subtitles(units, expected, needle):
-    from cassini_talk.export_model import srt, webvtt
-    from cassini_talk.meeting_text import find_transcript_matches, reading_turns
-    from cassini_talk.portable import Word
-    from cassini_talk.transcript import normalize_quote_items, row_text
+    from zirmeto.export_model import srt, webvtt
+    from zirmeto.meeting_text import find_transcript_matches, reading_turns
+    from zirmeto.portable import Word
+    from zirmeto.transcript import normalize_quote_items, row_text
 
     items = normalize_quote_items(
         [dict(speaker="s", startMs=i * 100, endMs=i * 100 + 90, text=t) for i, t in enumerate(units)]
@@ -632,7 +632,7 @@ def test_auto_cjk_reader_find_and_subtitles(units, expected, needle):
 def test_patched_cohere_profile(tmp_path, monkeypatch):
     pytest.importorskip("numpy")
 
-    from cassini_talk.speech_pipeline import process_tracks
+    from zirmeto.speech_pipeline import process_tracks
 
     monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
     model = cohere.CohereTranscribe(tmp_path / "fake.gguf", verify=False, api=FakeTranscribeAPI())

@@ -18,9 +18,9 @@ except ValueError:
 
 from library_v2_support import simple_session
 
-from cassini_talk.library import LibraryScanner
-from cassini_talk.library_v2 import finalize, fsutil, journal
-from cassini_talk.trash_cleanup import TrashCleanup
+from zirmeto.library import LibraryScanner
+from zirmeto.library_v2 import finalize, fsutil, journal
+from zirmeto.trash_cleanup import TrashCleanup
 
 
 def _writer(root, sid, name, ready, release, response):
@@ -60,7 +60,7 @@ def _writer(root, sid, name, ready, release, response):
 
 @pytest.mark.parametrize("reader", ["scanner", "trash-cleanup"])
 def test_read_during_journal_fsync_and_rename_does_not_remove_the_live_partial(tmp_path, monkeypatch, reader):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     sid, directory = simple_session(tmp_path, 0.1)
     published = finalize.finalize(tmp_path, sid)

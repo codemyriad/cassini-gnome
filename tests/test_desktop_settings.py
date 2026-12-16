@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from cassini_talk import desktop_settings, flatpak_bridge
+from zirmeto import desktop_settings, flatpak_bridge
 
 
 class Process:

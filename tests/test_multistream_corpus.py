@@ -11,10 +11,10 @@ from pathlib import Path
 import pytest
 from durable import durable
 
-from cassini_talk.diarization import group_tracks
-from cassini_talk.library import LibraryScanner
-from cassini_talk.meeting_store import read_metadata
-from cassini_talk.transcription import TranscriptionQueue, prepare_tracks
+from zirmeto.diarization import group_tracks
+from zirmeto.library import LibraryScanner
+from zirmeto.meeting_store import read_metadata
+from zirmeto.transcription import TranscriptionQueue, prepare_tracks
 
 ROOT = Path(__file__).parents[1] / "browser-protocol/conformance/multistream"
 CORPUS = json.loads((ROOT / "corpus.json").read_text())
@@ -36,7 +36,7 @@ def tmp_path(tmp_path):
 
 def test_shared_public_corpus_keeps_source_spans_calls_and_word_attribution_separate(tmp_path):
     np = pytest.importorskip("numpy")
-    from cassini_talk.diarization_audio import rejoin
+    from zirmeto.diarization_audio import rejoin
 
     spec = importlib.util.spec_from_file_location("shared_multistream_corpus", ROOT / "make.py")
     corpus = importlib.util.module_from_spec(spec)

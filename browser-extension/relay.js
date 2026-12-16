@@ -1,7 +1,7 @@
 (() => {
   // A second injection in the same live isolated world must not duplicate
   // listeners or replace an active recording. Old extension realms fail valid().
-  const previous = globalThis.__cassiniRelay;
+  const previous = globalThis.__zirmetoRelay;
   if (previous?.valid()) { previous.discover(); return; }
   previous?.retire();
   const protocol = 1;
@@ -55,7 +55,7 @@
     try { port?.postMessage(message); }
     catch { retire(); }
   }
-  globalThis.__cassiniRelay = {valid, retire, discover: () => control({type:"discover"})};
+  globalThis.__zirmetoRelay = {valid, retire, discover: () => control({type:"discover"})};
   let port = null, token = null, drainingToken = null, pendingStart = null;
   const pending = new Set();
   let sourceCount, heard = false, hidden = false;
@@ -65,7 +65,7 @@
     const {port1, port2} = new MessageChannel();
     channel = port1;
     channel.onmessage = receivePage;
-    window.dispatchEvent(new MessageEvent("cassini-port", {ports:[port2]}));
+    window.dispatchEvent(new MessageEvent("zirmeto-port", {ports:[port2]}));
   }
   const control = message => channel?.postMessage({...message,
     ...(message.type === "start" ? {moduleURL, workletURL} : {})});
@@ -107,7 +107,7 @@
     if (port !== connected) return;
     if (token) {
       drainingToken = token;
-      for (const request of pending) control({ type: "ack", token, request, error: "Cassini disconnected. Audio recorded so far was saved." });
+      for (const request of pending) control({ type: "ack", token, request, error: "Zirmeto disconnected. Audio recorded so far was saved." });
       control({ type: "stop", token });
     }
     pending.clear(); pendingStart = null; token = null; port = null;
@@ -119,7 +119,7 @@
   function connect() {
     if (port || retired) return;
     let connected;
-    try { connected = chrome.runtime.connect({ name: "cassini-frame" }); }
+    try { connected = chrome.runtime.connect({ name: "zirmeto-frame" }); }
     catch { retire(); return; }
     port = connected;
     armHandshake(1500);
@@ -132,7 +132,7 @@
     });
   }
   function runtimeMessage(message, _sender, respond) {
-    if (message.type !== "cassini-connect") return;
+    if (message.type !== "zirmeto-connect") return;
     if (!valid()) { retire(); return; }
     connect(); control({ type: "discover" });
     if (handshakeComplete) respond({connected:hookReady, protocol, instanceId, needsReload:!hookReady});
@@ -141,7 +141,7 @@
   chrome.runtime.onMessage.addListener(runtimeMessage);
   // Chromium can start the isolated world before MAIN. Offer a fresh port
   // when the hook installs, including a handshake already requested by the worker.
-  listen("cassini-hook-installed", () => {
+  listen("zirmeto-hook-installed", () => {
     if (hookReady || token || drainingToken || retired) return;
     bind();
     if (instanceId) control({type:"handshake", protocol, instanceId});
@@ -205,7 +205,7 @@
       return;
     }
     if (drainingToken && event.data.token === drainingToken && type === "packet") {
-      control({ type: "ack", token: drainingToken, request, error: "Cassini disconnected. Audio recorded so far was saved." });
+      control({ type: "ack", token: drainingToken, request, error: "Zirmeto disconnected. Audio recorded so far was saved." });
       return;
     }
     if (drainingToken && event.data.token === drainingToken && type === "stopped") {

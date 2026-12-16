@@ -13,8 +13,8 @@ import pytest
 from test_browser_connection import Clock
 from test_transcription import until
 
-from cassini_talk.build_refresh import BuildRefresh
-from cassini_talk.installed_build import InstalledBuild, decode, read
+from zirmeto.build_refresh import BuildRefresh
+from zirmeto.installed_build import InstalledBuild, decode, read
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("build_identity", ROOT / "build-aux/build-identity.py")
@@ -24,17 +24,17 @@ spec.loader.exec_module(identity)
 
 def payload(root, text="old", *, version="0.3.0"):
     source, build = root / "source", root / "build"
-    module = source / "src/cassini_talk/example.py"
+    module = source / "src/zirmeto/example.py"
     module.parent.mkdir(parents=True, exist_ok=True)
     module.write_text(text)
-    launcher = build / "src/cassini-talk"
+    launcher = build / "src/zirmeto"
     launcher.parent.mkdir(parents=True, exist_ok=True)
     launcher.write_text("#!/usr/bin/python3\n")
     launcher.chmod(0o755)
-    value = identity.generate(source, build, [module, launcher], version, "default", "io.codemyriad.CassiniTalk")
+    value = identity.generate(source, build, [module, launcher], version, "default", "io.codemyriad.Zirmeto")
     installed = root / "install"
-    (installed / "cassini_talk").mkdir(parents=True, exist_ok=True)
-    (installed / "cassini_talk/example.py").write_text(text)
+    (installed / "zirmeto").mkdir(parents=True, exist_ok=True)
+    (installed / "zirmeto/example.py").write_text(text)
     (installed / "build-info.json").write_text(json.dumps(value))
     return value, installed, launcher
 
@@ -53,7 +53,7 @@ def test_manifest_published_before_files_never_restarts(tmp_path):
     _, root, launcher = payload(tmp_path)
     running = InstalledBuild(root, launcher, "0.3.0")
     payload(tmp_path, "new")
-    module = root / "cassini_talk/example.py"
+    module = root / "zirmeto/example.py"
     module.write_text("old")
     with pytest.raises(OSError, match="still being installed"):
         running.changed()
@@ -86,9 +86,9 @@ def test_engine_only_patch_changes_the_build_identity(tmp_path):
     pins = source / "whistle/pins.json"
     pins.parent.mkdir()
     pins.write_text('{"engine": "old"}')
-    first = identity.generate(source, build, [launcher, pins], "0.3.0", "default", "io.codemyriad.CassiniTalk")
+    first = identity.generate(source, build, [launcher, pins], "0.3.0", "default", "io.codemyriad.Zirmeto")
     pins.write_text('{"engine": "new"}')
-    second = identity.generate(source, build, [launcher, pins], "0.3.0", "default", "io.codemyriad.CassiniTalk")
+    second = identity.generate(source, build, [launcher, pins], "0.3.0", "default", "io.codemyriad.Zirmeto")
     assert first["buildId"] != second["buildId"]
     assert first["files"]["whistle/pins.json"] != second["files"]["whistle/pins.json"]
 
@@ -216,7 +216,7 @@ def test_close_cancels_retry_and_releases_check_hold():
 
 
 def test_live_broker_capture_overrides_an_idle_gtk_snapshot(monkeypatch):
-    from cassini_talk import browser_service
+    from zirmeto import browser_service
 
     app, held, finished, _ = application()
     app.browser_watch = object()
@@ -253,34 +253,32 @@ def test_many_activations_coalesce_one_io_check_and_close_balances_hold():
 
 
 def test_flatpak_checks_current_host_deployment_instead_of_running_app_mount(tmp_path, monkeypatch):
-    from cassini_talk import flatpak_bridge as bridge
+    from zirmeto import flatpak_bridge as bridge
 
     _, old_root, old_launcher = payload(tmp_path / "old")
     running = InstalledBuild(old_root, old_launcher, "0.3.0", flatpak=True)
     value, new_root, new_launcher = payload(tmp_path / "new", "new")
     location = tmp_path / "deployment"
-    root = location / "files/share/cassini-talk"
-    value["nativeFiles"] = {"lib/cassini-talk/libcassini-spectro.so": "0" * 64}
-    native = location / "files/lib/cassini-talk/libcassini-spectro.so"
+    root = location / "files/share/zirmeto"
+    value["nativeFiles"] = {"lib/zirmeto/libzirmeto-spectro.so": "0" * 64}
+    native = location / "files/lib/zirmeto/libzirmeto-spectro.so"
     native.parent.mkdir(parents=True)
     native.write_bytes(b"native-v2")
     import hashlib
 
-    value["nativeFiles"]["lib/cassini-talk/libcassini-spectro.so"] = hashlib.sha256(native.read_bytes()).hexdigest()
+    value["nativeFiles"]["lib/zirmeto/libzirmeto-spectro.so"] = hashlib.sha256(native.read_bytes()).hexdigest()
     value["buildId"] = hashlib.sha256(
         json.dumps({k: v for k, v in value.items() if k != "buildId"}, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     (new_root / "build-info.json").write_text(json.dumps(value))
     shutil.copytree(new_root, root)
-    launcher = location / "files/bin/cassini-talk"
+    launcher = location / "files/bin/zirmeto"
     launcher.parent.mkdir(parents=True)
     shutil.copyfile(new_launcher, launcher)
     fake = tmp_path / "flatpak"
     fake.write_text(f"#!/bin/sh\nprintf '%s\\n' '{location}'\n")
     fake.chmod(0o700)
-    monkeypatch.setattr(
-        bridge, "deployment", lambda: bridge.Deployment("io.codemyriad.CassiniTalk", "x86_64", "stable")
-    )
+    monkeypatch.setattr(bridge, "deployment", lambda: bridge.Deployment("io.codemyriad.Zirmeto", "x86_64", "stable"))
     monkeypatch.setattr(bridge, "host_info", lambda: (None, None, str(fake), None))
     monkeypatch.setattr(bridge, "host_command", lambda command, **_: command)
     assert running.changed()
@@ -290,7 +288,7 @@ def test_flatpak_checks_current_host_deployment_instead_of_running_app_mount(tmp
     with pytest.raises(subprocess.CalledProcessError):
         running.changed()
     native.write_bytes(b"native-v2")
-    (root / "cassini_talk/example.py").write_text("incomplete deployment")
+    (root / "zirmeto/example.py").write_text("incomplete deployment")
     with pytest.raises(subprocess.CalledProcessError):
         running.changed()
 
@@ -307,9 +305,9 @@ def test_native_reexec_uses_installed_shebang_and_preserves_hidden_handoff(tmp_p
             [
                 str(launcher),
                 "file:///meeting.opus",
-                "--cassini-resume-background",
-                "--cassini-resume-writing",
-                "--cassini-resume-automatic",
+                "--zirmeto-resume-background",
+                "--zirmeto-resume-writing",
+                "--zirmeto-resume-automatic",
             ],
         )
     ]
@@ -341,7 +339,7 @@ def test_record_handoff_has_a_private_launcher_argument(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(os, "execv", lambda program, args: calls.append(args))
     running.reexec(show=True, automatic=False, record=True)
-    assert calls == [[str(launcher), "--cassini-resume-record"]]
+    assert calls == [[str(launcher), "--zirmeto-resume-record"]]
 
 
 @pytest.mark.parametrize("guard", ["_capture_background", "_capture_background_saving", "_capture_confirmation"])
@@ -363,11 +361,11 @@ def test_preparation_is_durable_before_restart_and_new_queue_can_resume(tmp_path
 
     from test_library import capture
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.meeting_store import read_metadata
-    from cassini_talk.transcription import TranscriptionQueue
+    from zirmeto.library import LibraryScanner
+    from zirmeto.meeting_store import read_metadata
+    from zirmeto.transcription import TranscriptionQueue
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     session = capture(tmp_path)
     entered, release, working, finish_job = (threading.Event() for _ in range(4))
     app, held, finished, _ = application()
@@ -477,7 +475,7 @@ def test_capture_started_during_trash_flush_is_rechecked_before_quitting():
 def test_changed_broker_state_during_worker_requires_a_fresh_check(monkeypatch):
     import threading
 
-    from cassini_talk import browser_service
+    from zirmeto import browser_service
 
     app, held, finished, _ = application()
     app.browser_watch = object()
@@ -506,7 +504,7 @@ def test_changed_broker_state_during_worker_requires_a_fresh_check(monkeypatch):
 
 
 def test_live_broker_state_disables_restart_banner(monkeypatch):
-    from cassini_talk import browser_service
+    from zirmeto import browser_service
 
     app, held, finished, windows = application()
     app.browser_watch = object()
@@ -550,27 +548,27 @@ def test_visible_reexec_preserves_automatic_recording_hold(tmp_path, monkeypatch
     calls = []
     monkeypatch.setattr(os, "execv", lambda program, args: calls.append(args))
     running.reexec(show=True, automatic=True, files=["file:///meeting.opus"], record=True)
-    assert calls == [[str(launcher), "file:///meeting.opus", "--cassini-resume-record", "--cassini-resume-automatic"]]
+    assert calls == [[str(launcher), "file:///meeting.opus", "--zirmeto-resume-record", "--zirmeto-resume-automatic"]]
 
 
 def test_native_only_patch_changes_identity_and_waits_for_complete_install(tmp_path):
-    from cassini_talk.installed_build import verified
+    from zirmeto.installed_build import verified
 
     _, root, launcher = payload(tmp_path)
     source, build = tmp_path / "source", tmp_path / "build"
-    binary = build / "src/libcassini-spectro.so"
+    binary = build / "src/libzirmeto-spectro.so"
     binary.write_bytes(b"native-old")
-    inputs = [source / "src/cassini_talk/example.py", launcher, binary]
-    native_dir = "lib/cassini-talk"
+    inputs = [source / "src/zirmeto/example.py", launcher, binary]
+    native_dir = "lib/zirmeto"
     installed = launcher.parent.parent / native_dir / binary.name
     installed.parent.mkdir(parents=True)
     installed.write_bytes(binary.read_bytes())
-    first = identity.generate(source, build, inputs, "0.3.0", "default", "io.codemyriad.CassiniTalk", native_dir)
+    first = identity.generate(source, build, inputs, "0.3.0", "default", "io.codemyriad.Zirmeto", native_dir)
     (root / "build-info.json").write_text(json.dumps(first))
     assert verified(first, root, launcher)
     running = InstalledBuild(root, launcher, "0.3.0")
     binary.write_bytes(b"native-new")
-    second = identity.generate(source, build, inputs, "0.3.0", "default", "io.codemyriad.CassiniTalk", native_dir)
+    second = identity.generate(source, build, inputs, "0.3.0", "default", "io.codemyriad.Zirmeto", native_dir)
     assert first["buildId"] != second["buildId"] and first["files"] == second["files"]
     (root / "build-info.json").write_text(json.dumps(second))
     with pytest.raises(OSError, match="still being installed"):
@@ -594,7 +592,7 @@ def test_native_identity_rejects_traversal_even_with_matching_manifest_digest(tm
 def test_build_refresh_rechecks_broker_before_restarting_after_idle_snapshot(monkeypatch, became_busy):
     import threading
 
-    from cassini_talk import browser_service
+    from zirmeto import browser_service
 
     app, held, finished, _ = application()
     app.browser_watch = object()

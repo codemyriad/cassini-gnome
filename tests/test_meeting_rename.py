@@ -6,17 +6,17 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.library import LibraryScanner
-from cassini_talk.meeting_rename import rename_meeting, title_value
-from cassini_talk.meeting_store import read_metadata, update_metadata
-from cassini_talk.received import import_received
-from cassini_talk.recording_session import RecordingSession
+from zirmeto.library import LibraryScanner
+from zirmeto.meeting_rename import rename_meeting, title_value
+from zirmeto.meeting_store import read_metadata, update_metadata
+from zirmeto.received import import_received
+from zirmeto.recording_session import RecordingSession
 
 
 @pytest.fixture
 def meeting(tmp_path, monkeypatch):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     session = RecordingSession(None, title="Captured title", source="gnome")
     session.add_track("mic", "Me", "microphone", 16000, 1)
@@ -147,7 +147,7 @@ def test_outside_and_live_meetings_cannot_be_renamed(meeting, tmp_path):
 def test_blank_rename_without_meeting_json_is_not_offered(meeting):
     # Regression (review 118 #5): with no meeting.json the dialog enabled
     # Rename for a blank name that the save then treats as a no-op.
-    from cassini_talk.meeting_rename import renames
+    from zirmeto.meeting_rename import renames
 
     (meeting.directory / "meeting.json").unlink()
     bare = LibraryScanner(meeting.directory.parent).scan().meetings[0]

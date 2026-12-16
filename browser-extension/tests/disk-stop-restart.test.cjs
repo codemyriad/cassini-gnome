@@ -22,7 +22,7 @@ async function optIn(app) {
 // A relay that reconnects to this worker and whose hook answers, but which has
 // not (yet) reported its sources again.
 function reconnectedRelay(app, tabId, frameId) {
-  const port = { name: 'cassini-frame', sender: { id: 'extension', tab: { id: tabId }, frameId }, onMessage: event(), onDisconnect: event(), sent: [],
+  const port = { name: 'zirmeto-frame', sender: { id: 'extension', tab: { id: tabId }, frameId }, onMessage: event(), onDisconnect: event(), sent: [],
     postMessage(message) { this.sent.push(message); if (message.type === 'stop') queueMicrotask(() => this.onMessage.emit({ type: 'stopped' })); } };
   app.chrome.runtime.onConnect.emit(port);
   const hello = port.sent.find(message => message.type === 'relayHello');

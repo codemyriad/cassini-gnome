@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import companion
+from zirmeto import companion
 
 
 def test_registration_origin_matches_the_pinned_manifest_key():
@@ -67,7 +67,7 @@ def test_registers_both_hosts_atomically_with_exact_origin_and_private_permissio
     executable = tmp_path / "host"
     executable.write_text("#!/bin/sh\nexit 0\n")
     executable.chmod(0o700)
-    hosts = {"io.codemyriad.cassini": executable, "io.codemyriad.cassini.control": executable}
+    hosts = {"io.codemyriad.zirmeto": executable, "io.codemyriad.zirmeto.control": executable}
     written = companion.register(browsers=browsers, hosts=hosts)
     assert len(written) == 8
     for path in written:
@@ -89,7 +89,7 @@ def test_failed_manifest_publication_preserves_old_registration_and_removes_temp
     executable.write_text("#!/bin/sh\n")
     executable.chmod(0o700)
     browser = companion.Browser("Chromium", "/bin/chromium", tmp_path / "config")
-    hosts = {"io.codemyriad.cassini": executable}
+    hosts = {"io.codemyriad.zirmeto": executable}
     (destination,) = companion.register(browsers=[browser], hosts=hosts, force=True)
     old = destination.read_bytes()
 
@@ -101,10 +101,10 @@ def test_failed_manifest_publication_preserves_old_registration_and_removes_temp
     new.write_text("#!/bin/sh\n")
     new.chmod(0o700)
     with pytest.raises(OSError, match="rename"):
-        companion.register(browsers=[browser], hosts={"io.codemyriad.cassini": new}, force=True)
+        companion.register(browsers=[browser], hosts={"io.codemyriad.zirmeto": new}, force=True)
     assert destination.read_bytes() == old
     assert list(destination.parent.glob("*.json")) == [destination]
-    assert {p.name for p in destination.parent.iterdir()} == {destination.name, ".cassini-registration.lock"}
+    assert {p.name for p in destination.parent.iterdir()} == {destination.name, ".zirmeto-registration.lock"}
 
 
 def test_an_unwritable_browser_does_not_prevent_other_browsers_registration(tmp_path, monkeypatch):
@@ -112,7 +112,7 @@ def test_an_unwritable_browser_does_not_prevent_other_browsers_registration(tmp_
     executable = tmp_path / "host"
     executable.write_text("#!/bin/sh\n")
     executable.chmod(0o700)
-    hosts = {"io.codemyriad.cassini": executable, "io.codemyriad.cassini.control": executable}
+    hosts = {"io.codemyriad.zirmeto": executable, "io.codemyriad.zirmeto.control": executable}
     original = Path.mkdir
 
     def mkdir(path, *args, **kwargs):
@@ -140,13 +140,15 @@ def test_source_checkout_registers_its_own_hosts_before_any_installed_old_versio
     hosts = companion.host_paths()
     root = Path(__file__).parents[1] / "browser-extension"
     assert hosts == {
+        "io.codemyriad.zirmeto": root / "native_host.py",
+        "io.codemyriad.zirmeto.control": root / "control_host.py",
         "io.codemyriad.cassini": root / "native_host.py",
         "io.codemyriad.cassini.control": root / "control_host.py",
     }
 
 
 def test_flatpak_without_the_host_bridge_never_offers_setup(monkeypatch):
-    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.CassiniTalk")
+    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.Zirmeto")
     assert not companion.available()
 
 

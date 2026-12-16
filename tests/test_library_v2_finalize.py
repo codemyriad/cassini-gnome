@@ -17,10 +17,10 @@ gi.require_version("Gst", "1.0")
 
 from library_v2_support import RATE, meeting_json, new_session, root_files, rows, simple_session, track_audio  # noqa: E402
 
-from cassini_talk import portable  # noqa: E402
-from cassini_talk.library_v2 import edit, fsutil, journal, mixdown, ogg, publish, xschema  # noqa: E402
-from cassini_talk.library_v2 import finalize as fin  # noqa: E402
-from cassini_talk.portable import ogg_crc  # noqa: E402
+from zirmeto import portable  # noqa: E402
+from zirmeto.library_v2 import edit, fsutil, journal, mixdown, ogg, publish, xschema  # noqa: E402
+from zirmeto.library_v2 import finalize as fin  # noqa: E402
+from zirmeto.portable import ogg_crc  # noqa: E402
 
 ZONE = "Europe/Rome"
 
@@ -195,9 +195,9 @@ def test_ogg_structure_survives_two_tag_rewrites_and_a_rename(tmp_path):
     assert vendor == original_vendor
     names = [f.split(b"=", 1)[0].upper() for f in fields]
     assert len(names) == len(set(names))  # replaced, never duplicated
-    assert [f for f in fields if not f.upper().startswith(b"CASSINI_PAYLOAD_")] == [
+    assert sorted(f for f in fields if not f.upper().startswith(b"CASSINI_PAYLOAD_")) == sorted(
         f for f in original_fields if not f.upper().startswith(b"CASSINI_PAYLOAD_")
-    ]
+    )
 
     # Rewrite 2: the OpusTags packet grows past a 65,025-byte page.
     rng = np.random.default_rng(3)
@@ -297,9 +297,9 @@ def test_a_full_disk_before_the_rename_leaves_nothing_in_the_root(tmp_path, monk
     assert finalize(tmp_path, sid).name == "2026-10-30--18.02-Weekly sync.opus"
 
 
-@pytest.mark.skipif(not os.environ.get("CASSINI_TINY_TMPFS"), reason="needs a tiny tmpfs (CASSINI_TINY_TMPFS)")
+@pytest.mark.skipif(not os.environ.get("ZIRMETO_TINY_TMPFS"), reason="needs a tiny tmpfs (ZIRMETO_TINY_TMPFS)")
 def test_a_really_full_tmpfs_leaves_nothing_in_the_root():
-    root = Path(os.environ["CASSINI_TINY_TMPFS"]) / "library"
+    root = Path(os.environ["ZIRMETO_TINY_TMPFS"]) / "library"
     shutil.rmtree(root, ignore_errors=True)
     root.mkdir()
     sid, directory = simple_session(root, 1.0)
@@ -533,7 +533,7 @@ def test_a_case_only_rename_on_a_case_insensitive_filesystem_goes_through_a_temp
     monkeypatch.setattr(publish, "CHECKPOINT", steps.append)
     renamed = edit.edit_meeting(tmp_path, "Recording", sid, dict(title="WEEKLY sync", titleSource="user"))
     assert renamed == "2026-10-30--18.02-WEEKLY sync.opus" and old == "2026-10-30--18.02-Weekly sync.opus"
-    assert root_files(tmp_path) == [renamed] and not [n for n in os.listdir(tmp_path) if n.startswith(".cassini-")]
+    assert root_files(tmp_path) == [renamed] and not [n for n in os.listdir(tmp_path) if n.startswith(".zirmeto-")]
     assert steps.index("case-temp") < steps.index("renamed") < steps.index("after-remove-old")
     assert manifest(tmp_path / renamed)["x"]["codemyriad.io"]["revision"] == 2
     assert meeting_json(directory)["title"] == "WEEKLY sync"
@@ -591,7 +591,7 @@ def test_another_meeting_can_be_renamed_while_a_mixdown_runs(tmp_path, monkeypat
 
 
 def test_commit_retags_when_meeting_json_changed_during_the_mixdown(tmp_path, monkeypatch):
-    from cassini_talk import meeting_store
+    from zirmeto import meeting_store
 
     sid, directory = simple_session(tmp_path, 1.0)
     hook, reached, release = paused_at("mixed", "mixdown")

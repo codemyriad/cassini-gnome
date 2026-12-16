@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Per-device Library stars (L-34, D99, D53.1): durable, merged, never in a Cassini file."""
+"""Per-device Library stars (L-34, D99, D53.1): durable, merged, never in a Zirmeto file."""
 
 import json
 import threading
 
 import pytest
 
-from cassini_talk import stars
-from cassini_talk.stars import StarStore
+from zirmeto import stars
+from zirmeto.stars import StarStore
 
 
 def test_update_is_durable_sorted_and_merges_with_what_is_on_disk(tmp_path):
@@ -120,15 +120,15 @@ def test_star_survives_publication_and_rename_and_never_enters_files_or_exports(
 
     from library_v2_support import simple_session
 
-    from cassini_talk.exporting import export_meeting
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.library_v2 import finalize
-    from cassini_talk.meeting_rename import rename_meeting
-    from cassini_talk.zip_export import export_meetings_zip
+    from zirmeto.exporting import export_meeting
+    from zirmeto.library import LibraryScanner
+    from zirmeto.library_v2 import finalize
+    from zirmeto.meeting_rename import rename_meeting
+    from zirmeto.zip_export import export_meetings_zip
 
     root = tmp_path / "Library"
     root.mkdir()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     sid, directory = simple_session(root, 0.1)
     scanner = LibraryScanner(root)
