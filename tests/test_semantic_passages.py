@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.library import LibrarySnapshot, LibrarySpeaker, Meeting
-from cassini_talk.passages import chunks, cosines, embed_key, quantize
-from cassini_talk.portable import Word
-from cassini_talk.search_index import SearchIndex
+from zirmeto.library import LibrarySnapshot, LibrarySpeaker, Meeting
+from zirmeto.passages import chunks, cosines, embed_key, quantize
+from zirmeto.portable import Word
+from zirmeto.search_index import SearchIndex
 
 DATA = json.loads((Path(__file__).parents[1] / "ux/semantic-search/cases.json").read_text())
 
@@ -173,7 +173,7 @@ def test_late_inference_cannot_repopulate_removed_recording(tmp_path, monkeypatc
 
     model = PausedModel()
     monkeypatch.setattr(index.passages, "detect_model", lambda: None)
-    monkeypatch.setattr("cassini_talk.inference_gate.suspended", lambda: False)
+    monkeypatch.setattr("zirmeto.inference_gate.suspended", lambda: False)
     index.passages.model = model
     m = Meeting(
         id="R",
@@ -198,7 +198,7 @@ def test_late_inference_cannot_repopulate_removed_recording(tmp_path, monkeypatc
 
 
 def test_speech_blocks_embedding_admission(tmp_path, monkeypatch):
-    from cassini_talk.inference_gate import embedding_slot, speech_priority, suspended
+    from zirmeto.inference_gate import embedding_slot, speech_priority, suspended
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     with speech_priority():
@@ -214,7 +214,7 @@ def test_page_bounds_dense_and_fused_passages(tmp_path, monkeypatch):
     index = SearchIndex(tmp_path / "lib", tmp_path / "cache")
     passages = index.passages
     monkeypatch.setattr(passages, "detect_model", lambda: None)
-    monkeypatch.setattr("cassini_talk.inference_gate.suspended", lambda: False)
+    monkeypatch.setattr("zirmeto.inference_gate.suspended", lambda: False)
     passages.model = Model()
     indexed = Event()
     passages.changed = indexed.set
@@ -250,7 +250,7 @@ def test_busy_backfill_returns_lexical_then_refreshes_dense(tmp_path, monkeypatc
 
     passages = index.passages
     monkeypatch.setattr(passages, "detect_model", lambda: None)
-    monkeypatch.setattr("cassini_talk.inference_gate.suspended", lambda: False)
+    monkeypatch.setattr("zirmeto.inference_gate.suspended", lambda: False)
     passages.model = PausedModel()
     meeting = Meeting(
         id="R",
@@ -284,7 +284,7 @@ def test_closing_index_kills_active_embedding_child(tmp_path, monkeypatch):
     from threading import Event
     from types import SimpleNamespace
 
-    from cassini_talk.embedding_model import EmbeddingModel
+    from zirmeto.embedding_model import EmbeddingModel
 
     index = SearchIndex(tmp_path / "lib", tmp_path / "cache")
     monkeypatch.setitem(sys.modules, "sentencepiece", SimpleNamespace(SentencePieceProcessor=lambda **kwargs: None))

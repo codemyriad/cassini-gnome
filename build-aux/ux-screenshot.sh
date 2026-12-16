@@ -3,13 +3,13 @@
 # Usage: ux-screenshot.sh INSTALLED_APP OUTPUT.png
 set -euo pipefail
 # E1: bound the run so a hang fails instead of living for days (exit 124/137).
-limit=${CASSINI_RUN_TIMEOUT:-300}
-[[ $limit =~ ^0*[1-9][0-9]{0,8}$ ]] || { echo "CASSINI_RUN_TIMEOUT must be whole seconds, from 1 to 999999999" >&2; exit 2; }
+limit=${ZIRMETO_RUN_TIMEOUT:-300}
+[[ $limit =~ ^0*[1-9][0-9]{0,8}$ ]] || { echo "ZIRMETO_RUN_TIMEOUT must be whole seconds, from 1 to 999999999" >&2; exit 2; }
 bounded=$(dirname "$(realpath "$0")")/bounded-run.sh
 [ "$#" -eq 2 ] || { echo "Usage: $0 installed-app output.png" >&2; exit 1; }
 app=$(realpath "$1")
 output=$(realpath -m "$2")
-runtime=$(mktemp -d /tmp/cassini-ux-shot-XXXXXXXX)
+runtime=$(mktemp -d /tmp/zirmeto-ux-shot-XXXXXXXX)
 cleanup() {
   local result=$?
   # Portals activated on the private bus can outlive the app briefly. Detach
@@ -31,10 +31,10 @@ export GSK_RENDERER=cairo GDK_BACKEND=x11 GSETTINGS_BACKEND=memory
 export ADW_DISABLE_PORTAL=1
 export GIO_USE_VFS=local GTK_USE_PORTAL=0
 export TZ=Europe/Rome LANG=en_GB.UTF-8 LC_ALL=en_GB.UTF-8
-export LANGUAGE="${CASSINI_SCREENSHOT_LANGUAGE:-en_GB}"
-export PULSE_SERVER="unix:$runtime/no-audio.sock" PIPEWIRE_REMOTE=cassini-ux-no-audio
-fonts=${CASSINI_SCREENSHOT_FONT_DIR:-/usr/share/fonts/opentype}
-[ -f "$fonts/cantarell/Cantarell-VF.otf" ] || { echo "Install pinned Cantarell or set CASSINI_SCREENSHOT_FONT_DIR" >&2; exit 1; }
+export LANGUAGE="${ZIRMETO_SCREENSHOT_LANGUAGE:-en_GB}"
+export PULSE_SERVER="unix:$runtime/no-audio.sock" PIPEWIRE_REMOTE=zirmeto-ux-no-audio
+fonts=${ZIRMETO_SCREENSHOT_FONT_DIR:-/usr/share/fonts/opentype}
+[ -f "$fonts/cantarell/Cantarell-VF.otf" ] || { echo "Install pinned Cantarell or set ZIRMETO_SCREENSHOT_FONT_DIR" >&2; exit 1; }
 python3 - "$runtime/fonts.conf" "$fonts" "$runtime/font-cache" <<'PYFONT'
 import html,sys
 from pathlib import Path
@@ -46,9 +46,9 @@ output.write_text('<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontcon
 PYFONT
 export FONTCONFIG_FILE="$runtime/fonts.conf"
 fc-match -f '%{family}: %{file}\n' Cantarell
-export CASSINI_SCREENSHOT_ISOLATED=1 CASSINI_SCREENSHOT_OUT="$output"
+export ZIRMETO_SCREENSHOT_ISOLATED=1 ZIRMETO_SCREENSHOT_OUT="$output"
 unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY DBUS_SESSION_BUS_ADDRESS ADW_DEBUG_ACCENT_COLOR
-scale=${CASSINI_SCREENSHOT_SCALE:-1}
+scale=${ZIRMETO_SCREENSHOT_SCALE:-1}
 case "$scale" in
   1) screen=1280x900x24 ;;
   2) screen=2560x1800x24 ;;
@@ -59,8 +59,8 @@ exec_args=("$app")
 # parallel-jobs.py gives each worker its own display range: -n after -a starts
 # there, and -a still moves on to the next display if that one is taken.
 xvfb_from=()
-if [ -n "${CASSINI_XVFB_SERVERNUM:-}" ]; then
-  [[ $CASSINI_XVFB_SERVERNUM =~ ^[1-9][0-9]{0,4}$ ]] || { echo "CASSINI_XVFB_SERVERNUM must be a display number" >&2; exit 2; }
-  xvfb_from=(-n "$CASSINI_XVFB_SERVERNUM")
+if [ -n "${ZIRMETO_XVFB_SERVERNUM:-}" ]; then
+  [[ $ZIRMETO_XVFB_SERVERNUM =~ ^[1-9][0-9]{0,4}$ ]] || { echo "ZIRMETO_XVFB_SERVERNUM must be a display number" >&2; exit 2; }
+  xvfb_from=(-n "$ZIRMETO_XVFB_SERVERNUM")
 fi
 "$bounded" "$limit" dbus-run-session -- xvfb-run -a "${xvfb_from[@]}" -s "-screen 0 $screen -nolisten tcp" "${exec_args[@]}"

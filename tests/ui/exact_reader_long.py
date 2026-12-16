@@ -16,8 +16,8 @@ from exact_budgets import (
 from gi.repository import GLib
 from transcript_long_turn import long_turn_words
 
-from cassini_talk.meeting_text import reader_turns
-from cassini_talk.portable import Word
+from zirmeto.meeting_text import reader_turns
+from zirmeto.portable import Word
 
 
 def check_search_supersession(window, file, paint, until):

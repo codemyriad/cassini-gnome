@@ -9,7 +9,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
-from cassini_talk import library_publication
+from zirmeto import library_publication
 
 ROOT = Path(__file__).parents[1]
 spec = importlib.util.spec_from_file_location("dispatch_wait", ROOT / "tests/ui/dispatch_wait.py")

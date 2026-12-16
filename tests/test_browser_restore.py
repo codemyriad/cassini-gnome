@@ -6,9 +6,9 @@ import json
 import pytest
 from browser_fixture import Tap
 
-from cassini_talk.browser_capture import BrowserCapture
-from cassini_talk.recording_session import ProtocolError
-from cassini_talk.session_events import source_state
+from zirmeto.browser_capture import BrowserCapture
+from zirmeto.recording_session import ProtocolError
+from zirmeto.session_events import source_state
 
 
 def recording(tmp_path, *, native_me=False):

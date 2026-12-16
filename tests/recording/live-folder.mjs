@@ -14,21 +14,21 @@ import path from 'node:path';
 import {createInterface} from 'node:readline';
 import {promisify} from 'node:util';
 import {chromium} from 'playwright';
-assert.equal(process.env.CASSINI_ISOLATED_AUDIO, '1', 'Use private recording harness');
+assert.equal(process.env.ZIRMETO_ISOLATED_AUDIO, '1', 'Use private recording harness');
 assert.ok(!process.env.WAYLAND_DISPLAY);
-assert.match(process.env.PULSE_SERVER || '', /^unix:\/tmp\/cassini-audio-/);
+assert.match(process.env.PULSE_SERVER || '', /^unix:\/tmp\/zirmeto-audio-/);
 const root = path.resolve(import.meta.dirname, '../..');
 const protocol = path.join(root, 'browser-protocol');
 const {runLiveFolder} = await import(path.join(protocol, 'scenarios/live-folder.mjs'));
 const {livePids, stopLaunchers, stopRelays, writeNativeHost} = await import(path.join(protocol, 'scenarios/native-launcher.mjs'));
 const {poll} = await import(path.join(protocol, 'scenarios/folder-clock.mjs'));
 const {exitWithin, quitApp} = await import('./app-exit.mjs');
-const artifacts = process.env.CASSINI_TEST_ARTIFACTS;
+const artifacts = process.env.ZIRMETO_TEST_ARTIFACTS;
 const library = path.join(artifacts, 'Library');
-process.env.CASSINI_LIBRARY_DIR = library;
-const extension = process.env.CASSINI_TEST_EXTENSION || path.join(root, 'browser-extension');
-const build = process.env.CASSINI_TEST_BUILD || path.join(root, '_build');
-const profile = await mkdtemp(path.join(os.tmpdir(), 'cassini-live-folder-'));
+process.env.ZIRMETO_LIBRARY_DIR = library;
+const extension = process.env.ZIRMETO_TEST_EXTENSION || path.join(root, 'browser-extension');
+const build = process.env.ZIRMETO_TEST_BUILD || path.join(root, '_build');
+const profile = await mkdtemp(path.join(os.tmpdir(), 'zirmeto-live-folder-'));
 const fixture = await readFile(path.join(root, 'tests/recording/fixture.html'));
 const server = createServer((_req, res) => {res.setHeader('Content-Type', 'text/html'); res.end(fixture);});
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -59,17 +59,17 @@ function watchPage(page, name) {
 // chunk's offsetMs against wall time, so a stalled or drifting capture clock is visible.
 function observeExtension() {
  const latest = new Map();
- const say = value => console.log('cassini-msg ' + JSON.stringify(value).slice(0, 3000));
+ const say = value => console.log('zirmeto-msg ' + JSON.stringify(value).slice(0, 3000));
  window.addEventListener('message', event => {
   const data = event.data;
-  if (event.source !== window || !data || !['cassini-page', 'cassini-control'].includes(data.channel)) return;
+  if (event.source !== window || !data || !['zirmeto-page', 'zirmeto-control'].includes(data.channel)) return;
   const now = Date.now();
   if (data.type === 'packet' && data.packet?.type === 'audio') {
    const {id, sequence, offsetMs} = data.packet, seen = latest.get(id);
    if (!seen || now - seen >= 2000) {latest.set(id, now); say({now, audio: id, sequence, offsetMs: Math.round(offsetMs * 10) / 10});}
    return;
   }
-  if (data.channel === 'cassini-control' && ((data.type === 'ack' && !data.error) || data.type === 'discover')) return;
+  if (data.channel === 'zirmeto-control' && ((data.type === 'ack' && !data.error) || data.type === 'discover')) return;
   const {moduleURL, workletURL, packet, ...rest} = data;
   say({now, ...rest, ...(packet ? {packet: {...packet, pcm: undefined}} : {})});
  });
@@ -180,8 +180,8 @@ try {
  const hosts = path.join(profile, 'hosts'), pids = path.join(profile, 'pids');
  await mkdir(hosts, {recursive: true});
  const shims = {
-  'io.codemyriad.cassini': `import sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'audio-host.log'))},'a',buffering=1)\nfrom cassini_talk.browser_host import main\nsys.exit(main())\n`,
-  'io.codemyriad.cassini.control': `import sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'control-host.log'))},'a',buffering=1)\nfrom cassini_talk.browser_control_host import main\nsys.exit(main())\n`,
+  'io.codemyriad.zirmeto': `import sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'audio-host.log'))},'a',buffering=1)\nfrom zirmeto.browser_host import main\nsys.exit(main())\n`,
+  'io.codemyriad.zirmeto.control': `import sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nsys.stderr=open(${JSON.stringify(path.join(artifacts, 'control-host.log'))},'a',buffering=1)\nfrom zirmeto.browser_control_host import main\nsys.exit(main())\n`,
  };
  for (const [name, script] of Object.entries(shims)) {
   const file = path.join(hosts, name + '.py');
@@ -190,13 +190,13 @@ try {
   // request off its stdout (browser-protocol scenario.json resumeObservation).
   registered[name] = await writeNativeHost({manifestDirectory: path.join(profile, 'NativeMessagingHosts'), launcherDirectory: hosts,
    pidDirectory: pids, name, command: ['/usr/bin/python3', file], allowedOrigins: [`chrome-extension://${id}/`], description: 'Isolated app test',
-   ...(name === 'io.codemyriad.cassini.control' ? {observe: path.join(profile, 'control-pipe')} : {})});
+   ...(name === 'io.codemyriad.zirmeto.control' ? {observe: path.join(profile, 'control-pipe')} : {})});
  }
- controlHost = registered['io.codemyriad.cassini.control'];
+ controlHost = registered['io.codemyriad.zirmeto.control'];
  // The production broker, started as ensure_service would (same module and socket), but
  // with its log kept: ensure_service discards its stderr. Hosts and app connect to it.
- const service = execFileSync('/usr/bin/python3', ['-I', '-c', `import sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nfrom cassini_talk.browser_wire import service_path\nprint(service_path())`], {encoding: 'utf8'}).trim();
- broker = spawn('/usr/bin/python3', ['-c', `import logging,sys\nlogging.basicConfig(level=logging.INFO,format='%(created).3f %(levelname)s %(name)s %(threadName)s: %(message)s')\nsys.argv=['browser_service','--serve',${JSON.stringify(service)}]\nlogging.getLogger('live-folder').info('broker starting on %s',sys.argv[2])\nfrom cassini_talk.browser_service import main\nmain()\nlogging.getLogger('live-folder').warning('broker main returned (lock held elsewhere, or closed)')\n`],
+ const service = execFileSync('/usr/bin/python3', ['-I', '-c', `import sys\nsys.path.insert(0,${JSON.stringify(root + '/src')})\nfrom zirmeto.browser_wire import service_path\nprint(service_path())`], {encoding: 'utf8'}).trim();
+ broker = spawn('/usr/bin/python3', ['-c', `import logging,sys\nlogging.basicConfig(level=logging.INFO,format='%(created).3f %(levelname)s %(name)s %(threadName)s: %(message)s')\nsys.argv=['browser_service','--serve',${JSON.stringify(service)}]\nlogging.getLogger('live-folder').info('broker starting on %s',sys.argv[2])\nfrom zirmeto.browser_service import main\nmain()\nlogging.getLogger('live-folder').warning('broker main returned (lock held elsewhere, or closed)')\n`],
   {env: {...process.env, PYTHONPATH: path.join(root, 'src')}, stdio: ['ignore', 'ignore', 'pipe'], detached: true});
  broker.stderr.pipe(createWriteStream(path.join(artifacts, 'broker.log')));
  await poll(() => new Promise(resolve => {
@@ -208,10 +208,10 @@ try {
  ui.on('exit', code => {evidence.uiExit = code;});
  await poll(async () => (await call()).status === 'Library', 'GNOME Library window', 30000);
  const virtualMic = path.join(root, 'tests/recording/virtual-microphone.py');
- microphone = spawn('/usr/bin/python3', [virtualMic, 'produce', '--sink', 'cassini_microphone', '--hz', String(UNUSED_OS_MIC_HZ), '--channels', '1'], {stdio: ['ignore', 'ignore', 'pipe']});
+ microphone = spawn('/usr/bin/python3', [virtualMic, 'produce', '--sink', 'zirmeto_microphone', '--hz', String(UNUSED_OS_MIC_HZ), '--channels', '1'], {stdio: ['ignore', 'ignore', 'pipe']});
  microphone.stderr.pipe(createWriteStream(path.join(artifacts, 'microphone-producer.log')));
  try {
-  const {stdout} = await promisify(execFile)('/usr/bin/python3', [virtualMic, 'probe', '--sink', 'cassini_microphone', '--hz', String(UNUSED_OS_MIC_HZ)], {timeout: 18000, killSignal: 'SIGKILL'});
+  const {stdout} = await promisify(execFile)('/usr/bin/python3', [virtualMic, 'probe', '--sink', 'zirmeto_microphone', '--hz', String(UNUSED_OS_MIC_HZ)], {timeout: 18000, killSignal: 'SIGKILL'});
   evidence.microphoneReady = JSON.parse(stdout);
  } catch (error) {
   throw new Error(`Virtual microphone fixture failed before browser capture: ${error.message}. See microphone-producer.log and pulse-server.log.`, {cause: error});
@@ -231,24 +231,24 @@ try {
  // The companion (calls-v2) hooks built-in meeting sites only: the meeting tab is the
  // local fixture served on a Jitsi URL; the far end stays an ordinary local page.
  await context.route('https://meet.jit.si/**', route => route.fulfill({status: 200, contentType: 'text/html', body: fixture}));
- await meeting.goto('https://meet.jit.si/cassini-live-folder');
+ await meeting.goto('https://meet.jit.si/zirmeto-live-folder');
  await remote.goto(`http://127.0.0.1:${server.address().port}/`);
  await meeting.evaluate(title => {document.title = title;}, TITLE);
  // Hook revision 4 (companion 0.2.43) records Me only from a source with microphone provenance,
  // but the hash-pinned scenarios/product-topologies.mjs sends a bare oscillator as localTone. Its
  // first MediaStreamDestination (the localTone) therefore also takes a zero-gain page microphone,
- // as a page that processes its microphone through WebAudio does. Same as cassini-mac (D-1388).
+ // as a page that processes its microphone through WebAudio does. Same as zirmeto-mac (D-1388).
  await meeting.evaluate(async () => {
   const microphone = await navigator.mediaDevices.getUserMedia({audio: true});
   const create = AudioContext.prototype.createMediaStreamDestination;
-  window.cassiniPageMicrophone = {microphone, nodes: []};
+  window.zirmetoPageMicrophone = {microphone, nodes: []};
   AudioContext.prototype.createMediaStreamDestination = function (...args) {
    AudioContext.prototype.createMediaStreamDestination = create;
    const destination = Reflect.apply(create, this, args);
    const input = this.createMediaStreamSource(microphone), silent = this.createGain();
    silent.gain.value = 0;
    input.connect(silent).connect(destination);
-   window.cassiniPageMicrophone.nodes.push(input, silent);
+   window.zirmetoPageMicrophone.nodes.push(input, silent);
    return destination;
   };
  });
@@ -287,7 +287,7 @@ try {
     catch (error) {if (['ENOENT'].includes(error.code) || error instanceof SyntaxError) return false; throw error;}
    }, 'Stop saves meeting.json recordingDetails.end', 30000);
   },
-  audioHostPids: () => livePids(registered['io.codemyriad.cassini']),
+  audioHostPids: () => livePids(registered['io.codemyriad.zirmeto']),
   folders: recordingFolders,
   controlHost, browserPid, cleanup,
  };

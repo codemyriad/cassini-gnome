@@ -35,20 +35,20 @@ container_run -e NAME_FILE="$name_file" -v "$PWD":/in:ro$Z -v "$PWD/dist":/out:r
     chown -R "$(stat -c %u:%g /logs)" /logs
   }
   trap "save_logs || true" EXIT
-  # The minimal image excludes non-English MO files. Preserve Cassini
+  # The minimal image excludes non-English MO files. Preserve Zirmeto
   # catalogs for the real installed-language smoke test.
-  printf "\nNoExtract = !usr/share/locale/*/LC_MESSAGES/cassini-talk.mo\n" >> /etc/pacman.conf
+  printf "\nNoExtract = !usr/share/locale/*/LC_MESSAGES/zirmeto.mo\n" >> /etc/pacman.conf
   retry pacman -Syu --noconfirm --needed base-devel
   useradd -m builder
   echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
 
   # Stage PKGBUILD plus a tarball of the source tree in a scratch dir.
-  name=cassini-talk-$1
+  name=zirmeto-$1
   mkdir -p /build/pkg "/build/$name"
   cp -a /in/. "/build/$name"
   cd "/build/$name"
   rm -rf .whistle-cache .sherpa-cache .git _build* _install _flatpak ./*.flatpak build builddir dist obj-* .flatpak-builder repo .venv \
-         .ruff_cache .pytest_cache debian/.debhelper debian/cassini-talk debian/tmp \
+         .ruff_cache .pytest_cache debian/.debhelper debian/zirmeto debian/tmp \
     tests/recording/node_modules tests/recording/artifacts
   find . -name __pycache__ -prune -exec rm -rf {} +
   cd /build
@@ -74,9 +74,9 @@ container_run -e NAME_FILE="$name_file" -v "$PWD":/in:ro$Z -v "$PWD/dist":/out:r
   fi
 
   # Install and smoke-test.
-  CASSINI_TEST_PACKAGE_MIGRATION=1 python3 -I /in/build-aux/ci/package_migration.py arch "$pkg"
-  test -x /usr/bin/cassini-talk
-  cassini-talk --help >/dev/null   # runs the installed launcher headless
+  ZIRMETO_TEST_PACKAGE_MIGRATION=1 python3 -I /in/build-aux/ci/package_migration.py arch "$pkg"
+  test -x /usr/bin/zirmeto
+  zirmeto --help >/dev/null   # runs the installed launcher headless
   python3 -I /in/build-aux/smoke-installed.py
   python3 -I /in/build-aux/ci/validate_installed.py "$2"
 
@@ -92,7 +92,7 @@ pkg_name=$(cat "dist/$name_file") && rm -f "dist/$name_file"
 # check it there with no network, writing the D11 goldens down offline.
 container_offline_smoke "$BASE" '
   . /ci/retry.sh
-  printf "\nNoExtract = !usr/share/locale/*/LC_MESSAGES/cassini-talk.mo\n" >> /etc/pacman.conf
+  printf "\nNoExtract = !usr/share/locale/*/LC_MESSAGES/zirmeto.mo\n" >> /etc/pacman.conf
   retry pacman -Syu --noconfirm --noprogressbar -q >/dev/null
   retry pacman -U --noconfirm --noprogressbar "/d/$PKG" >/dev/null
   pacman -Scc --noconfirm >/dev/null

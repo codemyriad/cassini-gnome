@@ -75,7 +75,7 @@ def test_readiness_does_not_swallow_source_errors():
 
 
 def test_capture_files_waits_for_an_inflight_checkpoint_to_commit(tmp_path, monkeypatch):
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.recording_session import RecordingSession
 
     session = RecordingSession(tmp_path)
     lock = threading.RLock()

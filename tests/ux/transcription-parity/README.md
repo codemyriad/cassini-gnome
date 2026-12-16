@@ -1,6 +1,6 @@
 # Cross-app transcription parity vectors (`D-1353`)
 
-Shared offline policy vectors for [`contract/TRANSCRIPTION-PARITY.md`](../../contract/TRANSCRIPTION-PARITY.md). Every Cassini app (**GNOME**, **macOS**, **iOS**, **Android**, and **Nextcloud / `gocassini`**) vendors this directory at a pinned commit of `codemyriad/cassini-ux` and verifies both `SHA256SUMS` and every case in CI.
+Shared offline policy vectors for [`contract/TRANSCRIPTION-PARITY.md`](../../contract/TRANSCRIPTION-PARITY.md). Every Zirmeto app (**GNOME**, **macOS**, **iOS**, **Android**, and **Nextcloud / `gocassini`**) vendors this directory at a pinned commit of `codemyriad/cassini-ux` and verifies both `SHA256SUMS` and every case in CI.
 
 ## Contents
 

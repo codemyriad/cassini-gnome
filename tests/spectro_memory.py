@@ -17,7 +17,7 @@ def render_state_bytes(widgets):
             result += sum(size(key) + size(item) for key, item in value.items())
         elif isinstance(value, (list, tuple)):
             result += sum(map(size, value))
-        elif type(value).__module__ in ("cassini_talk.spectrogram_strip", "cassini_talk.spectro_view_model"):
+        elif type(value).__module__ in ("zirmeto.spectrogram_strip", "zirmeto.spectro_view_model"):
             result += size(vars(value))
         elif type(value).__module__ == "gi.repository.GLib" and type(value).__name__ == "Bytes":
             # GdkMemoryTexture retains this backing; it does not own a second
@@ -36,12 +36,12 @@ def source_digest():
 
     root = Path(__file__).resolve().parents[1]
     digest = hashlib.sha256()
-    paths = sorted((root / "src/cassini_talk").glob("*.py")) + [root / "src/style.css"]
+    paths = sorted((root / "src/zirmeto").glob("*.py")) + [root / "src/style.css"]
     for path in paths:
         digest.update(path.relative_to(root).as_posix().encode())
         digest.update(path.read_bytes())
-    resource = Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource"
+    resource = Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource"
     digest.update(resource.read_bytes())
     digest.update((root / "src/native/spectro.c").read_bytes())
-    digest.update((Path(os.environ["CASSINI_TEST_BUILD"]) / "src/libcassini-spectro.so").read_bytes())
+    digest.update((Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/libzirmeto-spectro.so").read_bytes())
     return digest.hexdigest()

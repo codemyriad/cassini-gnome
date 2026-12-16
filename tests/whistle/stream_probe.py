@@ -16,9 +16,9 @@ import numpy as np
 gi.require_version("Gst", "1.0")
 from gi.repository import Gst  # noqa: E402
 
-from cassini_talk.speech_pipeline import audio_chunks, audio_segments  # noqa: E402
+from zirmeto.speech_pipeline import audio_chunks, audio_segments  # noqa: E402
 
-assert os.environ.get("CASSINI_WHISTLE_NETWORK_NONE") == "1"
+assert os.environ.get("ZIRMETO_WHISTLE_NETWORK_NONE") == "1"
 Gst.init(None)
 output = Path(sys.argv[1])
 received = output / "two-hour.opus"
@@ -49,14 +49,14 @@ for chunk in audio_chunks(track):
 assert count == 7200 * 16000, count
 assert maximum <= 16000
 peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-if os.environ.get("CASSINI_PERF_GATE") == "1":
+if os.environ.get("ZIRMETO_PERF_GATE") == "1":
     assert peak - before < 96 * 1024, (before, peak)
 # Sequential recognition can skip a large gap and keeps only bounded segments.
 # The second pass must produce identical samples at the same positions.
 proof = list(audio_segments(track, segments))
 assert [len(v) for v in proof] == [160000, 160000]
 assert all(np.array_equal(actual, np.concatenate(expected)) for actual, expected in zip(proof, references, strict=True))
-assert not list(Path("/tmp").glob("cassini-transcribe-*"))
+assert not list(Path("/tmp").glob("zirmeto-transcribe-*"))
 report = dict(
     durationSeconds=7200,
     decodedSamples=count,
@@ -72,9 +72,9 @@ report = dict(
 (output / "stream-linux.json").write_text(json.dumps(report, indent=2) + "\n")
 # Re-exporting a long received recording must preserve its compressed packets,
 # stereo shape and bounded memory, without another decoder or a /tmp WAV.
-from cassini_talk import portable  # noqa: E402
-from cassini_talk.exporting import export_meeting  # noqa: E402
-from cassini_talk.open_meeting import load_open_meeting  # noqa: E402
+from zirmeto import portable  # noqa: E402
+from zirmeto.exporting import export_meeting  # noqa: E402
+from zirmeto.open_meeting import load_open_meeting  # noqa: E402
 
 export_before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 export_start = time.monotonic()
@@ -88,7 +88,7 @@ assert parsed.channels == 2 and parsed.manifest["integrity"]["opusAudioSha256"] 
 assert parsed.manifest["audio"]["sampleCount"] == 7200 * 48000
 assert not list(Path("/tmp").rglob("*.wav"))
 export_peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-if os.environ.get("CASSINI_PERF_GATE") == "1":
+if os.environ.get("ZIRMETO_PERF_GATE") == "1":
     assert export_peak - export_before < 96 * 1024
 export_report = dict(
     durationSeconds=7200,

@@ -8,8 +8,8 @@ const {spawn}=require('node:child_process');
 const {once}=require('node:events');
 const {setup,event}=require('./support/app-control-harness.cjs');
 test('seventy sources cross the production relay and worker into a framed native writer',async()=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'cassini-source-ledger-'));
- const child=spawn('python3',[process.env.CASSINI_TEST_NATIVE_HOST_FIXTURE || path.resolve(__dirname,'../../tests/browser_host_fixture.py'),root],{stdio:['pipe','pipe','pipe']});
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'zirmeto-source-ledger-'));
+ const child=spawn('python3',[process.env.ZIRMETO_TEST_NATIVE_HOST_FIXTURE || path.resolve(__dirname,'../../tests/browser_host_fixture.py'),root],{stdio:['pipe','pipe','pipe']});
  const exited=once(child,'exit');let inputError=null;let stderr='';child.stderr.on('data',b=>stderr+=b);let buffered=Buffer.alloc(0);
  const native={sent:[],closed:false,onMessage:event(),onDisconnect:event(),postMessage(p){if(this.closed)throw Error('Native fixture port is disconnected');this.sent.push(p);const b=Buffer.from(JSON.stringify(p)),header=Buffer.alloc(4);header.writeUInt32LE(b.length);child.stdin.write(Buffer.concat([header,b]))},disconnect(){if(!this.closed){this.closed=true;child.stdin.end();this.onDisconnect.emit()}}};
  // The production NativeHost already bounds each response by a failure-only

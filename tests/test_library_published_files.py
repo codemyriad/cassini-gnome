@@ -4,8 +4,8 @@
 import shutil
 from pathlib import Path
 
-from cassini_talk import portable
-from cassini_talk.library import LibraryScanner
+from zirmeto import portable
+from zirmeto.library import LibraryScanner
 
 ASSETS = Path(__file__).parent / "conformance/opus"
 

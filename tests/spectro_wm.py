@@ -12,9 +12,9 @@ from readiness import wait_until
 
 class WindowManager:
     def __init__(self):
-        assert os.environ.get("CASSINI_SCREENSHOT_ISOLATED") == "1" and not os.environ.get("WAYLAND_DISPLAY")
+        assert os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") == "1" and not os.environ.get("WAYLAND_DISPLAY")
         environment = dict(os.environ)
-        root = os.environ.get("CASSINI_SPECTRO_WM_ROOT")
+        root = os.environ.get("ZIRMETO_SPECTRO_WM_ROOT")
         if root:
             root = Path(root)
             binary = str(root / "usr/bin/openbox")
@@ -28,7 +28,7 @@ class WindowManager:
             binary = shutil.which("openbox")
             xprop = shutil.which("xprop")
         assert binary and xprop, "Install openbox and x11-utils for the private minimize/restore gate"
-        self.log = Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_suffix(".wm.log").open("w")
+        self.log = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_suffix(".wm.log").open("w")
         self.process = subprocess.Popen([binary, "--sm-disable"], env=environment, stdout=self.log, stderr=self.log)
         atexit.register(self.close)
 

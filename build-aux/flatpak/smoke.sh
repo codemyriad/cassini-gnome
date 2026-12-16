@@ -32,11 +32,11 @@ python3 tests/flatpak/trash.py "$APP_ID" --output "$PWD/flatpak-trash.json" --po
 goldens=no
 if [ "$(uname -m)" = x86_64 ]; then goldens=$GOLDENS; fi
 if [ "$goldens" = yes ]; then
-  model_cache=${CASSINI_PARAKEET_TEST_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/cassini/package-test-models}
+  model_cache=${ZIRMETO_PARAKEET_TEST_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/zirmeto/package-test-models}
   python3 tests/parakeet/prepare_model.py --cache "$model_cache"
   model=$(realpath "$model_cache/parakeet-ultra-0.6b-int8-v2/50c15b94ea9cb1c2f8dbcdcbc0f15b450169154deeb206923cb5388f60892366")
 fi
-set -- -I "$PWD/build-aux/smoke-installed.py" /app/share/cassini-talk
+set -- -I "$PWD/build-aux/smoke-installed.py" /app/share/zirmeto
 if [ "$goldens" = yes ]; then
   set -- "$@" --whistle "$PWD/tests/whistle" --parakeet "$model" --parakeet-tests "$PWD/tests/parakeet"
 elif [ "$(uname -m)" = x86_64 ]; then

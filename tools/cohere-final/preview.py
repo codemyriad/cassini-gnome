@@ -6,10 +6,10 @@ import argparse
 import tempfile
 from pathlib import Path
 
-from cassini_talk.cohere import CohereTranscribe
-from cassini_talk.cohere_model import model_path
-from cassini_talk.speech_pipeline import process_tracks
-from cassini_talk.transcript_publish import TranscriptPublisher
+from zirmeto.cohere import CohereTranscribe
+from zirmeto.cohere_model import model_path
+from zirmeto.speech_pipeline import process_tracks
+from zirmeto.transcript_publish import TranscriptPublisher
 
 
 def main():

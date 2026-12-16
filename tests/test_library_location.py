@@ -8,18 +8,18 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from durable import DURABLE_BOUND, durable
 
-from cassini_talk import library_location as location
-from cassini_talk.library import LibraryCollectionScanner, library_root
-from cassini_talk.meeting_store import update_metadata
-from cassini_talk.recording_details import edit_recording
-from cassini_talk.recording_session import BrowserHost, RecordingSession
+from zirmeto import library_location as location
+from zirmeto.library import LibraryCollectionScanner, library_root
+from zirmeto.meeting_store import update_metadata
+from zirmeto.recording_details import edit_recording
+from zirmeto.recording_session import BrowserHost, RecordingSession
 
 
 @pytest.fixture
 def roots(tmp_path, monkeypatch):
     old, new = tmp_path / "old", tmp_path / "new"
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(old))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(old))
     return old, new
 
 
@@ -127,7 +127,7 @@ def test_publication_before_journal_checkpoint_recovers_on_restart(roots):
 
 
 def test_new_recording_does_not_wait_for_old_meeting_copy(roots, monkeypatch):
-    from cassini_talk import library_move
+    from zirmeto import library_move
 
     old, new = roots
     recording = session(old)
@@ -190,7 +190,7 @@ def test_two_capture_leases_are_independent_and_stop_moves_only_the_idle_one(roo
 def test_import_in_progress_publishes_into_new_primary_without_blocking_routing(roots, monkeypatch):
     from pathlib import Path
 
-    from cassini_talk import received
+    from zirmeto import received
 
     old, new = roots
     original = Path(__file__).parents[1] / "ux/library-vectors/assets/plain-title.opus"
@@ -268,7 +268,7 @@ def test_move_checkpoints_write_linear_metadata_instead_of_rewriting_every_plan(
 
 
 def test_actual_transcription_queue_keeps_old_paths_and_accepts_new_root_after_move(roots, tmp_path):
-    from cassini_talk.transcription import TranscriptionQueue
+    from zirmeto.transcription import TranscriptionQueue
 
     old, new = roots
     recording = session(old)
@@ -321,7 +321,7 @@ def test_collection_preserves_disconnected_symlink_as_offline_not_empty(roots, t
     recording.finish()
     link = tmp_path / "Library-link"
     link.symlink_to(old, target_is_directory=True)
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(link))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(link))
     scanner = LibraryCollectionScanner()
     assert len(scanner.scan().meetings) == 1
     old.rename(tmp_path / "disconnected")
@@ -333,7 +333,7 @@ def test_default_capture_and_late_edits_follow_canonical_move_from_a_symlink(roo
     old.mkdir()
     link = tmp_path / "Library-link"
     link.symlink_to(old, target_is_directory=True)
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(link))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(link))
     browser = BrowserHost()
     browser.handle(dict(type="start"))
     directory = browser.session.directory
@@ -378,14 +378,14 @@ def test_missing_removed_folder_is_not_a_failed_library_move(roots):
 @pytest.mark.parametrize("mounted_music", [False, True])
 def test_flatpak_default_uses_only_host_backed_storage(tmp_path, monkeypatch, mounted_music):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.delenv("CASSINI_LIBRARY_DIR", raising=False)
-    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.CassiniTalk.Devel")
+    monkeypatch.delenv("ZIRMETO_LIBRARY_DIR", raising=False)
+    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.Zirmeto.Devel")
     data = tmp_path / "private-app-data"
     monkeypatch.setenv("XDG_DATA_HOME", str(data))
-    music = tmp_path / "Musica" / "Cassini"
+    music = tmp_path / "Musica" / "Zirmeto"
     monkeypatch.setattr(location, "music_directory", lambda: music.parent)
     monkeypatch.setattr(location, "_sandbox_mounts", lambda: (data, music) if mounted_music else (data,))
-    expected = music if mounted_music else data / "cassini/Library"
+    expected = music if mounted_music else data / "zirmeto/Library"
     assert location.initial_root() == expected
     recording = RecordingSession(None, source="gnome", title="Persistent")
     try:
@@ -395,8 +395,8 @@ def test_flatpak_default_uses_only_host_backed_storage(tmp_path, monkeypatch, mo
 
 
 def test_flatpak_rejects_unmounted_private_data_instead_of_using_tmpfs(tmp_path, monkeypatch):
-    monkeypatch.delenv("CASSINI_LIBRARY_DIR", raising=False)
-    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.CassiniTalk.Devel")
+    monkeypatch.delenv("ZIRMETO_LIBRARY_DIR", raising=False)
+    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.Zirmeto.Devel")
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "unmounted-data"))
     monkeypatch.setattr(location, "_sandbox_mounts", lambda: ())
     with pytest.raises(OSError, match="persistent storage"):
@@ -414,15 +414,15 @@ def test_flatpak_mount_checks_follow_symlinks_and_exact_path_boundaries(tmp_path
 
 
 def test_flatpak_fallback_selection_survives_music_becoming_available(tmp_path, monkeypatch):
-    monkeypatch.delenv("CASSINI_LIBRARY_DIR", raising=False)
-    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.CassiniTalk.Devel")
+    monkeypatch.delenv("ZIRMETO_LIBRARY_DIR", raising=False)
+    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.Zirmeto.Devel")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     data = tmp_path / "app-data"
     monkeypatch.setenv("XDG_DATA_HOME", str(data))
-    music = tmp_path / "Music/Cassini"
+    music = tmp_path / "Music/Zirmeto"
     monkeypatch.setattr(location, "music_directory", lambda: music.parent)
     monkeypatch.setattr(location, "_sandbox_mounts", lambda: (data,))
-    fallback = data / "cassini/Library"
+    fallback = data / "zirmeto/Library"
     assert location.primary() == fallback
     monkeypatch.setattr(location, "_sandbox_mounts", lambda: (data, music))
     assert location.initial_root() == music

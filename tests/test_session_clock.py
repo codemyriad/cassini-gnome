@@ -17,7 +17,7 @@ import types
 
 import pytest
 
-from cassini_talk.browser_capture import BrowserCapture
+from zirmeto.browser_capture import BrowserCapture
 
 # A plausible Unix time for monotonic 0, so the fake wall reads like a real one.
 BASE_NS = 1_790_000_000 * 1_000_000_000
@@ -45,7 +45,7 @@ class Wall:
     def _read(self, caller):
         if self.going:
             # Counted for the app's own reads (a log record's time is not a stamp).
-            self.reads += caller.f_globals.get("__name__", "").startswith("cassini_talk")
+            self.reads += caller.f_globals.get("__name__", "").startswith("zirmeto")
             self.step_ns += self.drift_ns
         return time.monotonic_ns() + BASE_NS + self.step_ns
 
@@ -61,7 +61,7 @@ class Wall:
 @pytest.fixture
 def wall(monkeypatch):
     """Fake every wall reading the app could take: time.time/time_ns, a CLOCK_REALTIME
-    clock_gettime, datetime.now/utcnow/today and date.today in the loaded cassini_talk
+    clock_gettime, datetime.now/utcnow/today and date.today in the loaded zirmeto
     modules, and GLib.get_real_time. Each one steps, drifts and is counted."""
     fake = Wall()
     monkeypatch.setattr(time, "time_ns", fake.time_ns)
@@ -108,7 +108,7 @@ def wall(monkeypatch):
     stand_ins = {datetime.datetime: Datetime, datetime.date: Date}
     as_module = types.SimpleNamespace(**{**vars(datetime), "datetime": Datetime, "date": Date})
     for name, module in list(sys.modules.items()):
-        if name == "cassini_talk" or name.startswith("cassini_talk."):
+        if name == "zirmeto" or name.startswith("zirmeto."):
             for attribute, value in list(vars(module).items()):
                 if value is datetime:
                     monkeypatch.setattr(module, attribute, as_module)
@@ -167,9 +167,9 @@ def last(session, **match):
 def test_the_fake_wall_steps_and_counts_every_wall_reading_of_the_app(wall):
     """The guard behind `wall.reads == 0`: a wall reading the app takes by any of these
     routes is stepped with the fake and counted, so a reintroduced one fails the tests."""
-    from cassini_talk import browser_capture, recording_session
+    from zirmeto import browser_capture, recording_session
 
-    # Each reading is evaluated in a cassini_talk module's namespace, as the app's own is.
+    # Each reading is evaluated in a zirmeto module's namespace, as the app's own is.
     sources = {
         "time.time": "time.time() * 1e9",
         "time.time_ns": "time.time_ns()",
@@ -179,7 +179,7 @@ def test_the_fake_wall_steps_and_counts_every_wall_reading_of_the_app(wall):
         "datetime.utcnow": "browser_capture.datetime.utcnow().replace(tzinfo=UTC).timestamp() * 1e9",
     }
     app = dict(
-        __name__="cassini_talk.probe",
+        __name__="zirmeto.probe",
         time=time,
         UTC=datetime.UTC,
         browser_capture=browser_capture,
@@ -203,7 +203,7 @@ def test_the_fake_wall_steps_and_counts_every_wall_reading_of_the_app(wall):
 
 
 def mapping_inputs(monkeypatch, monotonic_ms, wall_ns):
-    from cassini_talk import session_clock
+    from zirmeto import session_clock
 
     stamps = iter(tick * 1_000_000 for tick in monotonic_ms)
     wall_reads = []
@@ -241,7 +241,7 @@ def test_an_origin_gnome_picks_is_mapped_from_the_same_wall_reading(monkeypatch)
 def test_a_stand_in_origin_gnome_picks_is_mapped_from_its_own_reading(tmp_path, wall):
     from browser_fixture import Tap
 
-    from cassini_talk.browser_captures import CaptureRegistry
+    from zirmeto.browser_captures import CaptureRegistry
 
     registry = CaptureRegistry(lambda *_: None, parent=tmp_path, tap_factory=Tap)
     wall.go(0, 250)  # Every wall reading runs 250 ms fast.
@@ -328,7 +328,7 @@ def test_a_native_tap_opened_after_a_wall_step_stamps_pcm_on_the_monotonic_mappi
         gi.require_version("Gst", "1.0")
     except ValueError:
         pytest.skip("GStreamer typelib is unavailable")
-    from cassini_talk.native_tap import NativeTap
+    from zirmeto.native_tap import NativeTap
 
     taps, heard = [], []
 

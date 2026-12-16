@@ -8,12 +8,12 @@
 build-aux/check-distros.sh runs this after `meson setup`: a test whose tool
 is missing is silently left out of the build, and the run would then pass
 without it. Reads the introspection JSON, not `meson test --list`, whose text
-changes between Meson releases ("cassini-talk:pytest / pytest-1" in 1.7,
-"pytest - cassini-talk:pytest-1" in 1.10). Each entry has a "name" and a
+changes between Meson releases ("zirmeto:pytest / pytest-1" in 1.7,
+"pytest - zirmeto:pytest-1" in 1.10). Each entry has a "name" and a
 "suite" list of "project:suite" strings (just "project" for a test in no suite),
 the same from the oldest Meson meson.build allows. The pytest suite must hold
 exactly pytest-1 .. pytest-N, N being pytest_shards in src/meson.build, and
-pytest-i must run shard i/N (its "env" CASSINI_TEST_SHARD): a name alone does
+pytest-i must run shard i/N (its "env" ZIRMETO_TEST_SHARD): a name alone does
 not say which shard a test runs, and a duplicated index leaves another unrun.
 """
 
@@ -38,7 +38,7 @@ def shard_count(meson_build=ROOT / "src/meson.build"):
 
 
 def suites(test):
-    """{"suite": ["cassini-talk:pytest"]} -> {"pytest"}; no suite -> set()."""
+    """{"suite": ["zirmeto:pytest"]} -> {"pytest"}; no suite -> set()."""
     return {entry.partition(":")[2] for entry in test["suite"] if ":" in entry}
 
 
@@ -51,9 +51,9 @@ def problems(tests, shards):
         found.append(f"suite pytest has {pytest}, not {expected} (pytest_shards in src/meson.build)")
     for test in tests:
         if "pytest" in suites(test) and (match := re.fullmatch(r"pytest-(\d+)", test["name"])):
-            shard, want = (test.get("env") or {}).get("CASSINI_TEST_SHARD"), f"{int(match[1])}/{shards}"
+            shard, want = (test.get("env") or {}).get("ZIRMETO_TEST_SHARD"), f"{int(match[1])}/{shards}"
             if shard != want:
-                found.append(f"{test['name']} runs CASSINI_TEST_SHARD={shard}, not {want}")
+                found.append(f"{test['name']} runs ZIRMETO_TEST_SHARD={shard}, not {want}")
     found += [f"missing test (tool not installed?): {name}" for name in REQUIRED if name not in names]
     return found
 

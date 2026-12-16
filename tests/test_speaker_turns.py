@@ -5,9 +5,9 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from cassini_talk.meeting_text import reading_turns, speaker_turns
-from cassini_talk.portable import Word
-from cassini_talk.speaker_merges import apply_merges
+from zirmeto.meeting_text import reading_turns, speaker_turns
+from zirmeto.portable import Word
+from zirmeto.speaker_merges import apply_merges
 
 
 def test_shared_english_synthetic_vector():

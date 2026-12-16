@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Capture synthetic interjections with this checkout or an unmodified baseline.
 
-Run in a private display like the other UI scripts. CASSINI_SCREENSHOT_SOURCE
+Run in a private display like the other UI scripts. ZIRMETO_SCREENSHOT_SOURCE
 may point to a baseline worktree; both captures use these exact timed words.
 The underlying fixture audio is a tone/silence, not a speech recording.
 """
@@ -18,9 +18,9 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use a private Xvfb display (build-aux/ux-screenshot.sh)")
-ROOT = Path(os.environ.get("CASSINI_SCREENSHOT_SOURCE", Path(__file__).resolve().parents[2]))
+ROOT = Path(os.environ.get("ZIRMETO_SCREENSHOT_SOURCE", Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests/ui"))
 sys.path.insert(0, str(ROOT / "tests"))
@@ -33,11 +33,11 @@ from desktop_services import DesktopServices  # noqa: E402
 from gi.repository import Gio, GLib, Gtk  # noqa: E402
 from painted import apply_screenshot_scheme, painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.library import LibrarySpeaker  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_text import reading_turns, speaker_turns  # noqa: E402
-from cassini_talk.portable import Word  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.library import LibrarySpeaker  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_text import reading_turns, speaker_turns  # noqa: E402
+from zirmeto.portable import Word  # noqa: E402
 
 
 def until(check):
@@ -59,7 +59,7 @@ for name in ("acknowledgment", "competing"):
     body = json.loads((examples / f"{name}.words.json").read_text())
     items = [Word(w["speaker"], w["startMs"], w["endMs"], w["text"]) for w in body["items"]]
     scenarios.append((name, items))
-output = Path(os.environ["CASSINI_SCREENSHOT_OUT"])
+output = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"])
 output.parent.mkdir(parents=True, exist_ok=True)
 services = DesktopServices()
 with tempfile.TemporaryDirectory() as temporary:
@@ -75,17 +75,17 @@ with tempfile.TemporaryDirectory() as temporary:
     shutil.move(str(source), library / source.name)
     schemas = root / "schemas"
     schemas.mkdir()
-    shutil.copy(ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas)
+    shutil.copy(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas)
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(library),
-        CASSINI_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(library),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     Gtk.Settings.get_default().set_property("gtk-enable-animations", False)
     apply_screenshot_scheme()
-    app = CassiniApplication("io.codemyriad.CassiniInterjectionsTest", "test", "development")
+    app = ZirmetoApplication("io.codemyriad.ZirmetoInterjectionsTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()

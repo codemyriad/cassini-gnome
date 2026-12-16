@@ -20,7 +20,7 @@ from gi.repository import Atspi, Gio, GLib  # noqa: E402
 sys.path.insert(0, str(Path(__file__).parent))
 from fixture import package, patch_tree  # noqa: E402
 
-assert os.environ.get("CASSINI_QA_UPGRADE") == "1" and not os.environ.get("WAYLAND_DISPLAY")
+assert os.environ.get("ZIRMETO_QA_UPGRADE") == "1" and not os.environ.get("WAYLAND_DISPLAY")
 APP, DATA = map(Path, sys.argv[1:3])
 OUT = Path("/out")
 initial = json.loads((DATA / "build-info.json").read_text())
@@ -243,11 +243,11 @@ try:
             b"".join(struct.pack("<h", round(6000 * math.sin(2 * math.pi * 440 * i / 48000))) for i in range(48000))
         )
     subprocess.Popen(
-        ["sh", "-c", 'while true; do paplay --device=voice "$1"; done', "cassini-private-tone", str(tone)],
+        ["sh", "-c", 'while true; do paplay --device=voice "$1"; done', "zirmeto-private-tone", str(tone)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    settings = Gio.Settings.new("io.codemyriad.CassiniTalk")
+    settings = Gio.Settings.new("io.codemyriad.Zirmeto")
     assert settings.set_boolean("skip-record-first", True)
     # D107 §1: Preferences greys "Record every browser meeting automatically" until the browser
     # companion has been set up, so this profile has connected it before.
@@ -290,23 +290,23 @@ try:
         lambda: image(first["buildId"]) and window_ids() and image(first["buildId"]), "new code after idle activation"
     )
     assert next_image[1] != image(initial["buildId"])[1]
-    assert "CASSINI_TEST_IMAGE=N1" in log_path.read_text()
+    assert "ZIRMETO_TEST_IMAGE=N1" in log_path.read_text()
     report["idle"] = dict(build=first["buildId"], freshPython=True, windowReopened=True, automaticWasArmed=True)
 
     action("record")
-    root = Path.home() / "Music/Cassini"
+    root = Path.home() / "Music/Zirmeto"
     manifest = until(lambda: microphone_ready(root), "actual microphone frames")
     second = install("N2", 2)
     activate()
-    until(lambda: nodes("Cassini was updated. Restart it to use the new version."), "restart banner during capture")
+    until(lambda: nodes("Zirmeto was updated. Restart it to use the new version."), "restart banner during capture")
     restart = until(lambda: next(iter(nodes("Restart", "button")), None), "Restart action")
     assert not restart.get_state_set().contains(Atspi.StateType.SENSITIVE)
-    assert not image(second["buildId"]) and "CASSINI_TEST_IMAGE=N2" not in log_path.read_text()
+    assert not image(second["buildId"]) and "ZIRMETO_TEST_IMAGE=N2" not in log_path.read_text()
     assert json.loads(manifest.read_text())["state"] == "recording"
     snapshot("restart-recording.png")
     action("stop-recording")
     until(lambda: image(second["buildId"]) and window_ids(), "restart after finalized Stop")
-    assert "CASSINI_TEST_IMAGE=N2" in log_path.read_text()
+    assert "ZIRMETO_TEST_IMAGE=N2" in log_path.read_text()
     saved = json.loads(manifest.read_text())
     assert saved["state"] == "completed"
     report["savedTracks"] = []
@@ -321,15 +321,13 @@ try:
 
     # Leave an executable relay behind but no installed Flatpak deployment.
     native = Path(os.environ["XDG_CONFIG_HOME"]) / "google-chrome/NativeMessagingHosts"
-    paths = [native / (name + ".json") for name in ("io.codemyriad.cassini", "io.codemyriad.cassini.control")]
+    paths = [native / (name + ".json") for name in ("io.codemyriad.zirmeto", "io.codemyriad.zirmeto.control")]
     until(lambda: all(p.exists() for p in paths), "real background registration")
     old = json.loads(paths[1].read_text())
-    relay = (
-        Path.home() / ".local/share/cassini/native-hosts/io.codemyriad.CassiniTalk.Devel/cassini-browser-control-host"
-    )
+    relay = Path.home() / ".local/share/zirmeto/native-hosts/io.codemyriad.Zirmeto.Devel/zirmeto-browser-control-host"
     relay.parent.mkdir(parents=True)
     relay.write_text(
-        "#!/bin/sh\nexec /usr/bin/flatpak run --arch=x86_64 --branch=master --command=cassini-browser-control-host io.codemyriad.CassiniTalk.Devel\n"
+        "#!/bin/sh\nexec /usr/bin/flatpak run --arch=x86_64 --branch=master --command=zirmeto-browser-control-host io.codemyriad.Zirmeto.Devel\n"
     )
     relay.chmod(0o700)
     paths[1].write_text(json.dumps(dict(old, path=str(relay))))
@@ -355,9 +353,9 @@ try:
         timeout=30,
     )
     before = {p: p.read_bytes() for p in paths}
-    program = "import sys;sys.path.insert(0,sys.argv[1]);from cassini_talk.companion import register;register()"
+    program = "import sys;sys.path.insert(0,sys.argv[1]);from zirmeto.companion import register;register()"
     subprocess.run(
-        ["python3", "-I", "-c", program, str(devel / "share/cassini-talk")],
+        ["python3", "-I", "-c", program, str(devel / "share/zirmeto")],
         check=True,
         stdout=activation_log,
         stderr=activation_log,
@@ -370,7 +368,7 @@ try:
             "-I",
             "-c",
             program.replace("register()", "register(force=True)"),
-            str(devel / "share/cassini-talk"),
+            str(devel / "share/zirmeto"),
         ],
         check=True,
         stdout=activation_log,

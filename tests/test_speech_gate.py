@@ -4,7 +4,7 @@
 import math
 import struct
 
-from cassini_talk.speech_gate import SpeechGate
+from zirmeto.speech_gate import SpeechGate
 
 
 def tone(ms, dbfs, rate=48000, channels=1):

@@ -15,14 +15,14 @@ set -eu
 
 . "$(dirname "$0")/retry.sh"
 
-INSTALL_DEPS=${CASSINI_INSTALL_DEPS:-build-aux/install-deps.sh}
+INSTALL_DEPS=${ZIRMETO_INSTALL_DEPS:-build-aux/install-deps.sh}
 REPOS_FILE=${ALPINE_REPOS_FILE:-/etc/apk/repositories}
 APK_CACHE=${ALPINE_APK_CACHE:-/var/cache/apk}
 OUTCOME_DIR=${ALPINE_INSTALL_OUTCOME_DIR:-}
 OS_RELEASE_FILE=${ALPINE_OS_RELEASE:-/etc/os-release}
-FALLBACK_MIRROR=${CASSINI_ALPINE_FALLBACK_MIRROR:-https://mirrors.edge.kernel.org/alpine}
+FALLBACK_MIRROR=${ZIRMETO_ALPINE_FALLBACK_MIRROR:-https://mirrors.edge.kernel.org/alpine}
 
-TMP_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/cassini-alpine-apk.XXXXXX")
+TMP_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/zirmeto-alpine-apk.XXXXXX")
 trap 'rm -rf "$TMP_LOG_DIR"' EXIT
 
 apk_install_attempt() {

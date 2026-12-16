@@ -6,7 +6,7 @@ packaging/runtime edits in the development checkout.
 Environment: Linux, Python 3.14.4, GTK 4.22.4, libadwaita 1.9.1,
 GStreamer 1.28.2, Playwright 1.61.1, Chromium 149.0.7827.55.
 Real meeting integration: Nextcloud 35.0.0 with Talk 25.0.6, using the adjacent
-Go Cassini harness's core services in a dedicated Compose project.
+Go Zirmeto harness's core services in a dedicated Compose project.
 
 Passed:
 

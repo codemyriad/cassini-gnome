@@ -3,7 +3,7 @@
 
 import pytest
 
-from cassini_talk import tokens
+from zirmeto import tokens
 
 gi = pytest.importorskip("gi")
 try:
@@ -14,7 +14,7 @@ except ValueError:
     pytest.skip("GTK introspection is unavailable", allow_module_level=True)
 from gi.repository import Gdk, Graphene, Gsk, Gtk  # noqa: E402
 
-from cassini_talk import status_badge  # noqa: E402
+from zirmeto import status_badge  # noqa: E402
 
 
 @pytest.fixture

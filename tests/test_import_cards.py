@@ -14,7 +14,7 @@ except ValueError:
     pytest.skip("GTK/Adwaita window integration runs in distro jobs", allow_module_level=True)
 from gi.repository import Gio  # noqa: E402
 
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
 
 
 class FakeRows:
@@ -147,8 +147,8 @@ def test_drop_classification_follows_the_shared_types_list(tmp_path, name, verdi
 
 
 def test_invalid_flac_import_lands_as_a_needs_attention_card_like_invalid_ogg(tmp_path):
-    from cassini_talk import batch_import
-    from cassini_talk.meeting_state import import_entry_badge
+    from zirmeto import batch_import
+    from zirmeto.meeting_state import import_entry_badge
 
     ogg_flac = tmp_path / "Renamed.flac"
     ogg_flac.write_bytes(b"OggS\x00\x02" + bytes(20) + b"\x01\x2d\x7fFLAC" + bytes(64))
@@ -169,7 +169,7 @@ def test_invalid_flac_import_lands_as_a_needs_attention_card_like_invalid_ogg(tm
 
 
 def test_gio_content_types_for_flac_follow_the_contract():
-    from cassini_talk import import_types
+    from zirmeto import import_types
 
     # What GIO reports for a .flac by name (shared-mime-info: audio/flac, alias audio/x-flac).
     by_name, _uncertain = Gio.content_type_guess("song.flac", None)
@@ -200,7 +200,7 @@ def damaged_mp3(tmp_path, name="Corrupt G.mp3"):
 def opened_future(path, root):
     from concurrent.futures import Future
 
-    from cassini_talk.received import import_one
+    from zirmeto.received import import_one
 
     future = Future()
     try:
@@ -225,8 +225,8 @@ def window_for_open(tmp_path):
 @pytest.mark.parametrize("lang", ["en", "it", "fr", "es", "pt-BR", "pt-PT"])
 @pytest.mark.parametrize("name", ["notes.txt", "clip.oga", "..opus", "README"])
 def test_unsupported_open_says_ignored_in_catalog_copy_and_keeps_no_retry_card(tmp_path, lang, name):
-    from cassini_talk.i18n import using_language
-    from cassini_talk.strings import plural
+    from zirmeto.i18n import using_language
+    from zirmeto.strings import plural
 
     source = tmp_path / name
     source.write_text("hello\n")
@@ -245,8 +245,8 @@ def test_unsupported_open_says_ignored_in_catalog_copy_and_keeps_no_retry_card(t
 
 @pytest.mark.parametrize("lang", ["en", "it", "fr", "es", "pt-BR", "pt-PT"])
 def test_damaged_audio_open_and_try_again_show_catalog_failure_never_the_raw_decoder_error(tmp_path, lang, caplog):
-    from cassini_talk.i18n import using_language
-    from cassini_talk.strings import plural
+    from zirmeto.i18n import using_language
+    from zirmeto.strings import plural
 
     source = damaged_mp3(tmp_path)
     window = window_for_open(tmp_path)
@@ -258,7 +258,7 @@ def test_damaged_audio_open_and_try_again_show_catalog_failure_never_the_raw_dec
             window._begin_import_entries(token, (str(source),))
             future = opened_future(source, tmp_path / "Library")
             raw.append(str(future.exception()))
-            with caplog.at_level("WARNING", logger="cassini_talk.library_window"):
+            with caplog.at_level("WARNING", logger="zirmeto.library_window"):
                 window._opened_file(future, Gio.File.new_for_path(str(source)), token)
             window._opening_files = 1
             # The damaged supported file stays retryable (W4.6, as for a truncated FLAC).
@@ -273,8 +273,8 @@ def test_damaged_audio_open_and_try_again_show_catalog_failure_never_the_raw_dec
 def test_failed_folder_open_shows_catalog_copy_not_the_reader_error(tmp_path, lang):
     from concurrent.futures import Future
 
-    from cassini_talk.i18n import using_language
-    from cassini_talk.strings import text
+    from zirmeto.i18n import using_language
+    from zirmeto.strings import text
 
     window = window_for_open(tmp_path)
     future = Future()
@@ -293,8 +293,8 @@ def test_storage_full_open_says_free_space_and_try_again_works_after(tmp_path, l
     import errno
     from concurrent.futures import Future
 
-    from cassini_talk.i18n import using_language
-    from cassini_talk.strings import plural, text
+    from zirmeto.i18n import using_language
+    from zirmeto.strings import plural, text
 
     source = tmp_path / "Weekly sync.mp3"
     source.write_bytes(b"ID3" + bytes(64))
@@ -304,7 +304,7 @@ def test_storage_full_open_says_free_space_and_try_again_works_after(tmp_path, l
     future = Future()
     future.set_exception(OSError(errno.ENOSPC, "No space left on device"))
     with using_language(lang):
-        with caplog.at_level("WARNING", logger="cassini_talk.library_window"):
+        with caplog.at_level("WARNING", logger="zirmeto.library_window"):
             window._opened_file(future, Gio.File.new_for_path(str(source)), token)
         assert window.toasts == [text("import.failed.diskFull")]
         assert window.toasts != [plural("import.summary.failed", 1)]
@@ -321,7 +321,7 @@ def test_storage_full_in_a_folder_open_says_free_space(tmp_path):
     import errno
     from concurrent.futures import Future
 
-    from cassini_talk.strings import text
+    from zirmeto.strings import text
 
     window = window_for_open(tmp_path)
     future = Future()
@@ -338,8 +338,8 @@ def test_audio_conversion_filling_the_disk_says_free_space_and_keeps_try_again(t
 
     from test_import_types import needs_encoder, write_wav
 
-    from cassini_talk import audio_import, received
-    from cassini_talk.strings import text
+    from zirmeto import audio_import, received
+    from zirmeto.strings import text
 
     if needs_encoder.args[0] or not os.path.exists("/dev/full"):
         pytest.skip("GStreamer Opus encode path or /dev/full unavailable")

@@ -26,8 +26,8 @@ from gi.repository import Gst  # noqa: E402
 from test_native_sides import FRAME, Sides  # noqa: E402
 from test_recorder import spin_until  # noqa: E402
 
-from cassini_talk import refusals  # noqa: E402
-from cassini_talk.native_recorder import NativeRecorder  # noqa: E402
+from zirmeto import refusals  # noqa: E402
+from zirmeto.native_recorder import NativeRecorder  # noqa: E402
 
 Gst.init(None)
 VECTORS = Path(__file__).resolve().parents[1] / "browser-protocol/conformance/refusals"
@@ -95,8 +95,8 @@ def check(case, actual, directory=None):
     if directory is not None:
         # Rule 7 (each app): captureRecord.refusals copies the session list, also
         # without captureOutcome (with sources: []).
-        from cassini_talk.capture_report import record_capture
-        from cassini_talk.meeting_store import read_metadata
+        from zirmeto.capture_report import record_capture
+        from zirmeto.meeting_store import read_metadata
 
         saved = json.loads((directory / "session.json").read_text())
         record_capture(directory, saved)
@@ -156,7 +156,7 @@ def test_native_writer_cases(tmp_path, case):
 
 
 def replay_native(case, recorder, sides, now, injected):
-    from cassini_talk.session_events import source_state
+    from zirmeto.session_events import source_state
 
     steps = case["steps"]
     for index, step in enumerate(steps):
@@ -218,9 +218,9 @@ class Taps:
 
 @pytest.fixture
 def broker(tmp_path, monkeypatch):
-    from cassini_talk.browser_capture import BrowserCapture
-    from cassini_talk.browser_service import BrowserService
-    from cassini_talk.call_history import CallHistory
+    from zirmeto.browser_capture import BrowserCapture
+    from zirmeto.browser_service import BrowserService
+    from zirmeto.call_history import CallHistory
 
     classify = BrowserCapture._classify
 
@@ -254,7 +254,7 @@ def broker(tmp_path, monkeypatch):
 def test_browser_writer_cases(broker, case):
     from browser_fixture import Companion, wait_for
 
-    from cassini_talk.browser_service import request
+    from zirmeto.browser_service import request
 
     service, path, library = broker
     browser = next(s for s in start_refusals(case) if s["side"] == "browser")
@@ -312,7 +312,7 @@ def _unanswered():
 
 @pytest.mark.parametrize("case", WRITER["wire"], ids=lambda c: c["name"])
 def test_wire_cases(case):
-    from cassini_talk.browser_service import StartRejected
+    from zirmeto.browser_service import StartRejected
 
     result = case["result"]
     refusal = StartRejected(str(result.get("error", ""))[:500], result).refusal
@@ -327,7 +327,7 @@ def test_wire_cases(case):
 def meeting(tmp_path):
     from details_fixture import build_library
 
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     paths = build_library(tmp_path)
     scanned = {m.directory: m for m in LibraryScanner(tmp_path).scan().meetings}
@@ -352,7 +352,7 @@ def not_selected_row(side):
 def test_reader_cases(meeting, case, where):
     from dataclasses import replace
 
-    from cassini_talk.capture_details import read_details
+    from zirmeto.capture_details import read_details
 
     session_path = meeting.directory / "session.json"
     session = json.loads(session_path.read_text())

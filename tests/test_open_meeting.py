@@ -2,14 +2,14 @@
 from durable import Finished
 from test_library import ROOT, capture, fingerprint
 
-from cassini_talk.open_meeting import load_open_meeting
-from cassini_talk.transcription import TranscriptionQueue
+from zirmeto.open_meeting import load_open_meeting
+from zirmeto.transcription import TranscriptionQueue
 
 
 def test_external_folder_is_read_only_and_queue_enforces_library_boundary(tmp_path, monkeypatch):
     root = tmp_path / "Library"
     root.mkdir()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     session = capture(tmp_path)
     before = fingerprint(session.directory)
     meeting = load_open_meeting(
@@ -30,7 +30,7 @@ def test_external_folder_is_read_only_and_queue_enforces_library_boundary(tmp_pa
 
 
 def test_library_session_open_is_editable_and_does_not_scan_siblings(tmp_path, monkeypatch):
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     session, neighbor = capture(tmp_path), capture(tmp_path)
     seen = []

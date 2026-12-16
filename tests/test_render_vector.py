@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.meeting_text import reading_turns
-from cassini_talk.portable import Word
+from zirmeto.meeting_text import reading_turns
+from zirmeto.portable import Word
 
 VECTORS = Path(__file__).parent / "ux" / "interjections"
 
@@ -91,7 +91,7 @@ def test_viewer_rows(path):
 def test_inflated_end_repair_uses_reference_words_and_provenance():
     from dataclasses import replace
 
-    from cassini_talk.readable import repair_word_ends
+    from zirmeto.readable import repair_word_ends
 
     words = [Word("a", i * 500, i * 500 + 400, "word") for i in range(8)]
     words += [Word("a", 4000, 9000, "Yes"), Word("a", 9000, 9000, '."')]
@@ -126,9 +126,9 @@ def test_overlap_order_excludes_chips_and_names_largest_stretch_first():
 
 @pytest.mark.parametrize("path", sorted(VECTORS.glob("*.expected.json")), ids=lambda path: path.stem)
 def test_vector_prose_in_previews_search_and_markdown(path, tmp_path):
-    from cassini_talk.export_model import markdown
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.search_index import search_turns
+    from zirmeto.export_model import markdown
+    from zirmeto.library import LibraryScanner
+    from zirmeto.search_index import search_turns
 
     expected = json.loads(path.read_text())
     body = json.loads(path.with_name(expected["fixture"]).read_text())
@@ -152,7 +152,7 @@ def test_vector_prose_in_previews_search_and_markdown(path, tmp_path):
 def test_decoder_preserves_audio_bound_provenance(tmp_path, bounded, body_flag):
     from dataclasses import replace
 
-    from cassini_talk import portable, portable_writer
+    from zirmeto import portable, portable_writer
 
     original = Path(__file__).parent / "conformance" / "opus" / "001-minimal-v1.opus"
     source = portable.read_meeting(str(original))
@@ -188,7 +188,7 @@ def test_decoder_preserves_audio_bound_provenance(tmp_path, bounded, body_flag):
 
 
 def test_stored_whitespace_and_quotes_are_not_rewritten():
-    from cassini_talk.transcript import row_text
+    from zirmeto.transcript import row_text
 
     word = Word("a", 0, 400, '  "word"\t', text_is_stored=True)
     (row,) = reading_turns([word])
@@ -199,8 +199,8 @@ def test_stored_whitespace_and_quotes_are_not_rewritten():
 def test_folded_search_hit_seeks_the_reply_not_the_host(tmp_path):
     from dataclasses import replace
 
-    from cassini_talk.library import LibraryScanner, LibrarySnapshot
-    from cassini_talk.search_index import SearchIndex
+    from zirmeto.library import LibraryScanner, LibrarySnapshot
+    from zirmeto.search_index import SearchIndex
 
     path = VECTORS / "acknowledgment.words.json"
     items = json.loads(path.read_text())["items"]
@@ -228,8 +228,8 @@ def test_folded_reply_speaker_filter_keeps_context_and_seek(tmp_path):
 
     from test_library import capture, write_metadata
 
-    from cassini_talk.library import LibraryScanner, LibrarySnapshot, LibrarySpeaker
-    from cassini_talk.search_index import SearchIndex
+    from zirmeto.library import LibraryScanner, LibrarySnapshot, LibrarySpeaker
+    from zirmeto.search_index import SearchIndex
 
     session = capture(tmp_path / "Library")
     write_metadata(session.directory)
@@ -253,7 +253,7 @@ def test_folded_reply_speaker_filter_keeps_context_and_seek(tmp_path):
 
 
 def test_native_highlight_uses_repaired_end_instead_of_the_inflated_tail():
-    from cassini_talk.meeting_text import reading_markup, reading_word
+    from zirmeto.meeting_text import reading_markup, reading_word
 
     word = Word("guest", 188000, 199000, "September?", text_is_stored=True)
     (row,) = reading_turns([word])
@@ -377,8 +377,8 @@ def test_seeded_zero_duration_and_punctuation_comparison_with_viewer(case):
 
 
 def test_follow_scroll_uses_sounding_blocks_in_reading_order():
-    from cassini_talk.meeting_text import FollowRows
-    from cassini_talk.transcript import Turn
+    from zirmeto.meeting_text import FollowRows
+    from zirmeto.transcript import Turn
 
     ada = Turn(0, "a", [Word("a", 0, 60000, "holding")], 0, 0, 60000)
     ben = Turn(1, "b", [Word("b", 10000, 14000, "competing")], 1, 10000, 14000)
@@ -400,8 +400,8 @@ def test_follow_scroll_uses_sounding_blocks_in_reading_order():
 
 
 def test_folded_chip_follow_and_preview_rename_reuse_the_model(tmp_path):
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.meeting_text import FollowRows
+    from zirmeto.library import LibraryScanner
+    from zirmeto.meeting_text import FollowRows
 
     words = (Word("a", 0, 1000, "Before"), Word("b", 900, 1100, "Reply"), Word("a", 1000, 2000, "after"))
     scanner = LibraryScanner(tmp_path)
@@ -415,7 +415,7 @@ def test_folded_chip_follow_and_preview_rename_reuse_the_model(tmp_path):
 
 
 def test_interrupted_long_turn_visits_timing_pools_linearly(monkeypatch):
-    from cassini_talk import transcript
+    from zirmeto import transcript
 
     visits = [0]
     original = transcript._spans
@@ -443,9 +443,9 @@ def test_interrupted_long_turn_visits_timing_pools_linearly(monkeypatch):
 def test_standalone_reader_uses_the_same_rows_with_unique_seek_owners(path, monkeypatch):
     from types import SimpleNamespace
 
-    from cassini_talk import portable
-    from cassini_talk.meeting_text import load_reader_turns
-    from cassini_talk.transcript import find_matches, visible_turns
+    from zirmeto import portable
+    from zirmeto.meeting_text import load_reader_turns
+    from zirmeto.transcript import find_matches, visible_turns
 
     vector = json.loads(path.read_text())
     body = json.loads(path.with_name(vector["fixture"]).read_text())
@@ -477,8 +477,8 @@ def test_standalone_reader_uses_the_same_rows_with_unique_seek_owners(path, monk
 
 
 def test_native_captions_format_overlap_labels_once_and_deduplicate_names():
-    from cassini_talk.meeting_text import row_caption
-    from cassini_talk.transcript import Turn
+    from zirmeto.meeting_text import row_caption
+    from zirmeto.transcript import Turn
 
     row = Turn(0, "a", [Word("a", 0, 400, "word")], 0, 0, 400, over=["b", "c", "d"])
     assert row_caption(row, str.upper) == "(over B, C and D)"
@@ -490,7 +490,7 @@ def test_native_captions_format_overlap_labels_once_and_deduplicate_names():
 
 
 def test_uncertain_chip_keeps_its_own_crosstalk_and_stored_text():
-    from cassini_talk.meeting_text import reading_markup, reading_word
+    from zirmeto.meeting_text import reading_markup, reading_word
 
     words = [
         Word("a", 0, 1000, "Before"),

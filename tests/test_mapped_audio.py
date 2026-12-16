@@ -17,10 +17,10 @@ except ValueError:
 
 from library_v2_support import write_wav
 
-from cassini_talk.diarization import group_tracks
-from cassini_talk.diarization_audio import rejoin
-from cassini_talk.mapped_audio import end_ms, required
-from cassini_talk.speech_pipeline import audio_chunks, audio_segments, resampled_chunks, resampled_stream
+from zirmeto.diarization import group_tracks
+from zirmeto.diarization_audio import rejoin
+from zirmeto.mapped_audio import end_ms, required
+from zirmeto.speech_pipeline import audio_chunks, audio_segments, resampled_chunks, resampled_stream
 
 
 def pcm(path):
@@ -142,8 +142,8 @@ def test_other_legal_capture_rates_use_the_shared_48k_path_before_fir(tmp_path, 
 
 
 def test_raw_playback_and_export_use_the_same_drift_map_as_publication(tmp_path):
-    from cassini_talk.export_audio import track_pcm
-    from cassini_talk.library import CaptureTrack
+    from zirmeto.export_audio import track_pcm
+    from zirmeto.library import CaptureTrack
 
     path = audio(tmp_path)
     source = CaptureTrack(path, 8 * 48000, 48000, 7250, True, clock_anchors=((0, 0), (8 * 48000, 8_040_000_000)))
@@ -162,8 +162,8 @@ def test_ten_hour_clocked_source_seeks_directly_with_bounded_reads(tmp_path, mon
 
     from library_v2_support import wav_header
 
-    from cassini_talk.folder_player import PCMSource
-    from cassini_talk.library import CaptureTrack
+    from zirmeto.folder_player import PCMSource
+    from zirmeto.library import CaptureTrack
 
     path = tmp_path / "track-ten-hours.wav"
     frames = 10 * 3600 * 48000
@@ -204,8 +204,8 @@ def test_ten_hour_clocked_source_seeks_directly_with_bounded_reads(tmp_path, mon
 def test_scalar_duration_is_the_core_mapping_endpoint_without_numpy_on_gtk(rate, offset):
     from types import SimpleNamespace
 
-    from cassini_talk.capture_clock import mapped_end_sample
-    from cassini_talk.library_v2.mixdown import Mapping
+    from zirmeto.capture_clock import mapped_end_sample
+    from zirmeto.library_v2.mixdown import Mapping
 
     frames = 10 * 3600 * rate
     anchors = ((0, 19_123_456_000), (frames // 3, 12_020_323_456_000), (frames, 36_025_523_456_000))
@@ -246,8 +246,8 @@ def rotated(root, rate, anchors, tail=0):
     "rate,anchors", [(48000, False), (16000, False), (48000, True)], ids=["48k", "16k", "48k-clock-anchored"]
 )
 def test_rotated_spans_start_at_their_own_d55_placement_in_the_rejoin_and_word_times(tmp_path, rate, anchors):
-    from cassini_talk.placement import frame
-    from cassini_talk.speech_pipeline import placed_offset, recognise_segment
+    from zirmeto.placement import frame
+    from zirmeto.speech_pipeline import placed_offset, recognise_segment
 
     source = rotated(tmp_path, rate, anchors)
     assert required(source)
@@ -274,8 +274,8 @@ def test_rotated_spans_start_at_their_own_d55_placement_in_the_rejoin_and_word_t
 
 @pytest.mark.parametrize("anchors", [False, True], ids=["48k", "48k-clock-anchored"])
 def test_rotated_source_end_is_the_recognizer_inputs_end_in_word_time(tmp_path, anchors):
-    from cassini_talk.placement import word_ms
-    from cassini_talk.speech_pipeline import _source_end
+    from zirmeto.placement import word_ms
+    from zirmeto.speech_pipeline import _source_end
 
     # The second file has 12001 frames: its 16 kHz samples end at session sample
     # 31999 + 4001 = 36000, 2250 ms, as an unrotated track's end is counted. The

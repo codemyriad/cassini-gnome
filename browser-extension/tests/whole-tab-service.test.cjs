@@ -73,7 +73,7 @@ test('a call change while a whole-tab start awaits the native host does not refu
     let changed = false;
     app.chrome.runtime.connectNative = name => {
       const port = connect(name);
-      if (name === 'io.codemyriad.cassini') { callChanged(app); changed = true; } // Mid-start, before the native reply.
+      if (name === 'io.codemyriad.zirmeto') { callChanged(app); changed = true; } // Mid-start, before the native reply.
       return port;
     };
     const { port } = await wholeTab(app);
@@ -264,7 +264,7 @@ test('without the app opt-in, a popup whole-tab Start stays the direct native ca
   } finally { app.close(); }
 });
 
-test('with Cassini closed, a popup whole-tab Start stays the direct native capture even after an earlier opt-in', async () => {
+test('with Zirmeto closed, a popup whole-tab Start stays the direct native capture even after an earlier opt-in', async () => {
   const app = await setup(0, {}, ['source-outcomes-v1']);
   try {
     assert.deepEqual(await configure(app), ['whole-tab-service-v1']);

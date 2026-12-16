@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# Smoke-test an installed Cassini talk, for the package build scripts:
+# Smoke-test an installed Zirmeto, for the package build scripts:
 #   python3 -I build-aux/smoke-installed.py [datadir] [--whistle GOLDENS]
-# datadir defaults to /usr/share/cassini-talk. Runs the launcher's startup
+# datadir defaults to /usr/share/zirmeto. Runs the launcher's startup
 # check, then fails unless every playback and recording GStreamer element is
 # present: the app only warns about those, but a package must pull them in.
 #
@@ -95,7 +95,7 @@ def verify_numpy():
 
 
 parser = argparse.ArgumentParser()
-parser.add_argument("datadir", nargs="?", default="/usr/share/cassini-talk", type=Path)
+parser.add_argument("datadir", nargs="?", default="/usr/share/zirmeto", type=Path)
 parser.add_argument("--whistle", type=Path, metavar="GOLDENS", help="also run the offline D11 goldens")
 parser.add_argument("--parakeet", type=Path, metavar="MODEL", help="also run D16 using cached fixture weights")
 parser.add_argument("--parakeet-tests", type=Path, metavar="TESTS", help="path to tests/parakeet")
@@ -109,47 +109,47 @@ if args.parakeet and not args.parakeet_tests:
 # D45.2/D51: every package must be a fresh current-name installation, not a
 # compatibility layout. This check also runs inside the installed Flatpak.
 prefix = args.datadir.parents[1]
-required = [prefix / "bin/cassini-talk", args.datadir / "cassini_talk/__init__.py",
-            args.datadir / "cassini-talk.gresource",
-            prefix / "share/glib-2.0/schemas/io.codemyriad.CassiniTalk.gschema.xml"]
-obsolete = [prefix / "bin/cassini-viewer", prefix / "share/cassini-viewer",
+required = [prefix / "bin/zirmeto", args.datadir / "zirmeto/__init__.py",
+            args.datadir / "zirmeto.gresource",
+            prefix / "share/glib-2.0/schemas/io.codemyriad.Zirmeto.gschema.xml"]
+obsolete = [prefix / "bin/cassini-talk", prefix / "share/applications/io.codemyriad.CassiniTalk.desktop", prefix / "bin/cassini-viewer", prefix / "share/cassini-viewer",
             args.datadir / "cassini_viewer",
             prefix / "share/glib-2.0/schemas/com.gocassini.Viewer.gschema.xml"]
 if any(not path.is_file() for path in required) or any(path.exists() or path.is_symlink() for path in obsolete):
-    sys.exit("clean Cassini talk installation layout does not match the package")
-print("clean Cassini talk command, Python package, resource and schema verified")
+    sys.exit("clean Zirmeto installation layout does not match the package")
+print("clean Zirmeto command, Python package, resource and schema verified")
 
 sys.path.insert(0, str(args.datadir))
-from cassini_talk.spectro_native import helper
+from zirmeto.spectro_native import helper
 assert helper() is not None, "Recording indicator native helper missing"
 print("recording indicator C helper ABI verified")
 
-from cassini_talk import runtime  # noqa: E402
+from zirmeto import runtime  # noqa: E402
 
 runtime.check()  # exits with a readable message if a library is missing or too old
-from cassini_talk.installed_build import read, verified  # noqa: E402
+from zirmeto.installed_build import read, verified  # noqa: E402
 
 identity = read(args.datadir / "build-info.json")
-if not verified(identity, args.datadir, args.datadir.parents[1] / "bin/cassini-talk"):
+if not verified(identity, args.datadir, args.datadir.parents[1] / "bin/zirmeto"):
     sys.exit("installed build identity does not match the package payload")
 print("installed build identity verified: " + identity["buildId"])
 
 # Single-file Flatpak bundles must carry these too: a separate .Locale ref
 # is not part of the bundle. Exercise real installed MO lookup in every
 # package, including a worker that never ran the GUI launcher's setup.
-from cassini_talk.i18n import gettext as ui_text, using_language  # noqa: E402
-from cassini_talk.strings import text as catalog_text  # noqa: E402
+from zirmeto.i18n import gettext as ui_text, using_language  # noqa: E402
+from zirmeto.strings import text as catalog_text  # noqa: E402
 
 for tag, ui_language, expected in [
     ("en", "en", "Open…"), ("it", "it", "Apri…"), ("fr", "fr", "Ouvrir…"),
     ("es", "es", "Abrir…"), ("pt_BR", "pt-BR", "Abrir…"), ("pt_PT", "pt-PT", "Abrir…"),
 ]:
-    if not (args.datadir.parent / "locale" / tag / "LC_MESSAGES/cassini-talk.mo").is_file():
+    if not (args.datadir.parent / "locale" / tag / "LC_MESSAGES/zirmeto.mo").is_file():
         sys.exit("installed UI catalog is missing: " + tag)
     with using_language(ui_language):
         if ui_text("Open…") != expected or not catalog_text("common.record"):
             sys.exit("installed UI catalog lookup failed: " + tag)
-if not (args.datadir / "cassini_talk/CLDR-LICENSE.txt").is_file():
+if not (args.datadir / "zirmeto/CLDR-LICENSE.txt").is_file():
     sys.exit("installed CLDR license is missing")
 print("all six installed UI languages and CLDR notice verified")
 from gi.repository import Adw, Gst, Gtk  # noqa: E402
@@ -174,7 +174,7 @@ print("muted-output observation query tool available")
 # ModelStore uses ctypes, so ELF dependency scanners cannot discover libzstd.
 # Exercise the installed app's loader in the same fresh/offline package smoke
 # used for both recognition engines, including the Flatpak runtime.
-from cassini_talk.zstd_stream import library as zstd_library  # noqa: E402
+from zirmeto.zstd_stream import library as zstd_library  # noqa: E402
 
 zstd = zstd_library()
 stream = zstd.ZSTD_createDStream()
@@ -190,8 +190,8 @@ print("model unpack runtime smoke test passed: libzstd")
 if args.whistle or args.engines:
     import importlib.util  # noqa: E402
 
-    from cassini_talk.transcription import unavailable_reason  # noqa: E402
-    from cassini_talk.whistle_worker import onnxruntime_dir, verify_bundle, verify_onnxruntime  # noqa: E402
+    from zirmeto.transcription import unavailable_reason  # noqa: E402
+    from zirmeto.whistle_worker import onnxruntime_dir, verify_bundle, verify_onnxruntime  # noqa: E402
 
     bundle = args.datadir / "whistle"
     verify_bundle(bundle)  # every hash in manifest.json: nothing stripped or moved
@@ -208,7 +208,7 @@ if args.whistle or args.engines:
     if interfaces != {"lo"}:
         sys.exit(f"writing-down smoke test must run without a network, but this has {sorted(interfaces)}")
     if args.whistle:
-        env = dict(os.environ, CASSINI_WHISTLE_NETWORK_NONE="1", PYTHONDONTWRITEBYTECODE="1")
+        env = dict(os.environ, ZIRMETO_WHISTLE_NETWORK_NONE="1", PYTHONDONTWRITEBYTECODE="1")
         with tempfile.TemporaryDirectory() as temporary:
             report = Path(temporary) / "golden.json"
             probe = subprocess.run(
@@ -238,7 +238,7 @@ if args.whistle or args.engines:
         print("writing-down smoke test passed offline (D11.3)")
 
 if args.parakeet or args.engines:
-    from cassini_talk.sherpa_runtime import runtime_path, verify_runtime
+    from zirmeto.sherpa_runtime import runtime_path, verify_runtime
 
     verify_runtime(runtime_path())
 if args.parakeet:

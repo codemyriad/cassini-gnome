@@ -16,9 +16,9 @@ import zipfile
 import pytest
 from test_import_types import needs_encoder, write_wav
 
-from cassini_talk import audio_import, batch_import, import_feedback, received
-from cassini_talk.i18n import LANGUAGES, using_language
-from cassini_talk.strings import text
+from zirmeto import audio_import, batch_import, import_feedback, received
+from zirmeto.i18n import LANGUAGES, using_language
+from zirmeto.strings import text
 
 gi = pytest.importorskip("gi")
 gi.require_version("Gst", "1.0")

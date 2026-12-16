@@ -14,9 +14,9 @@ except ValueError:
     pytest.skip("Recording observations run in the GTK-enabled Recording and distro jobs", allow_module_level=True)
 from gi.repository import GLib  # noqa: E402
 
-from cassini_talk.recording_comfort import RecordingComfort  # noqa: E402
-from cassini_talk.recording_details import live_meeting  # noqa: E402
-from cassini_talk.recording_session import RecordingSession  # noqa: E402
+from zirmeto.recording_comfort import RecordingComfort  # noqa: E402
+from zirmeto.recording_details import live_meeting  # noqa: E402
+from zirmeto.recording_session import RecordingSession  # noqa: E402
 
 
 def session(root, title, source):
@@ -53,7 +53,7 @@ def close(comfort):
 
 
 def test_each_native_session_keeps_its_levels_and_clock_when_another_stops(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setattr(GLib, "get_monotonic_time", lambda: 200_000_000)
     captures = [session(tmp_path, title, "gnome") for title in ("Earlier", "Later")]
     natives = [
@@ -85,7 +85,7 @@ def test_each_native_session_keeps_its_levels_and_clock_when_another_stops(tmp_p
         assert comfort.status(meetings[1])["levels"] == [0.6, 0.8]
         assert comfort.elapsed(meetings[0]) == 125500
         assert comfort.elapsed(meetings[1]) == 65500
-        assert comfort.last_payload["title"] == "Cassini is recording"
+        assert comfort.last_payload["title"] == "Zirmeto is recording"
         assert "Earlier" in comfort.last_payload["body"]
         natives[0].pipeline = None
         captures[0].finish()
@@ -101,7 +101,7 @@ def test_each_native_session_keeps_its_levels_and_clock_when_another_stops(tmp_p
 
 
 def test_application_browser_inventory_drives_hidden_notifications_without_windows(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     capture = session(tmp_path, "Hidden browser call", "chromium")
     browser = dict(statuses=[dict(recording=True, path=str(capture.directory))])
     app = application({}, browser=browser)
@@ -131,7 +131,7 @@ def test_application_browser_inventory_drives_hidden_notifications_without_windo
 
 @pytest.mark.parametrize("state", ["saved", "recording", "missing"])
 def test_saved_notification_waits_for_readable_finished_audio_and_releases_its_hold(tmp_path, monkeypatch, state):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     capture = session(tmp_path, "Final title", "gnome")
     if state == "saved":
         capture.finish()
@@ -162,7 +162,7 @@ def test_saved_notification_waits_for_readable_finished_audio_and_releases_its_h
 
 
 def test_stopping_browser_capture_stays_active_while_publication_finishes(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     capture = session(tmp_path, "Saving browser call", "chromium")
     meeting = live_meeting(capture.directory, "recording")
     app = application({}, browser=dict(statuses=[dict(recording=False, stopping=True, path=str(capture.directory))]))
@@ -181,11 +181,11 @@ def test_stopping_browser_capture_stays_active_while_publication_finishes(tmp_pa
 def test_committed_browser_loss_alerts_once_and_saved_details_keep_the_cause(tmp_path, monkeypatch, visible, automatic):
     from browser_fixture import Tap
 
-    from cassini_talk.browser_capture import BrowserCapture
-    from cassini_talk.capture_details import read_details
-    from cassini_talk.strings import text
+    from zirmeto.browser_capture import BrowserCapture
+    from zirmeto.capture_details import read_details
+    from zirmeto.strings import text
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     capture = BrowserCapture(lambda *_: None, parent=tmp_path, tap_factory=Tap)
     now = [1000]
     capture.elapsed_ms = lambda: now[0]
@@ -250,7 +250,7 @@ def test_committed_browser_loss_alerts_once_and_saved_details_keep_the_cause(tmp
 
 @pytest.mark.parametrize("source,reason", [("browser", "start"), ("system", "missing"), ("system", "user")])
 def test_automatic_capture_without_committed_loss_never_alerts(tmp_path, monkeypatch, source, reason):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     capture = session(tmp_path, "No browser loss", "chromium")
     with capture.change([dict(type="othersSource", source=source, reason=reason, atMs=0)]):
         pass
@@ -271,7 +271,7 @@ def test_automatic_capture_without_committed_loss_never_alerts(tmp_path, monkeyp
 def test_loss_alert_waits_for_checkpoint_and_failed_change_stays_quiet(tmp_path, monkeypatch, commit):
     from contextlib import nullcontext
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     capture = session(tmp_path, "Checkpointed loss", "chromium")
     with capture.change([dict(type="selection", me=True, others=True, reason="start", atMs=0)]):
         pass
@@ -311,9 +311,9 @@ def test_refresh_during_old_observation_is_coalesced_and_retirement_cancels_it(
 
     from browser_fixture import Tap
 
-    from cassini_talk.browser_capture import BrowserCapture
+    from zirmeto.browser_capture import BrowserCapture
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     capture = BrowserCapture(lambda *_: None, parent=tmp_path, tap_factory=Tap)
     capture.elapsed_ms = lambda: 1000
     capture.start(dict(type="start", captureId="coalesced", timelineOriginMs=1, microphone=True))
@@ -397,10 +397,10 @@ def test_refresh_during_old_observation_is_coalesced_and_retirement_cancels_it(
 
 
 def test_saving_state_switches_hidden_notification_and_windowless_status_immediately(tmp_path, monkeypatch):
-    from cassini_talk.capture_guard import capture_saving_only
-    from cassini_talk.windowless import WindowlessBackground
+    from zirmeto.capture_guard import capture_saving_only
+    from zirmeto.windowless import WindowlessBackground
 
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     capture = session(tmp_path, "31-minute Teams call", "chromium")
     browser = dict(statuses=[dict(recording=True, stopping=False, path=str(capture.directory))])
     app = application({}, browser=browser)
@@ -426,7 +426,7 @@ def test_saving_state_switches_hidden_notification_and_windowless_status_immedia
     try:
         assert not capture_saving_only(app)
         comfort.tick()
-        assert comfort.last_payload["title"] == "Cassini is recording"
+        assert comfort.last_payload["title"] == "Zirmeto is recording"
         assert [b["label"] for b in comfort.last_payload["buttons"]] == ["Stop", "Show"]
         assert indicator_updates[-1]["saving"] is False
 

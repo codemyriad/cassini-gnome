@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * The pinned engine has no thread-count API. Interpose its CPU-count query
- * only in the recognition child, never in Cassini's GTK process.
+ * only in the recognition child, never in Zirmeto's GTK process.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -17,7 +17,7 @@ long sysconf(int option) {
     if (!system_query) { errno = ENOSYS; return -1; }
     long actual = system_query(option);
     if (option == _SC_NPROCESSORS_CONF || option == _SC_NPROCESSORS_ONLN) {
-        const char *value = getenv("CASSINI_WHISTLE_THREADS");
+        const char *value = getenv("ZIRMETO_WHISTLE_THREADS");
         if (value && *value) {
             char *tail;
             long limit = strtol(value, &tail, 10);

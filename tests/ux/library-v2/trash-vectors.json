@@ -248,7 +248,7 @@
   },
   {
    "id": "a-trash-standalone",
-   "note": "Imported standalone Cassini file without our x (identity = audio digest).",
+   "note": "Imported standalone Zirmeto file without our x (identity = audio digest).",
    "input": {
     "files": {
      "cassini-final-moments.opus": "opus sha=9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c"

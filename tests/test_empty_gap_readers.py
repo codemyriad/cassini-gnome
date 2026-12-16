@@ -56,7 +56,7 @@ def masked(pcm):
 def meeting(tmp_path):
     from test_d63_vectors import stored_session
 
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     directory = stored_session(tmp_path / "library", CASE)
     with wave.open(str(directory / "track-t.wav"), "wb") as stream:
@@ -76,8 +76,8 @@ def silent_and_sounding(values, rate, label):
 
 
 def test_presence_and_the_scanner_keep_the_later_gap(meeting):
-    from cassini_talk.source_ownership import presence, samples
-    from cassini_talk.transcription import session_presence
+    from zirmeto.source_ownership import presence, samples
+    from zirmeto.transcription import session_presence
 
     (track,) = meeting.tracks
     assert track.gaps == GAPS
@@ -89,9 +89,9 @@ def test_presence_and_the_scanner_keep_the_later_gap(meeting):
 
 
 def test_the_write_down_measures_and_windows_only_present_time(meeting):
-    from cassini_talk import recognition_fallback as fallback
-    from cassini_talk.speech_pipeline import audio_chunks
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto import recognition_fallback as fallback
+    from zirmeto.speech_pipeline import audio_chunks
+    from zirmeto.transcription import prepare_tracks
 
     (job,), _speakers = prepare_tracks(meeting)
     assert job["sessionPresence"] == OWNED
@@ -110,8 +110,8 @@ def test_the_write_down_measures_and_windows_only_present_time(meeting):
 def test_the_published_mix_and_its_track_map_keep_the_gap_and_ownership(meeting):
     gi = pytest.importorskip("gi")
     gi.require_version("Gst", "1.0")
-    from cassini_talk.library_v2 import mixdown
-    from cassini_talk.source_ownership import presence, samples
+    from zirmeto.library_v2 import mixdown
+    from zirmeto.source_ownership import presence, samples
 
     session = json.loads((meeting.directory / "session.json").read_text())
     timeline = mixdown.session_spans(meeting.directory, session)
@@ -129,7 +129,7 @@ def test_export_and_playback_mask_after_the_empty_gap(meeting):
     gi.require_version("Gst", "1.0")
     from test_folder_player import capture
 
-    from cassini_talk.export_audio import mixed_pcm, track_pcm
+    from zirmeto.export_audio import mixed_pcm, track_pcm
 
     wanted = masked(tone())
     exported = np.concatenate(list(track_pcm(meeting.tracks[0])))
@@ -143,8 +143,8 @@ def test_export_and_playback_mask_after_the_empty_gap(meeting):
 
 
 def test_the_rejoin_is_silent_in_the_gap_and_unowned_time(meeting, tmp_path):
-    from cassini_talk.diarization_audio import rejoin
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.diarization_audio import rejoin
+    from zirmeto.transcription import prepare_tracks
 
     jobs, _speakers = prepare_tracks(meeting)
     with rejoin(jobs, scratch=tmp_path / "scratch") as (stream, frames, _digest):

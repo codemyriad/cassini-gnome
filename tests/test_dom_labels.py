@@ -6,11 +6,11 @@ import json
 import pytest
 from test_capture_record import declare, pcm, stop
 
-from cassini_talk.capture_report import from_session, record_capture, stored
-from cassini_talk.capture_sources import BrowserStreams
-from cassini_talk.meeting_store import read_metadata
-from cassini_talk.recording_session import BrowserHost
-from cassini_talk.source_report import sources
+from zirmeto.capture_report import from_session, record_capture, stored
+from zirmeto.capture_sources import BrowserStreams
+from zirmeto.meeting_store import read_metadata
+from zirmeto.recording_session import BrowserHost
+from zirmeto.source_report import sources
 
 
 @pytest.fixture(params=["direct", "selected"])
@@ -119,10 +119,10 @@ def test_dom_provenance_survives_real_publication_and_cache_free_details(tmp_pat
     import shutil
     from pathlib import Path
 
-    from cassini_talk.capture_details import read_details
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.library_publication import capture_parent, publish_stopped
-    from cassini_talk.library_v2 import mixdown
+    from zirmeto.capture_details import read_details
+    from zirmeto.library import LibraryScanner
+    from zirmeto.library_publication import capture_parent, publish_stopped
+    from zirmeto.library_v2 import mixdown
 
     # Use the known silent codec fixture; publication, tagging and cache-free
     # reading stay real without introducing NumPy into minimal environments.
@@ -170,7 +170,7 @@ def test_dom_provenance_survives_real_publication_and_cache_free_details(tmp_pat
 def test_dom_failed_writer_creation_retains_provenance_on_retry(host, monkeypatch):
     import errno
 
-    from cassini_talk.recording_session import WAVWriter
+    from zirmeto.recording_session import WAVWriter
 
     def no_header(_writer):
         raise OSError(errno.ENOSPC, "Generated DOM-source header failure")

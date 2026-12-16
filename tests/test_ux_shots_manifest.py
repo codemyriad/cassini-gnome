@@ -101,7 +101,7 @@ def test_accent_unpinned_and_ux_shots_script_wired():
     shots_sh = (ROOT / "build-aux/ux-shots.sh").read_text()
     assert "ADW_DEBUG_ACCENT_COLOR=blue" not in wrapper and "ADW_DEBUG_ACCENT_COLOR" in wrapper
     assert "accent']==" not in workflow and 'accent"]==' not in workflow
-    assert 'build-aux/ux-shots.sh "$BOARD_APP" "$CASSINI_BOARD_BUILD" ux-artifacts' in workflow
+    assert 'build-aux/ux-shots.sh "$BOARD_APP" "$ZIRMETO_BOARD_BUILD" ux-artifacts' in workflow
     assert 'python3 build-aux/ci/ux_shots_manifest.py "$out"' in shots_sh
 
 

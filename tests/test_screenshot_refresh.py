@@ -1,6 +1,6 @@
 # Copyright 2026 Codemyriad OÜ
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""D-1242: the vendored cassini-ux nightly screenshot refresh (D-1138) and GNOME's refresh script."""
+"""D-1242: the vendored zirmeto-ux nightly screenshot refresh (D-1138) and GNOME's refresh script."""
 
 import hashlib
 import importlib.util
@@ -48,12 +48,12 @@ def script_array(name: str) -> list[str]:
 
 def test_vendored_files_match_pinned_sha256sums():
     sums = VENDORED / "SHA256SUMS"
-    assert sha256(sums) == SHA256SUMS_SHA256, f"SHA256SUMS changed: re-vendor from cassini-ux {UPSTREAM_COMMIT}"
+    assert sha256(sums) == SHA256SUMS_SHA256, f"SHA256SUMS changed: re-vendor from zirmeto-ux {UPSTREAM_COMMIT}"
     pinned = dict(reversed(line.split(maxsplit=1)) for line in sums.read_text().splitlines())
     assert set(pinned) == {"apps.json", "refresh_gate.py", "screenshot-refresh.yml"}
     for name, digest in pinned.items():
         path = WORKFLOW if name == "screenshot-refresh.yml" else VENDORED / name
-        assert sha256(path) == digest, f"{path.relative_to(ROOT)} differs from cassini-ux: never edit it here"
+        assert sha256(path) == digest, f"{path.relative_to(ROOT)} differs from zirmeto-ux: never edit it here"
     assert sorted(p.name for p in VENDORED.iterdir() if p.name != "__pycache__") == [
         "SHA256SUMS",
         "apps.json",

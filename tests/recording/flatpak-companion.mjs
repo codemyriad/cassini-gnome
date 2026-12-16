@@ -5,15 +5,15 @@ import {createServer} from 'node:http';
 import {mkdir, readFile, writeFile, symlink, cp} from 'node:fs/promises';
 import path from 'node:path';
 import {chromium} from 'playwright';
-assert.equal(process.env.CASSINI_ISOLATED_AUDIO, '1', 'Use tests/recording/run.sh');
+assert.equal(process.env.ZIRMETO_ISOLATED_AUDIO, '1', 'Use tests/recording/run.sh');
 assert.ok(!process.env.WAYLAND_DISPLAY);
-assert.match(process.env.PULSE_SERVER || '', /^unix:\/tmp\/cassini-audio-/);
-const application = process.env.CASSINI_TEST_FLATPAK_ID || 'io.codemyriad.CassiniTalk.Devel';
+assert.match(process.env.PULSE_SERVER || '', /^unix:\/tmp\/zirmeto-audio-/);
+const application = process.env.ZIRMETO_TEST_FLATPAK_ID || 'io.codemyriad.Zirmeto.Devel';
 const root = path.resolve(import.meta.dirname, '../..'), evidence = {scenarios: [], console: []};
-const artifacts = process.env.CASSINI_TEST_ARTIFACTS;
+const artifacts = process.env.ZIRMETO_TEST_ARTIFACTS;
 const config = process.env.XDG_CONFIG_HOME, home = process.env.HOME;
-assert.match(home, /^\/tmp\/cassini-audio-/);
-assert.equal(process.env.CASSINI_LIBRARY_DIR, undefined, 'Unset the Library override before starting the private bus');
+assert.match(home, /^\/tmp\/zirmeto-audio-/);
+assert.equal(process.env.ZIRMETO_LIBRARY_DIR, undefined, 'Unset the Library override before starting the private bus');
 await mkdir(config, {recursive:true});
 await mkdir(path.join(home, 'Music'), {recursive:true});
 await writeFile(path.join(config, 'user-dirs.dirs'), `XDG_MUSIC_DIR="${home}/Music"\n`);
@@ -25,15 +25,15 @@ process.env.PATH = tools + ':' + process.env.PATH;
 execFileSync('dbus-update-activation-environment', ['PATH', 'HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'FLATPAK_USER_DIR', 'PULSE_SERVER']);
 const base = ['run', '--user', '--no-documents-portal', '--command=python3', application, '-I', '-c'];
 function inside(code) {
- return JSON.parse(execFileSync('flatpak', [...base, "import sys;sys.path.insert(0,'/app/share/cassini-talk');" + code], {encoding:'utf8', timeout:20000}));
+ return JSON.parse(execFileSync('flatpak', [...base, "import sys;sys.path.insert(0,'/app/share/zirmeto');" + code], {encoding:'utf8', timeout:20000}));
 }
 function rpc(action='status', values={}) {
- return inside(`import json;from cassini_talk.browser_service import request,ensure_service;print(json.dumps(request(${JSON.stringify(action)},path=ensure_service(),**json.loads(${JSON.stringify(JSON.stringify(values))}))))`);
+ return inside(`import json;from zirmeto.browser_service import request,ensure_service;print(json.dumps(request(${JSON.stringify(action)},path=ensure_service(),**json.loads(${JSON.stringify(JSON.stringify(values))}))))`);
 }
 const location = execFileSync('flatpak', ['info','--user','--show-location',application], {encoding:'utf8'}).trim();
-const extension = path.join(location,'files/share/cassini-talk/browser-extension');
-const installed = inside("import json;from cassini_talk import companion;assert companion.available();print(json.dumps([str(p) for p in companion.register()]))");
-assert.ok(installed.includes(path.join(config,'chromium/NativeMessagingHosts/io.codemyriad.cassini.json')));
+const extension = path.join(location,'files/share/zirmeto/browser-extension');
+const installed = inside("import json;from zirmeto import companion;assert companion.available();print(json.dumps([str(p) for p in companion.register()]))");
+assert.ok(installed.includes(path.join(config,'chromium/NativeMessagingHosts/io.codemyriad.zirmeto.json')));
 const fixture = await readFile(path.join(root,'tests/recording/fixture.html'));
 const server = createServer((_q,res) => {res.setHeader('Content-Type','text/html');res.end(fixture);});
 await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
@@ -78,7 +78,7 @@ try {
   await poll(()=>rpc().meetings.some(m=>m.title===`Flatpak call ${i}`),'browser call discovery');
   await worker.evaluate(async title=>{const tab=(await chrome.tabs.query({})).find(t=>t.title===title);await chrome.tabs.update(tab.id,{muted:true});},`Flatpak call ${i}`);
  }
- execFileSync('pactl',['--server',process.env.PULSE_SERVER,'set-sink-mute','cassini_desktop','1']);
+ execFileSync('pactl',['--server',process.env.PULSE_SERVER,'set-sink-mute','zirmeto_desktop','1']);
  rpc('start-all',{microphone:false});
  const states=await poll(()=>{const states=rpc().statuses.filter(s=>s.recording&&s.path);return states.length===2&&states;},'two installed Flatpak captures');
  directories=states.map(s=>s.path);assert.notEqual(...directories);
@@ -112,7 +112,7 @@ finally {
   catch(error) {(evidence.copyErrors??=[]).push(error.message);}
  }
  await context?.close();await remote?.close();server.close();
- try {inside("import shutil,json;from cassini_talk.browser_service import service_path;shutil.rmtree(service_path().parent,ignore_errors=True);print(json.dumps(True))");}
+ try {inside("import shutil,json;from zirmeto.browser_service import service_path;shutil.rmtree(service_path().parent,ignore_errors=True);print(json.dumps(True))");}
  catch(error) {evidence.cleanupError=error.message;}
  await writeFile(path.join(artifacts,'flatpak-companion.json'),JSON.stringify(evidence,null,2));
 }

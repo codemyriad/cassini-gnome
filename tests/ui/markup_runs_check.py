@@ -4,9 +4,9 @@
 
 from gi.repository import Adw, Gsk, Gtk
 
-from cassini_talk.markup_runs import bridge_link_spaces
-from cassini_talk.meeting_text import reading_turns
-from cassini_talk.portable import Word
+from zirmeto.markup_runs import bridge_link_spaces
+from zirmeto.meeting_text import reading_turns
+from zirmeto.portable import Word
 
 
 def check_markup_runs(window, until):

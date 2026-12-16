@@ -4,9 +4,9 @@
 
 import pytest
 
-from cassini_talk.meeting_text import FollowRows, reader_turns
-from cassini_talk.portable import Word
-from cassini_talk.transcript import Turn, _spans, find_matches
+from zirmeto.meeting_text import FollowRows, reader_turns
+from zirmeto.portable import Word
+from zirmeto.transcript import Turn, _spans, find_matches
 
 
 def test_reader_matches_visit_the_chip_at_its_inline_seam_once():

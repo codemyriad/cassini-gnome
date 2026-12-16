@@ -1,10 +1,10 @@
-# Cassini browser recorder
+# Zirmeto browser recorder
 
 Chromium extension for Linux and macOS. Choose **Record WebRTC tracks** for
 separate incoming/outgoing sources, or **Record tab audio** for the tab's
 rendered mix. The extension uses the same browser code and
 [v1 protocol](../docs/browser-recording-protocol.md) as
-[Cassini for Mac](https://github.com/codemyriad/cassini-mac).
+[Zirmeto for Mac](https://github.com/codemyriad/cassini-mac).
 
 ## Record from the GNOME app
 
@@ -25,13 +25,13 @@ is needed:
 
 ```sh
 build-aux/run-browser-test.sh &
-_install/bin/cassini-talk
+_install/bin/zirmeto
 ```
 
 The helper prepares both native hosts and loads the extension into
-`~/cassini-ext-test/profile`. Restart that test browser after extension updates.
-It writes recordings under `~/cassini-ext-test/recordings`. Normal Chrome profiles
-use the installation instructions below and save under `~/Music/Cassini`.
+`~/zirmeto-ext-test/profile`. Restart that test browser after extension updates.
+It writes recordings under `~/zirmeto-ext-test/recordings`. Normal Chrome profiles
+use the installation instructions below and save under `~/Music/Zirmeto`.
 
 Detection currently follows connected WebRTC audio. Sites which hide audio behind
 a mixed receiver remain mixed; purely non-WebRTC meetings may require whole-tab
@@ -40,8 +40,8 @@ Audio counts are not participant identities.
 
 ## Install on Linux
 
-1. Install Cassini natively. The build installs `cassini-browser-host` and the
-   extension under `share/cassini-talk/browser-extension`. For development,
+1. Install Zirmeto natively. The build installs `zirmeto-browser-host` and the
+   extension under `share/zirmeto/browser-extension`. For development,
    the checkout's `browser-extension` directory also works with system Python 3.
 2. In native Chrome/Chromium 116+, open `chrome://extensions`, enable Developer
    mode, choose **Load unpacked**, and select that directory. Copy its ID.
@@ -50,14 +50,14 @@ Audio counts are not participant identities.
    ```sh
    python3 browser-extension/install-host.py EXTENSION_ID --browser chromium
    # For Chrome: --browser google-chrome
-   # For a custom installation: --host /absolute/path/to/cassini-browser-host
+   # For a custom installation: --host /absolute/path/to/zirmeto-browser-host
    ```
 
    For a local build (`make install`), load
-   `_install/share/cassini-talk/browser-extension` and register its host with:
+   `_install/share/zirmeto/browser-extension` and register its host with:
 
    ```sh
-   python3 _install/share/cassini-talk/browser-extension/install-host.py EXTENSION_ID --browser google-chrome
+   python3 _install/share/zirmeto/browser-extension/install-host.py EXTENSION_ID --browser google-chrome
    ```
 
    The installed installer uses the configured host path. The checkout's
@@ -66,14 +66,14 @@ Audio counts are not participant identities.
    Only the supplied extension ID can connect. Custom browser user-data
    directories need the generated manifest in their `NativeMessagingHosts` folder.
 4. Reload the meeting tab so the early hooks can observe connection creation.
-   Join the meeting, invoke the Cassini extension, and choose a recording mode.
+   Join the meeting, invoke the Zirmeto extension, and choose a recording mode.
    Ctrl+Shift+9 opens the extension controls if that shortcut is available.
-5. **Stop and save** finalizes all sources and opens the session in Cassini.
+5. **Stop and save** finalizes all sources and opens the session in Zirmeto.
    The installed host locates the app and its settings under the installation
    prefix, including local builds outside PATH. You can also open the displayed
-   directory's `session.json` in Cassini using the Recording Session file filter.
+   directory's `session.json` in Zirmeto using the Recording Session file filter.
 
-Source WAVs and `session.json` are saved under `~/Music/Cassini/Recording-…`.
+Source WAVs and `session.json` are saved under `~/Music/Zirmeto/Recording-…`.
 The GNOME session app plays individual sources and shows their start offsets.
 No audio is uploaded. An interrupted tab/browser connection preserves audio
 already received and marks the session as interrupted. The tab capture path
@@ -83,8 +83,8 @@ To remove the registration, delete these files under
 `~/.config/chromium/NativeMessagingHosts/` (or the equivalent browser path),
 then remove the extension:
 
-- `io.codemyriad.cassini.json`
-- `io.codemyriad.cassini.control.json`
+- `io.codemyriad.zirmeto.json`
+- `io.codemyriad.zirmeto.control.json`
 
 ## What is captured
 
@@ -100,7 +100,7 @@ then remove the extension:
   The extension installs discovery hooks on HTTP(S) pages at document start.
   Page-supplied data cannot choose output paths or send native control commands.
 
-The session format is raw recording material, distinct from Cassini portable
+The session format is raw recording material, distinct from Zirmeto portable
 Opus meetings. It does not generate transcripts or automatically identify people.
 Firefox/Safari, arbitrary Web Audio graph interception, application-specific
 participant-name adapters, and sandboxed-browser/Flatpak native-host integration

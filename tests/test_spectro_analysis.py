@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.spectro_analysis import BANDS, EDGES, FFT, Quantizer, Track
+from zirmeto.spectro_analysis import BANDS, EDGES, FFT, Quantizer, Track
 
 ROOT = Path(__file__).parent / "spectro-vectors"
 
@@ -34,15 +34,15 @@ def test_vectors_match_their_pinned_inputs_and_reference_generated_hashes():
 
 @pytest.fixture(scope="session")
 def compiled_helper(tmp_path_factory):
-    from cassini_talk.spectro_native import load
+    from zirmeto.spectro_native import load
 
-    if build := os.environ.get("CASSINI_TEST_BUILD"):
-        path = Path(build) / "src/libcassini-spectro.so"
+    if build := os.environ.get("ZIRMETO_TEST_BUILD"):
+        path = Path(build) / "src/libzirmeto-spectro.so"
         assert path.is_file(), "Meson must build the native indicator helper"
     else:
         compiler = shutil.which("cc")
         assert compiler, "Install a C compiler for the native indicator conformance gate"
-        path = tmp_path_factory.mktemp("spectro-c") / "libcassini-spectro.so"
+        path = tmp_path_factory.mktemp("spectro-c") / "libzirmeto-spectro.so"
         subprocess.run(
             [
                 compiler,
@@ -66,7 +66,7 @@ def compiled_helper(tmp_path_factory):
 def test_streaming_real_fft_matches_every_frozen_raw_and_display_cell(
     chunk, name, accelerated, monkeypatch, compiled_helper
 ):
-    from cassini_talk import spectro_analysis
+    from zirmeto import spectro_analysis
 
     helper = compiled_helper if accelerated else None
     monkeypatch.setattr(spectro_analysis, "helper", lambda: helper)
@@ -183,7 +183,7 @@ def test_other_rates_follow_the_published_frame_table_and_stationary_power():
 
 @pytest.mark.parametrize("accelerated", [False, True])
 def test_stereo_mean_keeps_half_sample_precision_with_both_helpers(monkeypatch, accelerated, compiled_helper):
-    from cassini_talk import spectro_analysis
+    from zirmeto import spectro_analysis
 
     helper = compiled_helper if accelerated else None
     monkeypatch.setattr(spectro_analysis, "helper", lambda: helper)
@@ -196,10 +196,10 @@ def test_native_helper_rejects_unsupported_abi_without_numpy(tmp_path):
     from types import SimpleNamespace
     from unittest.mock import Mock, patch
 
-    from cassini_talk.spectro_native import load
+    from zirmeto.spectro_native import load
 
     with (
-        patch.object(ctypes, "CDLL", return_value=SimpleNamespace(cassini_spectro_abi=Mock(return_value=99))),
+        patch.object(ctypes, "CDLL", return_value=SimpleNamespace(zirmeto_spectro_abi=Mock(return_value=99))),
         pytest.raises(OSError, match="ABI"),
     ):
         load(tmp_path / "lib.so")

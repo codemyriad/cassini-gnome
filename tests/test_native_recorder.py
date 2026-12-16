@@ -8,8 +8,8 @@ from durable import DURABLE_BOUND
 pytest.importorskip("gi")
 from gi.repository import GLib  # noqa: E402
 
-from cassini_talk.native_recorder import space_left  # noqa: E402
-from cassini_talk.recording_session import ProtocolError, RecordingSession  # noqa: E402
+from zirmeto.native_recorder import space_left  # noqa: E402
+from zirmeto.recording_session import ProtocolError, RecordingSession  # noqa: E402
 
 
 def wait_for_completion(predicate, message="Native preparation did not emit finished"):
@@ -56,8 +56,8 @@ def test_native_named_tracks_remain_protocol_compatible_and_checkpointed(tmp_pat
 def test_stop_during_preparation_never_starts_audio_capture(tmp_path, monkeypatch):
     from concurrent.futures import Future
 
-    from cassini_talk.capture_guard import recorder_stopping
-    from cassini_talk.native_recorder import NativeRecorder
+    from zirmeto.capture_guard import recorder_stopping
+    from zirmeto.native_recorder import NativeRecorder
 
     recorder = NativeRecorder()
     session, space = recorder._prepare(tmp_path)
@@ -76,7 +76,7 @@ def test_stop_during_preparation_never_starts_audio_capture(tmp_path, monkeypatc
         assert recorder._stop_requested and recorder_stopping(recorder)
         assert changed_states == [(True, True)]
         monkeypatch.setattr(
-            "cassini_talk.native_recorder.Gst.parse_launch", lambda _: pytest.fail("Capture started after Stop")
+            "zirmeto.native_recorder.Gst.parse_launch", lambda _: pytest.fail("Capture started after Stop")
         )
         recorder._prepared(prepared, True)
         wait_for_completion(lambda: "finished" in events)
@@ -100,8 +100,8 @@ def test_stop_during_replacement_first_sample_keeps_the_confirmed_tracks(tmp_pat
 
     from gi.repository import Gst
 
-    from cassini_talk.capture_guard import recorder_stopping
-    from cassini_talk.native_recorder import NativeRecorder
+    from zirmeto.capture_guard import recorder_stopping
+    from zirmeto.native_recorder import NativeRecorder
 
     Gst.init(None)
     recorder = NativeRecorder()
@@ -150,7 +150,7 @@ def test_stop_during_replacement_first_sample_keeps_the_confirmed_tracks(tmp_pat
         started = time.thread_time()
         recorder.stop()
         caller_cpu = time.thread_time() - started
-        if os.environ.get("CASSINI_PERF_GATE") == "1":
+        if os.environ.get("ZIRMETO_PERF_GATE") == "1":
             assert caller_cpu < 0.2, "Stop used too much caller CPU"
         assert recorder._stop_requested and recorder_stopping(recorder), (
             "Stop did not latch while the replacement was held"
@@ -183,7 +183,7 @@ def test_stop_during_replacement_first_sample_keeps_the_confirmed_tracks(tmp_pat
 
 
 def test_preparation_stop_end_time_uses_this_start_not_an_old_recorder_clock(tmp_path, monkeypatch):
-    from cassini_talk.native_recorder import NativeRecorder
+    from zirmeto.native_recorder import NativeRecorder
 
     # A folder kept for typed content (D58 discardBlank) is finished as before.
     monkeypatch.setattr(RecordingSession, "discard", lambda _session: False)
@@ -215,7 +215,7 @@ def test_stop_keeps_healthy_pcm_when_an_empty_source_never_acknowledges_eos(tmp_
 
     from gi.repository import Gst
 
-    from cassini_talk.native_recorder import NativeRecorder
+    from zirmeto.native_recorder import NativeRecorder
 
     Gst.init(None)
     recorder = NativeRecorder()

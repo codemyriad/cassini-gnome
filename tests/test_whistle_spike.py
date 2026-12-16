@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk import whistle_client, whistle_worker
+from zirmeto import whistle_client, whistle_worker
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,18 +28,18 @@ def test_privacy_guard_precedes_native_constructor(tmp_path, name, value):
     source.write_text("""#include <stdio.h>
 #include <stdlib.h>
 __attribute__((constructor)) static void construct(void) {
-  FILE *file=fopen(getenv("CASSINI_SENTINEL"),"w");
+  FILE *file=fopen(getenv("ZIRMETO_SENTINEL"),"w");
   if(file) { fputs("loaded",file); fclose(file); }
 }""")
     subprocess.run([compiler, "-shared", "-fPIC", str(source), "-o", str(library)], check=True)
     script = """import ctypes,sys
-from cassini_talk.whistle_worker import guarded_load
+from zirmeto.whistle_worker import guarded_load
 try:
     guarded_load(lambda: ctypes.CDLL(sys.argv[1]))
 except RuntimeError:
     sys.exit(42)
 """
-    env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), CASSINI_SENTINEL=str(marker), **whistle_worker.PRIVACY)
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), ZIRMETO_SENTINEL=str(marker), **whistle_worker.PRIVACY)
     if value is None:
         env.pop(name)
     else:
@@ -138,7 +138,7 @@ sys.exit(7)
 def test_bundle_hash_mismatch_is_rejected_before_launch(tmp_path):
     pins = json.loads((ROOT / "whistle/pins.json").read_text())
     (tmp_path / "pins.json").write_text(json.dumps(pins))
-    manifest = dict(pins["installed"], **{"libcassini_whistle_cpu.so": "0" * 64})
+    manifest = dict(pins["installed"], **{"libzirmeto_whistle_cpu.so": "0" * 64})
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     (tmp_path / "whistle.cact").write_bytes(b"corrupted weights")
     with pytest.raises(ValueError, match="SHA256 mismatch"):

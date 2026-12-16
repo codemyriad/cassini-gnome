@@ -10,7 +10,7 @@ from browser_fixture import asked_audio, wait_for  # noqa: E402
 from test_library import capture  # noqa: E402
 from test_voice_application import application_class  # noqa: E402, F401
 
-from cassini_talk.capture_activity import (  # noqa: E402
+from zirmeto.capture_activity import (  # noqa: E402
     BrowserActivity,
     application_activity,
     browser_activity,
@@ -117,11 +117,11 @@ def test_native_identity_only_comes_from_controller_owned_session(tmp_path):
     recorder._stop_requested = False
     assert recorder_activity([window]) == {}
     standalone = SimpleNamespace(
-        recorder=SimpleNamespace(pipeline=object(), path=str(tmp_path / "cassini-2026-10-27.opus"), stopping=False)
+        recorder=SimpleNamespace(pipeline=object(), path=str(tmp_path / "zirmeto-2026-10-27.opus"), stopping=False)
     )
     assert not recorder_activity([standalone]), "Standalone audio must never acquire an invented Library UUID"
 
-    from cassini_talk.capture_guard import capture_saving_only
+    from zirmeto.capture_guard import capture_saving_only
 
     second = capture(tmp_path)
     app = SimpleNamespace(

@@ -12,7 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -25,19 +25,19 @@ gi.require_version("GdkX11", "4.0")
 gi.require_version("Graphene", "1.0")
 from gi.repository import Adw, GdkX11, Gio, GLib, Graphene, Gst, Gtk  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
 from listening_input import key  # noqa: E402
 
-from cassini_talk import meeting_page  # noqa: E402
-from cassini_talk.folder_player import FolderPlayer  # noqa: E402
-from cassini_talk.i18n import LANGUAGES, using_language  # noqa: E402
-from cassini_talk.library import PreviewTurn  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_store import atomic_json, update_metadata  # noqa: E402
-from cassini_talk.meeting_text import reading_turns, speaker_turns  # noqa: E402
-from cassini_talk.recording_session import RecordingSession  # noqa: E402
-from cassini_talk.speaker_merges import apply_merges  # noqa: E402
-from cassini_talk.strings import text  # noqa: E402
+from zirmeto import meeting_page  # noqa: E402
+from zirmeto.folder_player import FolderPlayer  # noqa: E402
+from zirmeto.i18n import LANGUAGES, using_language  # noqa: E402
+from zirmeto.library import PreviewTurn  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_store import atomic_json, update_metadata  # noqa: E402
+from zirmeto.meeting_text import reading_turns, speaker_turns  # noqa: E402
+from zirmeto.recording_session import RecordingSession  # noqa: E402
+from zirmeto.speaker_merges import apply_merges  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
 
 
 def until(window, check):
@@ -174,20 +174,18 @@ with tempfile.TemporaryDirectory() as temporary:
     )
     schemas = root / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     activity = root / "activity.json"
     activity.write_text("{}")
     os.environ.update(
-        GSETTINGS_SCHEMA_DIR=str(schemas), CASSINI_LIBRARY_DIR=str(library), CASSINI_SCREENSHOT_ACTIVITY=str(activity)
+        GSETTINGS_SCHEMA_DIR=str(schemas), ZIRMETO_LIBRARY_DIR=str(library), ZIRMETO_SCREENSHOT_ACTIVITY=str(activity)
     )
     # GTK may initialize the default GSettings schema source. Run the pure
     # widget checks only after this harness's private schema directory is set.
     check_transcript_bindings()
     Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
-    app = CassiniApplication("com.gocassini.ListeningRowsTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.ListeningRowsTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -1200,7 +1198,7 @@ with tempfile.TemporaryDirectory() as temporary:
     until(window, lambda: page.listening_bar.get_child_revealed() and target_visible() and reading_visible())
     assert page._reading_index in page._turn_rows[window.listen.turn.index]
     window.player.pause()
-    output = Path(os.environ["CASSINI_SCREENSHOT_OUT"])
+    output = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"])
     save_picture(output)
     Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
     save_picture(output.with_name(output.stem + "-dark.png"))

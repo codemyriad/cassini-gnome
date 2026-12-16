@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -22,14 +22,14 @@ gi.require_version("Adw", "1")
 gi.require_version("Gst", "1.0")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
 sys.path.insert(0, str(ROOT / "tests"))
 from desktop_services import DesktopServices  # noqa: E402
 from painted import apply_screenshot_scheme  # noqa: E402
 
-from cassini_talk.global_shortcut import GlobalShortcut  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.recording_details import SilenceClock  # noqa: E402
+from zirmeto.global_shortcut import GlobalShortcut  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.recording_details import SilenceClock  # noqa: E402
 
 
 def until(predicate):
@@ -80,18 +80,16 @@ services.denied = False
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(tmp / "fixtures")], check=True)
-    os.environ["CASSINI_LIBRARY_DIR"] = str(tmp / "fixtures/main/root")
-    os.environ["CASSINI_SCREENSHOT_ACTIVITY"] = str(tmp / "fixtures/main/activity.json")
-    os.environ["CASSINI_SCREENSHOT_NOW"] = "1793107080000"
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(tmp / "fixtures/main/root")
+    os.environ["ZIRMETO_SCREENSHOT_ACTIVITY"] = str(tmp / "fixtures/main/activity.json")
+    os.environ["ZIRMETO_SCREENSHOT_NOW"] = "1793107080000"
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ["GSETTINGS_SCHEMA_DIR"] = str(schemas)
     apply_screenshot_scheme()
-    app = CassiniApplication("com.gocassini.RecordingPageTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.RecordingPageTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -146,7 +144,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # D-1283: lines recognised while recording appear under "Transcript so far", in session order,
     # delivered from the follower thread through one idle batch; hidden until the first line.
-    from cassini_talk.live_transcript import LiveSegment
+    from zirmeto.live_transcript import LiveSegment
 
     assert not page.live_transcript.get_visible()
     live_queue = app._ensure_transcriber()
@@ -184,7 +182,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # Review of #505: a long history (opening an 11-hour recording) builds only the newest
     # MAX_ROWS rows, never one row per segment that is then dropped.
-    from cassini_talk import live_transcript_view
+    from zirmeto import live_transcript_view
 
     built = []
     original_row = live_transcript_view.LiveTranscriptView._row
@@ -303,8 +301,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert page.lines.get_visible()
     # A muted system fallback shows the exact catalog warning on the page
     # and the live pill. Browser-only capture never inherits the sink's mute.
-    from cassini_talk.session_events import source_state
-    from cassini_talk.strings import text
+    from zirmeto.session_events import source_state
+    from zirmeto.strings import text
 
     original_sources = app.comfort.sources
     app.comfort.sources = lambda _meeting: source_state(
@@ -404,12 +402,12 @@ with tempfile.TemporaryDirectory() as tmp:
     app.comfort.tick()
     until(lambda: "recording" in services.notifications)
     payload = services.notifications["recording"]
-    assert payload["title"] == "Cassini is recording"
+    assert payload["title"] == "Zirmeto is recording"
     assert [b["label"] for b in payload["buttons"]] == ["Stop", "Show"]
     assert [b["action"] for b in payload["buttons"]] == ["app.stop-recording", "app.open-recording"]
     window._fixed_now += 1000
     app.comfort.tick()
-    until(lambda: services.notifications["recording"]["title"] == "Cassini is recording")
+    until(lambda: services.notifications["recording"]["title"] == "Zirmeto is recording")
     assert "Recording since" in services.notifications["recording"]["body"]
     app.activate_action("open-recording", None)
     until(lambda: window.get_visible() and "recording" not in services.notifications)
@@ -459,8 +457,8 @@ with tempfile.TemporaryDirectory() as tmp:
     until(lambda: not window._pending and all(m.lifecycle != "recording" for m in window.snapshot.meetings))
     # A producer's lost Stop reaches the real persistent info line and desktop
     # notification over the private bus, even with the Recording page visible.
-    from cassini_talk.browser_capture import BrowserCapture
-    from cassini_talk.recording_details import live_meeting
+    from zirmeto.browser_capture import BrowserCapture
+    from zirmeto.recording_details import live_meeting
 
     class ReadyNativeTap:
         # This display fixture owns synthetic readiness PCM. Importing the unit
@@ -476,7 +474,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     window.monitor.close()
     capture = BrowserCapture(
-        lambda *_: None, parent=Path(os.environ["CASSINI_LIBRARY_DIR"]), tap_factory=ReadyNativeTap
+        lambda *_: None, parent=Path(os.environ["ZIRMETO_LIBRARY_DIR"]), tap_factory=ReadyNativeTap
     )
     capture.elapsed_ms = lambda: 1000
     capture.start(dict(type="start", captureId="visible-loss", timelineOriginMs=1, microphone=True))
@@ -508,7 +506,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def fallback_wait_diagnostics():
         # Diagnostic timer only: never terminates the wait or decides pass/fail.
         # Keep both async observations and their sources for an outer hang.
-        from cassini_talk.recording_details import disk_reserve
+        from zirmeto.recording_details import disk_reserve
 
         known = app.comfort.known.get(current.key)
         volume = os.statvfs(capture.directory)
@@ -534,7 +532,7 @@ with tempfile.TemporaryDirectory() as tmp:
             reserve_bytes=disk_reserve(volume.f_blocks * volume.f_frsize),
         )
         print("Fallback wait diagnostics: " + json.dumps(evidence, ensure_ascii=False), flush=True)
-        Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_suffix(".fallback.json").write_text(
+        Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_suffix(".fallback.json").write_text(
             json.dumps(evidence, ensure_ascii=False, indent=2) + "\n"
         )
         return False
@@ -603,7 +601,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # D74 is a system route from the start, with quiet persisted provenance;
     # it must never display the browser-loss info or send its warning alert.
-    signal = BrowserCapture(lambda *_: None, parent=Path(os.environ["CASSINI_LIBRARY_DIR"]), tap_factory=ReadyNativeTap)
+    signal = BrowserCapture(lambda *_: None, parent=Path(os.environ["ZIRMETO_LIBRARY_DIR"]), tap_factory=ReadyNativeTap)
     signal.signal_owned = True
     signal.elapsed_ms = lambda: 1000
     signal.start(
@@ -658,7 +656,7 @@ with tempfile.TemporaryDirectory() as tmp:
         node = pictures[-1]
         assert window.get_renderer().render_texture(node, node.get_bounds()).save_to_png(str(path))
 
-    if output := os.environ.get("CASSINI_SCREENSHOT_OUT"):
+    if output := os.environ.get("ZIRMETO_SCREENSHOT_OUT"):
         save_window_shot(output)
     dialog.close()
     signal.stop(at_ms=2500)
@@ -669,13 +667,13 @@ with tempfile.TemporaryDirectory() as tmp:
     # and flip RecordingPage + LibraryWindow to "Saving…" on the exact click frame.
     import threading
 
-    from cassini_talk import capture_guard
+    from zirmeto import capture_guard
 
     previous_animations = Gtk.Settings.get_default().props.gtk_enable_animations
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     app.recording_error = None
     mux_capture = BrowserCapture(
-        lambda *_: None, parent=Path(os.environ["CASSINI_LIBRARY_DIR"]), tap_factory=ReadyNativeTap
+        lambda *_: None, parent=Path(os.environ["ZIRMETO_LIBRARY_DIR"]), tap_factory=ReadyNativeTap
     )
     mux_capture.elapsed_ms = lambda: 768_000
     mux_capture.start(
@@ -703,7 +701,7 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     import concurrent.futures
 
-    from cassini_talk.library import LibrarySnapshot, Meeting
+    from zirmeto.library import LibrarySnapshot, Meeting
 
     pre_mux_snapshot = window._source_snapshot
     synthetic_saved = tuple(
@@ -795,7 +793,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert text("states.badge.saving") in texts(mux_row_before)
         assert mux_entered.wait(10)
         until(lambda: window.recording_page is mux_page and window.detail_stack.get_visible_child_name() == "recording")
-        if output := os.environ.get("CASSINI_SCREENSHOT_OUT"):
+        if output := os.environ.get("ZIRMETO_SCREENSHOT_OUT"):
             save_window_shot(Path(output).with_name("recording-saving.png"))
         release_mux.set()
         until(lambda: not app._browser_stops)
@@ -816,7 +814,7 @@ with tempfile.TemporaryDirectory() as tmp:
         until(lambda: window.recording_page is None and window.detail_stack.get_visible_child_name() != "recording")
         assert not window.live_stop.get_sensitive()
         assert window.live_stop.get_label() == text("states.badge.saving")
-        if output := os.environ.get("CASSINI_SCREENSHOT_OUT"):
+        if output := os.environ.get("ZIRMETO_SCREENSHOT_OUT"):
             save_window_shot(Path(output).with_name("library-saving.png"))
         # The service then pushes the published capture gone: nothing records or saves any more.
         app._browser_snapshot = dict(statuses=[])
@@ -842,7 +840,7 @@ with tempfile.TemporaryDirectory() as tmp:
         # Deferred native Stop during startup retains _last_native on app; once
         # finalization completes, _stop_requested clears before 'changed' so the
         # Library header restores the Record control instead of staying on Saving…
-        from cassini_talk.native_recorder import NativeRecorder
+        from zirmeto.native_recorder import NativeRecorder
 
         prepare_entered = threading.Event()
         release_prepare = threading.Event()
@@ -851,7 +849,7 @@ with tempfile.TemporaryDirectory() as tmp:
         def gated_prepare(parent):
             prepare_entered.set()
             assert release_prepare.wait(10)
-            return original_prepare(parent or Path(os.environ["CASSINI_LIBRARY_DIR"]))
+            return original_prepare(parent or Path(os.environ["ZIRMETO_LIBRARY_DIR"]))
 
         with patch.object(NativeRecorder, "_prepare", staticmethod(gated_prepare)):
             try:
@@ -893,12 +891,12 @@ with tempfile.TemporaryDirectory() as tmp:
     app.comfort.close()
     # No Library window is required for the Browser window's controller state
     # to drive hidden notifications, meters, track changes and disk observation.
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.recording_session import RecordingSession
 
-    browser_app = CassiniApplication("com.gocassini.BrowserOnlyComfortTest", "test", "development")
+    browser_app = ZirmetoApplication("com.gozirmeto.BrowserOnlyComfortTest", "test", "development")
     browser_app.register(None)
     browser_window = Adw.ApplicationWindow(application=browser_app)
-    session = RecordingSession(Path(os.environ["CASSINI_LIBRARY_DIR"]), "Browser-only recording", source="chromium")
+    session = RecordingSession(Path(os.environ["ZIRMETO_LIBRARY_DIR"]), "Browser-only recording", source="chromium")
     session.add_track("local", "Mic", "local", 48000, 1)
     session.add_track("one", "Remote", "remote", 48000, 1)
     session.append("local", bytes(96000), 0)
@@ -930,7 +928,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # A native controller also drives notifications without a Library window.
     from types import SimpleNamespace
 
-    native_session = RecordingSession(Path(os.environ["CASSINI_LIBRARY_DIR"]), "Native-only recording", source="gnome")
+    native_session = RecordingSession(Path(os.environ["ZIRMETO_LIBRARY_DIR"]), "Native-only recording", source="gnome")
     native_session.add_track("mic", "Me", "microphone", 48000, 1)
     native_session.append("mic", bytes(96000), 0)
     browser_app.recorder = SimpleNamespace(

@@ -150,12 +150,12 @@ export async function run({context, call, join, record, recording, samples, powe
   // recording continues on the computer's sound, then the browser resumes it in
   // the same folder (D52.5), never a duplicate.
   await call({action: 'close-window'});
-  execFileSync('pactl', ['--server', process.env.PULSE_SERVER, 'set-sink-mute', 'cassini_desktop', '0']);
+  execFileSync('pactl', ['--server', process.env.PULSE_SERVER, 'set-sink-mute', 'zirmeto_desktop', '0']);
   const virtualMic = path.resolve(import.meta.dirname, 'virtual-microphone.py');
-  producer = spawn('/usr/bin/python3', [virtualMic, 'produce', '--sink', 'cassini_desktop', '--hz', '1210', '--channels', '2'], {stdio: ['ignore', 'ignore', 'pipe']});
+  producer = spawn('/usr/bin/python3', [virtualMic, 'produce', '--sink', 'zirmeto_desktop', '--hz', '1210', '--channels', '2'], {stdio: ['ignore', 'ignore', 'pipe']});
   producer.stderr.pipe(createWriteStream(path.join(artifacts, 'system-fallback-producer.log')));
   try {
-   const {stdout} = await promisify(execFile)('/usr/bin/python3', [virtualMic, 'probe', '--sink', 'cassini_desktop', '--hz', '1210'], {timeout: 18000, killSignal: 'SIGKILL'});
+   const {stdout} = await promisify(execFile)('/usr/bin/python3', [virtualMic, 'probe', '--sink', 'zirmeto_desktop', '--hz', '1210'], {timeout: 18000, killSignal: 'SIGKILL'});
    evidence.systemFallbackReady = JSON.parse(stdout);
   } catch (error) {
    throw new Error(`Virtual desktop fixture failed before fallback capture: ${error.message}. See system-fallback-producer.log and pulse-server.log.`, {cause: error});

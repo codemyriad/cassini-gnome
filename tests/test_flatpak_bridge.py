@@ -14,10 +14,10 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import companion
-from cassini_talk import flatpak_bridge as bridge
-from cassini_talk.browser_control_host import parent_browser_info
-from cassini_talk.browser_service import service_path
+from zirmeto import companion
+from zirmeto import flatpak_bridge as bridge
+from zirmeto.browser_control_host import parent_browser_info
+from zirmeto.browser_service import service_path
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def host(tmp_path, monkeypatch):
     fake = tools / "flatpak"
     fake.write_text(
         f"#!{sys.executable}\nimport json,sys\nfrom pathlib import Path\n"
-        f"if sys.argv[1]=='list': print('io.codemyriad.CassiniTalk.Devel x86_64 master' if Path({str(directory / 'deployment')!r}).exists() else '');sys.exit(0)\n"
+        f"if sys.argv[1]=='list': print('io.codemyriad.Zirmeto.Devel x86_64 master' if Path({str(directory / 'deployment')!r}).exists() else '');sys.exit(0)\n"
         f"if sys.argv[1]=='info': print({str(directory / 'deployment')!r});sys.exit(0)\n"
         f"Path({str(directory / 'arguments.json')!r}).write_text(json.dumps(sys.argv[1:]))\n"
         "sys.stdout.buffer.write(sys.stdin.buffer.read())\n"
@@ -38,7 +38,7 @@ def host(tmp_path, monkeypatch):
     fake.chmod(0o700)
     deployed = directory / "deployment/files/bin"
     deployed.mkdir(parents=True)
-    for name in ("cassini-browser-host", "cassini-browser-control-host"):
+    for name in ("zirmeto-browser-host", "zirmeto-browser-control-host"):
         path = deployed / name
         path.write_text("#!/bin/sh\ncat\n")
         path.chmod(0o700)
@@ -52,7 +52,7 @@ def host(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(directory / "data"))
     monkeypatch.setattr(bridge, "host_command", lambda command, **_: command)
     monkeypatch.setattr(
-        bridge, "deployment", lambda: bridge.Deployment("io.codemyriad.CassiniTalk.Devel", "x86_64", "master")
+        bridge, "deployment", lambda: bridge.Deployment("io.codemyriad.Zirmeto.Devel", "x86_64", "master")
     )
     return directory
 
@@ -62,13 +62,13 @@ def test_host_inventory_and_registration_use_host_configs_and_shell_safe_paths(h
     assert [b.name for b in browsers] == ["Chrome", "Chromium", "Edge", "Brave"]
     assert all(b.config.is_relative_to(host / "config") for b in browsers)
     paths = bridge.register()
-    assert len(paths) == 8
+    assert len(paths) == 16
     for path in paths:
         manifest = json.loads(path.read_text())
         assert manifest["allowed_origins"] == [companion.ORIGIN]
         assert manifest["type"] == "stdio" and manifest["name"] == path.stem
         executable = Path(manifest["path"])
-        assert executable.is_relative_to(host / "data/cassini/native-hosts/io.codemyriad.CassiniTalk.Devel")
+        assert executable.is_relative_to(host / "data/zirmeto/native-hosts/io.codemyriad.Zirmeto.Devel")
         assert stat.S_IMODE(executable.stat().st_mode) == 0o700
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
         assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
@@ -80,7 +80,7 @@ def test_host_inventory_and_registration_use_host_configs_and_shell_safe_paths(h
     assert bridge.register() == paths
     assert originals == {p: (p.stat().st_mtime_ns, p.stat().st_ino) for p in paths}
     assert stub_originals == {p: (p.stat().st_mtime_ns, p.stat().st_ino) for p in stubs}
-    assert not [p for p in host.rglob(".cassini-*") if p.name != ".cassini-registration.lock"]
+    assert not [p for p in host.rglob(".zirmeto-*") if p.name != ".zirmeto-registration.lock"]
 
 
 @pytest.mark.parametrize(
@@ -92,7 +92,7 @@ def test_probe_retries_only_a_recoverable_host_failure(monkeypatch, failure, exp
     def deployment():
         if failure == "permission":
             raise OSError("Sandbox host access is not granted")
-        return bridge.Deployment("io.codemyriad.CassiniTalk", "x86_64", "master")
+        return bridge.Deployment("io.codemyriad.Zirmeto", "x86_64", "master")
 
     def host_info():
         calls.append(1)
@@ -124,13 +124,13 @@ def test_unsafe_host_manifest_is_preserved_and_other_profiles_still_register(hos
     directory.mkdir(parents=True)
     foreign = host / "foreign.json"
     foreign.write_text("another application's data")
-    link = directory / "io.codemyriad.cassini.json"
+    link = directory / "io.codemyriad.zirmeto.json"
     link.symlink_to(foreign)
     with pytest.raises(companion.SetupError, match="unsafe"):
         bridge.register()
     assert link.is_symlink() and foreign.read_text() == "another application's data"
     for browser in browsers[1:]:
-        assert len(list((browser.config / "NativeMessagingHosts").glob("*.json"))) == 2
+        assert len(list((browser.config / "NativeMessagingHosts").glob("*.json"))) == 4
 
 
 def test_actual_host_stub_keeps_binary_native_frames_and_selects_its_deployment(host):
@@ -142,8 +142,8 @@ def test_actual_host_stub_keeps_binary_native_frames_and_selects_its_deployment(
         assert output.stdout == data and not output.stderr
         arguments = json.loads((host / "arguments.json").read_text())
         assert arguments[:4] == ["run", "--unshare=network", "--arch=x86_64", "--branch=master"]
-        assert arguments[-1] == "io.codemyriad.CassiniTalk.Devel"
-        command = "cassini-browser-control-host" if manifest["name"].endswith(".control") else "cassini-browser-host"
+        assert arguments[-1] == "io.codemyriad.Zirmeto.Devel"
+        command = "zirmeto-browser-control-host" if manifest["name"].endswith(".control") else "zirmeto-browser-host"
         assert arguments[4] == "--command=" + command
 
 
@@ -169,8 +169,8 @@ print(json.dumps(arguments))
     )
     first, second = json.loads(result.stdout)
     assert first == second
-    assert "--env=CASSINI_HOST_BROWSER_NAME=Chrome" in first
-    assert any(a.startswith("--env=CASSINI_HOST_BROWSER_INSTANCE=") and a.rsplit("=", 1)[1] for a in first)
+    assert "--env=ZIRMETO_HOST_BROWSER_NAME=Chrome" in first
+    assert any(a.startswith("--env=ZIRMETO_HOST_BROWSER_INSTANCE=") and a.rsplit("=", 1)[1] for a in first)
 
 
 def test_deployment_requires_effective_permission_and_known_app(tmp_path):
@@ -179,17 +179,15 @@ def test_deployment_requires_effective_permission_and_known_app(tmp_path):
     for application in sorted(bridge.APPLICATIONS):
         path.write_text(template.format(application, "talk"))
         assert bridge.deployment(path) == bridge.Deployment(application, "x86_64", "master")
-    for application, permission in (("other.App", "talk"), ("io.codemyriad.CassiniTalk", "none")):
+    for application, permission in (("other.App", "talk"), ("io.codemyriad.Zirmeto", "none")):
         path.write_text(template.format(application, permission))
         with pytest.raises(OSError, match="unavailable"):
             bridge.deployment(path)
 
 
 def test_missing_host_service_disables_companion(monkeypatch):
-    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.CassiniTalk")
-    monkeypatch.setattr(
-        bridge, "deployment", lambda: bridge.Deployment("io.codemyriad.CassiniTalk", "x86_64", "master")
-    )
+    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.Zirmeto")
+    monkeypatch.setattr(bridge, "deployment", lambda: bridge.Deployment("io.codemyriad.Zirmeto", "x86_64", "master"))
 
     def unreachable():
         raise OSError("Private session has no host service")
@@ -202,7 +200,7 @@ def test_missing_host_service_disables_companion(monkeypatch):
 
 @pytest.mark.parametrize("local", [False, True])
 def test_sandbox_add_uses_host_browser_without_sandbox_environment_overrides(monkeypatch, tmp_path, local):
-    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.CassiniTalk")
+    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.Zirmeto")
     monkeypatch.setattr(bridge.shutil, "which", lambda _: "/usr/bin/flatpak-spawn")
     calls = []
     (companion.open_new_tab if local else companion.open_add)(
@@ -223,23 +221,23 @@ def test_flatpak_broker_is_shared_by_its_hosts_but_separate_from_native_and_deve
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.delenv("FLATPAK_ID", raising=False)
     native = service_path()
-    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.CassiniTalk")
+    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.Zirmeto")
     regular = service_path()
-    assert regular == tmp_path / "app/io.codemyriad.CassiniTalk/cassini/browser-v2.sock"
-    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.CassiniTalk.Devel")
+    assert regular == tmp_path / "app/io.codemyriad.Zirmeto/zirmeto/browser-v2.sock"
+    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.Zirmeto.Devel")
     assert len({native, regular, service_path()}) == 3
 
 
 def test_only_flatpak_accepts_valid_host_browser_process_hint(monkeypatch):
-    monkeypatch.setenv("CASSINI_HOST_BROWSER_NAME", "Brave")
-    monkeypatch.setenv("CASSINI_HOST_BROWSER_INSTANCE", "1234:5678")
-    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.CassiniTalk")
+    monkeypatch.setenv("ZIRMETO_HOST_BROWSER_NAME", "Brave")
+    monkeypatch.setenv("ZIRMETO_HOST_BROWSER_INSTANCE", "1234:5678")
+    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.Zirmeto")
     assert parent_browser_info() == dict(browserName="Brave", browserInstance="1234:5678")
     for invalid in ("", "1:bad", "1:2\n", "1" * 201):
-        monkeypatch.setenv("CASSINI_HOST_BROWSER_INSTANCE", invalid)
+        monkeypatch.setenv("ZIRMETO_HOST_BROWSER_INSTANCE", invalid)
         assert parent_browser_info().get("browserInstance") != invalid
     monkeypatch.delenv("FLATPAK_ID")
-    monkeypatch.setenv("CASSINI_HOST_BROWSER_INSTANCE", "1234:5678")
+    monkeypatch.setenv("ZIRMETO_HOST_BROWSER_INSTANCE", "1234:5678")
     assert parent_browser_info() != dict(browserName="Brave", browserInstance="1234:5678")
 
 
@@ -255,14 +253,15 @@ def test_flatpak_permissions_include_only_the_current_bridge():
             "--socket=wayland",
             "--device=dri",
             "--socket=pulseaudio",
-            "--filesystem=xdg-music/Cassini:create",
+            "--filesystem=~/Music/Zirmeto:create",
+            "--filesystem=~/Music/Cassini",
             "--talk-name=org.freedesktop.Flatpak",
             "--talk-name=org.kde.StatusNotifierWatcher",
         ]
 
 
 def test_idle_broker_keeps_a_live_application_lease_then_exits(tmp_path):
-    from cassini_talk.browser_service import BrowserService, connect, read_packet, send_packet
+    from zirmeto.browser_service import BrowserService, connect, read_packet, send_packet
 
     service = BrowserService(tmp_path / "settings.json")
     path = tmp_path / "broker/socket"
@@ -328,7 +327,7 @@ def test_dedicated_broker_launch_returns_before_its_host_child_finishes(host, tm
     # A realistic long-lived broker must not keep flatpak-spawn (and therefore
     # the original UI/host sandbox) alive after the short host shell returns.
     with held_host_child(host / "bin/flatpak", tmp_path) as check_held:
-        command = bridge.broker_command("/run/user/1000/app/io.codemyriad.CassiniTalk.Devel/cassini/browser-v2.sock")
+        command = bridge.broker_command("/run/user/1000/app/io.codemyriad.Zirmeto.Devel/zirmeto/browser-v2.sock")
         assert "--unshare=network" in command
         try:
             completed = subprocess.run(command, capture_output=True, check=True, timeout=5)
@@ -356,7 +355,7 @@ def test_host_manifest_comparison_needs_no_diffutils_and_preserves_trailing_newl
     changed = '{"path":"b"}\n'
     bridge._write(path, changed, "600")
     assert path.read_text() == changed
-    assert not list(path.parent.glob(".cassini-*"))
+    assert not list(path.parent.glob(".zirmeto-*"))
 
 
 def test_host_flatpak_browser_detection_and_registration_use_host_home(host):
@@ -369,7 +368,7 @@ def test_host_flatpak_browser_detection_and_registration_use_host_home(host):
     browser = next(b for b in browsers if b.arguments)
     assert browser.config == host / ".var/app/org.chromium.Chromium/config/chromium"
     paths = bridge.register(browsers=[browser])
-    assert len(paths) == 2 and all(p.parent == browser.config / "NativeMessagingHosts" for p in paths)
+    assert len(paths) == 4 and all(p.parent == browser.config / "NativeMessagingHosts" for p in paths)
 
 
 @pytest.mark.parametrize(
@@ -379,7 +378,7 @@ def test_desktop_probe_process_failures_are_reported_as_io_errors(host, monkeypa
     real_run = subprocess.run
 
     def run(command, **kwargs):
-        if "cassini-desktops" in command:
+        if "zirmeto-desktops" in command:
             raise error
         return real_run(command, **kwargs)
 

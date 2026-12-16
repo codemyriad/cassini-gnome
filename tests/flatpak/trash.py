@@ -18,7 +18,7 @@ from pathlib import Path
 
 
 def worker(application, private, output, portal_prefix=None):
-    assert str(private).startswith("/tmp/cassini-flatpak-trash-")
+    assert str(private).startswith("/tmp/zirmeto-flatpak-trash-")
     assert Path(os.environ["HOME"]) == private / "home"
     portal = (
         portal_prefix / "libexec/xdg-desktop-portal"
@@ -46,7 +46,7 @@ def worker(application, private, output, portal_prefix=None):
         "-I",
         "-c",
     ]
-    prefix = "import sys;sys.path.insert(0,'/app/share/cassini-talk');"
+    prefix = "import sys;sys.path.insert(0,'/app/share/zirmeto');"
 
     def inside(code):
         result = subprocess.run(base + [prefix + code], capture_output=True, text=True, timeout=30)
@@ -65,30 +65,28 @@ def worker(application, private, output, portal_prefix=None):
                 timeout=20,
             )
             created = inside(
-                "import json;from cassini_talk.recording_session import RecordingSession;"
+                "import json;from zirmeto.recording_session import RecordingSession;"
                 "s=RecordingSession(None,title='Private native Trash check',source='gnome');"
                 "s.add_track('mic','Me','microphone',48000,1);"
                 "s.append('mic',b'\\x01\\x00'*9600,0);s.finish();"
-                "from cassini_talk.library_publication import publish_stopped;"
-                "from cassini_talk.library_location import primary;"
+                "from zirmeto.library_publication import publish_stopped;"
+                "from zirmeto.library_location import primary;"
                 "result=publish_stopped(s);"
                 "print(json.dumps(dict(path=str(s.directory),file=str(primary()/result.name))))"
             )
             folder = Path(created["path"])
-            music = private / "Musica" / "Cassini"
+            music = private / "Musica" / "Zirmeto"
             assert folder.parent == music / ".cassini/sessions" and folder.is_dir(), (folder, music)
             published = Path(created["file"])
             assert published.parent == music and published.is_file()
             audio_hash = hashlib.sha256(published.read_bytes()).hexdigest()
             before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.iterdir()}
             scan = (
-                "import json;from cassini_talk.library import LibraryCollectionScanner;"
+                "import json;from zirmeto.library import LibraryCollectionScanner;"
                 "ms=LibraryCollectionScanner().scan().meetings;"
             )
             result = inside(
-                "import gi;gi.require_version('Adw','1');"
-                + scan
-                + "from cassini_talk.meeting_trash import trash_meeting;"
+                "import gi;gi.require_version('Adw','1');" + scan + "from zirmeto.meeting_trash import trash_meeting;"
                 "(m,)=ms;r,e=trash_meeting(m);print(json.dumps(dict(root=str(r),entry=e)))"
             )
             entry = music / ".cassini" / "trash" / result["entry"]
@@ -101,7 +99,7 @@ def worker(application, private, output, portal_prefix=None):
             hidden = inside(scan + "print(json.dumps(dict(meetings=len(ms))))")
             assert hidden["meetings"] == 0
             restored = inside(
-                "import json;from pathlib import Path;from cassini_talk.library_v2 import trash;"
+                "import json;from pathlib import Path;from zirmeto.library_v2 import trash;"
                 f"print(json.dumps(dict(name=trash.restore(Path({str(music)!r}),{result['entry']!r}))))"
             )
             assert restored["name"] == published.name and not entry.exists()
@@ -109,10 +107,8 @@ def worker(application, private, output, portal_prefix=None):
             assert {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.iterdir()} == before
             assert inside(scan + "print(json.dumps(dict(meetings=len(ms))))")["meetings"] == 1
             purged = inside(
-                "import gi;gi.require_version('Adw','1');"
-                + scan
-                + "from cassini_talk.meeting_trash import trash_meeting;"
-                "from cassini_talk.library_v2 import trash;(m,)=ms;r,e=trash_meeting(m);trash.purge(r,e);"
+                "import gi;gi.require_version('Adw','1');" + scan + "from zirmeto.meeting_trash import trash_meeting;"
+                "from zirmeto.library_v2 import trash;(m,)=ms;r,e=trash_meeting(m);trash.purge(r,e);"
                 "print(json.dumps(dict(left=len(trash.entries(r)))))"
             )
             assert purged["left"] == 0 and not folder.exists() and not published.exists()
@@ -165,7 +161,7 @@ def main():
     ).strip()
     repository = location.split("/app/")[0]
     assert repository != location
-    with tempfile.TemporaryDirectory(prefix="cassini-flatpak-trash-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="zirmeto-flatpak-trash-") as temporary:
         private = Path(temporary)
         for name in ("home", "config", "data", "cache", "run", "Musica"):
             (private / name).mkdir(mode=0o700)
@@ -184,7 +180,7 @@ def main():
             environment["XDG_DATA_DIRS"] = (
                 str(prefix / "share") + ":" + environment.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
             )
-        for key in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "CASSINI_LIBRARY_DIR"):
+        for key in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "ZIRMETO_LIBRARY_DIR"):
             environment.pop(key, None)
         portal_options = ["--portal-prefix", str(args.portal_prefix.resolve())] if args.portal_prefix else []
         subprocess.run(

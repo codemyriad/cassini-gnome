@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 np = pytest.importorskip("numpy")
-from cassini_talk.speech_pipeline import SpeechGate, resampled_chunks  # noqa: E402
+from zirmeto.speech_pipeline import SpeechGate, resampled_chunks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent / "whistle/pipeline"
 
@@ -29,9 +29,7 @@ def test_all_pcm16_values_and_asymmetric_stereo_normalize_exactly(tmp_path, chan
 
 
 def test_shared_fir_golden_and_random_access_edges_are_exact():
-    assert (ROOT / "fir-48k-16k.json").read_bytes() == (
-        ROOT.parents[2] / "src/cassini_talk/fir-48k-16k.json"
-    ).read_bytes()
+    assert (ROOT / "fir-48k-16k.json").read_bytes() == (ROOT.parents[2] / "src/zirmeto/fir-48k-16k.json").read_bytes()
     path = ROOT / "pipeline-input-48k.wav"
     expected = np.fromfile(ROOT / "pipeline-resampled-16k.f32", dtype="<f4")
     actual = np.concatenate(list(resampled_chunks(path)))
@@ -96,7 +94,7 @@ def test_gate_caps_long_speech_with_live_exact_frame_boundary():
 
 
 def test_automatic_language_and_unknown_offset_zero_with_diagnostic(tmp_path, monkeypatch):
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import speech_pipeline as pipeline
 
     path = tmp_path / "mono.wav"
     with wave.open(str(path), "wb") as stream:
@@ -137,7 +135,7 @@ def test_streamed_fir_matches_immutable_reference_and_arbitrary_input_boundaries
     import wave
     from pathlib import Path
 
-    from cassini_talk.speech_pipeline import TAPS, resampled_stream
+    from zirmeto.speech_pipeline import TAPS, resampled_stream
 
     root = Path(__file__).parent / "whistle/pipeline"
     with wave.open(str(root / "pipeline-input-48k.wav")) as audio:
@@ -170,7 +168,7 @@ def test_streamed_fir_matches_immutable_reference_and_arbitrary_input_boundaries
 
 
 def test_received_second_pass_reports_progress_while_skipping_a_long_quiet_span(monkeypatch):
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import speech_pipeline as pipeline
 
     def chunks(_track):
         for _ in range(10):
@@ -205,7 +203,7 @@ def test_received_second_pass_reports_progress_while_skipping_a_long_quiet_span(
     ],
 )
 def test_fir_slice_boundaries_keep_scalar_pcm_bytes(length, low, first, last):
-    from cassini_talk.speech_pipeline import TAPS, fir_values
+    from zirmeto.speech_pipeline import TAPS, fir_values
 
     samples = np.random.default_rng(81).uniform(-1, 1, length).astype("<f4")
     expected = []
@@ -225,8 +223,8 @@ def test_recognition_cache_skips_cached_segments_and_invalidates_on_model_mismat
     import json
     import wave
 
-    from cassini_talk import recognition_cache
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import recognition_cache
+    from zirmeto import speech_pipeline as pipeline
 
     path = tmp_path / "two-segments.wav"
     with wave.open(str(path), "wb") as wav:

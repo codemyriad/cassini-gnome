@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.source_ownership import FrameMask, windows
+from zirmeto.source_ownership import FrameMask, windows
 
 CASES = json.loads((Path(__file__).parents[1] / "browser-protocol/conformance/multistream/ownership.json").read_text())[
     "cases"
@@ -98,8 +98,8 @@ def test_browser_mic_is_not_masked_by_others_source_changes(kind):
 def meeting_fixture(root, case, rate=48000):
     import numpy as np
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.library import LibraryScanner
+    from zirmeto.recording_session import RecordingSession
 
     session = RecordingSession(root, source="chromium")
     for track in case["tracks"]:
@@ -118,11 +118,11 @@ def test_readers_mask_actual_overlapping_wavs_for_export_speech_diarization_and_
     np = pytest.importorskip("numpy")
     gi = pytest.importorskip("gi")
     gi.require_version("Gst", "1.0")
-    from cassini_talk.diarization_audio import rejoin
-    from cassini_talk.export_audio import mixed_pcm, track_pcm
-    from cassini_talk.library_v2 import mixdown
-    from cassini_talk.speech_pipeline import audio_chunks, audio_segments
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.diarization_audio import rejoin
+    from zirmeto.export_audio import mixed_pcm, track_pcm
+    from zirmeto.library_v2 import mixdown
+    from zirmeto.speech_pipeline import audio_chunks, audio_segments
+    from zirmeto.transcription import prepare_tracks
 
     meeting = meeting_fixture(tmp_path, case)
     before = {track.path: track.path.read_bytes() for track in meeting.tracks}
@@ -167,9 +167,9 @@ def test_readers_mask_actual_overlapping_wavs_for_export_speech_diarization_and_
 
 def published_and_exported(meeting):
     np = pytest.importorskip("numpy")
-    from cassini_talk.export_audio import mixed_pcm
-    from cassini_talk.exporting import assumed_zero
-    from cassini_talk.library_v2 import mixdown
+    from zirmeto.export_audio import mixed_pcm
+    from zirmeto.exporting import assumed_zero
+    from zirmeto.library_v2 import mixdown
 
     session = json.loads((meeting.directory / "session.json").read_text())
     timeline = mixdown.session_spans(meeting.directory, session)
@@ -196,7 +196,7 @@ def rotated_with_unplaced_span(root, frames):
 
     import numpy as np
 
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     meeting = meeting_fixture(root, CASES[1])
     manifest = meeting.directory / "session.json"
@@ -220,10 +220,10 @@ def test_an_unplaced_span_never_unmasks_its_placed_sibling_in_any_reader(tmp_pat
     gi.require_version("Gst", "1.0")
     from test_folder_player import capture
 
-    from cassini_talk.diarization_audio import rejoin
-    from cassini_talk.folder_player import FolderPlayer
-    from cassini_talk.speech_pipeline import audio_chunks
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.diarization_audio import rejoin
+    from zirmeto.folder_player import FolderPlayer
+    from zirmeto.speech_pipeline import audio_chunks
+    from zirmeto.transcription import prepare_tracks
 
     meeting = rotated_with_unplaced_span(tmp_path, frames)
     (after,) = (track for track in meeting.tracks if track.id == "after")
@@ -269,8 +269,8 @@ def anchored_meeting(root, anchors, edge, owned_first):
     """
     import numpy as np
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.library import LibraryScanner
+    from zirmeto.recording_session import RecordingSession
 
     session = RecordingSession(root, source="chromium")
     session.add_track("remote", "remote", "remote", 16000, 1)
@@ -302,7 +302,7 @@ def test_published_mix_masks_a_clock_mapped_span_before_resampling(tmp_path, anc
     gi.require_version("Gst", "1.0")
     from dataclasses import replace
 
-    from cassini_talk.library_v2 import mixdown
+    from zirmeto.library_v2 import mixdown
 
     # Source frame 16000, the first loud one, sounds exactly at the ownership edge.
     meeting = anchored_meeting(tmp_path / "silent-owned", anchors, edge, owned_first=True)
@@ -336,8 +336,8 @@ def rotated_16_khz(root, owned_first, first_ms):
 
     import numpy as np
 
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.library import LibraryScanner
+    from zirmeto.recording_session import RecordingSession
 
     loud, silent = np.full(16000, 8192, dtype="<i2"), np.zeros(16000, dtype="<i2")
     session = RecordingSession(root, source="chromium")
@@ -399,8 +399,8 @@ def test_rotated_16_khz_spans_mask_native_samples_before_interpolating(tmp_path,
 
 def test_unknown_offset_is_reported_and_never_used_as_alignment_zero(tmp_path):
     pytest.importorskip("numpy")
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.library import LibraryScanner
+    from zirmeto.transcription import prepare_tracks
 
     meeting = meeting_fixture(tmp_path, CASES[0])
     manifest = meeting.directory / "session.json"
@@ -436,9 +436,9 @@ def test_compacted_opus_ownership_is_exact_after_decoding_and_resampling(tmp_pat
     np = pytest.importorskip("numpy")
     gi = pytest.importorskip("gi")
     gi.require_version("Gst", "1.0")
-    from cassini_talk.export_audio import encode_blocks, track_pcm
-    from cassini_talk.library import CaptureTrack
-    from cassini_talk.speech_pipeline import audio_chunks
+    from zirmeto.export_audio import encode_blocks, track_pcm
+    from zirmeto.library import CaptureTrack
+    from zirmeto.speech_pipeline import audio_chunks
 
     (tmp_path / "tracks").mkdir()
     path = tmp_path / "tracks" / "voice.opus"
@@ -486,7 +486,7 @@ def test_recognizer_input_ownership_edges_are_on_the_session_grid_from_the_d55_p
     np = pytest.importorskip("numpy")
     import wave
 
-    from cassini_talk.speech_pipeline import audio_chunks
+    from zirmeto.speech_pipeline import audio_chunks
 
     path = tmp_path / "track.wav"
     with wave.open(str(path), "wb") as stream:
@@ -511,8 +511,8 @@ def test_export_ownership_edges_are_on_the_48k_grid_from_the_d55_placement(tmp_p
     gi.require_version("Gst", "1.0")
     import wave
 
-    from cassini_talk.export_audio import track_pcm
-    from cassini_talk.library import CaptureTrack
+    from zirmeto.export_audio import track_pcm
+    from zirmeto.library import CaptureTrack
 
     path = tmp_path / "track.wav"
     with wave.open(str(path), "wb") as stream:

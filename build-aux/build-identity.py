@@ -25,13 +25,13 @@ def generate(source, build, inputs, version, profile, application, native_dir=No
     for path in map(Path, inputs):
         path = path.resolve()
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if path == build / "src/cassini-talk":
+        if path == build / "src/zirmeto":
             launcher = digest
         elif path == build / "src/paths.json":
-            files["cassini_talk/paths.json"] = digest
-        elif path == build / "src/cassini-talk.gresource":
+            files["zirmeto/paths.json"] = digest
+        elif path == build / "src/zirmeto.gresource":
             files[path.name] = digest
-        elif path == build / "src/libcassini-spectro.so" and native_dir is not None:
+        elif path == build / "src/libzirmeto-spectro.so" and native_dir is not None:
             native[(Path(native_dir) / path.name).as_posix()] = digest
         elif path.is_relative_to(source / "src"):
             files[path.relative_to(source / "src").as_posix()] = digest

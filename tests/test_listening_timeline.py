@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk.listening_timeline_model import snap_start, time_index
+from zirmeto.listening_timeline_model import snap_start, time_index
 
 
 def turn(index, speaker, start, end):

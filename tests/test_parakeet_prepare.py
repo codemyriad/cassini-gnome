@@ -13,8 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import cassini_talk.model_download as model_download
-import cassini_talk.parakeet_model as parakeet_model
+import zirmeto.model_download as model_download
+import zirmeto.parakeet_model as parakeet_model
 
 SCRIPT = Path(__file__).resolve().parent / "parakeet/prepare_model.py"
 

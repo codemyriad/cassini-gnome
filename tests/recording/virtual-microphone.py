@@ -15,8 +15,8 @@ RATE = 48000
 TONE = 660
 WINDOW = RATE // 10
 MIN_POWER = 0.001
-SINK = "cassini_microphone"
-SINKS = ("cassini_microphone", "cassini_desktop")
+SINK = "zirmeto_microphone"
+SINKS = ("zirmeto_microphone", "zirmeto_desktop")
 MONITOR = f"{SINK}.monitor"
 
 
@@ -40,7 +40,7 @@ def produce_pipeline(*, sink=SINK, hz=TONE, channels=1):
 def probe_pipeline(*, sink=SINK):
     monitor = f"{sink}.monitor"
     return (
-        f"pulsesrc device={monitor} provide-clock=false client-name=cassini-mic-readiness "
+        f"pulsesrc device={monitor} provide-clock=false client-name=zirmeto-mic-readiness "
         f"buffer-time=100000 latency-time=10000 ! audioconvert ! audioresample ! "
         f"audio/x-raw,format=S16LE,rate={RATE},channels=1 ! appsink name=pcm sync=false"
     )
@@ -143,8 +143,8 @@ def parse_args(argv=None):
 
 if __name__ == "__main__":
     parser, args = parse_args()
-    if os.environ.get("CASSINI_ISOLATED_AUDIO") != "1" or not os.environ.get("PULSE_SERVER", "").startswith(
-        "unix:/tmp/cassini-audio-"
+    if os.environ.get("ZIRMETO_ISOLATED_AUDIO") != "1" or not os.environ.get("PULSE_SERVER", "").startswith(
+        "unix:/tmp/zirmeto-audio-"
     ):
         parser.error("Use the private recording harness")
     if args.mode == "produce":

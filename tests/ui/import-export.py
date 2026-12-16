@@ -13,7 +13,7 @@ import threading
 from dataclasses import replace
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 # GTK writes structured warnings to stderr; a parent checks them so callbacks
 # cannot swallow an assertion and leave CI green. No warning suppression.
@@ -38,14 +38,14 @@ from dispatch_wait import dispatch_until  # noqa: E402
 from gi.repository import Gdk, Gio, GLib, Graphene, Gst, Gtk  # noqa: E402
 from painted import apply_screenshot_scheme, painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk import portable  # noqa: E402
-from cassini_talk.exporting import export_meeting  # noqa: E402
-from cassini_talk.folder_player import FolderPlayer  # noqa: E402
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.open_meeting import load_open_meeting  # noqa: E402
-from cassini_talk.player import Player  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto import portable  # noqa: E402
+from zirmeto.exporting import export_meeting  # noqa: E402
+from zirmeto.folder_player import FolderPlayer  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.open_meeting import load_open_meeting  # noqa: E402
+from zirmeto.player import Player  # noqa: E402
 
 
 def until(check):
@@ -143,15 +143,13 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(tmp / "fixtures")], check=True)
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(tmp / "fixtures/main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(tmp / "fixtures/main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     original = load_open_meeting(ROOT / "ux/library-vectors/assets/onboarding.opus")
     incoming = export_meeting(original, tmp / "Downloads")
@@ -169,7 +167,7 @@ with tempfile.TemporaryDirectory() as temporary:
 
     LibraryWindow._connect_player = private_connect
     apply_screenshot_scheme()
-    app = CassiniApplication("com.gocassini.ImportExportTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.ImportExportTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -190,7 +188,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert (
         window.meeting_page is not None
         and window.meeting_page.meeting.key == received.key
-        and received.directory.parent == Path(os.environ["CASSINI_LIBRARY_DIR"])
+        and received.directory.parent == Path(os.environ["ZIRMETO_LIBRARY_DIR"])
     )
     assert received.audio_file.read_bytes() == incoming.read_bytes()
     # L-57: the persistent folder card is gone; a one-time notice sits above the player instead.
@@ -247,8 +245,8 @@ with tempfile.TemporaryDirectory() as temporary:
     assert not window.received_hint.get_visible()
     until(lambda: not window._pending_selection)
     # L-25 DropImport states: rest, enter, over, unsupported error, and transient Importing… card.
-    from cassini_talk import import_feedback
-    from cassini_talk.strings import plural, text
+    from zirmeto import import_feedback
+    from zirmeto.strings import plural, text
 
     assert window.drop_footer_label.get_label() == text("import.drop.rest")
     window._set_drop_state("enter")
@@ -319,7 +317,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert all(window._row_by_key[k] is row for k, row in cached_before_import.items())
     window._dismiss_failed_import(str(broken))
     assert "incomplete.opus" not in labels(window.rows) and attention() == with_card - 1
-    assert not list(Path(os.environ["CASSINI_LIBRARY_DIR"]).glob(".received-*"))
+    assert not list(Path(os.environ["ZIRMETO_LIBRARY_DIR"]).glob(".received-*"))
     # D-1059: failures are catalog copy, never a raw reader/GStreamer diagnostic.
     assert failures == [plural("import.summary.failed", 1)], failures
     # An unsupported file (Open With / command line) is ignored: no Try again card,
@@ -351,7 +349,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert attention() == with_card
     window._dismiss_failed_import(str(corrupt))
     assert "Corrupt G.mp3" not in labels(window.rows) and attention() == with_card - 1
-    assert not list(Path(os.environ["CASSINI_LIBRARY_DIR"]).glob(".received-*"))
+    assert not list(Path(os.environ["ZIRMETO_LIBRARY_DIR"]).glob(".received-*"))
     window.open_meeting(received)
     until(lambda: window.meeting_page is not None and window.player._prerolled)
     window.meeting_page.play.emit("clicked")
@@ -372,12 +370,12 @@ with tempfile.TemporaryDirectory() as temporary:
         window.show_export()
     until(lambda: window.export_dialog is not None)
     dialog = window.export_dialog
-    assert dialog.cassini.get_active() and not dialog.markdown.get_active()
+    assert dialog.zirmeto.get_active() and not dialog.markdown.get_active()
     # D106 §1 (L-62): drop export.subtitle and the Speaker names section.
     assert not hasattr(dialog, "names")
     shown = labels(dialog)
     assert text("export.subtitle") not in shown and text("export.speakerNames.heading") not in shown
-    from cassini_talk.meeting_store import update_metadata
+    from zirmeto.meeting_store import update_metadata
 
     update_metadata(
         received.directory,
@@ -415,7 +413,7 @@ with tempfile.TemporaryDirectory() as temporary:
     viewport = Graphene.Rect()
     viewport.init(5, 5, 1120, 720)
     texture = window.get_renderer().render_texture(node, viewport)
-    assert texture.save_to_png(os.environ["CASSINI_SCREENSHOT_OUT"])
+    assert texture.save_to_png(os.environ["ZIRMETO_SCREENSHOT_OUT"])
     exported = portable.read_meeting(str(dialog.output))
     assert portable.verify_audio(str(dialog.output), exported).state == portable.State.OK
     assert len(portable.load_words(exported, exported.default_transcript_id)) == 2
@@ -443,7 +441,7 @@ with tempfile.TemporaryDirectory() as temporary:
         "Choose must not add a second picker"
     )
     shown = []
-    with patch("cassini_talk.export_dialog.Gtk.FileLauncher") as factory:
+    with patch("zirmeto.export_dialog.Gtk.FileLauncher") as factory:
         factory.return_value.open_containing_folder.side_effect = lambda *_: shown.append(
             factory.call_args.kwargs["file"].get_path()
         )
@@ -452,9 +450,9 @@ with tempfile.TemporaryDirectory() as temporary:
     window.back_to_library()
     budget = next(m for m in window.snapshot.meetings if m.title == "Budget review")
     window.open_meeting(budget)
-    # L-11 / L-62 (D99 §2, D106 §1, PARITY §2): a transcribed meeting offers Cassini file .opus
+    # L-11 / L-62 (D99 §2, D106 §1, PARITY §2): a transcribed meeting offers Zirmeto file .opus
     # and Markdown .md, then Plain text .txt and Subtitles .srt / .vtt under a collapsed More formats disclosure.
-    from cassini_talk.export_dialog import ExportDialog
+    from zirmeto.export_dialog import ExportDialog
 
     transcribed = window.meeting_page.meeting
     assert transcribed.transcript == "done" and transcribed.words
@@ -481,7 +479,7 @@ with tempfile.TemporaryDirectory() as temporary:
             [text("export.subtitles.label"), ".vtt", text("export.vtt.description.short")],
         ]
         assert not any(dialog.rows[k].get_mapped() for k in ("txt", "srt", "vtt")), "collapsed by default"
-        assert dialog.cassini.get_active() and dialog.selected_format() == "cassini"
+        assert dialog.zirmeto.get_active() and dialog.selected_format() == "zirmeto"
         dialog.more.set_expanded(True)
         until(lambda dialog=dialog, kind=kind: dialog.rows[kind].get_mapped())
         assert all(dialog.rows[k].is_ancestor(dialog.more) for k in ("txt", "srt", "vtt"))
@@ -500,7 +498,7 @@ with tempfile.TemporaryDirectory() as temporary:
         else:
             assert body.startswith("WEBVTT\n\n") and "<v " in body and "</v>" in body
         until(lambda dialog=dialog: not dialog.get_mapped())
-    assert not list(formats_destination.glob(".cassini-*"))
+    assert not list(formats_destination.glob(".zirmeto-*"))
     # A transcript that is queued again while Export is open hides the text formats and
     # falls back to the audio choice; it never exports partial words (D12).
     window.show_export()
@@ -508,7 +506,7 @@ with tempfile.TemporaryDirectory() as temporary:
     dialog.buttons["srt"].set_active(True)
     dialog.update(replace(transcribed, transcript="queued"))
     assert not dialog.rows["markdown"].get_visible() and not dialog.more.get_visible()
-    assert dialog.audio_only_note.get_visible() and dialog.selected_format() == "cassini"
+    assert dialog.audio_only_note.get_visible() and dialog.selected_format() == "zirmeto"
     dialog.update(transcribed)
     assert dialog.rows["markdown"].get_visible() and dialog.more.get_visible()
     assert not dialog.audio_only_note.get_visible()
@@ -518,24 +516,24 @@ with tempfile.TemporaryDirectory() as temporary:
     for state in ("none", "queued", "running", "failed"):
         dialog = ExportDialog(window, replace(transcribed, transcript=state))
         dialog.present(window)
-        until(lambda dialog=dialog: dialog.cassini.get_mapped())
+        until(lambda dialog=dialog: dialog.zirmeto.get_mapped())
         assert not dialog.rows["markdown"].get_visible() and not dialog.more.get_visible()
         assert dialog.audio_only_note.get_mapped()
         assert dialog.audio_only_note.get_text() == text("export.audioOnly.note")
         assert labels(dialog.rows["audio"])[0] == text("export.cassiniFile.label")
-        assert dialog.selected_format() == "cassini"
+        assert dialog.selected_format() == "zirmeto"
         assert text("export.markdown.label") not in labels(dialog, visible=True)
         assert text("export.moreFormats") not in labels(dialog, visible=True)
         dialog.close()
         until(lambda dialog=dialog: dialog.closed)
-    # An imported meeting with no Cassini file yet offers its Original audio instead.
+    # An imported meeting with no Zirmeto file yet offers its Original audio instead.
     # Its own key keeps the dialog's pre-export refresh from swapping in the Library's copy.
     plain = replace(
         received, transcript="none", plain_audio=True, title="Plain import", collection_key="l11/plain-import"
     )
     dialog = ExportDialog(window, plain)
     dialog.present(window)
-    until(lambda: dialog.cassini.get_mapped())
+    until(lambda: dialog.zirmeto.get_mapped())
     assert labels(dialog.rows["audio"], visible=True)[:2] == [
         text("export.originalAudio.label"),
         text("export.originalAudio.description"),
@@ -587,7 +585,7 @@ with tempfile.TemporaryDirectory() as temporary:
     cancelled_destination = tmp / "Cancelled export"
     dialog.destination = Gio.File.new_for_path(str(cancelled_destination))
     dialog.export_button.emit("clicked")
-    until(lambda: bool(list(cancelled_destination.glob(".cassini-*"))))
+    until(lambda: bool(list(cancelled_destination.glob(".zirmeto-*"))))
     dialog.close()
     assert dialog.cancelled.is_set(), "Escape/close did not cancel until its animation finished"
     until(lambda: dialog.closed and not list(cancelled_destination.iterdir()))
@@ -598,6 +596,6 @@ with tempfile.TemporaryDirectory() as temporary:
     window.close()
     app.comfort.close()
 print(
-    "PASS Open/drop import and dedupe select Library; folder card; playback; Cassini/Markdown export; "
+    "PASS Open/drop import and dedupe select Library; folder card; playback; Zirmeto/Markdown export; "
     "More formats TXT/SRT/VTT; audio-only and Original audio; complete, escaped recognised-name disclosure"
 )

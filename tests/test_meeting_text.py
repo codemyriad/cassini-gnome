@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import pytest
 
-from cassini_talk.meeting_text import item_markup, speaking_shares
-from cassini_talk.portable import Word
+from zirmeto.meeting_text import item_markup, speaking_shares
+from zirmeto.portable import Word
 
 
 def test_r12_shares_use_item_durations_and_first_speaking_ties():
@@ -29,7 +29,7 @@ def test_r12_current_item_boundaries_future_dimming_and_escaping():
 def test_external_opus_and_folder_share_reading_model_without_writes(tmp_path):
     from test_library import ROOT, capture
 
-    from cassini_talk.open_meeting import load_open_meeting
+    from zirmeto.open_meeting import load_open_meeting
 
     session = capture(tmp_path)
     assert load_open_meeting(session.directory / "session.json").tracks
@@ -44,7 +44,7 @@ def test_external_opus_and_folder_share_reading_model_without_writes(tmp_path):
 
 @pytest.mark.parametrize("reply_end", [1979, 2119])
 def test_two_fragment_acknowledgement_keeps_both_seek_targets_at_first_seam(reply_end):
-    from cassini_talk.meeting_text import reading_target, reading_turns
+    from zirmeto.meeting_text import reading_target, reading_turns
 
     words = [
         Word("a", 287, 367, "it"),
@@ -67,7 +67,7 @@ def test_two_fragment_acknowledgement_keeps_both_seek_targets_at_first_seam(repl
 
 
 def test_reading_paragraphs_bound_layout_without_losing_timed_items():
-    from cassini_talk.meeting_text import reading_turns
+    from zirmeto.meeting_text import reading_turns
 
     words = [Word("one", i * 100, i * 100 + 100, str(i)) for i in range(10000)]
     turns = reading_turns(words)
@@ -76,7 +76,7 @@ def test_reading_paragraphs_bound_layout_without_losing_timed_items():
 
 
 def test_d38_quotes_are_display_only_and_pair_within_a_turn():
-    from cassini_talk.transcript import build_turns, quote_items, turn_text
+    from zirmeto.transcript import build_turns, quote_items, turn_text
 
     texts = ['He said "hello', 'world" then "bye".', 'orphan"']
     assert quote_items(texts) == ("He said “hello", "world” then “bye”.", "orphan")
@@ -100,7 +100,7 @@ def test_d38_quote_markup_keeps_original_item_links_and_timings():
 def test_d38_markdown_cleans_turn_text_without_changing_timed_items():
     from copy import deepcopy
 
-    from cassini_talk.export_model import markdown
+    from zirmeto.export_model import markdown
 
     model = dict(
         title="Quote test",
@@ -130,8 +130,8 @@ def test_d38_markdown_cleans_turn_text_without_changing_timed_items():
 def test_d38_quotes_pair_across_reading_paragraphs_of_one_speaker_turn(words):
     # Regression (review 118 #2): reading_turns' 100-item/30 s split used to
     # make each paragraph pair alone, deleting both halves of the quote.
-    from cassini_talk.meeting_text import reading_turns
-    from cassini_talk.transcript import turn_text
+    from zirmeto.meeting_text import reading_turns
+    from zirmeto.transcript import turn_text
 
     turns = reading_turns(words)
     assert len(turns) == 2
@@ -144,7 +144,7 @@ def test_d38_quotes_pair_across_reading_paragraphs_of_one_speaker_turn(words):
 
 
 def test_d38_quote_pairing_stops_at_a_speaker_change():
-    from cassini_talk.meeting_text import reading_turns
+    from zirmeto.meeting_text import reading_turns
 
     turns = reading_turns([Word("a", 0, 10, 'Hi "x'), Word("b", 10, 20, 'y" ok')])
     assert [t.text for t in turns] == ["Hi x", "y ok"]
@@ -153,7 +153,7 @@ def test_d38_quote_pairing_stops_at_a_speaker_change():
 def test_d38_dropped_quote_with_whitespace_displays_nothing():
     # Regression (review 118 #6): ' "' used to survive as a blank item and a
     # whitespace-only link.
-    from cassini_talk.transcript import quote_items, turn_text
+    from zirmeto.transcript import quote_items, turn_text
 
     assert quote_items(["Hello", ' "', "world"]) == ("Hello", "", "world")
     assert turn_text(['" ', "Hello"]) == "Hello"
@@ -165,8 +165,8 @@ def test_d38_dropped_quote_with_whitespace_displays_nothing():
 def test_cached_turn_speaker_resolves_merge_chain_and_safe_missing_label(tmp_path, origin):
     from dataclasses import replace
 
-    from cassini_talk.library import LibrarySpeaker, Meeting
-    from cassini_talk.strings import text
+    from zirmeto.library import LibrarySpeaker, Meeting
+    from zirmeto.strings import text
 
     dana = LibrarySpeaker("dana", "Dana <&>", "user", 0, 2)
     meeting = Meeting(
@@ -203,8 +203,8 @@ def test_cached_turn_speaker_resolves_merge_chain_and_safe_missing_label(tmp_pat
 def test_preview_chips_resolve_and_deduplicate_stale_and_unlisted_speakers(tmp_path):
     from dataclasses import replace
 
-    from cassini_talk.library import LibrarySpeaker, Meeting, PreviewTurn
-    from cassini_talk.strings import text
+    from zirmeto.library import LibrarySpeaker, Meeting, PreviewTurn
+    from zirmeto.strings import text
 
     old = LibrarySpeaker("host", "Old host", "user", 0, 0)
     dana = LibrarySpeaker("dana", "Dana", "user", 100, 1)
@@ -229,7 +229,7 @@ def test_preview_chips_resolve_and_deduplicate_stale_and_unlisted_speakers(tmp_p
 
 
 def test_reading_rejoins_interrupted_sentence_and_keeps_named_seekable_reply():
-    from cassini_talk.meeting_text import reading_markup, reading_turns, reading_word
+    from zirmeto.meeting_text import reading_markup, reading_turns, reading_word
 
     words = [
         Word("a", 0, 1000, "We should"),
@@ -261,7 +261,7 @@ def test_reading_rejoins_interrupted_sentence_and_keeps_named_seekable_reply():
 
 
 def test_reading_clean_exchange_and_competing_speech_stay_separate():
-    from cassini_talk.meeting_text import reading_turns
+    from zirmeto.meeting_text import reading_turns
 
     clean = [Word("a", 0, 1000, "Question?"), Word("b", 1050, 1150, "Yes."), Word("a", 1200, 2000, "Good.")]
     assert [t.text for t in reading_turns(clean)] == ["Question?", "Yes.", "Good."]
@@ -279,7 +279,7 @@ def test_reading_clean_exchange_and_competing_speech_stay_separate():
 
 
 def test_reading_split_places_aside_once_and_preserves_original_indices():
-    from cassini_talk.meeting_text import reading_turns
+    from zirmeto.meeting_text import reading_turns
 
     words = [Word("a", i * 100, i * 100 + 100, str(i)) for i in range(205)]
     reply = Word("b", 9950, 10250, "Right.")
@@ -298,14 +298,14 @@ def test_reading_split_places_aside_once_and_preserves_original_indices():
 
 
 def test_find_in_meeting_matches_turns_asides_and_renders_active_underline():
-    from cassini_talk.meeting_text import (
+    from zirmeto.meeting_text import (
         build_find_row_highlights,
         find_transcript_matches,
         reading_markup,
         reading_markup_signature,
         reading_turns,
     )
-    from cassini_talk.tokens import search_hit_colours, token
+    from zirmeto.tokens import search_hit_colours, token
 
     words = [
         Word("a", 0, 1000, "Plan"),
@@ -347,7 +347,7 @@ def test_find_in_meeting_matches_turns_asides_and_renders_active_underline():
 
 
 def test_find_in_meeting_matches_phrases_crossing_layout_chunk_boundaries():
-    from cassini_talk.meeting_text import (
+    from zirmeto.meeting_text import (
         LAYOUT_WORD_LIMIT,
         LayoutRow,
         ReadingRows,
@@ -356,8 +356,8 @@ def test_find_in_meeting_matches_phrases_crossing_layout_chunk_boundaries():
         reading_markup,
         reading_turns,
     )
-    from cassini_talk.tokens import search_hit_colours, token
-    from cassini_talk.transcript import Turn
+    from zirmeto.tokens import search_hit_colours, token
+    from zirmeto.transcript import Turn
 
     assert LAYOUT_WORD_LIMIT == 128
     # 1. Direct 200-word logical Turn split at words 127-128 into two LayoutRows.
@@ -421,7 +421,7 @@ def test_find_in_meeting_matches_phrases_crossing_layout_chunk_boundaries():
     )
 
     # 3. >128-word folded aside (LayoutChip) crossing LAYOUT_WORD_LIMIT.
-    from cassini_talk.meeting_text import LayoutChip
+    from zirmeto.meeting_text import LayoutChip
 
     aside_words = [
         Word("b", 100 + i * 10, 108 + i * 10, "aside" if i == 127 else ("seam" if i == 128 else f"c{i}"))
@@ -479,7 +479,7 @@ def test_find_in_meeting_matches_phrases_crossing_layout_chunk_boundaries():
 
 
 def test_playback_word_overlaps_across_rows_and_inside_chip():
-    from cassini_talk.meeting_text import reading_markup, reading_target, reading_turns
+    from zirmeto.meeting_text import reading_markup, reading_target, reading_turns
 
     words = [
         Word("a", 0, 1000, "One"),
@@ -498,7 +498,7 @@ def test_playback_word_overlaps_across_rows_and_inside_chip():
 
 
 def test_hidden_background_reply_leaves_sounding_host_highlighted():
-    from cassini_talk.meeting_text import reading_markup, reading_turns
+    from zirmeto.meeting_text import reading_markup, reading_turns
 
     rows = reading_turns(
         [

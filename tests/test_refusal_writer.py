@@ -10,8 +10,8 @@ import pytest
 from browser_fixture import Companion, wait_for
 from test_voice_application import application_class  # noqa: F401
 
-from cassini_talk import refusals
-from cassini_talk.recording_session import RecordingSession
+from zirmeto import refusals
+from zirmeto.recording_session import RecordingSession
 
 
 def test_an_entry_has_only_the_fields_given_in_protocol_order():
@@ -70,7 +70,7 @@ def test_nothing_opened_removes_the_unpublished_folder(tmp_path):
     ids=["title", "notes"],
 )
 def test_a_typed_title_or_notes_keep_the_folder(tmp_path, typed):
-    from cassini_talk.meeting_store import update_metadata
+    from zirmeto.meeting_store import update_metadata
 
     session = started(tmp_path)
     update_metadata(session.directory, **typed)
@@ -81,7 +81,7 @@ def test_a_typed_title_or_notes_keep_the_folder(tmp_path, typed):
 
 
 def test_an_automatic_title_does_not_keep_the_folder(tmp_path):
-    from cassini_talk.meeting_store import update_metadata
+    from zirmeto.meeting_store import update_metadata
 
     session = started(tmp_path)
     update_metadata(session.directory, title="Meet", titleSource="meeting-window")
@@ -95,7 +95,7 @@ def test_an_unknown_file_keeps_the_folder(tmp_path):
 
 
 def test_capture_record_copies_refusals_even_without_capture_outcome():
-    from cassini_talk.capture_report import from_session
+    from zirmeto.capture_report import from_session
 
     stored = [dict(atMs=0, side="me", code="deviceUnavailable", future=True)]
     record = from_session(dict(tracks=[], events=[], refusals=stored))
@@ -120,14 +120,14 @@ def test_capture_record_copies_refusals_even_without_capture_outcome():
 )
 def test_odd_capture_record_refusals_never_invalidate_meeting_json(stored):
     """R81: captureRecord.refusals is documentation-only; readers filter it."""
-    from cassini_talk import library_schema
+    from zirmeto import library_schema
 
     node = library_schema.SCHEMA["properties"]["recordingDetails"]["properties"]["captureRecord"]
     assert library_schema.valid(dict(version=1, sources=[], refusals=stored), node)
 
 
 def test_captured_source_rows_stay_authoritative_next_to_refusals():
-    from cassini_talk.source_report import sources
+    from zirmeto.source_report import sources
 
     row = dict(
         sourceTrackId="guest",
@@ -153,14 +153,14 @@ def test_captured_source_rows_stay_authoritative_next_to_refusals():
     ],
 )
 def test_start_failed_details_are_banner_only_and_carry_no_text(error, expected):
-    from cassini_talk.browser_service import start_refusals
+    from zirmeto.browser_service import start_refusals
 
     (item,) = start_refusals(error)
     assert item == refusals.entry(0, "browser", "startFailed", detail=expected)
 
 
 def test_a_cancelled_start_is_not_a_refusal():
-    from cassini_talk.browser_service import StartRejected, start_refusals
+    from zirmeto.browser_service import StartRejected, start_refusals
 
     assert start_refusals(ValueError("Recording start was cancelled")) == []
     rejected = StartRejected("busy", dict(ok=False, error="busy", code="busy"))
@@ -216,7 +216,7 @@ def test_live_lines_show_each_side_that_records_nothing_now():
 
 def test_every_refusal_line_is_published_in_six_languages():
     """The per-code copy test: each (side, code) and caption maps to catalog copy."""
-    from cassini_talk.strings import text
+    from zirmeto.strings import text
 
     catalog = json.loads(Path(refusals.__file__).with_name("strings.json").read_text(encoding="utf-8"))
     entries = {entry["id"]: entry for entry in catalog["entries"]}
@@ -245,7 +245,7 @@ def test_every_refusal_line_is_published_in_six_languages():
 
 
 def hello(path, version):
-    from cassini_talk.browser_service import connect, send_packet
+    from zirmeto.browser_service import connect, send_packet
 
     connection = connect(path, timeout=2)
     stream = connection.makefile("rwb")
@@ -256,17 +256,17 @@ def hello(path, version):
 
 @pytest.mark.parametrize("version", [2, 0, "1", None])
 def test_a_newer_hello_is_visible_as_app_too_old(service, caplog, version):
-    from cassini_talk.browser_connection import BrowserConnection
-    from cassini_talk.browser_service import request
+    from zirmeto.browser_connection import BrowserConnection
+    from zirmeto.browser_service import request
 
-    caplog.set_level(logging.WARNING, logger="cassini_talk.browser_service")
+    caplog.set_level(logging.WARNING, logger="zirmeto.browser_service")
     connection, stream = hello(service.path, version)
     try:
         # The broker closes the connection either way.
         connection.settimeout(5)
         assert stream.read(1) == b""
         if version == 2:
-            wait_for(lambda: any("update Cassini" in r.getMessage() for r in caplog.records))
+            wait_for(lambda: any("update Zirmeto" in r.getMessage() for r in caplog.records))
         snapshot = request(path=service.path)
         assert snapshot["appTooOld"] is (version == 2)
         controller = BrowserConnection(
@@ -303,7 +303,7 @@ def test_a_fallback_whose_device_fails_is_not_a_turn_on_refusal(tmp_path):
 
     from test_native_sides import Taps
 
-    from cassini_talk.browser_capture import BrowserCapture
+    from zirmeto.browser_capture import BrowserCapture
 
     capture = BrowserCapture(lambda *_: None, parent=tmp_path, tap_factory=Taps(refuse={"system": 1}))
     capture.start(dict(type="start", captureId="lost", timelineOriginMs=int(time.time() * 1000), microphone=False))
@@ -346,7 +346,7 @@ def recordings_started(application, snapshot):
 def test_an_unanswered_start_shows_the_banner(service, application_class, answer):  # noqa: F811
     from concurrent.futures import ThreadPoolExecutor
 
-    from cassini_talk.browser_service import request
+    from zirmeto.browser_service import request
 
     service.command_timeout = 1
     peer = Companion(service.path, answer=False)
@@ -384,9 +384,9 @@ def test_a_folder_kept_for_typed_content_stores_each_refusal_once(tmp_path):
 
     from test_native_sides import Taps
 
-    from cassini_talk.browser_capture import BrowserCapture
-    from cassini_talk.meeting_store import update_metadata
-    from cassini_talk.refusals import NothingOpened, from_result
+    from zirmeto.browser_capture import BrowserCapture
+    from zirmeto.meeting_store import update_metadata
+    from zirmeto.refusals import NothingOpened, from_result
 
     class TypedTaps(Taps):
         def __call__(self, kind, origin, append, failed, *, level):
@@ -424,8 +424,8 @@ def test_an_unreadable_meeting_json_keeps_the_folder(tmp_path):
 
 def test_the_folder_is_removed_under_the_metadata_lock(tmp_path, monkeypatch):
     """A title or notes save queued on the lock then finds no folder: no orphan."""
-    from cassini_talk import meeting_store
-    from cassini_talk.meeting_store import update_metadata
+    from zirmeto import meeting_store
+    from zirmeto.meeting_store import update_metadata
 
     session = started(tmp_path)
     real, held = Path.rmdir, []
@@ -446,9 +446,9 @@ def test_the_folder_is_removed_under_the_metadata_lock(tmp_path, monkeypatch):
 def test_app_too_old_expires_and_never_hides_a_setup_failure(service):
     from browser_fixture import Clock
 
-    from cassini_talk.browser_connection import BrowserConnection
-    from cassini_talk.browser_service import APP_TOO_OLD_S, request
-    from cassini_talk.companion import SetupError
+    from zirmeto.browser_connection import BrowserConnection
+    from zirmeto.browser_service import APP_TOO_OLD_S, request
+    from zirmeto.companion import SetupError
 
     clock = service.clock = Clock()
     connection, stream = hello(service.path, 2)
@@ -503,10 +503,10 @@ def test_a_stop_during_fallback_startup_leaves_no_folder_and_no_banner(tmp_path,
 
     from test_native_sides import Taps
 
-    from cassini_talk.browser_capture import BrowserCapture
-    from cassini_talk.browser_service import start_refusals
-    from cassini_talk.meeting_store import update_metadata
-    from cassini_talk.refusals import StartCancelled, from_result
+    from zirmeto.browser_capture import BrowserCapture
+    from zirmeto.browser_service import start_refusals
+    from zirmeto.meeting_store import update_metadata
+    from zirmeto.refusals import StartCancelled, from_result
 
     release = threading.Event()
     entered = {"microphone": threading.Event(), "system": threading.Event()}

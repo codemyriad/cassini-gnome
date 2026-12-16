@@ -5,9 +5,9 @@ import re
 
 from transcript_long_turn import long_turn_words
 
-from cassini_talk.meeting_text import LAYOUT_WORD_LIMIT, ReadingRows, reading_markup, reading_turns, reading_word
-from cassini_talk.portable import Word
-from cassini_talk.transcript import Turn
+from zirmeto.meeting_text import LAYOUT_WORD_LIMIT, ReadingRows, reading_markup, reading_turns, reading_word
+from zirmeto.portable import Word
+from zirmeto.transcript import Turn
 
 
 def test_long_rejoined_turn_has_bounded_layout_with_identical_timed_atoms():

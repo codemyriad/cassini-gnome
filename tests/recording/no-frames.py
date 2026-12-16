@@ -14,13 +14,13 @@ import traceback
 import wave
 from pathlib import Path
 
-if os.environ.get("CASSINI_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use tests/recording/run.sh")
 parser = argparse.ArgumentParser()
 parser.add_argument("--build", required=True, type=Path)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
-output = Path(os.environ["CASSINI_TEST_ARTIFACTS"]) / "no-frames"
+output = Path(os.environ["ZIRMETO_TEST_ARTIFACTS"]) / "no-frames"
 output.mkdir(parents=True)
 schemas = output / "schemas"
 schemas.mkdir()
@@ -28,7 +28,7 @@ for schema in (root / "data").glob("*.gschema.xml"):
     shutil.copyfile(schema, schemas / schema.name)
 subprocess.run(["glib-compile-schemas", "--strict", str(schemas)], check=True)
 os.environ.update(
-    GSETTINGS_SCHEMA_DIR=str(schemas), GSETTINGS_BACKEND="memory", CASSINI_LIBRARY_DIR=str(output / "Library")
+    GSETTINGS_SCHEMA_DIR=str(schemas), GSETTINGS_BACKEND="memory", ZIRMETO_LIBRARY_DIR=str(output / "Library")
 )
 sys.path[:0] = [str(root / "src"), str(root / "tests")]
 import gi  # noqa: E402
@@ -41,8 +41,8 @@ from gi.repository import Gio, Gst  # noqa: E402
 from private_pipewire import PrivatePipeWire  # noqa: E402
 from readiness import wait_until  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(args.build.resolve() / "src/cassini-talk.gresource")))
-from cassini_talk.main import CassiniApplication  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(args.build.resolve() / "src/zirmeto.gresource")))
+from zirmeto.main import ZirmetoApplication  # noqa: E402
 
 Gst.init(None)
 services = DesktopServices()
@@ -80,7 +80,7 @@ def diagnostics():
 
 server = PrivatePipeWire(output)
 try:
-    app = CassiniApplication("com.gocassini.NoFrameQuitTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.NoFrameQuitTest", "test", "development")
     app.transcription_enabled = False
     app.register(None)
     app.activate()

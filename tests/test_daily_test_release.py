@@ -213,18 +213,18 @@ def green_jobs() -> list[dict]:
 
 def write_candidate_tree(root: Path, version: str = "0.4.2") -> Path:
     files = {
-        "meson.build": f"project('cassini-talk', 'c',\n          version: '{version}',\n)\n",
+        "meson.build": f"project('zirmeto', 'c',\n          version: '{version}',\n)\n",
         "debian/changelog": (
-            f"cassini-talk ({version}) unstable; urgency=medium\n\n"
+            f"zirmeto ({version}) unstable; urgency=medium\n\n"
             "  * Prior release.\n\n"
             " -- Silvio Tomatis <silviot@gmail.com>  Sun, 08 Nov 2026 01:53:01 +0100\n"
         ),
-        "build-aux/rpm/cassini-talk.spec": f"Name:           cassini-talk\nVersion:        {version}\nRelease:        1%{{?dist}}\n",
-        "build-aux/arch/PKGBUILD": f"pkgname=cassini-talk\npkgver={version}\npkgrel=1\n",
+        "build-aux/rpm/zirmeto.spec": f"Name:           zirmeto\nVersion:        {version}\nRelease:        1%{{?dist}}\n",
+        "build-aux/arch/PKGBUILD": f"pkgname=zirmeto\npkgver={version}\npkgrel=1\n",
         "NEWS": f"Version {version}\n~~~~~~~~~~~~~\nReleased: 2026-11-08\n\n- Stable notes.\n",
-        "browser-extension/manifest.json": '{"version":"0.2.49"}\n',
-        "data/cassini-talk.1": f'.TH CASSINI-TALK 1 "November 2026" "cassini-talk {version}" "User Commands"\n',
-        "data/io.codemyriad.CassiniTalk.metainfo.xml.in": (
+        "browser-extension/manifest.json": '{"version":"0.2.50"}\n',
+        "data/zirmeto.1": f'.TH ZIRMETO 1 "November 2026" "zirmeto {version}" "User Commands"\n',
+        "data/io.codemyriad.Zirmeto.metainfo.xml.in": (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             "<component>\n"
             "  <id>@APP_ID@</id>\n"
@@ -405,7 +405,7 @@ def test_green_main_ci_rejects_fork_and_pr_runs_and_paginates():
             "event": "pull_request",
             "head_branch": "main",
             "head_sha": sha,
-            "head_repository": {"full_name": "attacker/cassini-gnome"},
+            "head_repository": {"full_name": "attacker/zirmeto-gnome"},
             "status": "completed",
             "conclusion": "failure",
         }
@@ -717,7 +717,7 @@ def test_green_main_ci_accepts_identical_tree_pr_desktop_skips_and_rejects_unver
         )
         assert mod.green_main_ci(api_bad_tree, merge_sha) is False
 
-    fork_pr_run = dict(pr_run, head_repository={"full_name": "attacker/cassini-gnome"})
+    fork_pr_run = dict(pr_run, head_repository={"full_name": "attacker/zirmeto-gnome"})
     api_fork = FakeGitHub(
         main_sha=merge_sha,
         ci_pages=[[push_run, fork_pr_run]],
@@ -806,7 +806,7 @@ def test_green_main_ci_accepts_identical_tree_pr_desktop_skips_and_rejects_unver
                 pr_run,
                 referenced_workflows=[
                     {
-                        "path": f"attacker/cassini-gnome/.github/workflows/meson-tests.yml@{pr_merge_sha}",
+                        "path": f"attacker/zirmeto-gnome/.github/workflows/meson-tests.yml@{pr_merge_sha}",
                         "ref": "refs/pull/42/merge",
                         "sha": pr_merge_sha,
                     }
@@ -991,7 +991,7 @@ def test_user_release_notes_fragments_grouping_overflow_tracking_and_anti_leak(t
     assert len(rendered_repo) <= rn.USER_NOTES_LIMIT == 500
     rn.validate_user_text(rendered_repo)
 
-    plus_one = [*repo_fragments, ("new", "Open any audio file from your computer directly into Cassini.")]
+    plus_one = [*repo_fragments, ("new", "Open any audio file from your computer directly into Zirmeto.")]
     rendered_plus_one = rn.render_user_notes(plus_one)
     assert len(rendered_plus_one) <= rn.USER_NOTES_LIMIT == 500
     rn.validate_user_text(rendered_plus_one)
@@ -1001,7 +1001,7 @@ def test_user_release_notes_fragments_grouping_overflow_tracking_and_anti_leak(t
     empty_dir.mkdir()
     assert rn.load_fragments_dir(empty_dir) == []
     assert rn.render_user_notes([]) == (
-        "Fixes and improvements under the hood. Nothing changes in how you use Cassini."
+        "Fixes and improvements under the hood. Nothing changes in how you use Zirmeto."
     )
 
     # 3. Fixed fixtures verify grouping order (New -> Better -> Fixed) and >500-char overflow truncation.
@@ -1042,7 +1042,7 @@ def test_user_release_notes_fragments_grouping_overflow_tracking_and_anti_leak(t
         "Speed up CI package verification.",
         "Fold merged PR titles under details.",
         "Please reload your browser tab after updating.",
-        "Cassini's Library keeps your meetings.",
+        "Zirmeto's Library keeps your meetings.",
         "Update build-aux/ci/daily_test_release.py notes.",
         "Not released yet.",
     ):
@@ -1137,7 +1137,7 @@ def test_apply_patches_all_six_files_and_arch_build_script_accepts_prerelease(tm
     if shutil.which("sh"):
         snippet = "\n".join(arch_script.splitlines()[9:17]) + "\n"
         subprocess.run(["sh", "-eu", "-c", snippet], cwd=tmp_path, check=True)
-        (tmp_path / "build-aux/arch/PKGBUILD").write_text("pkgname=cassini-talk\npkgver=0.4.3beta2\npkgrel=1\n")
+        (tmp_path / "build-aux/arch/PKGBUILD").write_text("pkgname=zirmeto\npkgver=0.4.3beta2\npkgrel=1\n")
         assert subprocess.run(["sh", "-eu", "-c", snippet], cwd=tmp_path, capture_output=True).returncode != 0
 
 
@@ -1167,11 +1167,11 @@ def test_publish_stages_verifies_draft_undrafts_and_verifies_downloaded_sums(tmp
     bad_artifacts = tmp_path / "bad_artifacts"
     bad_artifacts.mkdir()
     for name in (
-        "cassini-talk_0.4.2~ubuntu26.04_amd64.deb",
-        "cassini-talk_0.4.2~debian-testing_amd64.deb",
-        "cassini-talk-0.4.2-1.fc44.x86_64.rpm",
-        "cassini-talk-0.4.2-1.opensuse_tumbleweed.x86_64.rpm",
-        "cassini-talk-0.4.2-1-x86_64.pkg.tar.zst",
+        "zirmeto_0.4.2~ubuntu26.04_amd64.deb",
+        "zirmeto_0.4.2~debian-testing_amd64.deb",
+        "zirmeto-0.4.2-1.fc44.x86_64.rpm",
+        "zirmeto-0.4.2-1.opensuse_tumbleweed.x86_64.rpm",
+        "zirmeto-0.4.2-1-x86_64.pkg.tar.zst",
     ):
         (bad_artifacts / name).write_bytes(name.encode())
     calls: list[list[str]] = []
@@ -1192,11 +1192,11 @@ def test_publish_stages_verifies_draft_undrafts_and_verifies_downloaded_sums(tmp
     good_artifacts = tmp_path / "good_artifacts"
     good_artifacts.mkdir()
     for name in (
-        "cassini-talk_0.4.3~beta.2~ubuntu26.04_amd64.deb",
-        "cassini-talk_0.4.3~beta.2~debian-testing_amd64.deb",
-        "cassini-talk-0.4.3~beta.2-1.fc44.x86_64.rpm",
-        "cassini-talk-0.4.3~beta.2-1.opensuse_tumbleweed.x86_64.rpm",
-        "cassini-talk-0.4.3beta2-1-x86_64.pkg.tar.zst",
+        "zirmeto_0.4.3~beta.2~ubuntu26.04_amd64.deb",
+        "zirmeto_0.4.3~beta.2~debian-testing_amd64.deb",
+        "zirmeto-0.4.3~beta.2-1.fc44.x86_64.rpm",
+        "zirmeto-0.4.3~beta.2-1.opensuse_tumbleweed.x86_64.rpm",
+        "zirmeto-0.4.3beta2-1-x86_64.pkg.tar.zst",
     ):
         (good_artifacts / name).write_bytes(f"payload-{name}".encode())
 
@@ -1495,10 +1495,10 @@ def test_daily_test_release_nocheck_only_for_ubuntu_deb_and_fedora_rpm_and_keeps
         / "50c15b94ea9cb1c2f8dbcdcbc0f15b450169154deeb206923cb5388f60892366"
     ).mkdir(parents=True)
     (repo / "tests/parakeet/prepare_model.py").write_text("import sys\nsys.exit(0)\n")
-    (repo / "meson.build").write_text("project(\n  'cassini-talk',\n  version: '0.4.3~beta.1',\n)\n")
-    (repo / "debian/changelog").write_text("cassini-talk (0.4.3~beta.1) unstable; urgency=medium\n")
-    (repo / "debian/control").write_text("Source: cassini-talk\n")
-    (repo / "build-aux/rpm/cassini-talk.spec").write_text("Name: cassini-talk\nVersion: 0.4.3~beta.1\n")
+    (repo / "meson.build").write_text("project(\n  'zirmeto',\n  version: '0.4.3~beta.1',\n)\n")
+    (repo / "debian/changelog").write_text("zirmeto (0.4.3~beta.1) unstable; urgency=medium\n")
+    (repo / "debian/control").write_text("Source: zirmeto\n")
+    (repo / "build-aux/rpm/zirmeto.spec").write_text("Name: zirmeto\nVersion: 0.4.3~beta.1\n")
 
     log_file = tmp_path / "engine.jsonl"
     fake_engine = tmp_path / "fake-engine"
@@ -1523,7 +1523,7 @@ def test_daily_test_release_nocheck_only_for_ubuntu_deb_and_fedora_rpm_and_keeps
         "        entry['kind'] = 'build'\n"
         "        entry['env'] = env_map\n"
         "        entry['has_lintian'] = 'lintian --info --fail-on error \"../$DEB\"' in script\n"
-        "        entry['has_rpmlint'] = 'rpmlint -r /in/build-aux/rpm/cassini-talk-rpmlintrc' in script\n"
+        "        entry['has_rpmlint'] = 'rpmlint -r /in/build-aux/rpm/zirmeto-rpmlintrc' in script\n"
         "        entry['has_smoke'] = (\n"
         "            'python3 -I /in/build-aux/smoke-installed.py' in script\n"
         "            and 'python3 -I /in/build-aux/ci/validate_installed.py' in script\n"
@@ -1552,7 +1552,7 @@ def test_daily_test_release_nocheck_only_for_ubuntu_deb_and_fedora_rpm_and_keeps
         "            )\n"
         "            entry['rpmbuild_extra_args'] = probe\n"
         "            if out_dir is not None:\n"
-        "                rpm_file = f\"cassini-talk-{env_map['VERSION']}-1.fc44.x86_64.rpm\"\n"
+        "                rpm_file = f\"zirmeto-{env_map['VERSION']}-1.fc44.x86_64.rpm\"\n"
         "                (out_dir / rpm_file).write_bytes(b'rpm')\n"
         "                (out_dir / env_map['NAME_FILE']).write_text(rpm_file + '\\n')\n"
         "    elif '--network' in args and args[args.index('--network') + 1] == 'none':\n"
@@ -1567,7 +1567,7 @@ def test_daily_test_release_nocheck_only_for_ubuntu_deb_and_fedora_rpm_and_keeps
         **os.environ,
         "CONTAINER_ENGINE": str(fake_engine),
         "FAKE_ENGINE_LOG": str(log_file),
-        "CASSINI_PARAKEET_TEST_CACHE": str(parakeet_cache),
+        "ZIRMETO_PARAKEET_TEST_CACHE": str(parakeet_cache),
         "NOCHECK": "1",  # Ambient NOCHECK=1 must NEVER turn checks off without --nocheck!
     }
 

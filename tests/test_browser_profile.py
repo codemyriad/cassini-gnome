@@ -14,8 +14,8 @@ def test_development_profile_registers_both_hosts_for_loaded_extension(tmp_path)
     identifier = module.prepare(root, profile, recordings)
     assert identifier == "pcafdaahfhjiolfpfnlhmljfgoabbaij"
     for name, module_name in [
-        ("io.codemyriad.cassini", "browser_host"),
-        ("io.codemyriad.cassini.control", "browser_control_host"),
+        ("io.codemyriad.zirmeto", "browser_host"),
+        ("io.codemyriad.zirmeto.control", "browser_control_host"),
     ]:
         manifest = json.loads((profile / "NativeMessagingHosts" / f"{name}.json").read_text())
         assert manifest["name"] == name
@@ -23,6 +23,6 @@ def test_development_profile_registers_both_hosts_for_loaded_extension(tmp_path)
         program = Path(manifest["path"])
         assert program.stat().st_mode & 0o777 == 0o700
         source = program.read_text()
-        assert f"from cassini_talk.{module_name} import main" in source
+        assert f"from zirmeto.{module_name} import main" in source
         if module_name == "browser_host":
             assert repr(str(recordings)) in source

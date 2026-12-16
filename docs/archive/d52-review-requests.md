@@ -16,8 +16,8 @@ PR with a version bump and Mac review; the unsafe alias spike is excluded.
 | `details.sources.failed` | {source}: audio couldn’t be recorded. | warning line; Sticky source-local failure, including before any WAV was opened; other sources may be healthy. |
 | `details.sources.gap` | {source}: {duration} of audio is missing. | warning line; Duration from explicit dropped/padded frame counters, never from quiet audio. |
 | `details.sources.empty` | No audio sources were reported. | status line; Unknown inventory, never a claim that everybody was recorded. |
-| `recording.sourceProblem` | Some audio couldn’t be recorded. Cassini keeps recording the rest. | warning line; Live Recording page only after a source-local terminal or IO failure, not normal startup. |
-| `details.reason.callConnected` | The call connected, so Cassini started recording each person separately. | explanation; D49 system/missing → browser/callConnected, distinct from restoring a temporarily lost source. |
+| `recording.sourceProblem` | Some audio couldn’t be recorded. Zirmeto keeps recording the rest. | warning line; Live Recording page only after a source-local terminal or IO failure, not normal startup. |
+| `details.reason.callConnected` | The call connected, so Zirmeto started recording each person separately. | explanation; D49 system/missing → browser/callConnected, distinct from restoring a temporarily lost source. |
 | `details.sources.overlap` | Overlapping audio was kept as separate speakers. | diagnostic line; G1 refuses to sum conflicting spans of one opaque source identity. |
 
 The coordinator-published six-language objects are retained without edits. Live startup neverAudio/lowAudio facts

@@ -1,4 +1,4 @@
-# Recording page and recording with Cassini hidden
+# Recording page and recording with Zirmeto hidden
 
 W4-1 implements boards 11/12 and 15/16 with the shared copy catalog. The live
 Recording page opens from the Library row or timer pill and after native capture
@@ -19,7 +19,7 @@ GNOME's GlobalShortcuts portal owns the Ctrl+Alt+R registration and desktop
 permission. The shortcut toggles capture; an accepted first-run preference lets
 it start without presenting a hidden window. Session/request cleanup and denial
 are handled. Native and browser capture inhibit suspend while active. Hidden
-capture updates one GNotification each second with Stop and Open Cassini; later
+capture updates one GNotification each second with Stop and Open Zirmeto; later
 updates use low priority. The browser notification uses the shared catalog body.
 Until the coordinator publishes native-specific body copy (R16), native capture
 shows its actual title rather than claiming it records a browser.
@@ -36,10 +36,10 @@ shared browser protocol.
 Run checks with the established private harnesses:
 
 ```sh
-CASSINI_TEST_BUILD="$PWD/_build-shot" build-aux/ux-screenshot.sh tests/ui/recording.py /tmp/recording.png
+ZIRMETO_TEST_BUILD="$PWD/_build-shot" build-aux/ux-screenshot.sh tests/ui/recording.py /tmp/recording.png
 tests/recording/run.sh /usr/bin/python3 tests/recording/comfort.py --build _build-shot
-CASSINI_TEST_BUILD="$PWD/_build-shot" tests/recording/run.sh node tests/recording/app-control.mjs
-build-aux/ux-boards.sh _install-shot/bin/cassini-talk /tmp/ux-boards
+ZIRMETO_TEST_BUILD="$PWD/_build-shot" tests/recording/run.sh node tests/recording/app-control.mjs
+build-aux/ux-boards.sh _install-shot/bin/zirmeto /tmp/ux-boards
 ```
 
 The first proof exercises portal wire requests (including immediate responses,
@@ -60,7 +60,7 @@ notification.json. Native-only wording and actual Shell notification chrome are
 explicit platform/catalog limits, not screenshots of fake Shell widgets.
 
 Background completion retires only windows hidden by Keep recording. Reopening
-Cassini removes the other hidden windows, while an active legacy recorder window
+Zirmeto removes the other hidden windows, while an active legacy recorder window
 stays owned until its recording finishes. A background Stop persists any saved
 meeting's writing-down intent before removing the final window; the normal queue
 keeps its own application holds until it finishes. This path does not call the

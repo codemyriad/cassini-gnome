@@ -16,12 +16,12 @@ import tempfile
 import time
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT = Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_suffix(".json")
+OUTPUT = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_suffix(".json")
 ACKS = OUTPUT.with_suffix(".ack")
-PRGNAME = "cassini-test-recording-test"
+PRGNAME = "zirmeto-test-recording-test"
 WORKING = ["Your microphone\nWorking", "This computer’s sound\nWorking"]
 SILENT = ["Your microphone\nWorking", "This computer’s sound\nNo sound heard"]
 # D107 §4: a refused row keeps its source and shows its pill; why is the line under the title.
@@ -48,18 +48,16 @@ def child():
     from painted import painted_node
 
     sys.path.insert(0, str(ROOT / "src"))
-    Gio.resources_register(
-        Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource"))
-    )
-    from cassini_talk import browser_service
-    from cassini_talk.capture_guard import recorder_busy
-    from cassini_talk.folder_player import FolderPlayer
-    from cassini_talk.main import CassiniApplication
-    from cassini_talk.refusals import entry
-    from cassini_talk.sound_check import REFUSED as REFUSED_STATE
-    from cassini_talk.sound_check import WORKING as WORKING_STATE
-    from cassini_talk.sound_check import Outcome, folders_root
-    from cassini_talk.sound_check_dialog import SoundCheckDialog
+    Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+    from zirmeto import browser_service
+    from zirmeto.capture_guard import recorder_busy
+    from zirmeto.folder_player import FolderPlayer
+    from zirmeto.main import ZirmetoApplication
+    from zirmeto.refusals import entry
+    from zirmeto.sound_check import REFUSED as REFUSED_STATE
+    from zirmeto.sound_check import WORKING as WORKING_STATE
+    from zirmeto.sound_check import Outcome, folders_root
+    from zirmeto.sound_check_dialog import SoundCheckDialog
 
     def until(check, seconds=40):
         # Blocking iterations serve the AT-SPI client's requests as they come;
@@ -116,16 +114,14 @@ def child():
         subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(tmp / "fixtures")], check=True)
         schemas = tmp / "schemas"
         schemas.mkdir()
-        shutil.copyfile(
-            ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-        )
+        shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
         subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
         os.environ.update(
             GSETTINGS_SCHEMA_DIR=str(schemas),
-            CASSINI_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
-            CASSINI_SCREENSHOT_NOW="1793107080000",
+            ZIRMETO_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
+            ZIRMETO_SCREENSHOT_NOW="1793107080000",
         )
-        os.environ.pop("CASSINI_SCREENSHOT_ACTIVITY", None)
+        os.environ.pop("ZIRMETO_SCREENSHOT_ACTIVITY", None)
         Gtk.Settings.get_default().props.gtk_enable_animations = False
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
         # A crash left a test folder behind: the app's start sweeps it.
@@ -143,7 +139,7 @@ def child():
 
         SoundCheckDialog._new_player = player
         GLib.set_prgname(PRGNAME)
-        app = CassiniApplication("com.gocassini.TestRecordingTest", "test", "development")
+        app = ZirmetoApplication("com.gozirmeto.TestRecordingTest", "test", "development")
         app.transcription_enabled = False
         app.register(None)
         app.activate()
@@ -312,9 +308,9 @@ def child():
         assert dialog.open_settings.get_visible() and dialog.open_settings.get_label() == "Open Settings"
         shots("not-allowed")
         # Clicking Open Settings in Flatpak sends gnome-control-center to the host (flatpak-spawn --host).
-        from cassini_talk import desktop_settings
+        from zirmeto import desktop_settings
 
-        bridge = Path(tempfile.mkdtemp(prefix="cassini-flatpak-spawn-"))
+        bridge = Path(tempfile.mkdtemp(prefix="zirmeto-flatpak-spawn-"))
         spawn, spawned = bridge / "flatpak-spawn", bridge / "argv"
         spawn.write_text(
             '#!/bin/sh\nprintf \'%s\\n\' "$@" > "$0.argv.tmp"\nmv "$0.argv.tmp" "${0%/*}/argv"\nexit "$(cat "${0%/*}/status")"\n'

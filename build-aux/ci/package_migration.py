@@ -20,10 +20,10 @@ import tempfile
 from pathlib import Path
 
 LEGACY = "cassini-viewer"
-CURRENT = "cassini-talk"
+CURRENT = "zirmeto"
 LEGACY_DIR = Path("/usr/share/cassini-viewer")
-SHARED = ("/usr/bin/cassini-browser-host", "/usr/bin/cassini-browser-control-host")
-OLD_MARKER = b"cassini legacy migration fixture"
+SHARED = ("/usr/bin/zirmeto-browser-host", "/usr/bin/zirmeto-browser-control-host")
+OLD_MARKER = b"zirmeto legacy migration fixture"
 BOUND = 15
 BROKER = """import signal
 signal.signal(signal.SIGINT, lambda *_: exit(0))
@@ -46,8 +46,8 @@ def legacy_tree(root):
     files = {
         "usr/bin/cassini-viewer": b"#!/bin/sh\n# " + OLD_MARKER + b"\nexit 0\n",
         **{name.lstrip("/"): b"#!/bin/sh\n# " + OLD_MARKER + b"\nexit 0\n" for name in SHARED},
-        "usr/share/cassini-viewer/cassini_viewer/__init__.py": b"",
-        "usr/share/cassini-viewer/cassini_viewer/browser_service.py": BROKER.encode(),
+        "usr/share/cassini-viewer/zirmeto_viewer/__init__.py": b"",
+        "usr/share/cassini-viewer/zirmeto_viewer/browser_service.py": BROKER.encode(),
         "usr/share/cassini-viewer/legacy-marker": OLD_MARKER,
     }
     for name, content in files.items():
@@ -65,8 +65,8 @@ def legacy_package(kind, root):
         control.parent.mkdir()
         control.write_text(
             "Package: cassini-viewer\nVersion: 0.3.0\nArchitecture: all\n"
-            "Maintainer: Cassini migration test <test@example.invalid>\n"
-            "Description: Disposable legacy Cassini package fixture\n"
+            "Maintainer: Zirmeto migration test <test@example.invalid>\n"
+            "Description: Disposable legacy Zirmeto package fixture\n"
         )
         package = root / "cassini-viewer_0.3.0_all.deb"
         command("dpkg-deb", "--build", "--root-owner-group", tree, package)
@@ -77,12 +77,12 @@ def legacy_package(kind, root):
         spec = root / "legacy.spec"
         spec.write_text(
             "Name: cassini-viewer\nVersion: 0.3.0\nRelease: 1\n"
-            "Summary: Disposable legacy Cassini fixture\nLicense: GPL-3.0-or-later\n"
+            "Summary: Disposable legacy Zirmeto fixture\nLicense: GPL-3.0-or-later\n"
             "BuildArch: noarch\nAutoReqProv: no\n%description\nMigration test only.\n"
             '%install\nmkdir -p "%{buildroot}"\n'
             f'cp -a "{tree}/." "%{{buildroot}}/"\n'
-            "%files\n/usr/bin/cassini-viewer\n/usr/bin/cassini-browser-host\n"
-            "/usr/bin/cassini-browser-control-host\n/usr/share/cassini-viewer\n"
+            "%files\n/usr/bin/cassini-viewer\n/usr/bin/zirmeto-browser-host\n"
+            "/usr/bin/zirmeto-browser-control-host\n/usr/share/cassini-viewer\n"
         )
         command("rpmbuild", "-bb", "--define", f"_topdir {top}", spec)
         (package,) = top.glob("RPMS/noarch/*.rpm")
@@ -91,8 +91,8 @@ def legacy_package(kind, root):
     # Pacman's native package format: .PKGINFO plus the fixture's owned files.
     info = (
         b"pkgname = cassini-viewer\npkgbase = cassini-viewer\nxdata = pkgtype=pkg\npkgver = 0.3.0-1\n"
-        b"pkgdesc = Disposable legacy Cassini fixture\narch = any\n"
-        b"builddate = 1794000000\npackager = Cassini migration test\n"
+        b"pkgdesc = Disposable legacy Zirmeto fixture\narch = any\n"
+        b"builddate = 1794000000\npackager = Zirmeto migration test\n"
         b"license = GPL-3.0-or-later\nsize = 1024\n"
     )
     with tarfile.open(package, "w") as archive:
@@ -129,11 +129,11 @@ def install_candidate(kind, candidate, root, env):
         repo = root / "repo"
         repo.mkdir()
         shutil.copyfile(candidate, repo / candidate.name)
-        database = repo / "cassini-migration.db.tar.gz"
+        database = repo / "zirmeto-migration.db.tar.gz"
         command("repo-add", database, repo / candidate.name)
         config = root / "pacman.conf"
         config.write_text(
-            f"[options]\nArchitecture = auto\n[cassini-migration]\nSigLevel = Never\nServer = file://{repo}\n"
+            f"[options]\nArchitecture = auto\n[zirmeto-migration]\nSigLevel = Never\nServer = file://{repo}\n"
         )
         args = ["pacman", "--config", str(config), "-Syu", "--noconfirm"]
     elif kind == "deb":
@@ -152,13 +152,13 @@ def install_candidate(kind, candidate, root, env):
 
 
 def run(kind, candidate):
-    if os.environ.get("CASSINI_TEST_PACKAGE_MIGRATION") != "1" or not any(
+    if os.environ.get("ZIRMETO_TEST_PACKAGE_MIGRATION") != "1" or not any(
         Path(p).exists() for p in ("/.dockerenv", "/run/.containerenv")
     ):
         raise RuntimeError("Package migration smoke runs only in its disposable build container")
     if installed(kind, LEGACY) or installed(kind, CURRENT):
         raise RuntimeError("Package migration smoke requires a clean package state")
-    with tempfile.TemporaryDirectory(prefix="cassini-package-migration-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="zirmeto-package-migration-") as temporary:
         root = Path(temporary)
         legacy = legacy_package(kind, root)
         args = {"deb": ["dpkg", "-i"], "rpm": ["rpm", "-i", "--nosignature"], "arch": ["pacman", "-U", "--noconfirm"]}[
@@ -169,9 +169,9 @@ def run(kind, candidate):
         user = root / "user"
         saved = {}
         for name in (
-            "Music/Cassini/Recording-fixture/audio.wav",
+            "Music/Zirmeto/Recording-fixture/audio.wav",
             ".config/cassini-viewer/settings.json",
-            ".local/share/cassini/voices/private.bin",
+            ".local/share/zirmeto/voices/private.bin",
         ):
             path = user / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -182,7 +182,7 @@ def run(kind, candidate):
             os.environ, HOME=str(user), XDG_CONFIG_HOME=str(user / ".config"), XDG_DATA_HOME=str(user / ".local/share")
         )
         with subprocess.Popen(
-            [sys.executable, "-m", "cassini_viewer.browser_service", "--serve", str(root / "legacy.sock")],
+            [sys.executable, "-m", "zirmeto_viewer.browser_service", "--serve", str(root / "legacy.sock")],
             # Like an unprivileged desktop user, do not add unowned bytecode
             # files to the root-owned legacy package payload.
             env=dict(env, PYTHONPATH=str(LEGACY_DIR), PYTHONDONTWRITEBYTECODE="1"),

@@ -97,13 +97,13 @@ def check_meson_tests():
     return module
 
 
-def introspected(shards=4, suite="cassini-talk:pytest", extra=(), runs=None):
+def introspected(shards=4, suite="zirmeto:pytest", extra=(), runs=None):
     """`meson introspect --tests` entries, as every Meson from 1.3 writes them;
     pytest-i runs shard runs(i) (i/shards by default)."""
     runs = runs or (lambda index: f"{index}/{shards}")
-    tests = [{"name": name, "suite": ["cassini-talk"], "env": {}} for name in check_meson_tests().REQUIRED]
+    tests = [{"name": name, "suite": ["zirmeto"], "env": {}} for name in check_meson_tests().REQUIRED]
     tests += [
-        {"name": f"pytest-{index}", "suite": [suite], "env": {"CASSINI_TEST_SHARD": runs(index)}}
+        {"name": f"pytest-{index}", "suite": [suite], "env": {"ZIRMETO_TEST_SHARD": runs(index)}}
         for index in range(1, shards + 1)
     ]
     return tests + [*extra]
@@ -124,7 +124,7 @@ def test_check_distros_reads_the_test_list_from_meson_introspection():
     [
         introspected(3),  # A shard missing.
         introspected(5),  # A shard src/meson.build does not declare.
-        introspected(suite="cassini-talk"),  # The shards outside the pytest suite.
+        introspected(suite="zirmeto"),  # The shards outside the pytest suite.
         introspected()[1:],  # A tool's test missing.
         introspected(runs=lambda index: "1/4"),  # Every shard runs shard 1: 2-4 never run.
         introspected(runs=lambda index: f"{index}/3"),  # A shard count other than pytest_shards.
@@ -140,10 +140,10 @@ def test_check_meson_tests_refuses_an_incomplete_build(tests, tmp_path):
     assert subprocess.run(script, capture_output=True, timeout=60).returncode == 1
 
 
-@pytest.mark.skipif(not os.environ.get("CASSINI_TEST_BUILD"), reason="needs Meson's build directory")
+@pytest.mark.skipif(not os.environ.get("ZIRMETO_TEST_BUILD"), reason="needs Meson's build directory")
 def test_this_build_registers_every_shard():
     # meson-info/intro-tests.json is what `meson introspect --tests` prints.
-    tests = json.loads((Path(os.environ["CASSINI_TEST_BUILD"]) / "meson-info/intro-tests.json").read_text())
+    tests = json.loads((Path(os.environ["ZIRMETO_TEST_BUILD"]) / "meson-info/intro-tests.json").read_text())
     check = check_meson_tests()
     shards = sorted(test["name"] for test in tests if "pytest" in check.suites(test))
     assert shards == sorted(f"pytest-{index}" for index in range(1, meson_shards() + 1))
@@ -156,7 +156,7 @@ def collect(cwd, shards):
     env = {
         name: value
         for name, value in os.environ.items()
-        if not name.startswith(("CASSINI_TEST_", "PYTEST_")) and name != "PYTHONOPTIMIZE"
+        if not name.startswith(("ZIRMETO_TEST_", "PYTEST_")) and name != "PYTHONOPTIMIZE"
     }
     # Collection executes module assertions, but never test bodies. Keep those
     # assertions enabled without paying to rewrite every unexecuted test body.
@@ -175,7 +175,7 @@ def collect(cwd, shards):
         subprocess.Popen(
             command,
             cwd=cwd,
-            env={**env, "CASSINI_TEST_SHARD": shard} if shard else env,
+            env={**env, "ZIRMETO_TEST_SHARD": shard} if shard else env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -269,9 +269,9 @@ def test_an_empty_shard_fails(tmp_path):
     assert second.code == pytest.ExitCode.NO_TESTS_COLLECTED and not second.ids  # 5: Meson counts it a failure.
 
 
-@pytest.mark.skipif(not os.environ.get("CASSINI_TEST_SHARD"), reason="only under Meson's pytest-N shards")
+@pytest.mark.skipif(not os.environ.get("ZIRMETO_TEST_SHARD"), reason="only under Meson's pytest-N shards")
 def test_a_shard_has_a_private_home_xdg_dirs_and_basetemp(tmp_path):
-    prefix = f"cassini-pytest-{os.environ['CASSINI_TEST_SHARD'].replace('/', 'of')}-"
+    prefix = f"zirmeto-pytest-{os.environ['ZIRMETO_TEST_SHARD'].replace('/', 'of')}-"
     roots = [parent for parent in tmp_path.parents if parent.name.startswith(prefix)]
     assert len(roots) == 1, tmp_path
     root = roots[0]

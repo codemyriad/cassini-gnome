@@ -11,8 +11,8 @@ from itertools import pairwise
 import pytest
 from test_export import ASSETS
 
-from cassini_talk import portable
-from cassini_talk.export_model import (
+from zirmeto import portable
+from zirmeto.export_model import (
     CUE_LINE,
     CUE_MAX_MS,
     available_formats,
@@ -23,10 +23,10 @@ from cassini_talk.export_model import (
     srt,
     webvtt,
 )
-from cassini_talk.exporting import export_meeting
-from cassini_talk.library import LibrarySpeaker
-from cassini_talk.open_meeting import load_open_meeting
-from cassini_talk.received import import_received
+from zirmeto.exporting import export_meeting
+from zirmeto.library import LibrarySpeaker
+from zirmeto.open_meeting import load_open_meeting
+from zirmeto.received import import_received
 
 
 def value(items, speakers=(("a", "Ada"), ("b", "Ben")), **extra):
@@ -187,28 +187,28 @@ def test_text_formats_never_carry_voiceprints_or_private_metadata(tmp_path):
 @pytest.mark.parametrize("state", ["none", "queued", "running", "failed", "damaged"])
 def test_audio_only_meetings_offer_only_audio(tmp_path, state):
     own = replace(meeting(tmp_path, transcript=state), origin="own", plain_audio=False)
-    assert available_formats(own) == ("cassini",)
-    imported_cassini = replace(meeting(tmp_path, transcript=state), plain_audio=False)
-    assert available_formats(imported_cassini) == ("cassini",)
+    assert available_formats(own) == ("zirmeto",)
+    imported_zirmeto = replace(meeting(tmp_path, transcript=state), plain_audio=False)
+    assert available_formats(imported_zirmeto) == ("zirmeto",)
     plain = replace(meeting(tmp_path, transcript=state), plain_audio=True)
     assert available_formats(plain) == ("original",)
 
 
-def test_transcribed_meetings_offer_cassini_markdown_then_more_formats(tmp_path):
+def test_transcribed_meetings_offer_zirmeto_markdown_then_more_formats(tmp_path):
     for plain in (False, True):
         model = replace(meeting(tmp_path), plain_audio=plain)
-        assert available_formats(model) == ("cassini", "markdown", "txt", "srt", "vtt")
+        assert available_formats(model) == ("zirmeto", "markdown", "txt", "srt", "vtt")
 
 
-def test_library_marks_plain_imports_and_not_imported_cassini_files(tmp_path, monkeypatch):
+def test_library_marks_plain_imports_and_not_imported_zirmeto_files(tmp_path, monkeypatch):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     plain = import_received(ASSETS / "plain-title.opus", root)
     assert plain.plain_audio and available_formats(plain) == ("original",)
     assert load_open_meeting(ASSETS / "plain-title.opus", root).plain_audio
-    cassini_file = export_meeting(plain, tmp_path / "Documents")
-    reopened = load_open_meeting(cassini_file, root)
-    assert not reopened.plain_audio and available_formats(reopened) == ("cassini",)
+    zirmeto_file = export_meeting(plain, tmp_path / "Documents")
+    reopened = load_open_meeting(zirmeto_file, root)
+    assert not reopened.plain_audio and available_formats(reopened) == ("zirmeto",)
 
 
 # --- Writing files ----------------------------------------------------------------------------
@@ -228,7 +228,7 @@ def test_text_exports_are_atomic_and_never_replace_user_files(tmp_path, kind, su
     assert existing.read_text() == "Existing user file"
     assert first.name == "Budget review 2" + suffix and second.name == "Budget review 3" + suffix
     assert first.read_text().startswith(head) and first.read_bytes() == second.read_bytes()
-    assert not list(directory.glob(".cassini-*"))
+    assert not list(directory.glob(".zirmeto-*"))
 
 
 @pytest.mark.parametrize("kind", ["markdown", "txt", "srt", "vtt"])
@@ -241,7 +241,7 @@ def test_text_exports_refuse_meetings_without_a_completed_transcript(tmp_path, k
 
 
 def test_text_export_is_fsynced_before_publication(tmp_path, monkeypatch):
-    from cassini_talk import exporting
+    from zirmeto import exporting
 
     events = []
     real_fsync, real_publish = os.fsync, exporting._publish
@@ -253,11 +253,11 @@ def test_text_export_is_fsynced_before_publication(tmp_path, monkeypatch):
 
 def test_original_audio_is_the_imported_bytes_unchanged(tmp_path, monkeypatch):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     imported = import_received(ASSETS / "plain-title.opus", root)
     path = export_meeting(imported, tmp_path / "Documents", "original")
     assert path.read_bytes() == imported.audio_file.read_bytes() == (ASSETS / "plain-title.opus").read_bytes()
-    assert path.suffix == ".opus" and not list(path.parent.glob(".cassini-*"))
+    assert path.suffix == ".opus" and not list(path.parent.glob(".zirmeto-*"))
 
 
 def test_original_audio_is_only_for_imported_meetings(tmp_path):
@@ -267,10 +267,10 @@ def test_original_audio_is_only_for_imported_meetings(tmp_path):
 
 
 def test_original_audio_changing_while_copied_is_refused_and_leaves_nothing(tmp_path, monkeypatch):
-    from cassini_talk import exporting
+    from zirmeto import exporting
 
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     imported = import_received(ASSETS / "plain-title.opus", root)
     real = exporting.check_cancel
 
@@ -381,7 +381,7 @@ def test_long_tied_monologue_across_reading_rows_keeps_spoken_order():
     # its own would zipper the second paragraph into the first with duplicate intervals.
     words = [("a", 500, 1500, f"word{i:03d}") for i in range(150)]
     model = value(words, speakers=(("a", "Ada"),))
-    from cassini_talk.export_model import _reading
+    from zirmeto.export_model import _reading
 
     assert len(_reading(model)[0]) >= 2
     built = _assert_one_speaker_in_order(model, [w[3] for w in words])

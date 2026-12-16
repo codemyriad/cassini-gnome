@@ -7,22 +7,22 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import portable
-from cassini_talk.export_model import markdown, model_projection
-from cassini_talk.exporting import export_meeting
-from cassini_talk.library import LibraryScanner, _speakers
-from cassini_talk.meeting_store import atomic_json, read_metadata, update_metadata
-from cassini_talk.portable_writer import descriptors
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.search_index import SearchIndex
-from cassini_talk.speaker_edits import current_meeting, merge_into, name_value, save_name, undo_merge
-from cassini_talk.speaker_merges import apply_merges, resolve_merges, speaker_metrics
+from zirmeto import portable
+from zirmeto.export_model import markdown, model_projection
+from zirmeto.exporting import export_meeting
+from zirmeto.library import LibraryScanner, _speakers
+from zirmeto.meeting_store import atomic_json, read_metadata, update_metadata
+from zirmeto.portable_writer import descriptors
+from zirmeto.recording_session import RecordingSession
+from zirmeto.search_index import SearchIndex
+from zirmeto.speaker_edits import current_meeting, merge_into, name_value, save_name, undo_merge
+from zirmeto.speaker_merges import apply_merges, resolve_merges, speaker_metrics
 
 
 @pytest.fixture
 def meeting(tmp_path, monkeypatch):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     session = RecordingSession(root, source="gnome")
     session.add_track("system", None, "system", 16000, 1)
@@ -212,8 +212,8 @@ def test_outside_and_symlink_folders_are_never_edited(meeting, tmp_path, monkeyp
 
 
 def test_received_name_clear_uses_the_retained_scan_cache_without_rehashing(meeting, monkeypatch):
-    from cassini_talk import library
-    from cassini_talk.received import import_received
+    from zirmeto import library
+    from zirmeto.received import import_received
 
     source = Path(__file__).parents[1] / "ux/library-vectors/assets/onboarding.opus"
     imported = import_received(source, meeting.directory.parent)
@@ -245,7 +245,7 @@ def test_received_name_clear_uses_the_retained_scan_cache_without_rehashing(meet
     [(True, True, True), (False, True, False), (1, True, False), (True, 1, False), (1.0, 1, True)],
 )
 def test_schema_boolean_constants_are_distinct_from_numbers(value, const, expected):
-    from cassini_talk.library_schema import valid
+    from zirmeto.library_schema import valid
 
     assert valid(value, {"const": const}) is expected
 
@@ -264,7 +264,7 @@ def test_loaded_listening_turns_follow_merges_and_are_cached_between_scans(meeti
 
 
 def test_speaker_colour_slot_stays_fixed_across_merge_and_rename(meeting):
-    from cassini_talk.tokens import speaker_slot
+    from zirmeto.tokens import speaker_slot
 
     # 1. Merging speaker b (slot 2) into speaker a (slot 1) leaves speaker c on slot 3 (stored colourIndex 2).
     merge_into(meeting.directory, "b", "a")
@@ -288,8 +288,8 @@ def test_speaker_colour_slot_stays_fixed_across_merge_and_rename(meeting):
 
 
 def test_wp6_speaker_quote_duplicate_notice_markup_and_voice_initial(meeting):
-    from cassini_talk import i18n
-    from cassini_talk.speaker_edits import duplicate_notice_markup, speaker_quote, voice_initial
+    from zirmeto import i18n
+    from zirmeto.speaker_edits import duplicate_notice_markup, speaker_quote, voice_initial
 
     scanned = current_meeting(meeting.directory)
     assert speaker_quote(scanned, "b", (500, 900)) == "bravo"
@@ -316,7 +316,7 @@ def test_wp6_speaker_quote_duplicate_notice_markup_and_voice_initial(meeting):
 def _quote_meeting(words, *, listening=True, rows=True, resolve=None):
     from types import SimpleNamespace
 
-    from cassini_talk.meeting_text import reading_turns, speaker_turns
+    from zirmeto.meeting_text import reading_turns, speaker_turns
 
     words = tuple(words)
     meeting = SimpleNamespace(
@@ -332,8 +332,8 @@ def _quote_meeting(words, *, listening=True, rows=True, resolve=None):
 def test_wp6_speaker_quote_fallback_chain_chips_and_legacy_quotes():
     from types import SimpleNamespace
 
-    from cassini_talk.portable import Word
-    from cassini_talk.speaker_edits import speaker_quote
+    from zirmeto.portable import Word
+    from zirmeto.speaker_edits import speaker_quote
 
     words = [
         Word("a", 0, 400, "one"),
@@ -392,8 +392,8 @@ def test_wp6_speaker_quote_fallback_chain_chips_and_legacy_quotes():
 def test_wp6_speaker_quote_is_bounded_and_linear_on_long_recordings():
     import time
 
-    from cassini_talk.portable import Word
-    from cassini_talk.speaker_edits import QUOTE_CHARS, speaker_quote
+    from zirmeto.portable import Word
+    from zirmeto.speaker_edits import QUOTE_CHARS, speaker_quote
 
     def build(count):
         # One long monologue by "a", with many short alternating turns for "b".

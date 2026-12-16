@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 env:
-  CASSINI_HARNESS_BASES: ubuntu:26.04@sha256:0d5255be560e2d2ddcfbfda88549e9e815ef29e7cd7fc62183d5709e6e2963c6 debian:testing@sha256:bdb44a6e90e7ee02e032121a81fae9f945ce86b9454c6d0d71bc43cb595ba17f
-  CASSINI_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
+  ZIRMETO_HARNESS_BASES: ubuntu:26.04@sha256:0d5255be560e2d2ddcfbfda88549e9e815ef29e7cd7fc62183d5709e6e2963c6 debian:testing@sha256:bdb44a6e90e7ee02e032121a81fae9f945ce86b9454c6d0d71bc43cb595ba17f
+  ZIRMETO_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
 jobs:
   pinned-offline-recognition:
     runs-on: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CM_RUNNER_DESKTOP == 'hetzner' && fromJSON('["self-hosted","cm-hetzner"]') || 'ubuntu-26.04' }}
@@ -29,13 +29,13 @@ jobs:
       - name: Fetch and verify exact build-time artifacts
         if: inputs.product == ''
         run: |
-          CASSINI_WHISTLE_CACHE=.whistle-cache build-aux/whistle-cache.sh
-          CASSINI_WHISTLE_CACHE=.whistle-cache build-aux/whistle-cache.sh
+          ZIRMETO_WHISTLE_CACHE=.whistle-cache build-aux/whistle-cache.sh
+          ZIRMETO_WHISTLE_CACHE=.whistle-cache build-aux/whistle-cache.sh
       - uses: actions/cache@v6
         if: inputs.product == ''
         with:
           path: .sherpa-cache
-          key: sherpa-${{ hashFiles('src/cassini_talk/sherpa-pins.json') }}
+          key: sherpa-${{ hashFiles('src/zirmeto/sherpa-pins.json') }}
       # A self-hosted pool host may hold these already (build-aux/ci/pool-prefetch.sh); elsewhere all false.
       - name: Use the pool host's pinned models
         id: prefetch
@@ -49,7 +49,7 @@ jobs:
         if: steps.prefetch.outputs.models != 'true'
         with:
           path: ${{ runner.temp }}/nemotron-models
-          key: nemotron-${{ hashFiles('src/cassini_talk/models.json') }}
+          key: nemotron-${{ hashFiles('src/zirmeto/models.json') }}
       - uses: actions/cache@v6
         if: steps.prefetch.outputs.models != 'true'
         with:
@@ -68,7 +68,7 @@ jobs:
         run: python3 tests/voices/prepare_model.py --cache "$RUNNER_TEMP/voice-models"
       - name: Prepare pinned D16 runtime for standalone dispatch
         if: inputs.product == ''
-        run: CASSINI_SHERPA_CACHE=.sherpa-cache build-aux/sherpa-cache.sh
+        run: ZIRMETO_SHERPA_CACHE=.sherpa-cache build-aux/sherpa-cache.sh
       - name: Prepare pinned golden fixture
         run: python3 tests/parakeet/prepare_model.py --cache "$RUNNER_TEMP/parakeet-models"
       - name: Build and stage the app with the bundle for standalone dispatch
@@ -114,19 +114,19 @@ jobs:
           fi
           offline_job="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB"
           image=$(tests/whistle/refresh-image.sh build "$harness" "$offline_job")
-          echo "CASSINI_OFFLINE_HARNESS_IMAGE=$image" >> "$GITHUB_ENV"
-          echo "CASSINI_OFFLINE_HARNESS_JOB=$offline_job" >> "$GITHUB_ENV"
+          echo "ZIRMETO_OFFLINE_HARNESS_IMAGE=$image" >> "$GITHUB_ENV"
+          echo "ZIRMETO_OFFLINE_HARNESS_JOB=$offline_job" >> "$GITHUB_ENV"
       - name: Native constructor guard, both goldens and real GTK queue without network
-        run: tests/whistle/run.sh "$OFFLINE_STAGE/usr/share/cassini-talk/whistle" "$PWD/whistle-artifacts" "$OFFLINE_STAGE"
+        run: tests/whistle/run.sh "$OFFLINE_STAGE/usr/share/zirmeto/whistle" "$PWD/whistle-artifacts" "$OFFLINE_STAGE"
       - name: Both Parakeet goldens and ABI through isolated per-job workers
-        run: tests/parakeet/run.sh "$OFFLINE_STAGE/usr/share/cassini-talk/whistle" "$RUNNER_TEMP/parakeet-models/parakeet-ultra-0.6b-int8-v2/50c15b94ea9cb1c2f8dbcdcbc0f15b450169154deeb206923cb5388f60892366" "$OFFLINE_STAGE/usr/lib/x86_64-linux-gnu/cassini-talk/sherpa" "$PWD/parakeet-artifacts"
+        run: tests/parakeet/run.sh "$OFFLINE_STAGE/usr/share/zirmeto/whistle" "$RUNNER_TEMP/parakeet-models/parakeet-ultra-0.6b-int8-v2/50c15b94ea9cb1c2f8dbcdcbc0f15b450169154deeb206923cb5388f60892366" "$OFFLINE_STAGE/usr/lib/x86_64-linux-gnu/zirmeto/sherpa" "$PWD/parakeet-artifacts"
       - name: D24 installed worker, S-11 golden and production queue reuse
-        run: tests/diarization/run.sh "$OFFLINE_STAGE/usr/share/cassini-talk/whistle" "$RUNNER_TEMP/nemotron-models" "$RUNNER_TEMP/diarization-input.wav" "$PWD/diarization-artifacts" "$OFFLINE_STAGE" "$RUNNER_TEMP/parakeet-models/parakeet-ultra-0.6b-int8-v2/50c15b94ea9cb1c2f8dbcdcbc0f15b450169154deeb206923cb5388f60892366"
+        run: tests/diarization/run.sh "$OFFLINE_STAGE/usr/share/zirmeto/whistle" "$RUNNER_TEMP/nemotron-models" "$RUNNER_TEMP/diarization-input.wav" "$PWD/diarization-artifacts" "$OFFLINE_STAGE" "$RUNNER_TEMP/parakeet-models/parakeet-ultra-0.6b-int8-v2/50c15b94ea9cb1c2f8dbcdcbc0f15b450169154deeb206923cb5388f60892366"
       - name: D25 installed extractor, S-9 vectors and model comparisons without network
-        run: tests/voices/run.sh "$OFFLINE_STAGE/usr/share/cassini-talk/whistle" "$RUNNER_TEMP/voice-models" "$RUNNER_TEMP/diarization-input.wav" "$PWD/voice-artifacts" "$OFFLINE_STAGE" "$RUNNER_TEMP/nemotron-models" "$RUNNER_TEMP/parakeet-models/parakeet-ultra-0.6b-int8-v2/50c15b94ea9cb1c2f8dbcdcbc0f15b450169154deeb206923cb5388f60892366"
+        run: tests/voices/run.sh "$OFFLINE_STAGE/usr/share/zirmeto/whistle" "$RUNNER_TEMP/voice-models" "$RUNNER_TEMP/diarization-input.wav" "$PWD/voice-artifacts" "$OFFLINE_STAGE" "$RUNNER_TEMP/nemotron-models" "$RUNNER_TEMP/parakeet-models/parakeet-ultra-0.6b-int8-v2/50c15b94ea9cb1c2f8dbcdcbc0f15b450169154deeb206923cb5388f60892366"
       - name: Remove only this job's refreshed harness image
-        if: always() && env.CASSINI_OFFLINE_HARNESS_IMAGE != ''
-        run: tests/whistle/refresh-image.sh remove "$CASSINI_OFFLINE_HARNESS_IMAGE" "$CASSINI_OFFLINE_HARNESS_JOB"
+        if: always() && env.ZIRMETO_OFFLINE_HARNESS_IMAGE != ''
+        run: tests/whistle/refresh-image.sh remove "$ZIRMETO_OFFLINE_HARNESS_IMAGE" "$ZIRMETO_OFFLINE_HARNESS_JOB"
       - name: Save the harness images (main only)
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.harness-pool.outputs.harness-whistle != 'true' && steps.harness-cache.outputs.cache-hit != 'true'
         run: build-aux/ci/harness-cache.sh save "${{ steps.harness.outputs.path }}" whistle

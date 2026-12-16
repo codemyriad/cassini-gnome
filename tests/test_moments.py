@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import moments, portable
-from cassini_talk.library_v2 import xschema
+from zirmeto import moments, portable
+from zirmeto.library_v2 import xschema
 
 ROOT = Path(__file__).resolve().parents[1]
 VECTORS = ROOT / "ux/library-vectors/round-trip"
@@ -120,10 +120,10 @@ def test_mark_never_writes_a_placeholder_label_and_clamps_negative_positions():
 
 @pytest.fixture
 def directory(tmp_path, monkeypatch):
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.recording_session import RecordingSession
 
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     session = RecordingSession(root, source="gnome")
     session.add_track("system", None, "system", 16000, 1)
@@ -133,7 +133,7 @@ def directory(tmp_path, monkeypatch):
 
 
 def test_mark_and_remove_edit_meeting_json(directory):
-    from cassini_talk.meeting_store import read_metadata
+    from zirmeto.meeting_store import read_metadata
 
     assert "moments" not in read_metadata(directory)
     added, value = moments.mark_meeting(directory, 4500)
@@ -154,7 +154,7 @@ def test_mark_and_remove_edit_meeting_json(directory):
 
 
 def test_library_meeting_reads_the_count(directory):
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     moments.mark_meeting(directory, 0)
     moments.mark_meeting(directory, 3000)
@@ -164,10 +164,10 @@ def test_library_meeting_reads_the_count(directory):
 
 def test_text_exports_leave_marked_moments_out(directory):
     """D116 / HARMONY §9: Markdown and the other text formats never carry marked moments."""
-    from cassini_talk.export_model import model_projection
-    from cassini_talk.exporting import TEXT_FORMATS
-    from cassini_talk.meeting_store import atomic_json, update_metadata
-    from cassini_talk.speaker_edits import current_meeting
+    from zirmeto.export_model import model_projection
+    from zirmeto.exporting import TEXT_FORMATS
+    from zirmeto.meeting_store import atomic_json, update_metadata
+    from zirmeto.speaker_edits import current_meeting
 
     words = [dict(speaker="a", startMs=i * 1000, endMs=i * 1000 + 800, text=f"w{i}") for i in range(5)]
     atomic_json(directory / "transcript.json", dict(format="cassini.words.v1", language="en", items=words))
@@ -189,7 +189,7 @@ def test_text_exports_leave_marked_moments_out(directory):
 
 @pytest.mark.parametrize("identifier", ["moments.card.heading", "moments.rowCount.a11y"])
 def test_count_strings_format_with_their_count_placeholder(identifier):
-    from cassini_talk.strings import plural
+    from zirmeto.strings import plural
 
     assert plural(identifier, 1, count=1) == "1 marked moment"
     assert plural(identifier, 3, count=3) == "3 marked moments"

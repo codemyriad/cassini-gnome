@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "src")]
@@ -29,12 +29,12 @@ from gi.repository import Gio, Graphene, Gtk  # noqa: E402
 from import_bindings import check_import_bindings  # noqa: E402
 from painted import apply_screenshot_scheme, painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk import archive_import, portable, zip_export  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.portable_writer import rewrite_tags  # noqa: E402
-from cassini_talk.recording_session import RecordingSession  # noqa: E402
-from cassini_talk.strings import plural, text  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto import archive_import, portable, zip_export  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.portable_writer import rewrite_tags  # noqa: E402
+from zirmeto.recording_session import RecordingSession  # noqa: E402
+from zirmeto.strings import plural, text  # noqa: E402
 
 
 def until(check):
@@ -78,13 +78,11 @@ with tempfile.TemporaryDirectory() as temporary:
     root.mkdir()
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
-    os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), CASSINI_LIBRARY_DIR=str(root))
+    os.environ.update(GSETTINGS_SCHEMA_DIR=str(schemas), ZIRMETO_LIBRARY_DIR=str(root))
     apply_screenshot_scheme()
-    app = CassiniApplication("com.gocassini.BatchImportTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.BatchImportTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -160,7 +158,7 @@ with tempfile.TemporaryDirectory() as temporary:
             viewport = Graphene.Rect()
             viewport.init(0, 0, window.get_width(), window.get_height())
             texture = window.get_renderer().render_texture(node, viewport)
-            assert texture.save_to_png(os.environ["CASSINI_SCREENSHOT_OUT"])
+            assert texture.save_to_png(os.environ["ZIRMETO_SCREENSHOT_OUT"])
             active.cancel_button.emit("clicked")
             assert active.cancelled.is_set() and active.closed
         finally:
@@ -235,11 +233,11 @@ with tempfile.TemporaryDirectory() as temporary:
             assert zdialog.progress_label.get_label() == text("export.zip.progress", done=1, total=2)
         finally:
             stage_release.set()
-        until(lambda: zdialog.closed and zdialog.output == exports_dir / "Cassini.zip")
+        until(lambda: zdialog.closed and zdialog.output == exports_dir / "Zirmeto.zip")
 
     assert zdialog.success_toast.get_title() == plural("export.zip.done", 2)
     assert zdialog.success_toast.get_button_label() == text("common.show")
-    with zipfile.ZipFile(exports_dir / "Cassini.zip") as exported_zf:
+    with zipfile.ZipFile(exports_dir / "Zirmeto.zip") as exported_zf:
         infos = exported_zf.infolist()
         assert len(infos) == 2 and all(i.compress_type == zipfile.ZIP_STORED for i in infos)
         assert any(i.filename == "Own PCM Standup.opus" for i in infos)
@@ -263,11 +261,11 @@ with tempfile.TemporaryDirectory() as temporary:
             assert zdialog.cancelled.is_set() and zdialog.closed
         finally:
             stage_release.set()
-        until(lambda: zdialog.future.done() and not list(exports_dir.glob(".cassini-*")))
-    assert not (exports_dir / "Cassini 2.zip").exists()
+        until(lambda: zdialog.future.done() and not list(exports_dir.glob(".zirmeto-*")))
+    assert not (exports_dir / "Zirmeto 2.zip").exists()
     assert messages == before_messages
 
-    # Export the 3 unedited received meetings into Cassini 2.zip and re-import -> 3 duplicates, 0 imported.
+    # Export the 3 unedited received meetings into Zirmeto 2.zip and re-import -> 3 duplicates, 0 imported.
     window.lookup_action("export-zip").activate(None)
     until(lambda: window.zip_export_dialog is not zdialog and window.zip_export_dialog.get_mapped())
     zdialog = window.zip_export_dialog
@@ -277,8 +275,8 @@ with tempfile.TemporaryDirectory() as temporary:
     chooser = ready_chooser(exports_dir)
     chooser.response(Gtk.ResponseType.ACCEPT)
     del chooser
-    until(lambda: zdialog.closed and zdialog.output == exports_dir / "Cassini 2.zip")
-    window.open_file(Gio.File.new_for_path(str(exports_dir / "Cassini 2.zip")))
+    until(lambda: zdialog.closed and zdialog.output == exports_dir / "Zirmeto 2.zip")
+    window.open_file(Gio.File.new_for_path(str(exports_dir / "Zirmeto 2.zip")))
     until(lambda: not window._opening_files and not window._pending_selection)
     assert messages[-1] == plural("import.summary.duplicates", 3)
 
@@ -287,7 +285,7 @@ with tempfile.TemporaryDirectory() as temporary:
     window.monitor.refresh_now()
     until(lambda: len(window.snapshot.meetings) == 5 and all(m.lifecycle == "saved" for m in window.snapshot.meetings))
 
-    # Single-file Open shares the serial cassini-import queue with batch/ZIP imports and never duplicates.
+    # Single-file Open shares the serial zirmeto-import queue with batch/ZIP imports and never duplicates.
     fourth = tmp / "Fourth English meeting.opus"
     fifth = tmp / "Fifth English meeting.opus"
     for target, label in [(fourth, "Fourth synthetic meeting"), (fifth, "Fifth synthetic meeting")]:

@@ -13,10 +13,10 @@ import traceback
 import uuid
 from pathlib import Path
 
-if os.environ.get("CASSINI_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use tests/recording/run.sh")
 pulse = os.environ.get("PULSE_SERVER", "")
-if not pulse.startswith("unix:/tmp/cassini-audio-") or not pulse.endswith("/pulse.sock"):
+if not pulse.startswith("unix:/tmp/zirmeto-audio-") or not pulse.endswith("/pulse.sock"):
     raise SystemExit("A private Pulse socket is required")
 sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "src"), str(Path(__file__).resolve().parents[1])]
 import gi  # noqa: E402
@@ -27,10 +27,10 @@ from gi.repository import Gst  # noqa: E402
 from readiness import wait_until  # noqa: E402
 from signal_power import energy  # noqa: E402
 
-from cassini_talk.browser_service import BrowserService  # noqa: E402
+from zirmeto.browser_service import BrowserService  # noqa: E402
 
 Gst.init(None)
-output = Path(os.environ["CASSINI_TEST_ARTIFACTS"])
+output = Path(os.environ["ZIRMETO_TEST_ARTIFACTS"])
 service = BrowserService(output / "browser.json", capture_parent=output / "library")
 path = Path(os.environ["XDG_RUNTIME_DIR"]) / "mic-proof/browser.sock"
 ready = threading.Event()
@@ -38,7 +38,7 @@ thread = threading.Thread(target=service.serve, args=(path, ready), daemon=True)
 thread.start()
 assert ready.wait(2)
 producer = Gst.parse_launch(
-    'audiotestsrc is-live=true freq=660 volume=0.25 ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=1 ! pulsesink device=cassini_microphone client-name="Cassini mic fixture"'
+    'audiotestsrc is-live=true freq=660 volume=0.25 ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=1 ! pulsesink device=zirmeto_microphone client-name="Zirmeto mic fixture"'
 )
 evidence = {"cases": []}
 clients = []

@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 pytest.importorskip("gi")
-from cassini_talk.spectro_source import SpectroSource  # noqa: E402
-from cassini_talk.spectro_views import BrokerFeed, NativeFeed, WindowSpectrograms  # noqa: E402
+from zirmeto.spectro_source import SpectroSource  # noqa: E402
+from zirmeto.spectro_views import BrokerFeed, NativeFeed, WindowSpectrograms  # noqa: E402
 
 
 class Signals:
@@ -195,7 +195,7 @@ def test_pill_is_capped_at_thirty_updates_per_second_while_rows_follow_120hz():
 
 
 def test_disabled_baseline_has_no_feed_or_frame_callback(monkeypatch):
-    monkeypatch.setenv("CASSINI_SPECTRO", "0")
+    monkeypatch.setenv("ZIRMETO_SPECTRO", "0")
     window, feeds, strip = Window(), Feeds(), Strip()
     hub = WindowSpectrograms(window)
     try:
@@ -259,7 +259,7 @@ def test_broker_clock_ignores_arrival_jitter_and_never_moves_backwards():
 
 
 def test_unchanged_frames_do_not_rebuild_event_projection(monkeypatch):
-    from cassini_talk.spectro_view_model import DisplayModel
+    from zirmeto.spectro_view_model import DisplayModel
 
     calls = []
     original = DisplayModel.set_events
@@ -335,7 +335,7 @@ def test_a_missing_broker_is_one_line_and_a_static_picture(tmp_path, caplog, bro
     try:
         hub.bind(strip, "one", lambda columns: BrokerFeed(path, tmp_path / "Recording-x", columns))
         assert hub.sessions["one"].ended and not window.ticks
-        (record,) = [r for r in caplog.records if r.name == "cassini_talk.spectro_views"]
+        (record,) = [r for r in caplog.records if r.name == "zirmeto.spectro_views"]
         assert record.levelname == "WARNING" and record.exc_info is None and str(path) in record.getMessage()
     finally:
         hub.close()
@@ -350,7 +350,7 @@ def test_an_unexpected_subscription_failure_keeps_its_traceback(caplog):
 
     try:
         hub.bind(strip, "one", fail)
-        (record,) = [r for r in caplog.records if r.name == "cassini_talk.spectro_views"]
+        (record,) = [r for r in caplog.records if r.name == "zirmeto.spectro_views"]
         assert record.levelname == "ERROR" and record.exc_info[0] is PermissionError
     finally:
         hub.close()

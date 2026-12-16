@@ -9,8 +9,8 @@ pytest.importorskip("gi")
 
 from browser_fixture import Tap, wait_for  # noqa: E402
 
-from cassini_talk.browser_service import BrowserService, request  # noqa: E402
-from cassini_talk.call_history import CallHistory  # noqa: E402
+from zirmeto.browser_service import BrowserService, request  # noqa: E402
+from zirmeto.call_history import CallHistory  # noqa: E402
 
 
 def pump(condition, label, bound_ms=10000):
@@ -48,7 +48,7 @@ def private(tmp_path):
 
 
 def test_the_watch_merges_pushed_diffs_and_says_whether_automatic_recording_may_run(private):
-    from cassini_talk.browser_watch import BrowserWatch
+    from zirmeto.browser_watch import BrowserWatch
 
     service, path, _worker = private
     seen = []
@@ -68,7 +68,7 @@ def test_the_watch_merges_pushed_diffs_and_says_whether_automatic_recording_may_
 
 
 def test_a_service_that_exits_reads_idle_at_once(private):
-    from cassini_talk.browser_watch import BrowserWatch
+    from zirmeto.browser_watch import BrowserWatch
 
     service, path, worker = private
     seen, absent = [], []

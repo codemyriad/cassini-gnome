@@ -25,14 +25,14 @@ parser.add_argument("--voices", type=Path)
 parser.add_argument("--parakeet", type=Path)
 args = parser.parse_args()
 sys.path.insert(0, str(args.modules))
-from cassini_talk.diarization_models import DiarizationModels  # noqa: E402
-from cassini_talk.library import LibraryScanner  # noqa: E402
-from cassini_talk.meeting_store import read_metadata, update_metadata  # noqa: E402
-from cassini_talk.model_download import ModelStore  # noqa: E402
-from cassini_talk.recording_session import RecordingSession  # noqa: E402
-from cassini_talk.transcription import TranscriptionQueue  # noqa: E402
+from zirmeto.diarization_models import DiarizationModels  # noqa: E402
+from zirmeto.library import LibraryScanner  # noqa: E402
+from zirmeto.meeting_store import read_metadata, update_metadata  # noqa: E402
+from zirmeto.model_download import ModelStore  # noqa: E402
+from zirmeto.recording_session import RecordingSession  # noqa: E402
+from zirmeto.transcription import TranscriptionQueue  # noqa: E402
 
-assert os.environ.get("CASSINI_WHISTLE_NETWORK_NONE") == "1"
+assert os.environ.get("ZIRMETO_WHISTLE_NETWORK_NONE") == "1"
 assert {name for _, name in socket.if_nameindex()} == {"lo"}
 args.output.mkdir(parents=True, exist_ok=True)
 library = Path(tempfile.mkdtemp(prefix="Library-", dir=args.output))
@@ -64,8 +64,8 @@ before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in session.di
 finished = []
 voices = store = speech = None
 if args.voices:
-    from cassini_talk.voice_models import VoiceModels
-    from cassini_talk.voice_store import VoiceStore
+    from zirmeto.voice_models import VoiceModels
+    from zirmeto.voice_store import VoiceStore
 
     store = VoiceStore(args.output / "private-voices")
     voices = VoiceModels(
@@ -77,14 +77,14 @@ if args.voices:
     until(lambda: not voices.snapshot()["busy"])
     assert voices.snapshot()["ready"], voices.snapshot()
 if args.parakeet:
-    from cassini_talk.parakeet_client import ParakeetClient
+    from zirmeto.parakeet_client import ParakeetClient
 
     class SelectedSpeech:
         def choice_for_job(self):
             return "parakeet-ultra-0.6b-int8-v2"
 
         def start_parakeet(self, bundle, *, register):
-            from cassini_talk.sherpa_runtime import runtime_path
+            from zirmeto.sherpa_runtime import runtime_path
 
             client = ParakeetClient(bundle, args.parakeet, runtime_path())
             register(client)

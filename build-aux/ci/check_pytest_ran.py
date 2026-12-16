@@ -10,7 +10,7 @@ A Source distro job leaves pytest to the package job of the same image.
 
 Package job (LOGS holds the one Meson log directory of its build): pytest-1 ..
 pytest-N each ran once and passed, with the arguments src/meson.build
-registers, its CASSINI_TEST_SHARD, CASSINI_TEST_REQUIRE_GTK=1 and no
+registers, its ZIRMETO_TEST_SHARD, ZIRMETO_TEST_REQUIRE_GTK=1 and no
 PYTEST_ADDOPTS; each shard read pyproject.toml, deselected nothing and tested
 a tests/ tree identical to this checkout (tests/conftest.py records these in
 pytest-N.run.json); every test file of the checkout is in the junit of the
@@ -252,10 +252,10 @@ def problems(directory, shards, expected=None, tests=None):
         if not registered(command, index):
             found.append(f"{directory.name}: {name} ran {command}, not the registered command")
         env = entry.get("env") or {}
-        if env.get("CASSINI_TEST_SHARD") != f"{index}/{shards}":
-            found.append(f"{directory.name}: {name} ran shard {env.get('CASSINI_TEST_SHARD')}, not {index}/{shards}")
-        if env.get("CASSINI_TEST_REQUIRE_GTK") != "1":
-            found.append(f"{directory.name}: {name} ran without CASSINI_TEST_REQUIRE_GTK=1")
+        if env.get("ZIRMETO_TEST_SHARD") != f"{index}/{shards}":
+            found.append(f"{directory.name}: {name} ran shard {env.get('ZIRMETO_TEST_SHARD')}, not {index}/{shards}")
+        if env.get("ZIRMETO_TEST_REQUIRE_GTK") != "1":
+            found.append(f"{directory.name}: {name} ran without ZIRMETO_TEST_REQUIRE_GTK=1")
         if "PYTEST_ADDOPTS" in env:
             found.append(f"{directory.name}: {name} ran with PYTEST_ADDOPTS={env['PYTEST_ADDOPTS']!r}")
         record = directory / f"{name}.run.json"

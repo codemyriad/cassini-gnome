@@ -12,7 +12,7 @@ from pathlib import Path
 KINDS = ("new", "better", "fixed")
 GROUP_TITLES = {"new": "New", "better": "Better", "fixed": "Fixed"}
 USER_NOTES_LIMIT = 500
-EMPTY_USER_NOTES = "Fixes and improvements under the hood. Nothing changes in how you use Cassini."
+EMPTY_USER_NOTES = "Fixes and improvements under the hood. Nothing changes in how you use Zirmeto."
 OVERFLOW_SUFFIX = "and smaller fixes"
 SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]*\.md")
 FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (

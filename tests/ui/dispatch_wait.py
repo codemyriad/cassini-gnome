@@ -94,7 +94,7 @@ def drain_app_workers(
         for search_page in search_pages:
             if search_page is not None and getattr(search_page, "_executor", None) is not None:
                 search_page._executor.shutdown(wait=True)
-        from cassini_talk import library_publication
+        from zirmeto import library_publication
 
         library_publication._ENCODER.submit(lambda: None).result(timeout=25)
         for owner_name, attr in (

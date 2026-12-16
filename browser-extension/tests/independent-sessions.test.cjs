@@ -85,8 +85,8 @@ test('worker recovery reports all interrupted paths and never recreates capture'
   try {
     await app.command(command('one','start',2));await app.command(command('two','start',3));
     const stored=JSON.parse(JSON.stringify(await app.chrome.storage.session.get()));
-    assert.equal(stored.cassiniSessions.length,2);
-    assert.notEqual(stored.cassiniSessions[0].captureId,stored.cassiniSessions[1].captureId);
+    assert.equal(stored.zirmetoSessions.length,2);
+    assert.notEqual(stored.zirmetoSessions[0].captureId,stored.zirmetoSessions[1].captureId);
     await app.command(command('s1','stop',2));await app.command(command('s2','stop',3));
     next=await setup(3,stored);
     const status=next.api.controlStatus();
@@ -187,7 +187,7 @@ for (const stage of ['relay', 'storage']) test('unexpected '+stage+' startup fai
     } else {
       const set = app.chrome.storage.session.set;
       app.chrome.storage.session.set = async value => {
-        if (value.cassiniSessions?.some(session => session.tabId === 2)) throw Error('Generated storage failure');
+        if (value.zirmetoSessions?.some(session => session.tabId === 2)) throw Error('Generated storage failure');
         return set(value);
       };
     }
@@ -247,7 +247,7 @@ test('a frozen connect expires and the same tab can stop and restart with an unr
       app.command(command('stop', 'stop', 2)), app.command(command('retry', 'start', 2))
     ]);
     assert.ok(stop.ok && restart.ok);
-    assert.deepEqual(probes, [[2, 'cassini-connect', 0], [2, 'cassini-connect', 0]]);
+    assert.deepEqual(probes, [[2, 'zirmeto-connect', 0], [2, 'zirmeto-connect', 0]]);
     assert.equal(app.audio.length, 1);
     assert.ok((await app.command(command('finish', 'stop', 2))).ok);
   } finally { app.close(); }
@@ -263,7 +263,7 @@ for (const independent of [true, false]) {
       const get = app.chrome.tabs.get, set = app.chrome.storage.session.set;
       app.chrome.tabs.get = async id => { if (phase === 'lookup') await hold(); return get(id); };
       app.chrome.storage.session.set = async value => {
-        if (phase === 'storage' && value.cassiniActive) await hold();
+        if (phase === 'storage' && value.zirmetoActive) await hold();
         return set(value);
       };
       app.chrome.action.setBadgeBackgroundColor = async () => { if (phase === 'badge') await hold(); };
@@ -292,7 +292,7 @@ for (const independent of [true, false]) {
         release();
         await new Promise(resolve => setImmediate(resolve));
         assert.equal(badge, '');
-        assert.equal((await app.chrome.storage.session.get()).cassiniActive, undefined);
+        assert.equal((await app.chrome.storage.session.get()).zirmetoActive, undefined);
         assert.equal((await send('retry', 'start')).ok, true);
         assert.equal((await send('finish', 'stop')).ok, true);
       } finally { release(); app.close(); }

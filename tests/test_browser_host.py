@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 from conformance_host import main as serve
 
-from cassini_talk import browser_control_host, browser_host
-from cassini_talk.recording_session import ProtocolError, RecordingSession, WAVWriter, read_message, write_message
+from zirmeto import browser_control_host, browser_host
+from zirmeto.recording_session import ProtocolError, RecordingSession, WAVWriter, read_message, write_message
 
 ROOT = Path(__file__).resolve().parents[1]
 START = {"type": "start"}
@@ -53,8 +53,8 @@ def meson_runs_conformance():
     accepts the skip below only where that test passed. Every pytest run outside
     the shards (Recording's host run, a developer's) runs it here.
     """
-    build = os.environ.get("CASSINI_TEST_BUILD")
-    if not os.environ.get("CASSINI_TEST_SHARD") or not build:
+    build = os.environ.get("ZIRMETO_TEST_BUILD")
+    if not os.environ.get("ZIRMETO_TEST_SHARD") or not build:
         return False
     tests = json.loads((Path(build) / "meson-info/intro-tests.json").read_text())
     same = [os.path.realpath(part) for part in CONFORMANCE]
@@ -98,17 +98,17 @@ def test_conformance_is_left_to_meson_only_where_meson_runs_the_same_command(
 ):
     (tmp_path / "meson-info").mkdir()
     (tmp_path / "meson-info/intro-tests.json").write_text(json.dumps([dict(name=name, cmd=command)]))
-    monkeypatch.setenv("CASSINI_TEST_BUILD", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_TEST_BUILD", str(tmp_path))
     if shard is None:
-        monkeypatch.delenv("CASSINI_TEST_SHARD", raising=False)
+        monkeypatch.delenv("ZIRMETO_TEST_SHARD", raising=False)
     else:
-        monkeypatch.setenv("CASSINI_TEST_SHARD", shard)
+        monkeypatch.setenv("ZIRMETO_TEST_SHARD", shard)
     assert meson_runs_conformance() is skipped
 
 
 def test_pinned_contract_integrity():
     subprocess.run(
-        [sys.executable, str(ROOT / "browser-protocol/verify.py"), "--pinned", str(ROOT / "browser-extension")],
+        [sys.executable, str(ROOT / "build-aux/verify-extension.py"), "--pinned", str(ROOT / "browser-extension")],
         check=True,
     )
 
@@ -201,8 +201,8 @@ def test_huge_json_integer_offset_has_chunk_error(tmp_path):
 
 def test_installed_host_supplies_player_environment(tmp_path):
     share = tmp_path / "local/share"
-    data = share / "cassini-talk"
-    package = data / "cassini_talk"
+    data = share / "zirmeto"
+    package = data / "zirmeto"
     package.mkdir(parents=True)
     (package / "__init__.py").touch()
     (package / "browser_host.py").write_text(
@@ -216,7 +216,7 @@ def test_installed_host_supplies_player_environment(tmp_path):
     bindir = tmp_path / "local/bin"
     script = tmp_path / "host.py"
     script.write_text(
-        (ROOT / "src/cassini-browser-host.in")
+        (ROOT / "src/zirmeto-browser-host.in")
         .read_text()
         .replace("@pkgdatadir@", str(data))
         .replace("@bindir@", str(bindir))
@@ -226,7 +226,7 @@ def test_installed_host_supplies_player_environment(tmp_path):
     values = json.loads(result.stdout)
     assert values["schemas"] == str(schemas)
     assert values["data"].split(":")[0] == str(share)
-    assert values["app_path"] == str(bindir / "cassini-talk")
+    assert values["app_path"] == str(bindir / "zirmeto")
 
 
 # -- the thin hosts (D-1441): frame <-> line relays to the browser service --
@@ -286,7 +286,7 @@ def relay_through(tmp_path, run, frames, answer):
 
 
 def test_audio_host_relays_frames_as_lines_after_its_role_and_answers_in_flight(tmp_path, monkeypatch):
-    monkeypatch.delenv("CASSINI_CONTROL_SOCKET", raising=False)
+    monkeypatch.delenv("ZIRMETO_CONTROL_SOCKET", raising=False)
     sent = [START, TRACK, AUDIO, {**AUDIO, "sequence": 1}]
     acks = [dict(type="ack", id="one", sequence=n) for n in (0, 1)]
     received, replies = relay_through(
@@ -301,7 +301,7 @@ def test_audio_host_relays_frames_as_lines_after_its_role_and_answers_in_flight(
 
 
 def test_control_host_names_its_browser_then_relays(tmp_path, monkeypatch):
-    monkeypatch.delenv("CASSINI_CONTROL_SOCKET", raising=False)
+    monkeypatch.delenv("ZIRMETO_CONTROL_SOCKET", raising=False)
     monkeypatch.setattr(browser_control_host, "parent_browser_info", lambda: dict(browserName="Chromium"))
     hello = dict(type="hello", version=1, capabilities=["calls-v2"])
     received, replies = relay_through(
@@ -315,7 +315,7 @@ def test_control_host_names_its_browser_then_relays(tmp_path, monkeypatch):
 
 
 def test_conformance_endpoint_takes_frames_without_a_role_line(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_CONTROL_SOCKET", str(tmp_path / "service.sock"))
+    monkeypatch.setenv("ZIRMETO_CONTROL_SOCKET", str(tmp_path / "service.sock"))
     hello = dict(type="hello", version=1)
     received, _ = relay_through(
         tmp_path,
@@ -327,7 +327,7 @@ def test_conformance_endpoint_takes_frames_without_a_role_line(tmp_path, monkeyp
 
 
 def test_a_host_without_the_service_refuses_its_first_request_at_once(tmp_path, monkeypatch):
-    monkeypatch.delenv("CASSINI_CONTROL_SOCKET", raising=False)
+    monkeypatch.delenv("ZIRMETO_CONTROL_SOCKET", raising=False)
     stdin_r, stdin_w = os.pipe()
     stdout_r, stdout_w = os.pipe()
     os.write(stdin_w, frame(START))
@@ -351,5 +351,5 @@ def test_the_hosts_import_nothing_from_the_app():
         source = Path(module.__file__).read_text()
         imports = [line for line in source.splitlines() if line.startswith(("from ", "import "))]
         assert not [
-            line for line in imports if "cassini" in line or line.startswith("from .") and "browser_host " not in line
+            line for line in imports if "zirmeto" in line or line.startswith("from .") and "browser_host " not in line
         ]

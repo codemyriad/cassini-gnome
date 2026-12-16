@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """L-66 (D-1046): the Keyboard shortcuts dialog lists exactly HARMONY section 8.
 
-Parses the GNOME column of the vendored cassini-ux contract and compares it,
+Parses the GNOME column of the vendored zirmeto-ux contract and compares it,
 row for row and in order, with the accelerators in shortcuts-dialog.ui, whose
 rows sit in two titled groups, General and Listening (D107 §2). Set
-CASSINI_UX_DIR to a cassini-ux checkout to compare against it instead.
+ZIRMETO_UX_DIR to a zirmeto-ux checkout to compare against it instead.
 """
 
 import ast
@@ -15,13 +15,13 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from cassini_talk.shortcuts_table import GROUPS, SUBTITLES, TITLES
+from zirmeto.shortcuts_table import GROUPS, SUBTITLES, TITLES
 
 ROOT = Path(__file__).resolve().parents[1]
 VENDORED = ROOT / "tests/ux"  # pinned by build-aux/check-ux-vectors.py
 
 # Rows the dialog may not list yet, with the decision that keeps them out. Empty since D-1032
-# shipped Help (F1) and the in-Library Trash (Delete permanently…); cassini-ux PR 39 (D101) is open.
+# shipped Help (F1) and the in-Library Trash (Delete permanently…); zirmeto-ux PR 39 (D101) is open.
 WITHHELD = set()
 
 # HARMONY rows whose single table cell the dialog shows as several items.
@@ -44,7 +44,7 @@ KEYS = {
 
 
 def harmony():
-    if source := os.environ.get("CASSINI_UX_DIR"):
+    if source := os.environ.get("ZIRMETO_UX_DIR"):
         return (Path(source) / "contract/HARMONY.md").read_text(encoding="utf-8")
     return (VENDORED / "HARMONY.md").read_text(encoding="utf-8")
 
@@ -150,7 +150,7 @@ def test_withheld_rows_are_still_in_the_contract():
 
 
 def test_titles_come_from_the_shared_catalog():
-    catalog = {e["id"]: e["en"] for e in json.loads((ROOT / "src/cassini_talk/strings.json").read_text())["entries"]}
+    catalog = {e["id"]: e["en"] for e in json.loads((ROOT / "src/zirmeto/strings.json").read_text())["entries"]}
     groups = [identifier for identifier, _items in GROUPS.values()]
     assert [catalog[identifier] for identifier in groups] == ["General", "Listening"]
     for identifier in [*TITLES.values(), *SUBTITLES.values(), *groups]:
@@ -160,7 +160,7 @@ def test_titles_come_from_the_shared_catalog():
 
 def test_listed_accelerators_are_the_ones_the_app_binds():
     """Each in-app row is really bound; removed shortcuts are not."""
-    tree = ast.parse((ROOT / "src/cassini_talk/main.py").read_text())
+    tree = ast.parse((ROOT / "src/zirmeto/main.py").read_text())
     bound = set()
     for call in ast.walk(tree):
         if isinstance(call, ast.Call) and getattr(call.func, "attr", "") in ("set_accels_for_action", "_add_action"):
@@ -184,5 +184,5 @@ def test_listed_accelerators_are_the_ones_the_app_binds():
         for accelerator in accelerators:
             assert accelerator in bound or accelerator in elsewhere, (name, accelerator)
     assert not {"<Control>bracketright", "<Control>bracketleft", "<Control>e", "<Control>n"} & bound
-    portal = (ROOT / "src/cassini_talk/global_shortcut.py").read_text()
+    portal = (ROOT / "src/zirmeto/global_shortcut.py").read_text()
     assert '"CTRL+ALT+r"' in portal

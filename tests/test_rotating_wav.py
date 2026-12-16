@@ -16,18 +16,18 @@ try:
 except ValueError:
     pytest.skip("WAV publication needs GStreamer", allow_module_level=True)
 
-from cassini_talk.export_audio import track_pcm
-from cassini_talk.library import LibraryScanner
-from cassini_talk.library_v2 import finalize
-from cassini_talk.recording_details import recording_observation
-from cassini_talk.recording_session import RecordingSession, WAVWriter, load_session
-from cassini_talk.speech_pipeline import audio_chunks
-from cassini_talk.transcription import prepare_tracks
+from zirmeto.export_audio import track_pcm
+from zirmeto.library import LibraryScanner
+from zirmeto.library_v2 import finalize
+from zirmeto.recording_details import recording_observation
+from zirmeto.recording_session import RecordingSession, WAVWriter, load_session
+from zirmeto.speech_pipeline import audio_chunks
+from zirmeto.transcription import prepare_tracks
 
 
 def capture(tmp_path, monkeypatch, limit=3200):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     session = RecordingSession(None, source="gnome", writer_factory=lambda p, r, c: WAVWriter(p, r, c, max_bytes=limit))
     session._native_clock_origin_ns = 1_000_000_000
@@ -201,7 +201,7 @@ def test_sigkill_at_rotation_boundaries_keeps_the_original_and_referenced_pcm(tm
     import signal
 
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     context = multiprocessing.get_context("spawn")
     parent, child = context.Pipe()
@@ -239,7 +239,7 @@ def test_real_riff_ceiling_rotates_sparse_pcm_before_the_header_can_overflow(tmp
     import struct
 
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     session = RecordingSession(None, source="gnome")
     session.add_track("mic", "Me", "microphone", 48000, 1)

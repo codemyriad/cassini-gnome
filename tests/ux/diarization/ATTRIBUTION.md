@@ -22,7 +22,7 @@ Changes: convert the original FLAC samples losslessly to WAV; truncate each
 source to 166960 frames, repeat each twice, multiply each sample by one half
 (truncate toward zero), and mix at the placements recorded in fetch-pins.json.
 One two-second overlap and two half-second gaps are introduced. The input has
-no connection to a real Cassini user's recordings.
+no connection to a real Zirmeto user's recordings.
 
 This audio licence is separate from the Nemotron model licence, OpenMDW-1.1.
 Model weights are not included in this conformance snapshot.

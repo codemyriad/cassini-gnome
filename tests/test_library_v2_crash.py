@@ -21,8 +21,8 @@ gi.require_version("Gst", "1.0")
 
 from library_v2_support import meeting_json, root_files, rows, simple_session  # noqa: E402
 
-from cassini_talk import portable  # noqa: E402
-from cassini_talk.library_v2 import edit, finalize, journal  # noqa: E402
+from zirmeto import portable  # noqa: E402
+from zirmeto.library_v2 import edit, finalize, journal  # noqa: E402
 
 SRC = str(Path(__file__).parents[1] / "src")
 CHILD = textwrap.dedent(
@@ -30,11 +30,11 @@ CHILD = textwrap.dedent(
     import os, signal, sys
     from pathlib import Path
     sys.path.insert(0, sys.argv[1])
-    from cassini_talk.i18n import using_language
-    from cassini_talk.library_v2 import publish
+    from zirmeto.i18n import using_language
+    from zirmeto.library_v2 import publish
     operation, target, root, sid = sys.argv[2:6]
-    if os.environ.get("CASSINI_TEST_CASEFOLD"):
-        sys.path.insert(0, os.environ["CASSINI_TEST_DIR"])
+    if os.environ.get("ZIRMETO_TEST_CASEFOLD"):
+        sys.path.insert(0, os.environ["ZIRMETO_TEST_DIR"])
         from library_v2_support import emulate_case_insensitive
         emulate_case_insensitive(setattr)
 
@@ -46,19 +46,19 @@ CHILD = textwrap.dedent(
     # This matrix uses English fixture content; locale discovery is tested separately.
     with using_language("en"):
         if operation == "publish":
-            from cassini_talk.library_v2 import finalize
+            from zirmeto.library_v2 import finalize
             finalize.finalize(root, sid, zone="Europe/Rome")
         elif operation == "replace":
-            from cassini_talk.library_v2 import edit
+            from zirmeto.library_v2 import edit
             edit.edit_meeting(root, "Recording", sid, {"notes": [{"atMs": 1, "text": "after"}]})
         elif operation == "rename":
-            from cassini_talk.library_v2 import edit
+            from zirmeto.library_v2 import edit
             edit.edit_meeting(root, "Recording", sid, {"title": "Renamed", "titleSource": "user"})
         elif operation == "case":
-            from cassini_talk.library_v2 import edit
+            from zirmeto.library_v2 import edit
             edit.edit_meeting(root, "Recording", sid, {"title": "WEEKLY sync", "titleSource": "user"})
         elif operation == "delete":
-            from cassini_talk.library_v2 import journal
+            from zirmeto.library_v2 import journal
             layout = journal.Layout(Path(root))
             with journal.LibraryLock(layout):
                 name = publish.find_file(layout, "Recording", sid)
@@ -73,7 +73,7 @@ RECOVER = textwrap.dedent(
     """
     import sys
     sys.path.insert(0, sys.argv[1])
-    from cassini_talk.library_v2 import journal
+    from zirmeto.library_v2 import journal
     report = journal.recover(sys.argv[2])
     assert not report.kept and not report.orphans, report
     """
@@ -221,7 +221,7 @@ def test_crash_during_a_case_only_rename_on_a_case_insensitive_filesystem(publis
     from library_v2_support import emulate_case_insensitive
 
     root, sid, directory = library(published, tmp_path)
-    env = dict(os.environ, CASSINI_TEST_CASEFOLD="1", CASSINI_TEST_DIR=str(Path(__file__).parent))
+    env = dict(os.environ, ZIRMETO_TEST_CASEFOLD="1", ZIRMETO_TEST_DIR=str(Path(__file__).parent))
     crash("case", step, root, sid, env=env)
     emulate_case_insensitive(monkeypatch.setattr)
     found = recovered(root)

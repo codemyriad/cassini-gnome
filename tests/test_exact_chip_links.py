@@ -3,9 +3,9 @@
 
 import re
 
-from cassini_talk.meeting_text import reading_markup, reading_word
-from cassini_talk.portable import Word
-from cassini_talk.transcript import Turn
+from zirmeto.meeting_text import reading_markup, reading_word
+from zirmeto.portable import Word
+from zirmeto.transcript import Turn
 
 
 def test_chip_synthetic_hits_and_words_have_original_timing():

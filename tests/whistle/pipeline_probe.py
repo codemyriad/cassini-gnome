@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run both immutable cassini-live goldens through the installed child pipeline."""
+"""Run both immutable zirmeto-live goldens through the installed child pipeline."""
 
 import argparse
 import hashlib
@@ -21,11 +21,11 @@ from golden_check import assess_pipeline  # noqa: E402
 sys.path.insert(0, str(args.modules))
 import numpy as np  # noqa: E402
 
-from cassini_talk.speech_pipeline import resampled_chunks  # noqa: E402
-from cassini_talk.whistle_client import WhistleClient  # noqa: E402
-from cassini_talk.whistle_worker import onnxruntime_dir  # noqa: E402
+from zirmeto.speech_pipeline import resampled_chunks  # noqa: E402
+from zirmeto.whistle_client import WhistleClient  # noqa: E402
+from zirmeto.whistle_worker import onnxruntime_dir  # noqa: E402
 
-assert os.environ.get("CASSINI_WHISTLE_NETWORK_NONE") == "1"
+assert os.environ.get("ZIRMETO_WHISTLE_NETWORK_NONE") == "1"
 # The interfaces of this process's own network namespace: /sys/class/net can
 # show the host's in a Flatpak sandbox started with --unshare=network.
 assert {name for _, name in socket.if_nameindex()} == {"lo"}

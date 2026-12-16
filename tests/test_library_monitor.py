@@ -10,8 +10,8 @@ from durable import DURABLE_BOUND
 gi = pytest.importorskip("gi")
 from gi.repository import Gio, GLib  # noqa: E402
 
-from cassini_talk.library_monitor import LibraryMonitor  # noqa: E402
-from cassini_talk.recording_session import RecordingSession  # noqa: E402
+from zirmeto.library_monitor import LibraryMonitor  # noqa: E402
+from zirmeto.recording_session import RecordingSession  # noqa: E402
 
 
 def spin_until(predicate, timeout=4):
@@ -27,7 +27,7 @@ def spin_until(predicate, timeout=4):
 
 
 def test_monitor_handles_new_root_atomic_metadata_and_capture_activity(tmp_path):
-    root = tmp_path / "Music/Cassini"
+    root = tmp_path / "Music/Zirmeto"
     snapshots = []
     activity = {}
     monitor = LibraryMonitor(snapshots.append, root, capture_activity=lambda: activity, debounce_ms=10)
@@ -365,7 +365,7 @@ def test_preview_grouping_runs_on_worker_without_blocking_main_loop(tmp_path, mo
 
     from test_library import capture, write_metadata
 
-    from cassini_talk import library
+    from zirmeto import library
 
     session = capture(tmp_path)
     (session.directory / "transcript.json").write_text(
@@ -414,8 +414,8 @@ def test_monitor_follows_hidden_capture_and_root_publish_without_manual_refresh(
 
     from library_v2_support import simple_session
 
-    from cassini_talk.library_v2 import finalize
-    from cassini_talk.meeting_store import update_metadata
+    from zirmeto.library_v2 import finalize
+    from zirmeto.meeting_store import update_metadata
 
     root = tmp_path / "Library"
     root.mkdir()
@@ -440,7 +440,7 @@ def test_monitor_follows_hidden_capture_and_root_publish_without_manual_refresh(
 
 def test_monitor_reuses_a_given_scanner_and_its_caches(tmp_path):
     """D-1274: a reopened window's monitor scans with the app's warm scanner."""
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     scanner = LibraryScanner(tmp_path)
     snapshots = []

@@ -6,12 +6,12 @@ Usage: parallel-jobs.py JOBS_FILE
 
 JOBS_FILE holds NUL-separated pairs: a job name, then a bash snippet. Jobs
 start in file order (put the longest first), each in its own `bash -c` with
-`set -euo pipefail`, and with CASSINI_XVFB_SERVERNUM set to the first X
+`set -euo pipefail`, and with ZIRMETO_XVFB_SERVERNUM set to the first X
 display of its worker slot so concurrent `xvfb-run -a` calls never race for
 the same display (D-1062). Every job runs even after a failure, so one run
 reports every broken screen; the exit status is 1 if any job failed.
 
-CASSINI_PARALLEL_JOBS sets the worker count (default: half the CPUs, 1 to 4).
+ZIRMETO_PARALLEL_JOBS sets the worker count (default: half the CPUs, 1 to 4).
 """
 
 import os
@@ -43,10 +43,10 @@ def parse(data: bytes) -> list[tuple[str, str]]:
 
 def workers(env: dict[str, str] | None = None) -> int:
     env = os.environ if env is None else env
-    value = env.get("CASSINI_PARALLEL_JOBS", "")
+    value = env.get("ZIRMETO_PARALLEL_JOBS", "")
     if value:
         if not value.isdigit() or not 1 <= int(value) <= 64:
-            raise ValueError("CASSINI_PARALLEL_JOBS must be a whole number from 1 to 64")
+            raise ValueError("ZIRMETO_PARALLEL_JOBS must be a whole number from 1 to 64")
         return int(value)
     return max(1, min(4, (os.cpu_count() or 2) // 2))
 
@@ -63,7 +63,7 @@ def run(jobs: list[tuple[str, str]], count: int, logs: Path, out=sys.stdout) -> 
         log = logs / f"{index:03d}.log"
         started = time.monotonic()
         try:
-            env = dict(os.environ, CASSINI_XVFB_SERVERNUM=str(DISPLAY_BASE + slot * DISPLAYS_PER_SLOT))
+            env = dict(os.environ, ZIRMETO_XVFB_SERVERNUM=str(DISPLAY_BASE + slot * DISPLAYS_PER_SLOT))
             with log.open("wb") as handle:
                 code = subprocess.run(
                     ["bash", "-c", "set -euo pipefail\n" + command],
@@ -104,7 +104,7 @@ def main(argv: list[str]) -> int:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
     jobs = parse(Path(argv[1]).read_bytes())
-    with tempfile.TemporaryDirectory(prefix="cassini-parallel-") as logs:
+    with tempfile.TemporaryDirectory(prefix="zirmeto-parallel-") as logs:
         return run(jobs, workers(), Path(logs))
 
 

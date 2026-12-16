@@ -4,10 +4,10 @@
 import pytest
 from published_listening_support import published_opus
 
-from cassini_talk.library import LibraryScanner
-from cassini_talk.meeting_store import update_metadata
-from cassini_talk.open_meeting import load_open_meeting
-from cassini_talk.received import import_received
+from zirmeto.library import LibraryScanner
+from zirmeto.meeting_store import update_metadata
+from zirmeto.open_meeting import load_open_meeting
+from zirmeto.received import import_received
 
 
 @pytest.mark.parametrize("merged", [False, True])
@@ -25,7 +25,7 @@ def test_root_published_file_carries_effective_listening_turns_without_a_working
 def test_external_and_received_files_also_carry_listening_turns_and_local_merges(tmp_path, monkeypatch):
     path = published_opus(tmp_path / "External")
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     opened = load_open_meeting(path)
     assert not opened.metadata_editable and opened.has_audio
     assert [t.speaker for t in opened.listening_turns] == ["silvio", "guest"]

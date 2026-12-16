@@ -221,7 +221,7 @@ def _png_bytes(rgba: bytes, width: int = 8, height: int = 8, level: int = 6) -> 
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
 
 
-def test_vendored_script_matches_canonical_cassini_ux_sha256():
+def test_vendored_script_matches_canonical_zirmeto_ux_sha256():
     raw_lines = SCRIPT.read_bytes().splitlines(keepends=True)
     assert raw_lines[0] == b"#!/usr/bin/env python3\n"
     assert f"codemyriad/cassini-ux@{CANONICAL_COMMIT}:tools/pr-shots/pr-shots.py".encode() in raw_lines[1]

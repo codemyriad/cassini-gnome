@@ -5,12 +5,12 @@ from types import SimpleNamespace
 
 from gi.repository import Gtk
 
-from cassini_talk.batch_import import Result
-from cassini_talk.i18n import using_language
-from cassini_talk.import_dialog import ImportDialog
-from cassini_talk.library import LibrarySnapshot
-from cassini_talk.strings import plural, text
-from cassini_talk.zip_export_dialog import ZipExportDialog
+from zirmeto.batch_import import Result
+from zirmeto.i18n import using_language
+from zirmeto.import_dialog import ImportDialog
+from zirmeto.library import LibrarySnapshot
+from zirmeto.strings import plural, text
+from zirmeto.zip_export_dialog import ZipExportDialog
 
 
 class HeldFuture:
@@ -136,7 +136,7 @@ def check_import_bindings():
         assert zip_dialog.progress_label.get_label() == text("export.zip.progress", done=2, total=2)
         zip_dialog._target_count = 2
         done_future = HeldFuture()
-        done_future.value = Path("/tmp/Cassini.zip")
+        done_future.value = Path("/tmp/Zirmeto.zip")
         zip_dialog._done(done_future)
         assert added_toasts[-1].get_title() == plural("export.zip.done", 2)
         assert added_toasts[-1].get_button_label() == text("common.show")

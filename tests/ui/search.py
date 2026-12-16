@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -21,15 +21,15 @@ gi.require_version("Gst", "1.0")
 from dispatch_wait import dispatch_until  # noqa: E402
 from gi.repository import Adw, Gio, Gst, Gtk  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
 from search_bindings import check_playability_bindings  # noqa: E402
 
-from cassini_talk.folder_player import FolderPlayer  # noqa: E402
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_store import read_metadata, update_metadata  # noqa: E402
-from cassini_talk.player import Player  # noqa: E402
-from cassini_talk.strings import text  # noqa: E402
+from zirmeto.folder_player import FolderPlayer  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_store import read_metadata, update_metadata  # noqa: E402
+from zirmeto.player import Player  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
 
 
 def until(check):
@@ -53,15 +53,13 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(tmp / "fixtures")], check=True)
     schemas = tmp / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(tmp / "fixtures/main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(tmp / "fixtures/main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     connect = LibraryWindow._connect_player
 
@@ -75,7 +73,7 @@ with tempfile.TemporaryDirectory() as temporary:
         connect(window)
 
     LibraryWindow._connect_player = private_connect
-    app = CassiniApplication("com.gocassini.SearchTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.SearchTest", "test", "development")
     app.register(None)
     app.activate()
     check_playability_bindings()

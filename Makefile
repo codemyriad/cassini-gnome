@@ -19,7 +19,7 @@ help:
 	@echo "  make test-recording  end-to-end recording tests (docker, xvfb; see tests/recording)"
 	@echo "  make lint            browser-protocol integrity, brand tokens, ruff check and format check"
 	@echo "  make run [FILE=x]    install into $(PREFIX) and run from there"
-	@echo "  make pot             regenerate po/cassini-talk.pot"
+	@echo "  make pot             regenerate po/zirmeto.pot"
 	@echo "Packages (written to dist/; amd64/x86_64, with the offline writing-down engine):"
 	@echo "  make whistle-cache   download the pinned engine files into .whistle-cache"
 	@echo "  make deb             .deb in an Ubuntu 26.04 container"
@@ -48,7 +48,7 @@ test: build
 	meson test -C $(BUILDDIR) --print-errorlogs
 
 lint:
-	python3 browser-protocol/verify.py --pinned browser-extension
+	python3 build-aux/verify-extension.py --pinned browser-extension
 	python3 build-aux/generate-brand-tokens.py --check
 	ruff check src tests
 	ruff format --check src tests
@@ -65,10 +65,10 @@ uninstall:
 run: install
 	GSETTINGS_SCHEMA_DIR="$(PREFIX)/share/glib-2.0/schemas" \
 	XDG_DATA_DIRS="$(PREFIX)/share:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" \
-		"$(PREFIX)/bin/cassini-talk" $(FILE)
+		"$(PREFIX)/bin/zirmeto" $(FILE)
 
 pot: $(BUILDDIR)/build.ninja
-	meson compile -C $(BUILDDIR) cassini-talk-pot
+	meson compile -C $(BUILDDIR) zirmeto-pot
 
 # The package builds read the pinned writing-down artifacts from here and
 # never download them themselves; the script only re-checks a full cache.

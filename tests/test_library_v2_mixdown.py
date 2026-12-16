@@ -27,15 +27,15 @@ from library_v2_support import (  # noqa: E402
     write_wav_blocks,
 )
 
-from cassini_talk import portable  # noqa: E402
-from cassini_talk.export_audio import limited_pcm  # noqa: E402
-from cassini_talk.library_v2 import finalize, mixdown, ogg  # noqa: E402
+from zirmeto import portable  # noqa: E402
+from zirmeto.export_audio import limited_pcm  # noqa: E402
+from zirmeto.library_v2 import finalize, mixdown, ogg  # noqa: E402
 
 FRAME = mixdown.FRAME
 
 
 def span(start_ms=0.0, anchors=(), rate=RATE, frames=RATE):
-    from cassini_talk.track_source import SpanInfo
+    from zirmeto.track_source import SpanInfo
 
     info = SpanInfo("pcm", ("track-x.wav",), frames, rate, 1, frames, rate)
     return mixdown.Span("x", Path("/nonexistent"), info, start_ms, tuple(anchors))
@@ -150,7 +150,7 @@ def test_x_tracks_keep_the_span_map_and_zero_sample_sources_are_reported(tmp_pat
 
 
 def test_a_lost_clock_slaving_fact_is_published_with_its_track(tmp_path):
-    from cassini_talk.library_v2 import xschema
+    from zirmeto.library_v2 import xschema
 
     slaving = dict(state="lost", path="exactWrap", shiftNs=42949672960000000)
     tracks = [
@@ -167,7 +167,7 @@ def test_a_lost_clock_slaving_fact_is_published_with_its_track(tmp_path):
 
 
 def test_presence_reads_the_published_track_entries_like_the_session(tmp_path):
-    from cassini_talk.source_ownership import presence, samples
+    from zirmeto.source_ownership import presence, samples
 
     audio = track_audio(RATE, 4.0)
     gaps = [dict(atMs=2000, durationMs=1000, frames=48000, kind="jump")]
@@ -256,7 +256,7 @@ LONG_CHILD = textwrap.dedent(
     """
     import os, sys
     sys.path[:0] = [sys.argv[1], sys.argv[2]]
-    from cassini_talk.library_v2 import finalize
+    from zirmeto.library_v2 import finalize
     result = finalize.finalize(sys.argv[3], sys.argv[4], zone="UTC")
     print(result.name)
     """
@@ -333,7 +333,7 @@ def test_long_meeting_is_bounded_and_drift_anchored(tmp_path):
     shutil.rmtree(short)
     sid, expected = drifting_meeting(tmp_path, seconds, 300)
     output, peak = finalize_in_child(tmp_path, sid)
-    if os.environ.get("CASSINI_PERF_GATE") == "1":
+    if os.environ.get("ZIRMETO_PERF_GATE") == "1":
         assert peak - baseline < 32 << 20 < seconds * RATE * 4, (baseline, peak)
     # Without the anchors the end markers would be off by up to this much, far beyond one frame.
     assert max(abs(d) for d in DRIFTS) * seconds * RATE > 2.5 * FRAME

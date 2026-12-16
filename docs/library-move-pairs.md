@@ -2,7 +2,7 @@
 
 GNOME's existing D15 routing journal owns cross-Library moves. The shared S-12
 journal still owns file publication, metadata edits and Trash. No new field is
-written into a Cassini file or its shared metadata schema for a move.
+written into a Zirmeto file or its shared metadata schema for a move.
 
 A pending entry may carry a `pair` checkpoint. Its phases are `copying`, `staged`,
 `published` and `retired`. The checkpoint records the operation UUID, root-file

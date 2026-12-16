@@ -6,11 +6,11 @@ import json
 
 import pytest
 
-from cassini_talk.capture_sources import BrowserStreams
-from cassini_talk.library import LibraryScanner, _participant_name
-from cassini_talk.meeting_store import read_metadata, update_metadata
-from cassini_talk.recording_session import BrowserHost
-from cassini_talk.transcription import may_recognise, prepare_tracks, track_speaker, update_progress_metadata
+from zirmeto.capture_sources import BrowserStreams
+from zirmeto.library import LibraryScanner, _participant_name
+from zirmeto.meeting_store import read_metadata, update_metadata
+from zirmeto.recording_session import BrowserHost
+from zirmeto.transcription import may_recognise, prepare_tracks, track_speaker, update_progress_metadata
 
 PCM = base64.b64encode(b"\x01\x00" * 4800).decode()
 
@@ -136,9 +136,9 @@ def test_a_saved_voice_only_suggests_for_a_call_named_participant(tmp_path):
     from test_voice_queue import Models
     from test_voice_store import embedding
 
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.transcription import TranscriptionQueue
-    from cassini_talk.voice_store import VoiceStore, sample_window
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.transcription import TranscriptionQueue
+    from zirmeto.voice_store import VoiceStore, sample_window
 
     session = RecordingSession(tmp_path, source="browser")
     session.add_track("span-b", "Bob", "remote", 16000, 1, label_source="dom", source_track_id="receiver-b")

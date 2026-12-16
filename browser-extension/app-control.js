@@ -33,7 +33,7 @@ export class AppControl {
     // Bumped whenever popup asks lose their footing (disconnect, reconnect,
     // revocation, close) so accepted-but-unreflected asks stop claiming progress.
     this.recordEpoch = 0;
-    this.alarm = alarm => { if (alarm.name === 'cassini-app-control') this.resume(); };
+    this.alarm = alarm => { if (alarm.name === 'zirmeto-app-control') this.resume(); };
   }
   static budgetFresh() { return { ends: [], strikes: 0, notBefore: 0 }; }
   static budgetLoad(value) {
@@ -80,7 +80,7 @@ export class AppControl {
     this.budget = budget;
     this.saveBudget();
     // One warning per episode, not one per reconnect.
-    if (hold && budget.strikes === 1) this.warn(`Cassini: the app connection keeps closing; reconnecting at most every ${Math.round(hold / 1000)} s until it stays up.`);
+    if (hold && budget.strikes === 1) this.warn(`Zirmeto: the app connection keeps closing; reconnecting at most every ${Math.round(hold / 1000)} s until it stays up.`);
     return hold;
   }
   // Connect now unless the churn budget is holding; then wait out the hold.
@@ -100,14 +100,14 @@ export class AppControl {
     this.failRecordRequests();
     this.cancel(this.retry);
     this.alarms.onAlarm.removeListener(this.alarm);
-    this.alarms.clear('cassini-app-control').catch(() => {});
+    this.alarms.clear('zirmeto-app-control').catch(() => {});
     const port = this.port; this.port = null; this.callsV2 = false; this.wholeTab = false; this.ready = false; this.connecting = false;
     port?.disconnect();
   }
   reconnect() {
     if (this.stopped || this.retry !== null || !this.budgetReady) return;
     // Alarms also wake an idle MV3 worker after its short-lived timer disappears.
-    this.alarms.create('cassini-app-control', { delayInMinutes: 1, periodInMinutes: 1 }).catch(() => {});
+    this.alarms.create('zirmeto-app-control', { delayInMinutes: 1, periodInMinutes: 1 }).catch(() => {});
     this.retry = this.later(() => { this.retry = null; this.connect(); }, Math.max(this.delay, this.holdRemaining()));
     this.delay = Math.min(this.delay * 2, 30000);
   }
@@ -137,7 +137,7 @@ export class AppControl {
     if (this.stopped || this.port || !this.budgetReady) return;
     this.cancel(this.retry); this.retry = null;
     let port;
-    try { port = this.runtime.connectNative('io.codemyriad.cassini.control'); }
+    try { port = this.runtime.connectNative('io.codemyriad.zirmeto.control'); }
     catch { this.ended(0); this.reconnect(); return; }
     this.port = port;
     this.callsV2 = false;
@@ -156,7 +156,7 @@ export class AppControl {
     Promise.resolve().then(() => this.connected()).then(() => {
       if (port !== this.port) return;
       this.connecting = false;
-      this.alarms.clear('cassini-app-control').catch(() => {});
+      this.alarms.clear('zirmeto-app-control').catch(() => {});
       this.publish();
       this.changed();
     }).catch(() => {
@@ -202,8 +202,8 @@ export class AppControl {
   }
   recordUnavailable() {
     const unavailable = this.recordAvailability();
-    if (unavailable === 'disconnected') return Object.assign(new Error('Cassini is not connected. Open Cassini, then try again.'), { code: 'appUnavailable' });
-    if (unavailable === 'unsupported') return Object.assign(new Error('This version of Cassini cannot start or stop recordings from the browser. Use the Cassini app.'), { code: 'unsupported' });
+    if (unavailable === 'disconnected') return Object.assign(new Error('Zirmeto is not connected. Open Zirmeto, then try again.'), { code: 'appUnavailable' });
+    if (unavailable === 'unsupported') return Object.assign(new Error('This version of Zirmeto cannot start or stop recordings from the browser. Use the Zirmeto app.'), { code: 'unsupported' });
     return null;
   }
   // Waits until every inventory/status change notified so far has been sent on
@@ -229,7 +229,7 @@ export class AppControl {
     let request;
     const answer = new Promise((resolve, reject) => {
       request = { resolve, reject,
-        lost: () => Object.assign(new Error('Cassini disconnected before answering. Check the Cassini app.'), { code: 'appUnavailable' }) };
+        lost: () => Object.assign(new Error('Zirmeto disconnected before answering. Check the Zirmeto app.'), { code: 'appUnavailable' }) };
     });
     const live = () => this.recordRequests.get(requestId) === request;
     const fail = error => {
@@ -238,7 +238,7 @@ export class AppControl {
       this.cancel(request.timer);
       request.reject(error);
     };
-    request.timer = this.later(() => fail(Object.assign(new Error('Cassini did not answer in time. Check the Cassini app.'), { code: 'timeout' })), timeoutMs);
+    request.timer = this.later(() => fail(Object.assign(new Error('Zirmeto did not answer in time. Check the Zirmeto app.'), { code: 'timeout' })), timeoutMs);
     this.recordRequests.set(requestId, request);
     this.recordWaiting(requestId);
     void (async () => {
@@ -290,7 +290,7 @@ export class AppControl {
     this.cancel(request.timer);
     if (message.ok) request.resolve({ ok: true });
     else request.resolve({ ok: false,
-      error: typeof message.error === 'string' && message.error ? [...message.error].slice(0, 2000).join('') : 'Cassini could not do that. Check the Cassini app.',
+      error: typeof message.error === 'string' && message.error ? [...message.error].slice(0, 2000).join('') : 'Zirmeto could not do that. Check the Zirmeto app.',
       ...(typeof message.code === 'string' && /^[A-Za-z]{1,32}$/.test(message.code) ? { code: message.code } : {}) });
   }
   handleConfigure(port, message) {
@@ -334,7 +334,7 @@ export class AppControl {
         // D58 #11: a Start for a busy tab says so even when the table is full.
         this.send(port, this.busy(message)
           ? { type: 'result', requestId: id, ok: false, error: 'A recording is already running. Stop it before starting another.', code: 'busy' }
-          : { type: 'result', requestId: id, ok: false, error: 'Cassini has received too many commands. Reconnect and try again.', code: 'limit' });
+          : { type: 'result', requestId: id, ok: false, error: 'Zirmeto has received too many commands. Reconnect and try again.', code: 'limit' });
         return;
       }
       const resume = message.resumeCapture;

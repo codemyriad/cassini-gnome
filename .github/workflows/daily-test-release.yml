@@ -75,7 +75,7 @@ jobs:
           DAILY_TEST_PLAN: ${{ needs.plan.outputs.plan }}
           GITHUB_SHA: ${{ needs.plan.outputs.sha }}
         run: python3 -I build-aux/ci/daily_test_release.py apply --plan-dir "$RUNNER_TEMP/plan"
-      - run: echo "CASSINI_PARAKEET_TEST_CACHE=$RUNNER_TEMP/parakeet-models" >> "$GITHUB_ENV"
+      - run: echo "ZIRMETO_PARAKEET_TEST_CACHE=$RUNNER_TEMP/parakeet-models" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v6
         with:
           path: .whistle-cache
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: .sherpa-cache
-          key: sherpa-${{ hashFiles('src/cassini_talk/sherpa-pins.json') }}
+          key: sherpa-${{ hashFiles('src/zirmeto/sherpa-pins.json') }}
       - uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/parakeet-models
@@ -132,7 +132,7 @@ jobs:
           DAILY_TEST_PLAN: ${{ needs.plan.outputs.plan }}
           GITHUB_SHA: ${{ needs.plan.outputs.sha }}
         run: python3 -I build-aux/ci/daily_test_release.py apply --plan-dir "$RUNNER_TEMP/plan"
-      - run: echo "CASSINI_PARAKEET_TEST_CACHE=$RUNNER_TEMP/parakeet-models" >> "$GITHUB_ENV"
+      - run: echo "ZIRMETO_PARAKEET_TEST_CACHE=$RUNNER_TEMP/parakeet-models" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v6
         with:
           path: .whistle-cache
@@ -140,7 +140,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: .sherpa-cache
-          key: sherpa-${{ hashFiles('src/cassini_talk/sherpa-pins.json') }}
+          key: sherpa-${{ hashFiles('src/zirmeto/sherpa-pins.json') }}
       - uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/parakeet-models
@@ -181,7 +181,7 @@ jobs:
           DAILY_TEST_PLAN: ${{ needs.plan.outputs.plan }}
           GITHUB_SHA: ${{ needs.plan.outputs.sha }}
         run: python3 -I build-aux/ci/daily_test_release.py apply --plan-dir "$RUNNER_TEMP/plan"
-      - run: echo "CASSINI_PARAKEET_TEST_CACHE=$RUNNER_TEMP/parakeet-models" >> "$GITHUB_ENV"
+      - run: echo "ZIRMETO_PARAKEET_TEST_CACHE=$RUNNER_TEMP/parakeet-models" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v6
         with:
           path: .whistle-cache
@@ -189,7 +189,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: .sherpa-cache
-          key: sherpa-${{ hashFiles('src/cassini_talk/sherpa-pins.json') }}
+          key: sherpa-${{ hashFiles('src/zirmeto/sherpa-pins.json') }}
       - uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/parakeet-models

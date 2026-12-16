@@ -7,7 +7,7 @@ one offset moved); its placement.py is the oracle, the shared onset detector
 and the checker, used here as they are, never re-implemented. Each leg runs
 GNOME's production path and records where every burst lands:
 
-- placement: cassini_talk.placement.frame on every placement.json case;
+- placement: zirmeto.placement.frame on every placement.json case;
 - rec16: the 16 kHz recognizer input of the jobs the write-down (TranscriptionQueue)
   hands its speech child (speech_pipeline.audio_chunks), placed on the session
   timeline by the diarization rejoin, which is where GNOME lays that input;
@@ -20,13 +20,13 @@ GNOME's production path and records where every burst lands:
   "refused" for every track of a meeting FolderPlayer.can_play refuses (D19);
 - offsetsAssumedZero: writingDown.offsetsAssumedZero as the write-down stored it
   in meeting.json, and recovery.offsetsAssumedZero of the exported file;
-- opus48: the published Cassini file (finalize), decoded at 48 kHz.
+- opus48: the published Zirmeto file (finalize), decoded at 48 kHz.
 
 GNOME measures every burst exactly where D55 puts it (delta 0 on every leg),
 so beyond placement.py's tiers every leg must equal the oracle exactly. The
 protocol's app mutants (bursts.json "mutants") are measured
 the same way and must fail exactly the legs they name. The clean results go to
-$CASSINI_PLACEMENT_RESULTS/gnome.json (else a temporary file), for
+$ZIRMETO_PLACEMENT_RESULTS/gnome.json (else a temporary file), for
 `placement.py compare` against Mac's.
 """
 
@@ -74,7 +74,7 @@ EXACT = ("rec16", "wordMs", "mix48", "mix48publication", "playback", "opus48")
 
 def materialize(root, mutant=None):
     """make.py's folders (or a mutant's) as hidden Library sessions of `root`, the layout finalize publishes from."""
-    from cassini_talk.library_v2 import journal
+    from zirmeto.library_v2 import journal
 
     root.mkdir(parents=True, exist_ok=True)
     layout = journal.Layout(root)
@@ -113,7 +113,7 @@ def wait_for(predicate, seconds=60):
 
 def played(tracks, rate):
     """FolderPlayer's real mixed output for `tracks`, as mono S16 at `rate`."""
-    from cassini_talk.folder_player import FolderPlayer
+    from zirmeto.folder_player import FolderPlayer
 
     sink = Gst.ElementFactory.make("appsink", None)
     sink.set_property(
@@ -170,8 +170,8 @@ class Session:
         The Library writes a recording down once it is published (the queue
         holds a hidden session's intent until then), from its session folder.
         """
-        from cassini_talk.meeting_store import read_metadata
-        from cassini_talk.transcription import TranscriptionQueue
+        from zirmeto.meeting_store import read_metadata
+        from zirmeto.transcription import TranscriptionQueue
 
         jobs, done = [], threading.Event()
 
@@ -211,8 +211,8 @@ class Session:
 
     def speech(self):
         """rec16 and wordMs from the write-down's jobs."""
-        from cassini_talk.diarization_audio import rejoin
-        from cassini_talk.speech_pipeline import audio_chunks, placed_offset, recognise_segment
+        from zirmeto.diarization_audio import rejoin
+        from zirmeto.speech_pipeline import audio_chunks, placed_offset, recognise_segment
 
         jobs = self.writing_down()
         live = [job for job in jobs if not job.get("silent")]
@@ -236,9 +236,9 @@ class Session:
             self.legs["wordMs"][key] = words
 
     def mixes(self):
-        from cassini_talk.export_audio import mixed_pcm
-        from cassini_talk.exporting import assumed_zero
-        from cassini_talk.library_v2 import mixdown
+        from zirmeto.export_audio import mixed_pcm
+        from zirmeto.exporting import assumed_zero
+        from zirmeto.library_v2 import mixdown
 
         export = np.concatenate(list(mixed_pcm(assumed_zero(self.meeting.tracks))))
         manifest = json.loads((self.meeting.directory / "session.json").read_text())
@@ -250,7 +250,7 @@ class Session:
             self.legs["mix48publication"][key] = found(publication, 48000, expected)
 
     def playback(self):
-        from cassini_talk.folder_player import FolderPlayer
+        from zirmeto.folder_player import FolderPlayer
 
         meeting = self.meeting
         if not FolderPlayer.can_play(meeting):
@@ -273,16 +273,16 @@ class Session:
 
     def exported(self):
         """The recovery flag the unpublished export writes (portable_writer)."""
-        from cassini_talk import portable
-        from cassini_talk.exporting import export_meeting
+        from zirmeto import portable
+        from zirmeto.exporting import export_meeting
 
         path = export_meeting(self.meeting, self.scratch / "export")
         extension = portable.read_meeting(str(path)).manifest.get("x", {})
         self.flags["export"] = extension.get("gocassini.com", {}).get("recovery", {}).get("offsetsAssumedZero", False)
 
     def published(self):
-        from cassini_talk.library_v2 import finalize
-        from cassini_talk.track_source import OpusDecoder
+        from zirmeto.library_v2 import finalize
+        from zirmeto.track_source import OpusDecoder
 
         result = finalize.finalize(self.layout.root, self.meeting.id, zone="UTC")
         # track_source opens only confined tracks/ files.
@@ -324,8 +324,8 @@ def measure(tmp, mutant=None, cache=None):
 
 
 def _measure(tmp, mutant, cache):
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.placement import frame
+    from zirmeto.library import LibraryScanner
+    from zirmeto.placement import frame
 
     layout = materialize(tmp / "library", mutant)
     if mutant is None:
@@ -358,7 +358,7 @@ def _measure(tmp, mutant, cache):
 def test_placement_rounds_the_binary_double_half_away_from_zero_as_swift_does():
     import math
 
-    from cassini_talk.placement import frame, word_ms
+    from zirmeto.placement import frame, word_ms
 
     # The largest double below 0.5 stays 0; floor(x + 0.5) rounds the sum up to 1.
     below = 0.49999999999999994
@@ -390,7 +390,7 @@ def measured(tmp_path_factory):
 
 def test_every_burst_lands_where_d55_says_in_every_gnome_consumer(measured, tmp_path):
     results, _mutants = measured
-    target = os.environ.get("CASSINI_PLACEMENT_RESULTS")
+    target = os.environ.get("ZIRMETO_PLACEMENT_RESULTS")
     path = Path(target) / "gnome.json" if target else tmp_path / "gnome.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(results, indent=1) + "\n")

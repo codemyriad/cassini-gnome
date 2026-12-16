@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 pytest.importorskip("gi.repository.Gio")
-from cassini_talk import windowless
-from cassini_talk.windowless import WindowlessBackground
+from zirmeto import windowless
+from zirmeto.windowless import WindowlessBackground
 
 
 class Portal:
@@ -122,7 +122,7 @@ def test_host_status_rejection_uses_launcher_without_claiming_background_apps(no
     presence.refresh()
     app.background_recording.finish(True)
     assert len(notifications) == 1
-    assert notifications[0][1].body == ("It records browser meetings automatically. To open it, start Cassini again.")
+    assert notifications[0][1].body == ("It records browser meetings automatically. To open it, start Zirmeto again.")
     assert app.recording_settings.get_boolean("background-notification-shown")
 
 
@@ -207,7 +207,7 @@ def test_accepted_indicator_names_the_real_top_bar_route(notification_body):
     presence.refresh()
     app.background_recording.finish(True)
     assert notifications[0][1].body == (
-        "It records browser meetings automatically. To open it, use Cassini’s icon in the top bar."
+        "It records browser meetings automatically. To open it, use Zirmeto’s icon in the top bar."
     )
     assert notifications[0][1].default_action == "app.open-recording"
     presence.indicator_ready()
@@ -231,7 +231,7 @@ def test_pending_indicator_chooses_its_route_only_after_registration_finishes(no
     presence.indicator_ready()
     assert len(notifications) == 1
     assert notifications[0][1].body.endswith(
-        "use Cassini’s icon in the top bar." if accepted else "start Cassini again."
+        "use Zirmeto’s icon in the top bar." if accepted else "start Zirmeto again."
     )
 
 
@@ -265,7 +265,7 @@ def test_late_indicator_after_reopening_does_not_send_a_hidden_notice(notificati
     assert not notifications
     window.visible = False
     presence.refresh()
-    assert notifications[0][1].body.endswith("use Cassini’s icon in the top bar.")
+    assert notifications[0][1].body.endswith("use Zirmeto’s icon in the top bar.")
 
 
 def test_native_never_claims_background_apps_even_if_status_call_succeeds(notification_body):
@@ -275,7 +275,7 @@ def test_native_never_claims_background_apps_even_if_status_call_succeeds(notifi
     presence = WindowlessBackground(app)
     presence.refresh()
     app.background_recording.finish(True)
-    assert notifications[0][1].body.endswith("start Cassini again.")
+    assert notifications[0][1].body.endswith("start Zirmeto again.")
     assert "Background Apps" not in notifications[0][1].body
 
 
@@ -310,7 +310,7 @@ def test_native_indicator_stays_windowless_when_the_portal_is_absent_or_fails(no
         indicator.registering, indicator.available = False, True
         presence.indicator_ready()
     assert not window.visible, "an accepted top-bar item keeps a native app reachable"
-    assert notifications[0][1].body.endswith("use Cassini’s icon in the top bar.")
+    assert notifications[0][1].body.endswith("use Zirmeto’s icon in the top bar.")
     presence.refresh()
     presence.indicator_ready()
     assert len(notifications) == 1 and app.background_recording.requests == 1 and not window.visible

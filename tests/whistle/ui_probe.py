@@ -20,7 +20,7 @@ parser.add_argument("output", type=Path)
 parser.add_argument("--resource", type=Path, required=True)
 parser.add_argument("--modules", type=Path, required=True)
 args = parser.parse_args()
-assert os.environ.get("CASSINI_WHISTLE_NETWORK_NONE") == "1" and not os.environ.get("WAYLAND_DISPLAY")
+assert os.environ.get("ZIRMETO_WHISTLE_NETWORK_NONE") == "1" and not os.environ.get("WAYLAND_DISPLAY")
 assert set(os.listdir("/sys/class/net")) == {"lo"}
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(args.modules))
@@ -32,11 +32,11 @@ gi.require_version("Gst", "1.0")
 from gi.repository import Gio, GLib, Gst, Gtk  # noqa: E402
 
 Gio.resources_register(Gio.Resource.load(str(args.resource)))
-from cassini_talk.folder_player import FolderPlayer  # noqa: E402
-from cassini_talk.library_window import LibraryWindow  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_store import atomic_json  # noqa: E402
-from cassini_talk.recording_session import RecordingSession  # noqa: E402
+from zirmeto.folder_player import FolderPlayer  # noqa: E402
+from zirmeto.library_window import LibraryWindow  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_store import atomic_json  # noqa: E402
+from zirmeto.recording_session import RecordingSession  # noqa: E402
 
 errors = []
 
@@ -98,7 +98,7 @@ def hashes(directory):
 app = None
 report = {}
 try:
-    with tempfile.TemporaryDirectory(prefix="cassini-pipeline-ui-") as temp:
+    with tempfile.TemporaryDirectory(prefix="zirmeto-pipeline-ui-") as temp:
         temporary = Path(temp)
         library = temporary / "Library"
         library.mkdir()
@@ -107,14 +107,12 @@ try:
         import shutil
         import subprocess
 
-        shutil.copyfile(
-            root / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-        )
+        shutil.copyfile(root / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
         subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
         os.environ["GSETTINGS_SCHEMA_DIR"] = str(schemas)
-        os.environ["CASSINI_LIBRARY_DIR"] = str(library)
-        os.environ["CASSINI_WHISTLE_BUNDLE"] = str(args.bundle)
-        app = CassiniApplication("com.gocassini.PipelineProof", "test", "development")
+        os.environ["ZIRMETO_LIBRARY_DIR"] = str(library)
+        os.environ["ZIRMETO_WHISTLE_BUNDLE"] = str(args.bundle)
+        app = ZirmetoApplication("com.gozirmeto.PipelineProof", "test", "development")
         app.register(None)
         app.activate()
         window = next(w for w in app.get_windows() if isinstance(w, LibraryWindow))
@@ -126,7 +124,7 @@ try:
         native_hash = hashes(native.directory)
         # This is the production native finalisation hook; its audio writer and
         # Pulse sources are separately exercised by the recording integration job.
-        from cassini_talk.native_recorder import NativeRecorder
+        from zirmeto.native_recorder import NativeRecorder
 
         recorder = NativeRecorder()
         recorder.session = native

@@ -19,9 +19,9 @@ import types
 
 import pytest
 
-from cassini_talk.library import CaptureTrack, LibraryScanner
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.silent_tracks import frame_samples, nonzero_frames, silent
+from zirmeto.library import CaptureTrack, LibraryScanner
+from zirmeto.recording_session import RecordingSession
+from zirmeto.silent_tracks import frame_samples, nonzero_frames, silent
 
 
 @pytest.fixture(autouse=True)
@@ -213,7 +213,7 @@ def published_mix(directory):
     """The Library v2 mixdown's PCM, before encoding, exactly as finalize builds it."""
     import numpy as np
 
-    from cassini_talk.library_v2 import mixdown
+    from zirmeto.library_v2 import mixdown
 
     timeline = mixdown.session_spans(directory, json.loads((directory / "session.json").read_text()))
     return np.concatenate(list(mixdown.mixed(timeline.spans, mixdown.total_samples(timeline.spans))))
@@ -252,11 +252,11 @@ def in_process_child(monkeypatch, decoded, rejoined, sent, *, model=None, probab
     """
     from test_recognition_fallback import RunModel, detector
 
-    from cassini_talk import diarization_audio, worker_diarization
-    from cassini_talk import speech_pipeline as pipeline
+    from zirmeto import diarization_audio, worker_diarization
+    from zirmeto import speech_pipeline as pipeline
 
     monkeypatch.setattr(pipeline, "SpeechDetector", detector(probability))
-    monkeypatch.setitem(sys.modules, "cassini_talk.nemotron", types.SimpleNamespace(Nemotron=Diarizer))
+    monkeypatch.setitem(sys.modules, "zirmeto.nemotron", types.SimpleNamespace(Nemotron=Diarizer))
     Diarizer.inputs = []
     original_chunks, original_rejoin = pipeline.resampled_chunks, diarization_audio.rejoin
 
@@ -302,7 +302,7 @@ def in_process_child(monkeypatch, decoded, rejoined, sent, *, model=None, probab
 def write_down(root, directory, client, *, diarization=True):
     from test_diarization_queue import Models
 
-    from cassini_talk.transcription import TranscriptionQueue
+    from zirmeto.transcription import TranscriptionQueue
 
     done = threading.Event()
     queue = TranscriptionQueue(
@@ -322,9 +322,9 @@ def write_down(root, directory, client, *, diarization=True):
 
 def test_a_silent_track_is_left_out_of_recognition_and_separation_but_stays_in_the_mix(tmp_path, monkeypatch):
     np = pytest.importorskip("numpy")
-    from cassini_talk.library_schema import valid
-    from cassini_talk.meeting_store import read_metadata
-    from cassini_talk.nemotron_model import MODEL_ID, REVISION
+    from zirmeto.library_schema import valid
+    from zirmeto.meeting_store import read_metadata
+    from zirmeto.nemotron_model import MODEL_ID, REVISION
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     session = meeting(tmp_path)
@@ -366,8 +366,8 @@ def test_a_silent_track_is_left_out_of_recognition_and_separation_but_stays_in_t
 
 
 def test_silent_tracks_is_replaced_on_each_attempt_and_omitted_when_empty(tmp_path):
-    from cassini_talk.meeting_store import read_metadata, update_metadata
-    from cassini_talk.transcription import REFERENCE
+    from zirmeto.meeting_store import read_metadata, update_metadata
+    from zirmeto.transcription import REFERENCE
 
     session = meeting(tmp_path)
     directory = session.directory
@@ -414,9 +414,9 @@ def test_the_voice_step_never_rejoins_a_silent_track(tmp_path, monkeypatch):
     pytest.importorskip("numpy")
     from test_resource_budget import fake_extractor, voices
 
-    from cassini_talk import diarization_audio
-    from cassini_talk.silent_tracks import silent as measure
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto import diarization_audio
+    from zirmeto.silent_tracks import silent as measure
+    from zirmeto.transcription import prepare_tracks
 
     session = meeting(tmp_path)
     items = [
@@ -452,8 +452,8 @@ def layout(*kinds):
 
 
 def test_eligibility_is_decided_on_every_track_and_an_all_silent_group_is_absent():
-    from cassini_talk.capture_facts import separation_unavailable
-    from cassini_talk.diarization import group_tracks
+    from zirmeto.capture_facts import separation_unavailable
+    from zirmeto.diarization import group_tracks
 
     # A silent participant never makes the microphone the only group.
     tracks = layout(("mic", "microphone", False), ("r1", "remote", True))
@@ -472,9 +472,9 @@ def test_eligibility_is_decided_on_every_track_and_an_all_silent_group_is_absent
 
 
 def test_a_silent_span_never_pushes_a_live_span_of_its_source_onto_an_overlap_lane(tmp_path):
-    from cassini_talk.diarization import group_tracks
-    from cassini_talk.silent_tracks import silent as measure
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.diarization import group_tracks
+    from zirmeto.silent_tracks import silent as measure
+    from zirmeto.transcription import prepare_tracks
 
     session = RecordingSession(tmp_path, source="gnome")
     session.add_track("early", "Tab", "tab", RATE, 1, source_track_id="tab")
@@ -495,7 +495,7 @@ def test_a_silent_span_never_pushes_a_live_span_of_its_source_onto_an_overlap_la
 
 
 def test_a_silent_track_is_not_placed_so_its_unknown_offset_is_not_assumed_zero():
-    from cassini_talk.capture_facts import offsets_assumed_zero, silent_tracks
+    from zirmeto.capture_facts import offsets_assumed_zero, silent_tracks
 
     quiet = dict(id="q.wav", captureTrackId="q", offsetMs=None, silent=True)
     heard = dict(id="h.wav", captureTrackId="h", offsetMs=0)
@@ -513,10 +513,10 @@ def test_a_voice_job_leaves_out_what_the_file_lists_and_never_measures(tmp_path,
     """
     from test_voice_queue import Models
 
-    from cassini_talk import voice_models
-    from cassini_talk.meeting_store import update_metadata
-    from cassini_talk.transcription import REFERENCE, TranscriptionQueue
-    from cassini_talk.voice_store import VoiceStore
+    from zirmeto import voice_models
+    from zirmeto.meeting_store import update_metadata
+    from zirmeto.transcription import REFERENCE, TranscriptionQueue
+    from zirmeto.voice_store import VoiceStore
 
     directory = meeting(tmp_path).directory
     writing = dict(wallDurationMs=1, resumed=False, speakerSeparation=dict(status="skipped", reason="notApplicable"))
@@ -584,9 +584,9 @@ def test_cancelling_stops_the_measurement_of_a_long_silent_track_mid_file(tmp_pa
     """The fake reader parks on its first audio block until the job is cancelled, then lets it go on."""
     import os
 
-    from cassini_talk import silent_tracks
-    from cassini_talk.meeting_store import read_metadata
-    from cassini_talk.transcription import TranscriptionQueue
+    from zirmeto import silent_tracks
+    from zirmeto.meeting_store import read_metadata
+    from zirmeto.transcription import TranscriptionQueue
 
     session = RecordingSession(tmp_path, source="gnome")
     session.add_track("quiet", "Remote", "remote", RATE, 1, source_track_id="quiet")
@@ -666,8 +666,8 @@ def test_cancelling_stops_the_measurement_of_a_long_silent_track_mid_file(tmp_pa
 
 def test_an_empty_track_is_a_silent_job_that_keeps_its_row_and_its_place_in_the_layout(tmp_path, monkeypatch):
     """#166 review: an audible microphone and a remote that never sent a sample."""
-    from cassini_talk.library_schema import valid
-    from cassini_talk.meeting_store import read_metadata
+    from zirmeto.library_schema import valid
+    from zirmeto.meeting_store import read_metadata
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     session = RecordingSession(tmp_path, source="gnome")
@@ -710,8 +710,8 @@ def receiver_jobs(tmp_path):
 
 
 def test_a_silent_source_keeps_its_speaker_id_from_overlap_lanes_when_preparing(tmp_path):
-    from cassini_talk.silent_tracks import silent as measure
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.silent_tracks import silent as measure
+    from zirmeto.transcription import prepare_tracks
 
     tracks, speakers = prepare_tracks(receiver_jobs(tmp_path), silent=measure)
     assert [(t["captureTrackId"], t["speaker"], t.get("silent", False)) for t in tracks] == [
@@ -724,9 +724,9 @@ def test_a_silent_source_keeps_its_speaker_id_from_overlap_lanes_when_preparing(
 
 def test_a_silent_source_keeps_its_speaker_id_from_overlap_lanes_when_grouping(tmp_path):
     """The child's grouping lays out lanes itself when the jobs carry no speaker."""
-    from cassini_talk.diarization import group_tracks
-    from cassini_talk.silent_tracks import silent as measure
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto.diarization import group_tracks
+    from zirmeto.silent_tracks import silent as measure
+    from zirmeto.transcription import prepare_tracks
 
     tracks, _speakers = prepare_tracks(receiver_jobs(tmp_path), silent=measure)
     jobs = [dict({k: v for k, v in t.items() if k != "speaker"}, sourceTrackId=s) for t, s in zip(

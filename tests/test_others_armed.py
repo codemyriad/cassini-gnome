@@ -36,8 +36,8 @@ from test_native_sides import (  # noqa: E402
 )
 from test_recorder import spin_until  # noqa: E402
 
-from cassini_talk import refusals as R  # noqa: E402
-from cassini_talk.native_recorder import NativeRecorder  # noqa: E402
+from zirmeto import refusals as R  # noqa: E402
+from zirmeto.native_recorder import NativeRecorder  # noqa: E402
 
 Gst.init(None)
 DENIED = Gst.ResourceError.NOT_AUTHORIZED
@@ -106,7 +106,7 @@ def stop(recorder, signals):
 
 
 def test_a_silent_others_side_stays_armed_and_opens_on_its_late_first_buffer(tmp_path, caplog):
-    caplog.set_level(logging.WARNING, logger="cassini_talk.native_recorder")
+    caplog.set_level(logging.WARNING, logger="zirmeto.native_recorder")
     recorder, sides, signals = start(tmp_path, QUIET)
     try:
         session = recorder.session
@@ -137,10 +137,10 @@ def test_a_silent_others_side_stays_armed_and_opens_on_its_late_first_buffer(tmp
 
 
 def test_others_silent_until_stop_leave_no_track_no_refusal_and_no_failure_line(tmp_path, caplog):
-    from cassini_talk.capture_details import read_details
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.capture_details import read_details
+    from zirmeto.library import LibraryScanner
 
-    caplog.set_level(logging.WARNING, logger="cassini_talk.native_recorder")
+    caplog.set_level(logging.WARNING, logger="zirmeto.native_recorder")
     recorder, sides, signals = start(tmp_path, QUIET)
     session = recorder.session
     try:
@@ -212,7 +212,7 @@ def test_a_failed_state_change_refuses_the_others_as_unavailable(tmp_path):
     ("code", "expected"), [(DENIED, "permissionDenied"), (Gst.ResourceError.BUSY, "deviceUnavailable")]
 )
 def test_an_explicit_error_after_the_window_refuses_an_armed_side_at_its_start(tmp_path, caplog, code, expected):
-    caplog.set_level(logging.WARNING, logger="cassini_talk.native_recorder")
+    caplog.set_level(logging.WARNING, logger="zirmeto.native_recorder")
     recorder, sides, signals = start(tmp_path, QUIET)
     try:
         session = recorder.session
@@ -410,7 +410,7 @@ def test_an_armed_refusal_persists_off_the_main_loop_and_stop_still_completes(tm
     # The refusal's checkpoint (manifest write and fsync, under the PCM lock)
     # is blocked as on slow storage: the main loop must keep running, and Stop
     # must be accepted, then complete once storage returns.
-    caplog.set_level(logging.WARNING, logger="cassini_talk.native_recorder")
+    caplog.set_level(logging.WARNING, logger="zirmeto.native_recorder")
     recorder, sides, signals = start(tmp_path, QUIET)
     session = recorder.session
     entered, release = threading.Event(), threading.Event()
@@ -500,7 +500,7 @@ def test_an_armed_refusal_whose_checkpoint_fails_is_logged_and_still_releases_it
     # The refusal runs on the IO worker, whose future nothing reads. When its
     # checkpoint fails (a full disk), the failure is logged, the refused branch
     # is still released, and Stop ends on the pipeline's EOS, not its timeout.
-    caplog.set_level(logging.WARNING, logger="cassini_talk.native_recorder")
+    caplog.set_level(logging.WARNING, logger="zirmeto.native_recorder")
     recorder, sides, signals = start(tmp_path, QUIET)
     session = recorder.session
     attempt = recorder._pending_sources["system"]
@@ -862,7 +862,7 @@ class Devices(list):
 @pytest.fixture
 def silent_device(monkeypatch):
     """NativeTap's test source replaced by a silent appsrc, and a short window."""
-    from cassini_talk import native_tap
+    from zirmeto import native_tap
 
     parse = Gst.parse_launch
     made = Devices()
@@ -888,8 +888,8 @@ def silent_device(monkeypatch):
 
 
 def test_a_silent_system_tap_starts_armed_and_stops_without_waiting(silent_device):
-    from cassini_talk.native_tap import NativeTap
-    from cassini_talk.session_clock import SessionClock
+    from zirmeto.native_tap import NativeTap
+    from zirmeto.session_clock import SessionClock
 
     received, failures = [], []
     tap = NativeTap(
@@ -905,8 +905,8 @@ def test_a_silent_system_tap_starts_armed_and_stops_without_waiting(silent_devic
 
 
 def test_a_never_heard_system_tap_stops_without_an_eos_drain(silent_device, monkeypatch):
-    from cassini_talk.native_tap import NativeTap
-    from cassini_talk.session_clock import SessionClock
+    from zirmeto.native_tap import NativeTap
+    from zirmeto.session_clock import SessionClock
 
     tap = NativeTap("system", SessionClock(0), lambda *_a, **_k: None, lambda _m: None, test=True)
     tap.start()
@@ -945,8 +945,8 @@ def test_a_tap_stop_sealed_drops_what_its_device_delivers_after_stop(silent_devi
     once. Its device can still deliver before the teardown: that buffer was
     captured after Stop and never enters the tap's queue (BrowserCapture's cut
     at the Stop moment is the other line of defence)."""
-    from cassini_talk.native_tap import NativeTap
-    from cassini_talk.session_clock import SessionClock
+    from zirmeto.native_tap import NativeTap
+    from zirmeto.session_clock import SessionClock
 
     received, failures = [], []
     tap = NativeTap(
@@ -1004,8 +1004,8 @@ def test_an_armed_tap_whose_first_buffer_waits_behind_the_capture_lock_drains_at
     (a stalled checkpoint) as Stop comes, it and the buffers queued behind it
     were captured before Stop: Stop drains them through EOS, instead of tearing
     the tap down as one that never heard a buffer and flushing its queue."""
-    from cassini_talk.native_tap import NativeTap
-    from cassini_talk.session_clock import SessionClock
+    from zirmeto.native_tap import NativeTap
+    from zirmeto.session_clock import SessionClock
 
     decided = threading.Condition()
     entered, release = threading.Event(), threading.Event()
@@ -1075,7 +1075,7 @@ def stop_with_an_armed_buffer_on_its_way(tmp_path, monkeypatch, plan, captured, 
     which waited behind the PCM lock (a checkpoint stalled on storage) while
     Stop's release waits behind other IO work. Returns (recorder, signals,
     session, first frame's ms)."""
-    from cassini_talk.recorder import TAP_QUEUE
+    from zirmeto.recorder import TAP_QUEUE
 
     parse = Gst.parse_bin_from_description
     monkeypatch.setattr(
@@ -1210,8 +1210,8 @@ def test_native_an_armed_side_heard_only_after_stop_records_nothing_and_never_wa
 
 @pytest.mark.parametrize("kind", ["microphone", "system"])
 def test_a_silent_tap_window(silent_device, kind):
-    from cassini_talk.native_tap import NativeTap
-    from cassini_talk.session_clock import SessionClock
+    from zirmeto.native_tap import NativeTap
+    from zirmeto.session_clock import SessionClock
 
     tap = NativeTap(kind, SessionClock(0), lambda *_a, **_k: None, lambda _m: None, test=True)
     if kind == "microphone":
@@ -1223,8 +1223,8 @@ def test_a_silent_tap_window(silent_device, kind):
 
 
 def test_an_explicit_tap_error_carries_its_code(silent_device):
-    from cassini_talk.native_tap import CaptureError, NativeTap
-    from cassini_talk.session_clock import SessionClock
+    from zirmeto.native_tap import CaptureError, NativeTap
+    from zirmeto.session_clock import SessionClock
 
     silent_device.deny = True
     tap = NativeTap("system", SessionClock(0), lambda *_a, **_k: None, lambda _m: None, test=True)
@@ -1234,8 +1234,8 @@ def test_an_explicit_tap_error_carries_its_code(silent_device):
 
 
 def test_the_sound_check_reads_a_never_heard_others_side_as_silent():
-    from cassini_talk.refusals import entry
-    from cassini_talk.sound_check import REFUSED, SILENT, Outcome, judge_streams
+    from zirmeto.refusals import entry
+    from zirmeto.sound_check import REFUSED, SILENT, Outcome, judge_streams
 
     mic = entry(0, "me", "deviceUnavailable", message="No such entity")
     outcomes = judge_streams(None, [], [mic], {"system"})
@@ -1380,7 +1380,7 @@ def test_the_window_reads_a_browser_capture_s_armed_sides_from_its_status(tmp_pa
         gi.require_version("Adw", "1")
     except ValueError:
         pytest.skip("Adwaita is unavailable")
-    from cassini_talk.library_window import LibraryWindow
+    from zirmeto.library_window import LibraryWindow
 
     identifier = str(uuid4())
     directory = tmp_path / f"Recording-{identifier}"

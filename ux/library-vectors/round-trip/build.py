@@ -10,6 +10,7 @@ import base64
 from collections.abc import Callable
 import gzip
 import hashlib
+import io
 import json
 import math
 from pathlib import Path
@@ -154,6 +155,43 @@ def split_meeting_to_x(
     return x_cm
 
 
+def read_opus_tags_bytes(data: bytes, label: str = "<bytes>") -> dict[str, str]:
+    packets: list[bytes] = []
+    partial = bytearray()
+    with io.BytesIO(data) as stream:
+        while len(packets) < 2:
+            header = stream.read(27)
+            assert len(header) == 27 and header[:4] == b"OggS", label
+            lacing = stream.read(header[26])
+            payload = stream.read(sum(lacing))
+            offset = 0
+            for length in lacing:
+                partial.extend(payload[offset : offset + length])
+                offset += length
+                if length < 255:
+                    packets.append(bytes(partial))
+                    partial.clear()
+    pkt = packets[1]
+    assert pkt[:8] == b"OpusTags", label
+    vendor_len, = struct.unpack_from("<I", pkt, 8)
+    offset = 12 + vendor_len
+    count, = struct.unpack_from("<I", pkt, offset)
+    offset += 4
+    tags: dict[str, str] = {}
+    for _ in range(count):
+        size, = struct.unpack_from("<I", pkt, offset)
+        offset += 4
+        key, value = pkt[offset : offset + size].decode("utf-8").split("=", 1)
+        offset += size
+        assert key not in tags, f"duplicate tag {key}"
+        tags[key] = value
+    return tags
+
+
+def strip_identity(tags: dict[str, str]) -> dict[str, str]:
+    return {k: v for k, v in tags.items() if not k.upper().startswith(("ZIRMETO_", "CASSINI_"))}
+
+
 def build_opus(
     *,
     meeting_json: dict,
@@ -167,6 +205,8 @@ def build_opus(
     automatic_title: str | None,
     legacy_passthrough_keys: set[str] | None = None,
     moment_uuid_factory: Callable[[], str] | None = None,
+    zirmeto_fixture: bool = False,
+    rewrite_source: bytes | None = None,
 ) -> bytes:
     samples = duration_ms * 48
     count = math.ceil((samples + 312) / 960)
@@ -185,7 +225,7 @@ def build_opus(
     displayed_title = meeting_json["title"] or automatic_title or "Untitled meeting"
     word_tags = encode_chunk_tags("CASSINI_TX_MAIN_PAYLOAD_", words)
     word_ref = {
-        "prefix": "CASSINI_TX_MAIN_PAYLOAD_",
+        "prefix": "ZIRMETO_TX_MAIN_PAYLOAD_" if zirmeto_fixture else "CASSINI_TX_MAIN_PAYLOAD_",
         "chunkCount": 1,
         "sha256": word_tags["CASSINI_TX_MAIN_PAYLOAD_SHA256"],
         "rawBytes": int(word_tags["CASSINI_TX_MAIN_PAYLOAD_RAW_BYTES"]),
@@ -251,7 +291,8 @@ def build_opus(
         "x": x_block,
     }
 
-    tags: dict[str, str] = {"TITLE": displayed_title}
+    tags = strip_identity(read_opus_tags_bytes(rewrite_source)) if rewrite_source else {}
+    tags["TITLE"] = displayed_title
     if date_tag is not None:
         tags["DATE"] = date_tag
     tags.update(
@@ -273,6 +314,11 @@ def build_opus(
             **word_tags,
         }
     )
+
+    # D124 reader fixture only. Production stays on the legacy family.
+    if zirmeto_fixture:
+        tags = {key.replace("CASSINI_", "ZIRMETO_", 1): value for key, value in tags.items()}
+        tags["ZIRMETO_DECODE_HINT"] = tags["ZIRMETO_DECODE_HINT"].replace("CASSINI_", "ZIRMETO_")
 
     comments = [(f"{k}={v}").encode("utf-8") for k, v in sorted(tags.items())]
     vendor = b"Cassini D112 CC0 round-trip vector"
@@ -353,7 +399,7 @@ def build_all() -> dict[str, bytes]:
         {"id": "spk-3", "label": "Marta"},
         {"id": "spk-4", "label": "Speaker 4"},
     ]
-    bg_opus = build_opus(
+    bg_args = dict(
         meeting_json=bg_meeting,
         words=bg_words,
         manifest_speakers=bg_manifest_speakers,
@@ -364,6 +410,22 @@ def build_all() -> dict[str, bytes]:
         manifest_started_at="2026-11-23T14:36:00+01:00",
         automatic_title="Project sync",
     )
+    bg_opus = build_opus(**bg_args)
+    multilingual = dict(bg_words, language="it", items=[
+        dict(bg_words["items"][0], text="Ciao, José!"),
+        dict(bg_words["items"][1], text="Bonjour, ça va ?"),
+    ])
+    identity_args = dict(bg_args, words=multilingual)
+    identity_current = build_opus(**identity_args, zirmeto_fixture=True)
+    edited = build_opus(**dict(
+        identity_args,
+        rewrite_source=identity_current,
+        meeting_json=dict(bg_meeting, title="Revised schedule", revision=5),
+        words=dict(multilingual, items=[
+            dict(multilingual["items"][0], text="Buongiorno, José!"),
+            multilingual["items"][1],
+        ]),
+    ))
     bg_expected = {
         "vector": "background-voice",
         "decision": "D112 (L-86)",
@@ -910,6 +972,9 @@ def build_all() -> dict[str, bytes]:
     return {
         "background-voice.meeting.json": dump_json(bg_meeting),
         "background-voice.opus": bg_opus,
+        "identity-legacy.opus": build_opus(**identity_args),
+        "identity-zirmeto.opus": identity_current,
+        "identity-edited.opus": edited,
         "background-voice.expected.json": dump_json(bg_expected),
         "user-started-at.meeting.json": dump_json(date_meeting),
         "user-started-at.opus": date_opus,

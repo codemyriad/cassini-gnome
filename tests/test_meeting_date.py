@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import portable
-from cassini_talk.library import LibraryScanner
-from cassini_talk.library_v2 import xschema
-from cassini_talk.meeting_date import changes, parse_clock_part, prefill, saved_ms, set_started_at, started_at
-from cassini_talk.meeting_store import read_metadata
-from cassini_talk.meeting_time import milliseconds, selected
-from cassini_talk.received import import_received
+from zirmeto import portable
+from zirmeto.library import LibraryScanner
+from zirmeto.library_v2 import xschema
+from zirmeto.meeting_date import changes, parse_clock_part, prefill, saved_ms, set_started_at, started_at
+from zirmeto.meeting_store import read_metadata
+from zirmeto.meeting_time import milliseconds, selected
+from zirmeto.received import import_received
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUND_TRIP = ROOT / "ux/library-vectors/round-trip"
@@ -33,7 +33,7 @@ def audio_digest(path):
     [("user-started-at", 1795440960000, "2026-11-23T14:36:00"), ("legacy-import-time-date", None, None)],
 )
 def test_shared_round_trip_vectors_resolve_the_start(vector, start_ms, wall):
-    """cassini-ux D112 vectors: the person's date wins; a legacy import-time DATE is never the start."""
+    """zirmeto-ux D112 vectors: the person's date wins; a legacy import-time DATE is never the start."""
     expected = json.loads((ROUND_TRIP / f"{vector}.expected.json").read_text())
     embedded = portable.read_meeting(str(ROUND_TRIP / f"{vector}.opus"))
     ours = embedded.manifest["x"][xschema.DOMAIN]
@@ -87,7 +87,7 @@ def test_prefill_order_recording_time_then_saved_time_minus_length_then_now():
 def library(tmp_path, monkeypatch):
     root = tmp_path / "Library"
     root.mkdir()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     return root
 

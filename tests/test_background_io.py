@@ -14,7 +14,7 @@ BOUND = 10  # seconds; only bounds a hung join, never asserted on (D88)
 def test_local_zone_checks_each_candidate_without_walking_the_zoneinfo_tree(monkeypatch):
     import zoneinfo
 
-    from cassini_talk.library_v2 import finalize
+    from zirmeto.library_v2 import finalize
 
     def walk():
         raise AssertionError("available_timezones() walks the whole zoneinfo tree")
@@ -40,7 +40,7 @@ def test_local_zone_checks_each_candidate_without_walking_the_zoneinfo_tree(monk
 
 
 def _count_digests(monkeypatch):
-    from cassini_talk import broker_identity
+    from zirmeto import broker_identity
 
     calls = []
     original = broker_identity.file_digest
@@ -59,7 +59,7 @@ def test_broker_identity_hashes_installed_files_once_until_one_changes(tmp_path,
     import pytest
     from test_installed_build import payload
 
-    from cassini_talk.broker_identity import expected
+    from zirmeto.broker_identity import expected
 
     value, root, _launcher = payload(tmp_path)
     calls = _count_digests(monkeypatch)
@@ -86,7 +86,7 @@ def test_broker_identity_hashes_installed_files_once_until_one_changes(tmp_path,
 def test_broker_identity_source_checkout_rereads_only_after_an_edit(tmp_path, monkeypatch):
     from test_installed_build import payload
 
-    from cassini_talk.broker_identity import expected
+    from zirmeto.broker_identity import expected
 
     _value, root, _launcher = payload(tmp_path)
     (root / "build-info.json").unlink()
@@ -102,10 +102,10 @@ def test_broker_identity_source_checkout_rereads_only_after_an_edit(tmp_path, mo
     count = len(reads)
     assert count > 0
     assert expected(root) == before and len(reads) == count
-    source = root / "cassini_talk/example.py"
+    source = root / "zirmeto/example.py"
     source.write_text(source.read_text() + "\n# edited, longer\n")
     assert expected(root)["buildId"] != before["buildId"]
-    (root / "cassini_talk/added.py").write_text("x = 1\n")
+    (root / "zirmeto/added.py").write_text("x = 1\n")
     after_add = expected(root)
     assert after_add["buildId"] != before["buildId"]
     assert expected(root) == after_add
@@ -119,7 +119,7 @@ def _meeting(root):
 
 
 def test_for_meeting_shares_one_scanner_per_root_and_reuses_its_cache(tmp_path, monkeypatch):
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     root = tmp_path / "Library"
     root.mkdir()
@@ -151,7 +151,7 @@ def test_for_meeting_shares_one_scanner_per_root_and_reuses_its_cache(tmp_path, 
 
 
 def test_concurrent_for_meeting_scans_are_single_flight(tmp_path, monkeypatch):
-    from cassini_talk.library import LibraryScanner
+    from zirmeto.library import LibraryScanner
 
     root = tmp_path / "Library"
     root.mkdir()
@@ -196,8 +196,8 @@ def test_concurrent_for_meeting_scans_are_single_flight(tmp_path, monkeypatch):
 
 
 def test_for_meeting_keeps_a_bounded_number_of_roots(tmp_path):
-    from cassini_talk import library
-    from cassini_talk.library import LibraryScanner
+    from zirmeto import library
+    from zirmeto.library import LibraryScanner
 
     scanners = []
     for index in range(library._SHARED_LIMIT + 3):

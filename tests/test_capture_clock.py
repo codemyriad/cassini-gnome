@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk.capture_clock import ClockAnchors
-from cassini_talk.recording_session import RecordingSession
+from zirmeto.capture_clock import ClockAnchors
+from zirmeto.recording_session import RecordingSession
 
 
 def test_first_minute_boundaries_and_latest_stamp_keep_an_hour_bounded():
@@ -42,7 +42,7 @@ def test_invalid_duplicate_and_backwards_stamps_never_replace_an_observation():
 
 
 def session(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path / "Library"))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path / "Library"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "private-config"))
     capture = RecordingSession(None, source="gnome")
     capture._native_clock_origin_ns = 1_000_000_000
@@ -89,8 +89,8 @@ def test_anchored_end_starts_at_the_d55_placement_of_a_fractional_offset():
     # where the publication's Mapping puts it; 10.000015 s elapsed is 480000.72 frames.
     pytest.importorskip("numpy")
 
-    from cassini_talk.capture_clock import mapped_end_sample
-    from cassini_talk.library_v2.mixdown import Mapping
+    from zirmeto.capture_clock import mapped_end_sample
+    from zirmeto.library_v2.mixdown import Mapping
 
     offset, frames, anchors = 31999.96875, 480000, ((0, 5_000_000_000), (480000, 15_000_015_000))
     span = SimpleNamespace(info=SimpleNamespace(sample_rate=48000), start_ms=offset, anchors=anchors)
@@ -104,8 +104,8 @@ def test_unanchored_end_starts_at_the_d55_placement_of_a_half_frame_offset():
     # from zero, D55), never at 1535998 (round half to even), where Mapping places it too.
     pytest.importorskip("numpy")
 
-    from cassini_talk.capture_clock import mapped_end_sample
-    from cassini_talk.library_v2.mixdown import Mapping
+    from zirmeto.capture_clock import mapped_end_sample
+    from zirmeto.library_v2.mixdown import Mapping
 
     span = SimpleNamespace(info=SimpleNamespace(sample_rate=48000), start_ms=31999.96875, anchors=())
     assert mapped_end_sample(480000, 48000, 31999.96875, ()) == Mapping(span).end(480000) == 1535999 + 480000

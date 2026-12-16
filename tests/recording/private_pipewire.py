@@ -11,17 +11,17 @@ from readiness import wait_until
 
 class PrivatePipeWire:
     def __init__(self, artifacts):
-        if os.environ.get("CASSINI_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+        if os.environ.get("ZIRMETO_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
             raise RuntimeError("Use the isolated recording harness")
         self.children, self.logs = [], []
         self.previous = os.environ.get("PULSE_SERVER")
-        self.temporary = tempfile.TemporaryDirectory(prefix="cassini-pw-")
+        self.temporary = tempfile.TemporaryDirectory(prefix="zirmeto-pw-")
         self.runtime = Path(self.temporary.name)
         self.output = Path(artifacts)
         config = self.output / "pipewire-config"
         directory = config / "pipewire/pipewire.conf.d"
         directory.mkdir(parents=True)
-        (directory / "90-cassini-no-frames.conf").write_text(
+        (directory / "90-zirmeto-no-frames.conf").write_text(
             "context.spa-libs = { audiotestsrc = audiotestsrc/libspa-audiotestsrc }\n"
             "context.objects = [{ factory = adapter args = { factory.name = audiotestsrc "
             'node.name = mic node.description = "No-frame test microphone" media.class = Audio/Source '

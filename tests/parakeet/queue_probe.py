@@ -19,16 +19,16 @@ sys.path.insert(0, str(args.modules))
 from golden_check import assess, punctuation_match, reference_words  # noqa: E402
 from queue_models import Models  # noqa: E402
 
-from cassini_talk.meeting_store import read_metadata  # noqa: E402
-from cassini_talk.parakeet_client import ParakeetClient  # noqa: E402
-from cassini_talk.parakeet_model import MODEL_TAG  # noqa: E402
-from cassini_talk.recording_session import RecordingSession  # noqa: E402
-from cassini_talk.transcription import TranscriptionQueue  # noqa: E402
+from zirmeto.meeting_store import read_metadata  # noqa: E402
+from zirmeto.parakeet_client import ParakeetClient  # noqa: E402
+from zirmeto.parakeet_model import MODEL_TAG  # noqa: E402
+from zirmeto.recording_session import RecordingSession  # noqa: E402
+from zirmeto.transcription import TranscriptionQueue  # noqa: E402
 
-assert os.environ.get("CASSINI_WHISTLE_NETWORK_NONE") == "1"
+assert os.environ.get("ZIRMETO_WHISTLE_NETWORK_NONE") == "1"
 root = args.output.parent / "queue-library"
 root.mkdir()
-os.environ["CASSINI_LIBRARY_DIR"] = str(root)
+os.environ["ZIRMETO_LIBRARY_DIR"] = str(root)
 fixture = Path(__file__).parents[1] / "whistle/pipeline/segmentation-input.wav"
 golden_bytes = Path(__file__).with_name("parakeet-golden.json").read_bytes()
 golden = json.loads(golden_bytes)
@@ -124,7 +124,7 @@ for session, original, assessment in zip(sessions, before, assessments, strict=T
         )
     )
 assert len({child.pid for child in children}) == 2 and all(child.poll() == 0 for child in children)
-assert "cassini_talk.parakeet" not in sys.modules and "onnxruntime" not in sys.modules
+assert "zirmeto.parakeet" not in sys.modules and "onnxruntime" not in sys.modules
 report = dict(
     meetings=checks,
     goldenAssessments=assessments,

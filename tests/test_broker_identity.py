@@ -21,8 +21,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk import browser_service
-from cassini_talk.broker_lifecycle import PROTOCOL, BrokerIncompatible
+from zirmeto import browser_service
+from zirmeto.broker_lifecycle import PROTOCOL, BrokerIncompatible
 
 ROOT = Path(__file__).resolve().parents[1]
 BOUND = 8
@@ -36,10 +36,10 @@ def private(tmp_path, monkeypatch):
         XDG_DATA_HOME=tmp_path / "data",
         XDG_STATE_HOME=tmp_path / "state",
         XDG_RUNTIME_DIR=tmp_path / "run",
-        CASSINI_LIBRARY_DIR=tmp_path / "Library",
+        ZIRMETO_LIBRARY_DIR=tmp_path / "Library",
     ).items():
         monkeypatch.setenv(key, str(value))
-    from cassini_talk import broker_logging
+    from zirmeto import broker_logging
 
     monkeypatch.setattr(broker_logging, "journal_stream", lambda: None)
     return tmp_path / "b.sock"
@@ -52,7 +52,7 @@ def readable(stream):
 
 
 @contextlib.contextmanager
-def legacy(path, module="cassini_viewer", *, active=False):
+def legacy(path, module="zirmeto_viewer", *, active=False):
     package = path.parent / module
     package.mkdir()
     (package / "__init__.py").touch()
@@ -61,7 +61,7 @@ def legacy(path, module="cassini_viewer", *, active=False):
         path.with_suffix(".busy").touch()
     process = subprocess.Popen(
         [sys.executable, "-m", module + ".browser_service", "--serve", str(path)],
-        env=dict(os.environ, PYTHONPATH=str(path.parent), CASSINI_LEGACY_TEST="1"),
+        env=dict(os.environ, PYTHONPATH=str(path.parent), ZIRMETO_LEGACY_TEST="1"),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -115,7 +115,7 @@ def test_running_broker_is_reused_and_the_app_link_reports_its_protocol(private)
         close_broker(private)
 
 
-@pytest.mark.parametrize("module,active", [("cassini_viewer", False), ("cassini_viewer", True), ("unrelated", False)])
+@pytest.mark.parametrize("module,active", [("zirmeto_viewer", False), ("zirmeto_viewer", True), ("unrelated", False)])
 def test_a_broker_without_protocol_or_shutdown_request_is_kept_and_reported_incompatible(private, module, active):
     """Before 2026-11-06 a broker had no protocol and no shutdown request: never signalled now."""
     monkey = pytest.MonkeyPatch()
@@ -135,7 +135,7 @@ def test_a_broker_without_protocol_or_shutdown_request_is_kept_and_reported_inco
 @contextlib.contextmanager
 def protocol2(path, *, busy=False, linger=None):
     """A protocol 2 broker (2026-11-06 to D-1406): it closes when an idle shutdown asks."""
-    identity = dict(app="cassini-talk", version="older", buildId="0" * 64, moduleRoot="/older", pid=1, startedAt=1)
+    identity = dict(app="zirmeto", version="older", buildId="0" * 64, moduleRoot="/older", pid=1, startedAt=1)
     asked, closed, ready = [], threading.Event(), threading.Event()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
 
@@ -217,7 +217,7 @@ def test_a_protocol_3_broker_of_another_build_is_kept_and_refuses_shutdown(priva
     thread = threading.Thread(target=service.serve, args=(path, ready), daemon=True)
     thread.start()
     assert ready.wait(BOUND)
-    from cassini_talk import broker_logging
+    from zirmeto import broker_logging
 
     monkeypatch.setattr(broker_logging, "launch", lambda *_a, **_k: pytest.fail("Started a second broker"))
     try:
@@ -279,11 +279,11 @@ def test_sigterm_finalizes_capture_and_removes_the_socket(private):
 def test_the_app_link_uses_any_compatible_broker_and_refuses_another_protocol(private, protocol):
     """The app's one link (BrowserWatch) checks one integer protocol, never the build (D-1406)."""
     pytest.importorskip("gi")
-    from cassini_talk.browser_watch import BrowserWatch
+    from zirmeto.browser_watch import BrowserWatch
 
     ready = threading.Event()
     errors = []
-    identity = dict(app="cassini-talk", version="older", buildId="older", moduleRoot="/older")
+    identity = dict(app="zirmeto", version="older", buildId="older", moduleRoot="/older")
 
     def serve():
         try:
@@ -325,20 +325,20 @@ def test_the_app_link_uses_any_compatible_broker_and_refuses_another_protocol(pr
 def test_installed_identity_reads_the_generated_manifest_and_source_patch_changes_identity(tmp_path):
     from test_installed_build import payload
 
-    from cassini_talk.broker_identity import expected
+    from zirmeto.broker_identity import expected
 
     value, root, _launcher = payload(tmp_path)
     assert expected(root)["buildId"] == value["buildId"] and expected(root)["version"] == value["version"]
     (root / "build-info.json").unlink()
     before = expected(root)
-    (root / "cassini_talk/example.py").write_text("different source")
+    (root / "zirmeto/example.py").write_text("different source")
     assert expected(root)["buildId"] != before["buildId"]
 
 
 def test_installation_changed_reads_its_own_manifest_and_waits_for_a_complete_install(tmp_path):
     from test_installed_build import payload
 
-    from cassini_talk.broker_identity import expected, installation_changed
+    from zirmeto.broker_identity import expected, installation_changed
 
     _value, root, _launcher = payload(tmp_path / "one", text="old")
     loaded = expected(root)
@@ -347,7 +347,7 @@ def test_installation_changed_reads_its_own_manifest_and_waits_for_a_complete_in
     (root / "build-info.json").write_text(json.dumps(newer))
     with pytest.raises(OSError, match="still being installed"):
         installation_changed(loaded)  # Manifest first, files later.
-    (root / "cassini_talk/example.py").write_text("new")
+    (root / "zirmeto/example.py").write_text("new")
     assert installation_changed(loaded)
     (root / "build-info.json").unlink()
     with pytest.raises(OSError, match="still being installed"):
@@ -357,21 +357,21 @@ def test_installation_changed_reads_its_own_manifest_and_waits_for_a_complete_in
 def test_installation_changed_ignores_other_installations(tmp_path):
     from test_installed_build import payload
 
-    from cassini_talk.broker_identity import expected, installation_changed
+    from zirmeto.broker_identity import expected, installation_changed
 
     _value, mine, _launcher = payload(tmp_path / "mine", text="mine")
     _value, other, _launcher = payload(tmp_path / "other", text="other")
     loaded = expected(mine)
-    (other / "cassini_talk/example.py").write_text("updated elsewhere")
+    (other / "zirmeto/example.py").write_text("updated elsewhere")
     assert not installation_changed(loaded)
 
 
 def test_flatpak_installation_changed_asks_the_host_for_its_current_deployment(monkeypatch):
-    from cassini_talk import broker_identity, installed_build
+    from zirmeto import broker_identity, installed_build
 
     loaded = dict(broker_identity.expected())
     current = dict(version=loaded["version"], buildId=loaded["buildId"])
-    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.CassiniTalk")
+    monkeypatch.setenv("FLATPAK_ID", "io.codemyriad.Zirmeto")
     monkeypatch.setattr(installed_build, "host_identity", lambda: (current, Path("/deployment")))
     assert not broker_identity.installation_changed(loaded)
     current["buildId"] = "f" * 64
@@ -386,7 +386,7 @@ def self_updating(private, monkeypatch, changed):
     the busy answer of every self-update decision serve() takes (under the
     lock, right before it would close). Tests wait on these instead of sleeping.
     """
-    from cassini_talk import broker_identity
+    from zirmeto import broker_identity
 
     checks, decisions = queue.Queue(), queue.Queue()
 

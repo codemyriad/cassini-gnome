@@ -7,9 +7,9 @@ import wave
 
 import pytest
 
-from cassini_talk.native_queue import NativeQueue
-from cassini_talk.native_timing import NativeTimeline
-from cassini_talk.recording_session import RecordingSession
+from zirmeto.native_queue import NativeQueue
+from zirmeto.native_timing import NativeTimeline
+from zirmeto.recording_session import RecordingSession
 
 BOUND = 10
 
@@ -46,9 +46,9 @@ def test_real_native_queue_preserves_mac_callback_repro_in_wav(tmp_path, monkeyp
     gi.require_version("Gst", "1.0")
     from gi.repository import GLib, Gst
 
-    from cassini_talk.native_recorder import NativeRecorder
-    from cassini_talk.native_tap import NativeTap
-    from cassini_talk.recorder import TAP_QUEUE
+    from zirmeto.native_recorder import NativeRecorder
+    from zirmeto.native_tap import NativeTap
+    from zirmeto.recorder import TAP_QUEUE
 
     Gst.init(None)
     session = RecordingSession(tmp_path)
@@ -373,7 +373,7 @@ def _native_deselection_case(tmp_path, monkeypatch, kind, follower, fail_change,
     gi.require_version("Gst", "1.0")
     from gi.repository import Gst
 
-    from cassini_talk.native_recorder import NativeRecorder
+    from zirmeto.native_recorder import NativeRecorder
 
     Gst.init(None)
     recorder = NativeRecorder()
@@ -504,7 +504,7 @@ def _native_deselection_case(tmp_path, monkeypatch, kind, follower, fail_change,
             assert track["ended"] and track["endOffsetMs"] == 26
             assert saved["events"][-1]["atMs"] == 40
             assert not errors
-            from cassini_talk.writer_loss import writer_only
+            from zirmeto.writer_loss import writer_only
 
             assert writer_only(saved), saved.get("problem")
             assert next(e for e in reversed(saved["events"]) if e["type"] == "selection")["atMs"] == 25
@@ -581,7 +581,7 @@ def test_deselecting_armed_input_preserves_pre_cut_audio_and_releases_eos(
     gi.require_version("Gst", "1.0")
     from gi.repository import Gst
 
-    from cassini_talk.native_recorder import NativeRecorder
+    from zirmeto.native_recorder import NativeRecorder
 
     Gst.init(None)
     recorder = NativeRecorder()
@@ -698,7 +698,7 @@ def test_deselecting_armed_input_preserves_pre_cut_audio_and_releases_eos(
             assert track["gaps"] == [dict(atMs=20, durationMs=5, frames=240, kind="writer")]
             with wave.open(str(session.directory / track["file"])) as audio:
                 assert audio.readframes(audio.getnframes()) == b"\x02\x00" * received + bytes(480)
-            from cassini_talk.writer_loss import writer_only
+            from zirmeto.writer_loss import writer_only
 
             assert writer_only(session.manifest)
         else:
@@ -746,8 +746,8 @@ def test_native_drain_timeout_reports_only_unaccounted_failures(tmp_path, loss, 
     gi.require_version("Gst", "1.0")
     from types import SimpleNamespace
 
-    from cassini_talk.native_recorder import NativeRecorder
-    from cassini_talk.writer_loss import sentence, writer_only
+    from zirmeto.native_recorder import NativeRecorder
+    from zirmeto.writer_loss import sentence, writer_only
 
     recorder = NativeRecorder()
     session = recorder.session = RecordingSession(tmp_path)
@@ -789,7 +789,7 @@ def test_stop_drains_admitted_pcm_before_held_finalization_and_repeated_stop(tmp
     gi.require_version("Gst", "1.0")
     from gi.repository import GLib, Gst
 
-    from cassini_talk import native_recorder
+    from zirmeto import native_recorder
 
     Gst.init(None)
     recorder = native_recorder.NativeRecorder()

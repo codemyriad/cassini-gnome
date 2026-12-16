@@ -6,13 +6,13 @@
     "markdown-cases.json": "f9ce458f68f1a33421ecdd53b4df086a10b215896a158794d2077cca3356c089",
     "export-vectors.json": "698e445c11c1c81c333f54074efd6770a06bbb353559db6527d5c115b8cc30ba",
     "budget-review.md": "a25e0ee9bd9f49d2184b8a6705aaa80aa9550a79e5f5d80099d5dcfcab289f67",
-    "cassini-read-pure.py": "5c18ee20ae60a449202d992d9a75287db56860c07d77509358e19ad2a77765d6",
+    "zirmeto-read-pure.py": "5c18ee20ae60a449202d992d9a75287db56860c07d77509358e19ad2a77765d6",
     "manifest.schema.json": "1effc7095228c5b8df61754b80f401cb9b4c9ddf24fca45bab7a4f703589ad31",
     "LICENSE-CC0-1.0.txt": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
   },
   "additionalSources": {
     "markdown-cases.json": {
-      "source": "roy:/mnt/ai/cassini/i18n/pending/markdown-cases.json",
+      "source": "roy:/mnt/ai/zirmeto/i18n/pending/markdown-cases.json",
       "publishedSha256": "f9ce458f68f1a33421ecdd53b4df086a10b215896a158794d2077cca3356c089",
       "decision": "D50.3 British-English amendment",
       "note": "Exact published bytes: original English goldens remain literal with en_GB formatting; French and pt-PT use en_US formatting and DATE_LINE."

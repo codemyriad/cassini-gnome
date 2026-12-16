@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from test_spectro_analysis import tone
 
-from cassini_talk.spectro_source import SpectroSource
+from zirmeto.spectro_source import SpectroSource
 
 
 @pytest.fixture(autouse=True)

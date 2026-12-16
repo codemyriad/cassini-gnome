@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from browser_fixture import BOUND, Audio, Clock, Companion, Tap, history, status, wait_for
 
-from cassini_talk.browser_service import connect, read_packet, request, send_packet
+from zirmeto.browser_service import connect, read_packet, request, send_packet
 
 ROOT = Path(__file__).resolve().parents[1]
 VECTORS = json.loads((ROOT / "browser-protocol/conformance/control/whole-tab-lifecycle-vectors.json").read_text())
@@ -311,7 +311,7 @@ def test_shared_whole_tab_lifecycle_vectors(service, case):
     ],
 )
 def test_configured_echo_is_validated(values, calls_v2, whole_tab):
-    from cassini_talk.browser_peer import BrowserPeer
+    from zirmeto.browser_peer import BrowserPeer
 
     peer = BrowserPeer(None, None)
     peer.configured(dict(type="configured", capabilities=values))

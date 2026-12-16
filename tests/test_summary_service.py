@@ -10,16 +10,16 @@ import pytest
 from test_library import capture, write_metadata
 from test_local_summary import VALID, Fake
 
-from cassini_talk import local_summary
-from cassini_talk import summary_service as service
-from cassini_talk.library import LibraryScanner
-from cassini_talk.meeting_store import read_metadata, update_metadata
-from cassini_talk.transcription import REFERENCE
+from zirmeto import local_summary
+from zirmeto import summary_service as service
+from zirmeto.library import LibraryScanner
+from zirmeto.meeting_store import read_metadata, update_metadata
+from zirmeto.transcription import REFERENCE
 
 
 @pytest.fixture
 def ready(tmp_path, monkeypatch):
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
     monkeypatch.setenv(service.PREVIEW, str(tmp_path))
     directory = capture(tmp_path).directory
     session = directory / "session.json"
@@ -189,7 +189,7 @@ def test_worker_cancel_and_duplicate_click(ready, monkeypatch):
 
 
 def test_clear_during_refinement(ready):
-    from cassini_talk.meeting_rename import rename_meeting, renames
+    from zirmeto.meeting_rename import rename_meeting, renames
 
     directory, fake = ready
 
@@ -206,7 +206,7 @@ def test_clear_during_refinement(ready):
 
 
 def test_speaker_rename_only_invalidates_summary(ready):
-    from cassini_talk.speaker_edits import save_speakers
+    from zirmeto.speaker_edits import save_speakers
 
     directory, _ = ready
     run(directory)
@@ -253,8 +253,8 @@ def test_received_summary_vector(tmp_path):
     from shutil import copyfile
     from types import SimpleNamespace
 
-    from cassini_talk import portable
-    from cassini_talk.library_v2 import xschema
+    from zirmeto import portable
+    from zirmeto.library_v2 import xschema
 
     vectors = Path(__file__).parents[1] / "ux/library-vectors/round-trip"
     expected = json.loads((vectors / "received-summary.expected.json").read_text())

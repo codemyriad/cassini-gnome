@@ -41,7 +41,7 @@ outline. This replaces the earlier per-platform sizes (Mac `18/11.5`, GNOME
 
 Row badges follow each app's own states: the look and `22/12/8` metrics are
 shared, the set is not. Desktop keeps the six persisted kinds above plus
-transient `importing`. Phones (`cassini-ios`, `cassini-android`) carry no
+transient `importing`. Phones (iOS and Android) carry no
 status chip on a finished meeting (`Transcribed` is dropped visually; screen
 readers still hear `transcribed`, catalog `phone.row.transcribed.a11y`). Instead
 finished phone rows show the speaker count as a neutral pill (`ink` at 10%,

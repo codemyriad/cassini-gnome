@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.capture_report import from_session, record_capture, stored
-from cassini_talk.library import LibraryScanner
-from cassini_talk.library_publication import capture_parent, publish_stopped
-from cassini_talk.meeting_store import read_metadata, update_metadata
-from cassini_talk.recording_session import BrowserHost
+from zirmeto.capture_report import from_session, record_capture, stored
+from zirmeto.library import LibraryScanner
+from zirmeto.library_publication import capture_parent, publish_stopped
+from zirmeto.meeting_store import read_metadata, update_metadata
+from zirmeto.recording_session import BrowserHost
 
 
 def captured(root, *, gap=False):
@@ -156,7 +156,7 @@ def test_seventy_announced_sources_are_not_pruned_by_portable_publication(tmp_pa
     assert len(record["sources"]) == 70 and len(record["tracks"]) == 1
     assert sum(row["captureOutcome"] == "neverAudio" for row in record["sources"]) == 69
     assert len(list(host.session.directory.glob("*.wav"))) == 1
-    from cassini_talk.capture_details import read_details
+    from zirmeto.capture_details import read_details
 
     before = read_details(meeting)
     assert len(before.sources) == 70
@@ -174,8 +174,8 @@ def test_recording_details_keep_gaps_and_end_after_session_cache_is_deleted(tmp_
         gi.require_version("Gst", "1.0")
     except ValueError:
         pytest.skip("Real publication requires GStreamer")
-    from cassini_talk.capture_details import read_details
-    from cassini_talk.strings import text
+    from zirmeto.capture_details import read_details
+    from zirmeto.strings import text
 
     root = tmp_path / "Library"
     session = captured(root, gap=True)
@@ -209,7 +209,7 @@ def test_recording_details_keep_gaps_and_end_after_session_cache_is_deleted(tmp_
 def test_file_only_details_ignore_invalid_track_facts_without_opening_audio(tmp_path, field, value):
     from dataclasses import replace
 
-    from cassini_talk.capture_details import read_details
+    from zirmeto.capture_details import read_details
 
     session = captured(tmp_path / "Library")
     (meeting,) = LibraryScanner(tmp_path / "Library").scan().meetings
@@ -230,12 +230,12 @@ def _capture_record_with_concurrent_writer(root, actor):
     import threading
     from pathlib import Path
 
-    from cassini_talk import library_edits
-    from cassini_talk.library_v2 import journal
-    from cassini_talk.transcription import REFERENCE
+    from zirmeto import library_edits
+    from zirmeto.library_v2 import journal
+    from zirmeto.transcription import REFERENCE
 
     root = Path(root)
-    os.environ["CASSINI_LIBRARY_DIR"] = str(root)
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(root)
     stopped = captured(root)
     other = captured(root)
     update_metadata(stopped.directory, recordingDetails=dict(future="kept"))
@@ -331,14 +331,14 @@ def test_capture_facts_and_another_library_writer_share_one_lock_order(tmp_path,
 def test_legacy_fallback_cause_survives_portable_publication_without_session_cache(
     tmp_path, monkeypatch, cause, initial_event
 ):
-    from cassini_talk.capture_details import read_details
+    from zirmeto.capture_details import read_details
 
     # This regression judges facts crossing the real portable-file publisher,
     # not the NumPy/GStreamer mixer. Supply its known one-second silent codec
     # output while leaving tagging, journal commit and cache-free reading real.
-    from cassini_talk.library_v2 import mixdown
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.strings import text
+    from zirmeto.library_v2 import mixdown
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.strings import text
 
     spec = importlib.util.spec_from_file_location(
         "silent_opus_fixture", Path(__file__).parents[1] / "ux/library-vectors/assets/build.py"
@@ -430,10 +430,10 @@ def test_terminal_or_malformed_event_alone_does_not_invent_a_capture_inventory()
     ],
 )
 def test_signal_system_route_survives_publication_cache_removal_and_metadata_edit(tmp_path, monkeypatch, route):
-    from cassini_talk.capture_details import read_details
-    from cassini_talk.library_v2 import edit, mixdown
-    from cassini_talk.recording_session import RecordingSession
-    from cassini_talk.strings import text
+    from zirmeto.capture_details import read_details
+    from zirmeto.library_v2 import edit, mixdown
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.strings import text
 
     # Controlled codec output, as the cause-provenance regression above; the
     # publisher, tags, journal, portable reader and edit remain production code.
@@ -457,7 +457,7 @@ def test_signal_system_route_survives_publication_cache_removal_and_metadata_edi
     monkeypatch.setattr(mixdown, "total_samples", count)
     monkeypatch.setattr(mixdown, "encode", encode)
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     session = RecordingSession(capture_parent(root), source="gnome")
     session.add_track("system", "Computer sound", "system", 48000, 1, label_source="device")
     session.append("system", bytes(96000), 0)

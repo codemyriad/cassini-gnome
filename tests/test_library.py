@@ -8,9 +8,9 @@ from uuid import uuid4
 
 import pytest
 
-from cassini_talk.library import LibraryScanner, library_root, scan_library
-from cassini_talk.meeting_state import MeetingError
-from cassini_talk.recording_session import RecordingSession
+from zirmeto.library import LibraryScanner, library_root, scan_library
+from zirmeto.meeting_state import MeetingError
+from zirmeto.recording_session import RecordingSession
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -192,7 +192,7 @@ def test_missing_received_transcript_can_be_written_down_once(tmp_path):
 
 
 def test_failed_audio_integrity_keeps_granule_duration_but_withholds_transcript(tmp_path, monkeypatch):
-    from cassini_talk import portable
+    from zirmeto import portable
 
     directory = received(tmp_path)
     before = fingerprint(directory)
@@ -256,14 +256,11 @@ def test_escaping_references_are_not_followed_and_invalid_folders_are_ignored(tm
 
 def test_default_root_is_literal_and_missing_scan_never_creates_it(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("CASSINI_LIBRARY_DIR", raising=False)
+    monkeypatch.delenv("ZIRMETO_LIBRARY_DIR", raising=False)
     monkeypatch.setenv("XDG_MUSIC_DIR", str(tmp_path / "elsewhere"))
-    from cassini_talk import library_location
-
-    monkeypatch.setattr(library_location, "music_directory", lambda: tmp_path / "Musica")
-    assert library_root() == tmp_path / "Musica/Cassini"
-    assert not scan_library().meetings and not (tmp_path / "Musica").exists()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(tmp_path / "injected"))
+    assert library_root() == tmp_path / "Music/Zirmeto"
+    assert not scan_library().meetings and not (tmp_path / "Music").exists()
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path / "injected"))
     assert library_root() == tmp_path / "injected"
 
 
@@ -285,7 +282,7 @@ def test_pure_core_import_does_not_load_gi():
         [
             sys.executable,
             "-c",
-            'import sys;from cassini_talk.library import LibraryScanner;assert "gi" not in sys.modules',
+            'import sys;from zirmeto.library import LibraryScanner;assert "gi" not in sys.modules',
         ],
         env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
         check=True,
@@ -365,8 +362,8 @@ def test_none_and_failed_show_a_referenced_body_as_stored(tmp_path):
 def test_export_lists_only_speakers_in_the_exported_words(tmp_path, status):
     """D65: speakers listed are only those in the exported words. A none or failed meeting shows a
     referenced body as stored (D67.8a, D47) but exports no words, so it lists no speakers either."""
-    from cassini_talk.export_model import markdown, model_projection
-    from cassini_talk.portable_writer import descriptors
+    from zirmeto.export_model import markdown, model_projection
+    from zirmeto.portable_writer import descriptors
 
     session = capture(tmp_path)
     (session.directory / "transcript.json").write_text(
@@ -390,7 +387,7 @@ def test_export_lists_only_speakers_in_the_exported_words(tmp_path, status):
 def test_preview_filters_asides_before_limit_and_reuses_grouping_on_metadata_change(tmp_path, monkeypatch):
     from test_transcript import WORDS, w
 
-    from cassini_talk import library
+    from zirmeto import library
 
     session = capture(tmp_path)
     words = WORDS + [w("d", 4000, 4400, "Third visible turn")]
@@ -457,7 +454,7 @@ def test_missing_root_and_unreadable_folder_evict_all_cached_bodies(tmp_path, mo
 
 
 def test_long_preview_projects_once_and_retains_full_reading_body(tmp_path, monkeypatch):
-    from cassini_talk import library, portable
+    from zirmeto import library, portable
 
     scanner = LibraryScanner(tmp_path)
     original = library.reading_turns
@@ -489,8 +486,8 @@ def test_default_title_is_a_placeholder_but_real_identical_titles_are_not(tmp_pa
 def test_unreadable_meeting_title_is_a_localised_fallback(tmp_path):
     # Regression (review 118 #4): unreadable folders stored English text as a
     # real (editable) title.
-    from cassini_talk.library import _unreadable
-    from cassini_talk.strings import text
+    from zirmeto.library import _unreadable
+    from zirmeto.strings import text
 
     directory = tmp_path / f"Recording-{uuid4()}"
     directory.mkdir()

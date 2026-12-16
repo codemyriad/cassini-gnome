@@ -1,6 +1,6 @@
 # Pinned models
 
-The model identities every Cassini app must agree on, so that the same audio gives the same words everywhere. This page is the short current state; the reasons are in `decisions/DECISIONS-UX.md` (D4, D5, D11.1, D75, D78, D86). Each app also records, in its own pin file, the SHA-256 of every binary it ships.
+The model identities every Zirmeto app must agree on, so that the same audio gives the same words everywhere. This page is the short current state; the reasons are in `decisions/DECISIONS-UX.md` (D4, D5, D11.1, D75, D78, D86). Each app also records, in its own pin file, the SHA-256 of every binary it ships.
 
 When a pin changes: change this page in the same pull request as the decision, then each app bumps its catalog, its CI model cache keys and its goldens.
 
@@ -50,7 +50,7 @@ Downloaded from dist. Optional model offered alongside Whistle and Parakeet Ultr
 
 ## Whistle: the included model (D5, D75, D78)
 
-Bundled in every app where it runs, so Cassini writes a meeting down from the first minute without a download. It is the default only until the user has Parakeet, and it is never presented as the best quality.
+Bundled in every app where it runs, so Zirmeto writes a meeting down from the first minute without a download. It is the default only until the user has Parakeet, and it is never presented as the best quality.
 
 | Part | Source | Revision | SHA-256 |
 |---|---|---|---|
@@ -80,7 +80,7 @@ The diarization pins and the fixture audio are in `vectors/diarization/` (D24).
 
 | Catalog id | Consumers | Download / installed | Dist revision |
 |---|---|---|---|
-| `embeddinggemma-2-text-int8` | GNOME, macOS, iOS, Android, gocassini | 288,733,465 / 318,909,106 bytes | `89cef0454bc6e723f9f7fc53df0e2c881ba672fd00d8678c02d677f0b1ebee2c` |
+| `embeddinggemma-2-text-int8` | GNOME, macOS, iOS, Android, Nextcloud | 288,733,465 / 318,909,106 bytes | `89cef0454bc6e723f9f7fc53df0e2c881ba672fd00d8678c02d677f0b1ebee2c` |
 
 Apache-2.0 dynamic-int8 text ONNX export from EmbeddingGemma 2 (`onnx-community/embeddinggemma-2-ONNX@daa72c51`), paired with its SentencePiece BPE `tokenizer.model` and the r2 retrieval prompts. Per **D119.1** (Option A, 11 Dec 2026), all five platforms share this single `int8` bundle; mobile runs at batch size one, serialized with ASR and diarization. See [semantic search](SEMANTIC-SEARCH.md).
 
@@ -96,7 +96,7 @@ Install all three seekable Zstandard objects under their decoded filenames in th
 
 ### Release probe (D-1395)
 
-With the desktop tokenizer, all four prompted SentencePiece sequences (BOS and EOS included) matched the [gocassini fp32 probe](https://github.com/codemyriad/gocassini/blob/6828ceb360603bf4adaa2f21125b06d3c35d5b17/cassini-go-recorder/internal/topics/probe_golden.json) exactly. Using Linux x86-64 ONNX Runtime 1.32.0 CPU, batch size one, empty multimodal inputs and the probe's clustering prompt, the 768d `sentence_embedding` cosines were:
+With the desktop tokenizer, all four prompted SentencePiece sequences (BOS and EOS included) matched the [Nextcloud fp32 probe](https://github.com/codemyriad/gocassini/blob/6828ceb360603bf4adaa2f21125b06d3c35d5b17/cassini-go-recorder/internal/topics/probe_golden.json) exactly. Using Linux x86-64 ONNX Runtime 1.32.0 CPU, batch size one, empty multimodal inputs and the probe's clustering prompt, the 768d `sentence_embedding` cosines were:
 
 | Candidate at `daa72c51243991dfcaf9f9137d2c573d8f7790c0` | English | Italian | German | Japanese |
 |---|---:|---:|---:|---:|
@@ -114,3 +114,19 @@ On 2026-12-11, all three mobile candidates ran `MatMulNBits` inference on the Li
 The local export used ORT 1.23.2's `onnxruntime.quantization.matmul_nbits_quantizer` with `--bits 4 --block_size 16 --op_types_to_quantize MatMul Gather` and default asymmetric quantization. Because all three 4-bit candidates fell below the 0.9995 fp32-parity floor on every text while `model_quantized.onnx` (`int8`) passed (`>= 0.99995`), **D119.1** retires the 4-bit mobile tier and unifies iOS and Android on `embeddinggemma-2-text-int8` (`89cef045…`). The [D119 vectors](../vectors/semantic-search/) separately check 256d MRL int8 truncation, rounding and cosine using synthetic model outputs.
 
 Use `models.semanticSearch.name` for the Settings row, `format.size.download` for its compressed size and the existing model download actions and progress strings.
+
+## Optional text-only title refinement (D-1530)
+
+**Public URL verified; explicit opt-in downloads enabled** on devices with a compatible local runtime and sufficient memory/disk (never auto-install). Verify against the immutable compressed and decoded SHA-256 hashes below. This release pin is
+for [standalone Stage 2 refinement](LOCAL-LLM-TIERS.md#standalone-title-refinement-d-1530)
+only. Use `thinking_budget=0` and no `mmproj`.
+
+| Field | Pin |
+| --- | --- |
+| Model ID | `qwen3.5-0.8b-q4_k_m` |
+| Installed filename | `qwen3.5-0.8b-q4_k_m.gguf` |
+| URL | `https://dist.gocassini.com/models/files/9f4064917fca2efcf8741db875a9c0ff0920264200dbd8dbd27e3ff63df79a28/qwen3.5-0.8b-q4_k_m.gguf.zst` |
+| Compressed bytes | `519806807` |
+| Compressed SHA-256 | `9f4064917fca2efcf8741db875a9c0ff0920264200dbd8dbd27e3ff63df79a28` |
+| Decoded bytes | `532517120` |
+| Decoded SHA-256 (`source_sha256`) | `bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517` |

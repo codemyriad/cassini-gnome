@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 if "--gtk-child" not in sys.argv:
     result = subprocess.run([sys.executable, __file__, "--gtk-child"], capture_output=True, text=True, timeout=90)
@@ -34,10 +34,10 @@ from dispatch_wait import dispatch_until  # noqa: E402
 from gi.repository import GdkX11, Gio, GLib, Gtk  # noqa: E402
 from painted import apply_screenshot_scheme, painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_store import read_metadata  # noqa: E402
-from cassini_talk.strings import text  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_store import read_metadata  # noqa: E402
+from zirmeto.strings import text  # noqa: E402
 
 
 def until(check):
@@ -124,7 +124,7 @@ def key(window, symbol):
 def save_with_focus_out(window, dialog):
     # Observe GtkText's actual focus-out before its EntryRow is disabled.
     # Disabling focused text first can leave the cursor blink armed.
-    from cassini_talk.meeting_rename import rename_meeting
+    from zirmeto.meeting_rename import rename_meeting
 
     delegate = dialog.entry.get_delegate()
     focus_out = []
@@ -146,7 +146,7 @@ def save_with_focus_out(window, dialog):
         assert release.wait(18), "GUI did not release the metadata worker"
         return rename_meeting(*args)
 
-    with patch("cassini_talk.rename_dialog.rename_meeting", side_effect=paused_save):
+    with patch("zirmeto.rename_dialog.rename_meeting", side_effect=paused_save):
         try:
             key(window, 0xFF0D)  # Return through the actual entry/default button.
             guard.attach(loop.get_context())
@@ -166,19 +166,17 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(root / "fixtures")], check=True)
     schemas = root / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(root / "fixtures/main/root"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(root / "fixtures/main/root"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     apply_screenshot_scheme()
-    app = CassiniApplication("com.gocassini.RenameTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.RenameTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -238,7 +236,7 @@ with tempfile.TemporaryDirectory() as temporary:
             node = painted_node(window)
             texture = window.get_renderer().render_texture(node, node.get_bounds())
             assert (texture.get_width(), texture.get_height()) == (1120, 720)
-            assert texture.save_to_png(os.environ["CASSINI_SCREENSHOT_OUT"])
+            assert texture.save_to_png(os.environ["ZIRMETO_SCREENSHOT_OUT"])
         until(lambda dialog=dialog: dialog.entry.get_mapped() and dialog.entry.get_width() > 0)
         dialog.entry.set_text("  " + name + "  ")
         until(lambda dialog=dialog: window.get_focus() == dialog.entry.get_delegate())
@@ -273,7 +271,7 @@ with tempfile.TemporaryDirectory() as temporary:
     until(lambda: window.rename_dialog is not dialog and not window.rename_dialog.closed)
     dialog = window.rename_dialog
     dialog.entry.set_text("Retry name")
-    with patch("cassini_talk.rename_dialog.rename_meeting", side_effect=PermissionError("read-only fixture")):
+    with patch("zirmeto.rename_dialog.rename_meeting", side_effect=PermissionError("read-only fixture")):
         dialog.confirm.emit("clicked")
         until(lambda: not dialog.busy)
         assert not dialog.closed and dialog.problem.get_visible() and dialog.entry.get_text() == "Retry name"

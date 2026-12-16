@@ -10,9 +10,9 @@ import pytest
 from test_browser_connection import Clock
 from test_flatpak_bridge import host as host_fixture
 
-from cassini_talk import companion, registration
-from cassini_talk import flatpak_bridge as bridge
-from cassini_talk.browser_connection import setup as connection_setup
+from zirmeto import companion, registration
+from zirmeto import flatpak_bridge as bridge
+from zirmeto.browser_connection import setup as connection_setup
 
 host = host_fixture
 
@@ -25,7 +25,7 @@ def executable(path):
 
 
 def hosts(path):
-    return dict.fromkeys(("io.codemyriad.cassini", "io.codemyriad.cassini.control"), path)
+    return dict.fromkeys(companion.HOST_NAMES, path)
 
 
 def test_source_keeps_valid_foreign_release_until_explicit_setup(tmp_path):
@@ -51,7 +51,7 @@ def test_dead_executable_is_healed_and_logged_once(tmp_path, caplog):
         companion.register(browsers=[browser], hosts=hosts(live))
         companion.register(browsers=[browser], hosts=hosts(live))
     assert not registration.health([browser])
-    assert sum("Repaired a dead" in record.message for record in caplog.records) == 2  # one per host
+    assert sum("Repaired a dead" in record.message for record in caplog.records) == 4  # one per host
     assert all(json.loads(p.read_text())["path"] == str(live) for p in paths)
 
 
@@ -91,7 +91,7 @@ def test_unknown_flatpak_inventory_error_does_not_discard_valid_foreign_registra
 
     with pytest.raises(OSError):
         registration.installed_relay(
-            ("io.codemyriad.CassiniTalk.Devel", "x86_64", "master", "cassini-browser-host"),
+            ("io.codemyriad.Zirmeto.Devel", "x86_64", "master", "zirmeto-browser-host"),
             run=unavailable,
             flatpak="/flatpak",
         )
@@ -115,10 +115,10 @@ def test_flatpak_devel_preserves_valid_native_and_explicit_setup_can_own_it(host
 def test_host_compare_and_swap_preserves_release_appearing_after_inspection(host, monkeypatch):
     browser = bridge.installed_browsers()[0]
     original_write = bridge._write
-    replacement = json.dumps(dict(name="io.codemyriad.cassini", path=str(executable(host / "release-native"))))
+    replacement = json.dumps(dict(name="io.codemyriad.zirmeto", path=str(executable(host / "release-native"))))
 
     def race(path, content, mode, **kwargs):
-        if mode == "600" and path.name == "io.codemyriad.cassini.json":
+        if mode == "600" and path.name == "io.codemyriad.zirmeto.json":
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(replacement)
         return original_write(path, content, mode, **kwargs)
@@ -126,7 +126,7 @@ def test_host_compare_and_swap_preserves_release_appearing_after_inspection(host
     monkeypatch.setattr(bridge, "_write", race)
     with pytest.raises(OSError):
         bridge.register([browser])
-    assert (browser.config / "NativeMessagingHosts/io.codemyriad.cassini.json").read_text() == replacement
+    assert (browser.config / "NativeMessagingHosts/io.codemyriad.zirmeto.json").read_text() == replacement
 
 
 def test_no_connection_poll_heals_dead_target_without_user_click(tmp_path, monkeypatch):
@@ -141,7 +141,7 @@ def test_no_connection_poll_heals_dead_target_without_user_click(tmp_path, monke
     try:
         controller.trigger()
         clock.finish()
-        path = browser.config / "NativeMessagingHosts/io.codemyriad.cassini.control.json"
+        path = browser.config / "NativeMessagingHosts/io.codemyriad.zirmeto.control.json"
         value = json.loads(path.read_text())
         value["path"] = str(tmp_path / "removed-build")
         path.write_text(json.dumps(value))
@@ -158,7 +158,7 @@ def test_unchanged_registration_does_not_need_a_writable_directory(tmp_path):
     browser = companion.Browser("Chromium", "/test/browser", tmp_path / "profile")
     paths = companion.register(browsers=[browser], hosts=hosts(executable(tmp_path / "host")))
     directory = paths[0].parent
-    (directory / ".cassini-registration.lock").unlink()
+    (directory / ".zirmeto-registration.lock").unlink()
     before = {p: (p.read_bytes(), p.stat().st_ino) for p in paths}
     directory.chmod(0o500)
     try:

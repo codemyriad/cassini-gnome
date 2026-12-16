@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 from browser_fixture import BOUND, Audio, Companion, Tap, history, start_packet, status, wait_for
 
-from cassini_talk.broker_lifecycle import PROTOCOL
-from cassini_talk.browser_service import connect, read_packet, request, send_packet
+from zirmeto.broker_lifecycle import PROTOCOL
+from zirmeto.browser_service import connect, read_packet, request, send_packet
 
 
 def automatic(service, enabled=True):
@@ -252,7 +252,7 @@ def test_a_start_whose_native_start_failed_is_not_retried(service, monkeypatch, 
     finishes before the browser answers its Start: that answer (a refusal, or
     an ok for what already ended) must still be remembered for the call, not
     find nothing left to remember."""
-    from cassini_talk.browser_capture import BrowserCapture
+    from zirmeto.browser_capture import BrowserCapture
 
     original = BrowserCapture.start
 
@@ -334,7 +334,7 @@ def test_a_failed_start_never_ends_the_tabs_next_recording(service, monkeypatch,
     must leave B's recording, which B's own callEnded then stops."""
     if answer == "late":
         # The browser answers the cancelled Start only after B is followed.
-        monkeypatch.setattr("cassini_talk.browser_peer.BrowserPeer.abandon", lambda self, request_id: None)
+        monkeypatch.setattr("zirmeto.browser_peer.BrowserPeer.abandon", lambda self, request_id: None)
     automatic(service)
     gate = GatedStarts(service, "call-1")
     gate.outcome["call-1"] = "refused"
@@ -372,7 +372,7 @@ def test_a_delayed_retirement_never_stops_the_tabs_next_recording(service, monke
     tab-wide retirement Stop never ends call 2's recording. Once call 1's
     audio was admitted, the retirement sends no Stop: the call's own Stop
     names call 1's recording."""
-    from cassini_talk.browser_service import BrowserService
+    from zirmeto.browser_service import BrowserService
 
     launch = BrowserService._launch
     release, delayed = threading.Event(), []
@@ -470,7 +470,7 @@ def test_stop_all_cancels_a_start_awaiting_admission(service, monkeypatch, quitt
     it is retired, its ask revoked, and the browser's late Start opens nothing."""
     if quitting:
         # Even when the browser keeps the cancelled Start's answer until after Quit.
-        monkeypatch.setattr("cassini_talk.browser_peer.BrowserPeer.abandon", lambda self, request_id: None)
+        monkeypatch.setattr("zirmeto.browser_peer.BrowserPeer.abandon", lambda self, request_id: None)
     automatic(service)
     gate = GatedStarts(service, "call-1")
     companion = gate.companion = Companion(service.path, answer=gate)
@@ -508,7 +508,7 @@ def test_stop_all_cancels_a_start_decided_but_not_yet_submitted(service, monkeyp
     Start's runner being launched: the Start is already queued (decided and
     queued in one lock hold), so the stop cancels it. Nothing reaches the
     browser, nothing records after Stop/Quit, and a hang-up finds nothing."""
-    from cassini_talk.browser_service import BrowserService
+    from zirmeto.browser_service import BrowserService
 
     automatic(service)
     key = ("browser-1", 4)
@@ -564,7 +564,7 @@ def test_a_hang_up_stops_its_own_recording_not_the_tabs_previous_one_still_savin
     recording leaves B, which the policy keeps following."""
     from concurrent.futures import Future
 
-    from cassini_talk import library_publication
+    from zirmeto import library_publication
 
     held = []
 
@@ -1201,8 +1201,8 @@ def test_discard_stops_a_live_recording_and_flags_it_for_the_trash(service):
 
 
 def test_the_app_link_receives_state_diffs_and_gates_automatic_recording(tmp_path):
-    from cassini_talk.browser_service import BrowserService
-    from cassini_talk.call_history import CallHistory
+    from zirmeto.browser_service import BrowserService
+    from zirmeto.call_history import CallHistory
 
     browser = BrowserService(
         tmp_path / "config.json",
@@ -1330,7 +1330,7 @@ def test_an_app_attaching_across_a_stop_never_sees_the_recording_again(tmp_path)
 
 
 def test_the_pipewire_fallback_records_a_browser_call_without_the_companion(service, monkeypatch):
-    from cassini_talk import call_policy
+    from zirmeto import call_policy
 
     monkeypatch.setattr(call_policy, "FALLBACK_START_MS", 50)
     automatic(service)

@@ -2,8 +2,8 @@
 
 The pure Python scanner implements HARMONY §§3–4/6 and the binding Library
 rules R1–R10, including D6.1. `LibraryScanner(root).scan(capture_activity=...)`
-reads literal `~/Music/Cassini` by default; an explicit root or
-`CASSINI_LIBRARY_DIR` overrides it. There are no Library widgets or startup
+reads literal `~/Music/Zirmeto` by default; an explicit root or
+`ZIRMETO_LIBRARY_DIR` overrides it. There are no Library widgets or startup
 changes in this PR. Capture/app-owned source files are never written.
 
 Canonical lowercase folder UUIDs only; meeting symlinks are skipped. The root
@@ -60,7 +60,7 @@ Shared inputs are copied verbatim with SHA-256 and coordinator source revision i
 schema/rules and S-3a's independent hand-authored Library suite (13). The generator
 and expected files live in `ux/library-vectors/`; the runner compares exact JSON
 and CI uploads every actual case, JUnit and explicit pass counts. The same check
-script supports `--source /path/to/cassini-coordination/ux-draft` byte comparison.
+script supports `--source /path/to/zirmeto-coordination/ux-draft` byte comparison.
 No separate contract repository is planned (D7).
 
 Out of scope: Library UI, import/deduplication, metadata writers/locks, recording

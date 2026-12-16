@@ -1,6 +1,6 @@
 # Transcript rendering vector: turns, interjections, "over", paragraphs
 
-These are shared test vectors that every Cassini app (GNOME/Python, Mac and iOS/Swift, Android/Kotlin) checks its transcript renderer against.
+These are shared test vectors that every Zirmeto app (GNOME/Python, Mac and iOS/Swift, Android/Kotlin) checks its transcript renderer against.
 
 **Rule 0: gocassini is the truth.** The gocassini web viewer defines how a transcript is shown. Each `*.expected.json` file was produced by running the viewer's own code on the matching `*.words.json` file. If an app renders differently, the app is wrong. If the viewer changes, regenerate the vectors; never edit them by hand.
 
@@ -43,7 +43,7 @@ GOCASSINI_COMMIT=$(git -C "$G" rev-parse HEAD) VIEWER="$G/cassini-viewer" \
   "$G/node_modules/.bin/jiti" generate.ts        # or: generate.ts some.words.json
 ```
 
-`generate.ts` imports the viewer modules directly. It wraps the fixture as the `transcript` of a Cassini file, with an empty roster and no `provenance.wordTimings.endsBoundedByAudio`, so the timing repair runs. It then repeats the steps of `buildPortableLoadedArtifact`, calls `displaySegmentsForArtifact`, and calls `buildTranscriptRows`. Only two pieces of `MeetingView.svelte` are copied verbatim, because a `.svelte` file cannot be imported: `continuationRowKeys` with its 60 s gap, and the row crosstalk selector (`rowSpeechBlocks`). The script fails if any item is rendered twice or not at all, or if a block's text differs from its words.
+`generate.ts` imports the viewer modules directly. It wraps the fixture as the `transcript` of a Zirmeto file, with an empty roster and no `provenance.wordTimings.endsBoundedByAudio`, so the timing repair runs. It then repeats the steps of `buildPortableLoadedArtifact`, calls `displaySegmentsForArtifact`, and calls `buildTranscriptRows`. Only two pieces of `MeetingView.svelte` are copied verbatim, because a `.svelte` file cannot be imported: `continuationRowKeys` with its 60 s gap, and the row crosstalk selector (`rowSpeechBlocks`). The script fails if any item is rendered twice or not at all, or if a block's text differs from its words.
 
 ## Schema (`cassini.render-vector.v1`)
 
@@ -86,7 +86,7 @@ GOCASSINI_COMMIT=$(git -C "$G" rev-parse HEAD) VIEWER="$G/cassini-viewer" \
 
 ## Rules the vectors pin (viewer behaviour at 1111155, rule 4 as revised at 44cf0979)
 
-1. **Paragraph blocks for a Cassini file** come from `groupTranscriptSegmentsAsReadable` plus `mergeSmallReadableSegments` (portable.ts), applied to the items in file order:
+1. **Paragraph blocks for a Zirmeto file** come from `groupTranscriptSegmentsAsReadable` plus `mergeSmallReadableSegments` (portable.ts), applied to the items in file order:
    - Start a new block at any speaker change between consecutive items, at a gap over 4200 ms, past 90 s or 140 words, or once a block has reached 96 words or 45 s and ends a sentence (`[.!?]` plus closing quotes) or is followed by a gap of 2200 ms or more.
    - Then merge consecutive same-speaker blocks when either side has fewer than 18 words or lasts under 8 s, provided the gap is ≤ 4200 ms and the merged block stays within the limits.
    - The 1500 ms producer pause rule belongs to the Go producer's own segments. It does not apply here.

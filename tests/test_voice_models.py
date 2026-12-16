@@ -7,10 +7,10 @@ import pytest
 import test_model_download
 from durable import idle
 
-from cassini_talk import campplus_model, diarization_models
-from cassini_talk.model_download import ModelStore
-from cassini_talk.sherpa_runtime import PINS
-from cassini_talk.voice_models import VoiceModels
+from zirmeto import campplus_model, diarization_models
+from zirmeto.model_download import ModelStore
+from zirmeto.sherpa_runtime import PINS
+from zirmeto.voice_models import VoiceModels
 
 
 class Probe:
@@ -71,7 +71,7 @@ def test_optional_model_requires_tell_apart_and_remove_preserves_private_voices(
     assert not server.requests and not models.snapshot()["ready"]
     download(models)
     assert models.snapshot()["ready"] and models.snapshot()["downloaded"]
-    notice = store.root / campplus_model.MODEL_ID / campplus_model.REVISION / ".cassini-NOTICE.txt"
+    notice = store.root / campplus_model.MODEL_ID / campplus_model.REVISION / ".zirmeto-NOTICE.txt"
     assert notice.is_file()
     models.enabled = lambda: False
     assert models.request(tmp_path, origin="own") is None
@@ -117,7 +117,7 @@ def test_licence_drift_never_fetches_weights(fixture):
 
 
 def test_campplus_constructor_rejects_missing_privacy_flags_before_native_loading(monkeypatch):
-    from cassini_talk.campplus import SpeakerExtractor
+    from zirmeto.campplus import SpeakerExtractor
 
     monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
     with pytest.raises(RuntimeError, match="privacy flags"):

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk import companion_bundle as bundle
+from zirmeto import companion_bundle as bundle
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -82,7 +82,7 @@ def native(monkeypatch):
 @pytest.mark.parametrize("data_name", ["Data with $ shell spaces", "Data 'quote' with \\ slash\nline"])
 def test_install_is_stable_idempotent_and_newer_only_without_touching_profiles(tmp_path, data_name):
     original = source(tmp_path)
-    target = tmp_path / data_name / "cassini/browser-companion"
+    target = tmp_path / data_name / "zirmeto/browser-companion"
     profile = tmp_path / "Browser/Default/Preferences"
     profile.parent.mkdir(parents=True)
     profile.write_bytes(b"USER PREFERENCES UNTOUCHED")
@@ -236,7 +236,7 @@ def test_concurrent_versions_cannot_downgrade_the_copy(tmp_path, monkeypatch):
 
 
 def test_host_copy_uses_host_data_folder_and_only_existing_bridge(tmp_path, monkeypatch):
-    from cassini_talk import flatpak_bridge
+    from zirmeto import flatpak_bridge
 
     root = source(tmp_path)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "sandbox-private"))
@@ -253,7 +253,7 @@ def test_host_copy_uses_host_data_folder_and_only_existing_bridge(tmp_path, monk
 
     monkeypatch.setattr(flatpak_bridge, "host_command", host)
     result = bundle.prepare(root)
-    assert result == tmp_path / "host-data/cassini/browser-companion"
+    assert result == tmp_path / "host-data/zirmeto/browser-companion"
     assert (result / "manifest.json").exists() and not (tmp_path / "sandbox-private").exists()
     assert commands and all(command[:2] == ["/bin/sh", "-c"] for command in commands)
 

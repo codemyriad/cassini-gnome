@@ -56,7 +56,7 @@ def test_recording_page_puts_the_scroll_line_under_its_pinned_title_block(value,
         gi.require_version(name, version)
     from gi.repository import GLib
 
-    from cassini_talk.recording_page import RecordingPage
+    from zirmeto.recording_page import RecordingPage
 
     page = SimpleNamespace(
         _closed=False,

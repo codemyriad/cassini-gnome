@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("gi.repository.Gio")
 from gi.repository import Gio, GLib
 
-from cassini_talk.status_notifier import (
+from zirmeto.status_notifier import (
     ITEM,
     ITEM_PATH,
     ITEM_XML,
@@ -25,7 +25,7 @@ def test_idle_and_recording_menus_keep_ids_and_only_offer_real_stop():
     live = menu_rows("Recording, 01:23", True)
     assert idle[1] == dict(label="Ready to record browser meetings", enabled=False, visible=True)
     assert live[1]["label"] == "Recording, 01:23" and not live[1]["enabled"]
-    assert [live[key].get("label") for key in (2, 3, 5)] == ["Open Cassini", "Stop Recording", "Quit Cassini"]
+    assert [live[key].get("label") for key in (2, 3, 5)] == ["Open Zirmeto", "Stop Recording", "Quit Zirmeto"]
     assert idle[2] == live[2] and idle[5] == live[5]
     assert not idle[3]["visible"] and not idle[3]["enabled"]
     assert live[3]["visible"] and live[3]["enabled"]
@@ -61,7 +61,7 @@ def test_layout_supports_depth_and_property_selection_with_wire_variants():
     layout = GLib.Variant("(ia{sv}av)", notifier._layout(0, -1, ["label"]))
     root, props, children = layout.unpack()
     assert root == 0 and props == {} and len(children) == 5
-    assert children[1] == (2, {"label": "Open Cassini"}, [])
+    assert children[1] == (2, {"label": "Open Zirmeto"}, [])
     assert notifier._layout(0, 0, [])[2] == []
     with pytest.raises(ValueError, match="Unknown menu item"):
         notifier._layout(99, -1, [])
@@ -194,7 +194,7 @@ class SignalLog:
 def test_ayatana_label_shows_the_live_timer_and_clears_when_idle():
     notifier = live_notifier()
     notifier.bus = SignalLog()
-    notifier.app = SimpleNamespace(get_application_id=lambda: "io.codemyriad.CassiniTalk")
+    notifier.app = SimpleNamespace(get_application_id=lambda: "io.codemyriad.Zirmeto")
     notifier.pixels = recording_pixels()
     interface = Gio.DBusNodeInfo.new_for_xml(ITEM_XML).interfaces[0]
     assert interface.lookup_property("XAyatanaLabel") and interface.lookup_signal("XAyatanaNewLabel")
@@ -239,7 +239,7 @@ def test_saving_state_disables_stop_in_cached_dbusmenu_host():
 def test_icon_pixmap_and_tooltip_keep_their_shape_and_reuse_one_cached_variant():
     # D-1214: the pixel array must not be rebuilt byte by byte on every D-Bus read.
     notifier = live_notifier()
-    notifier.app = SimpleNamespace(get_application_id=lambda: "io.codemyriad.CassiniTalk")
+    notifier.app = SimpleNamespace(get_application_id=lambda: "io.codemyriad.Zirmeto")
     notifier.pixels = recording_pixels()
 
     def prop(name):
@@ -247,7 +247,7 @@ def test_icon_pixmap_and_tooltip_keep_their_shape_and_reuse_one_cached_variant()
 
     idle = prop("IconPixmap")
     assert idle.get_type_string() == "a(iiay)" and idle.unpack() == []
-    assert prop("ToolTip").unpack() == ("io.codemyriad.CassiniTalk-symbolic", [], notifier.message, "")
+    assert prop("ToolTip").unpack() == ("io.codemyriad.Zirmeto-symbolic", [], notifier.message, "")
 
     notifier.recording = True
     notifier.message = "Recording, 00:00:01"

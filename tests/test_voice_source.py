@@ -12,14 +12,14 @@ import pytest
 from durable import durable
 from test_voice_store import embedding
 
-from cassini_talk.library import LibraryScanner
-from cassini_talk.meeting_store import read_metadata, update_metadata
-from cassini_talk.nemotron_model import MODEL_TAG
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.speaker_edits import merge_into, save_name
-from cassini_talk.transcription import REFERENCE, TranscriptionQueue
-from cassini_talk.voice_store import VoiceStore
-from cassini_talk.worker_diarization import FORMAT, PARAMS
+from zirmeto.library import LibraryScanner
+from zirmeto.meeting_store import read_metadata, update_metadata
+from zirmeto.nemotron_model import MODEL_TAG
+from zirmeto.recording_session import RecordingSession
+from zirmeto.speaker_edits import merge_into, save_name
+from zirmeto.transcription import REFERENCE, TranscriptionQueue
+from zirmeto.voice_store import VoiceStore
+from zirmeto.worker_diarization import FORMAT, PARAMS
 
 X, Y = "a" * 64, "b" * 64
 # Run 1: two voices. "One" is on others~1, "Two" on others~2.
@@ -56,7 +56,7 @@ class Models:
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     return root
 
@@ -170,7 +170,7 @@ def visible(root):
 
 
 def test_stamp_is_canonical_ordinal_json_of_usable_turns():
-    from cassini_talk.diarization import turns_sha256, voice_source
+    from zirmeto.diarization import turns_sha256, voice_source
 
     # Native labels are irrelevant, as are unusable turns and input order.
     relabelled = [dict(startMs=1000, endMs=2000, speaker=0), dict(startMs=0, endMs=900, speaker=5)]
@@ -229,9 +229,9 @@ def test_resumed_rerun_keeps_a_name_only_on_an_equal_stamp(root, case, sha, turn
 def test_appended_frames_change_the_rejoined_hash_and_reset_the_name(root, tmp_path):
     """§6.5: a real rejoin of the same audio plus frames at the end."""
     pytest.importorskip("numpy")
-    from cassini_talk.diarization import apply_transcript
-    from cassini_talk.diarization_audio import rejoin
-    from cassini_talk.transcription import update_progress_metadata
+    from zirmeto.diarization import apply_transcript
+    from zirmeto.diarization_audio import rejoin
+    from zirmeto.transcription import update_progress_metadata
 
     def digest(name, samples):
         path = tmp_path / name
@@ -407,11 +407,11 @@ def test_background_preparation_labels_saved_ids_only_from_their_own_turns(
 ):
     """§6.12: re-inferred turns' ordinals never label saved `others~n` words."""
     pytest.importorskip("numpy")
-    from cassini_talk import campplus, nemotron, worker_voices
-    from cassini_talk.diarization import group_tracks
-    from cassini_talk.diarization_audio import rejoin
-    from cassini_talk.meeting_store import atomic_json
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto import campplus, nemotron, worker_voices
+    from zirmeto.diarization import group_tracks
+    from zirmeto.diarization_audio import rejoin
+    from zirmeto.meeting_store import atomic_json
+    from zirmeto.transcription import prepare_tracks
 
     directory = capture(root)
     meeting = visible(root)
@@ -545,7 +545,7 @@ def test_recompute_stamps_from_meeting_json_so_a_rerun_gates_on_it(root, tmp_pat
 
 def test_recompute_never_moves_a_confirmed_person_onto_another_voice(root, tmp_path):
     """A merge recompute after the run-2 reset must not re-enrol Mira from others~2's new print."""
-    from cassini_talk.voices_logic import cosine
+    from zirmeto.voices_logic import cosine
 
     store = VoiceStore(tmp_path / "private")
     store.refresh()
@@ -566,7 +566,7 @@ def test_recompute_never_moves_a_confirmed_person_onto_another_voice(root, tmp_p
 @pytest.mark.parametrize("reset", [False, True])
 def test_stale_cache_item_gives_no_sample_clip(root, tmp_path, reset):
     """The voice board and Saved voices page read meeting(): no clip of another voice."""
-    from cassini_talk.voice_store import sample_window
+    from zirmeto.voice_store import sample_window
 
     store = VoiceStore(tmp_path / "private")
     store.refresh()
@@ -623,7 +623,7 @@ def test_missing_meeting_json_never_skips_the_stamp_gate(root, tmp_path):
 
 def test_background_preparation_replaces_a_print_stamped_for_another_voice(root, tmp_path, monkeypatch):
     """A done meeting whose last commit never ran: the stale item counts as missing."""
-    from cassini_talk import voice_models
+    from zirmeto import voice_models
 
     store = VoiceStore(tmp_path / "private")
     store.refresh()

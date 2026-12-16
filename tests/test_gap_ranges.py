@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.capture_sources import BrowserStreams
-from cassini_talk.native_timing import NativeTimeline
-from cassini_talk.recording_session import BrowserHost
-from cassini_talk.source_ownership import presence, samples
+from zirmeto.capture_sources import BrowserStreams
+from zirmeto.native_timing import NativeTimeline
+from zirmeto.recording_session import BrowserHost
+from zirmeto.source_ownership import presence, samples
 
 VECTORS = Path(__file__).parents[1] / "browser-protocol/conformance/gaps"
 WRITER = json.loads((VECTORS / "writer.json").read_text())["cases"]
@@ -146,8 +146,8 @@ def test_shared_presence_vectors(case):
 
 
 def test_ranges_reach_the_capture_record_and_short_jumps_do_not_mark_the_library(tmp_path):
-    from cassini_talk import capture_report
-    from cassini_talk.library import scan_library
+    from zirmeto import capture_report
+    from zirmeto.library import scan_library
 
     case = next(c for c in WRITER if c["name"] == "short-jump-does-not-flag")
     replay = Replay(tmp_path, case)
@@ -196,8 +196,8 @@ def test_a_render_stall_reanchor_reaches_every_span_of_its_context_as_a_jump(tmp
 
 
 def test_native_gap_position_follows_the_host_clock_under_drift(tmp_path):
-    from cassini_talk.capture_clock import mapped_end_sample
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.capture_clock import mapped_end_sample
+    from zirmeto.recording_session import RecordingSession
 
     session = RecordingSession(tmp_path, "Drift")
     session.add_track("microphone", "Microphone", "microphone", 48000, 1, label_source="device")
@@ -366,7 +366,7 @@ def test_the_real_writers_store_only_gaps_the_pinned_schema_takes(tmp_path, case
 
 def test_a_padding_write_that_writes_nothing_stores_no_entry(tmp_path, monkeypatch):
     """A range stays only for padding that reached the WAV: never an empty or mixed entry."""
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.recording_session import RecordingSession
 
     session = RecordingSession(tmp_path, "Nothing written")
     session.add_track("a", "Guest", "remote", 48000, 1, label_source="browser")
@@ -385,7 +385,7 @@ def test_a_padding_write_that_writes_nothing_stores_no_entry(tmp_path, monkeypat
 def test_null_gaps_read_as_an_older_writer_in_the_library(tmp_path):
     from test_library import capture
 
-    from cassini_talk.library import scan_library
+    from zirmeto.library import scan_library
 
     session = capture(tmp_path)
     session.manifest["tracks"][0].update(gapFrames=480, gaps=None)
@@ -395,12 +395,12 @@ def test_null_gaps_read_as_an_older_writer_in_the_library(tmp_path):
 
 
 def test_full_gap_budgets_on_sixty_four_tracks_stay_readable(tmp_path):
-    from cassini_talk.capture_facts import record_end
-    from cassini_talk.capture_report import record_capture
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.library_publication import capture_parent
-    from cassini_talk.meeting_store import read_metadata
-    from cassini_talk.recording_session import GAP_BUDGET, METADATA_LIMIT
+    from zirmeto.capture_facts import record_end
+    from zirmeto.capture_report import record_capture
+    from zirmeto.library import LibraryScanner
+    from zirmeto.library_publication import capture_parent
+    from zirmeto.meeting_store import read_metadata
+    from zirmeto.recording_session import GAP_BUDGET, METADATA_LIMIT
 
     root = tmp_path / "Library"
     host = BrowserHost(capture_parent(root))
@@ -435,7 +435,7 @@ def test_full_gap_budgets_on_sixty_four_tracks_stay_readable(tmp_path):
 
 
 def test_a_checkpoint_during_padding_already_holds_its_range(tmp_path, monkeypatch):
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.recording_session import RecordingSession
 
     session = RecordingSession(tmp_path, "Rotation")
     session.add_track("a", "Guest", "remote", 48000, 1, label_source="browser")
@@ -458,7 +458,7 @@ def test_a_checkpoint_during_padding_already_holds_its_range(tmp_path, monkeypat
 
 
 def test_a_partly_written_native_gap_keeps_its_host_position(tmp_path, monkeypatch):
-    from cassini_talk.recording_session import RecordingSession
+    from zirmeto.recording_session import RecordingSession
 
     session = RecordingSession(tmp_path, "Partial")
     session.add_track("microphone", "Microphone", "microphone", 48000, 1, label_source="device")

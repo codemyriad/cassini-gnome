@@ -33,7 +33,7 @@ def test_container_apt_policy_precedes_all_network_calls_and_survives_refresh(na
     before = text[:first_call]
     settings = dict(re.findall(r"'([\w:-]+) \"([^\"]+)\";'", before))
     assert all(settings.get(key) == value for key, value in POLICY.items())
-    assert "/etc/apt/apt.conf.d/80cassini-network" in before
+    assert "/etc/apt/apt.conf.d/80zirmeto-network" in before
     assert text.index("FROM ") < before.index('Acquire::Retries "5";')
     if "FROM ${HARNESS}" in text:
         # The cacheable harness owns the file, so the refreshed stage inherits
@@ -78,7 +78,7 @@ def test_workflow_apt_commands_use_bounded_mirror_fallback_helper():
     assert helper_calls >= 9
 
     helper_text = (ROOT / "build-aux/ci/apt-install-bounded.sh").read_text()
-    assert "80cassini-network" in helper_text
+    assert "80zirmeto-network" in helper_text
     settings = dict(re.findall(r'^([\w:-]+)\s+"([^"]+)";$', helper_text, re.M))
     assert all(settings.get(key) == value for key, value in POLICY.items()), settings
     assert "mirrors.edge.kernel.org/ubuntu/" in helper_text

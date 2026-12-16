@@ -1,0 +1,21 @@
+.TH ZIRMETO 1 "December 2026" "zirmeto 0.4.4" "User Commands"
+.SH NAME
+zirmeto \- play meeting recordings and read along with their transcripts
+.SH SYNOPSIS
+.B zirmeto
+[\fIOPTION\fR...] [\fIFILE\fR...]
+.SH DESCRIPTION
+.B zirmeto
+opens Zirmeto portable meetings: Ogg Opus recordings that carry their own
+word-timed transcript, speaker names and summary in the Opus comment header.
+The transcript follows playback; clicking a word plays from there.
+Ordinary Opus files play without a transcript.
+.PP
+Each \fIFILE\fR opens in its own window.
+.SH OPTIONS
+Standard GTK and GApplication options are accepted; see
+.B zirmeto \-\-help\-all.
+.SH SEE ALSO
+https://format.gocassini.com/ \- the Zirmeto portable meeting format.
+.SH BUGS
+https://github.com/codemyriad/cassini-gnome/issues

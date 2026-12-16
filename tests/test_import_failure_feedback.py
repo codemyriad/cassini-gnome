@@ -6,10 +6,10 @@ import hashlib
 
 import pytest
 
-from cassini_talk import batch_import
-from cassini_talk.i18n import LANGUAGES, using_language
-from cassini_talk.received import UnsupportedImport, import_one, importable_name
-from cassini_talk.strings import ENTRIES, plural
+from zirmeto import batch_import
+from zirmeto.i18n import LANGUAGES, using_language
+from zirmeto.received import UnsupportedImport, import_one, importable_name
+from zirmeto.strings import ENTRIES, plural
 
 
 def damaged_mp3(tmp_path):
@@ -74,7 +74,7 @@ def test_batch_counts_unsupported_as_ignored_and_damaged_as_failed(tmp_path):
 def test_received_never_carries_the_stale_opus_only_copy():
     from pathlib import Path
 
-    import cassini_talk.received as received
+    import zirmeto.received as received
 
     assert "Choose an Ogg Opus" not in Path(received.__file__).read_text(encoding="utf-8")
 
@@ -103,7 +103,7 @@ def no_space():
 def test_storage_full_is_recognised_directly_and_through_a_wrapped_cause():
     import errno
 
-    from cassini_talk import import_feedback
+    from zirmeto import import_feedback
 
     assert import_feedback.storage_full(no_space())
     assert import_feedback.storage_full(OSError(errno.EDQUOT, "Disk quota exceeded"))
@@ -122,8 +122,8 @@ def test_storage_full_is_recognised_directly_and_through_a_wrapped_cause():
 
 @pytest.mark.parametrize("lang", LANGUAGES)
 def test_single_storage_full_failure_asks_to_free_space(lang):
-    from cassini_talk import import_feedback
-    from cassini_talk.strings import text
+    from zirmeto import import_feedback
+    from zirmeto.strings import text
 
     entry = ENTRIES["import.failed.diskFull"]
     assert "gnome" in entry["platforms"]
@@ -138,8 +138,8 @@ def test_single_storage_full_failure_asks_to_free_space(lang):
 
 @pytest.mark.parametrize("lang", LANGUAGES)
 def test_batch_storage_full_keeps_a_retry_card_and_says_free_space(tmp_path, monkeypatch, lang):
-    from cassini_talk import import_feedback
-    from cassini_talk.strings import text
+    from zirmeto import import_feedback
+    from zirmeto.strings import text
 
     def full(*_args, **_kwargs):
         raise no_space()
@@ -160,8 +160,8 @@ def test_batch_storage_full_keeps_a_retry_card_and_says_free_space(tmp_path, mon
 def test_zip_member_storage_full_says_free_space_not_damaged(tmp_path, monkeypatch):
     import zipfile
 
-    from cassini_talk import import_feedback
-    from cassini_talk.strings import text
+    from zirmeto import import_feedback
+    from zirmeto.strings import text
 
     def full(*_args, **_kwargs):
         raise no_space()

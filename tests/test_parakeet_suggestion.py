@@ -3,7 +3,7 @@
 
 import pytest
 
-from cassini_talk import parakeet_suggestion as suggestion
+from zirmeto import parakeet_suggestion as suggestion
 
 
 @pytest.mark.parametrize(

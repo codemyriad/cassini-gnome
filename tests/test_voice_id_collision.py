@@ -11,10 +11,10 @@ from uuid import uuid4
 import pytest
 from test_voice_source import TURNS_A, TURNS_B, WORDS, X, Y, interrupted, run, scripted, speaker, stamp, words_of
 
-from cassini_talk.diarization import voice_id_collisions
-from cassini_talk.meeting_store import read_metadata, update_metadata
-from cassini_talk.recording_session import RecordingSession
-from cassini_talk.speaker_edits import save_name
+from zirmeto.diarization import voice_id_collisions
+from zirmeto.meeting_store import read_metadata, update_metadata
+from zirmeto.recording_session import RecordingSession
+from zirmeto.speaker_edits import save_name
 
 THREE = [dict(text="Three", startMs=100, endMs=400)]
 OTHER = [dict(text="Uno", startMs=510, endMs=850), dict(text="Due", startMs=1010, endMs=1800)]
@@ -23,7 +23,7 @@ OTHER = [dict(text="Uno", startMs=510, endMs=850), dict(text="Due", startMs=1010
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     return root
 
@@ -61,7 +61,7 @@ def check_speakers(metadata, expected, *, apart=()):
 def test_source_named_like_a_voice_keeps_the_group_one_voice(root, caplog, others):
     directory = capture(root, ["s", *others])
     words = {"track-s": WORDS, **{f"track-{o}": [dict(w, text=f"{w['text']} {o}") for w in THREE] for o in others}}
-    with caplog.at_level(logging.WARNING, "cassini_talk.diarization"):
+    with caplog.at_level(logging.WARNING, "zirmeto.diarization"):
         metadata = run(root, directory, scripted({"track-s": (X, TURNS_A, False)}, words))
     assert words_of(directory) == {"One": "track-s", "Two": "track-s"} | {f"Three {o}": f"track-{o}" for o in others}
     sources = ["track-s", *(f"track-{o}" for o in others)]
@@ -85,7 +85,7 @@ def test_source_named_like_a_voice_keeps_the_group_one_voice(root, caplog, other
 def test_without_a_collision_diarization_is_unchanged(root, caplog, others, turns, voices):
     directory = capture(root, ["s", *others])
     words = {"track-s": WORDS, **{f"track-{o}": THREE for o in others}}
-    with caplog.at_level(logging.WARNING, "cassini_talk.diarization"):
+    with caplog.at_level(logging.WARNING, "zirmeto.diarization"):
         metadata = run(root, directory, scripted({"track-s": (X, turns, False)}, words))
     expected = {"One": voices[0], "Two": voices[1]}
     if others:
@@ -102,7 +102,7 @@ def test_lane_group_collides_with_a_source_named_like_its_voice(root, caplog):
     directory = capture(root, ["s", "s", "s:overlap:1~1"])
     lane, collider = "track-s:overlap:1", "track-s:overlap:1~1"
     words = {lane: WORDS, collider: THREE}
-    with caplog.at_level(logging.WARNING, "cassini_talk.diarization"):
+    with caplog.at_level(logging.WARNING, "zirmeto.diarization"):
         metadata = run(root, directory, scripted({lane: (X, TURNS_A, False)}, words))
     assert words_of(directory) == {"One": lane, "Two": lane, "Three": collider}
     check_speakers(metadata, ["track-s", lane, collider], apart=["track-s", lane, collider])
@@ -112,7 +112,7 @@ def test_lane_group_collides_with_a_source_named_like_its_voice(root, caplog):
 def test_silent_source_keeps_its_reserved_id(root, caplog):
     """A D56 silent track has no words, but its speaker row is still another speaker's id."""
     directory = capture(root, ["s", "s~1"], silent={"s~1"})
-    with caplog.at_level(logging.WARNING, "cassini_talk.diarization"):
+    with caplog.at_level(logging.WARNING, "zirmeto.diarization"):
         metadata = run(root, directory, scripted({"track-s": (X, TURNS_A, False)}, {"track-s": WORDS}))
     assert words_of(directory) == {"One": "track-s", "Two": "track-s"}
     check_speakers(metadata, ["track-s", "track-s~1"], apart=["track-s", "track-s~1"])
@@ -123,7 +123,7 @@ def test_colliding_source_still_diarizes_into_its_own_voices(root, caplog):
     directory = capture(root, ["s", "s~1"])
     words = {"track-s": WORDS, "track-s~1": OTHER}
     groups = {"track-s": (X, TURNS_A, False), "track-s~1": (Y, TURNS_A, False)}
-    with caplog.at_level(logging.WARNING, "cassini_talk.diarization"):
+    with caplog.at_level(logging.WARNING, "zirmeto.diarization"):
         metadata = run(root, directory, scripted(groups, words))
     assert words_of(directory) == {"One": "track-s", "Two": "track-s", "Uno": "track-s~1~1", "Due": "track-s~1~2"}
     check_speakers(metadata, ["track-s", "track-s~1", "track-s~1~1", "track-s~1~2"], apart=["track-s", "track-s~1"])
@@ -149,7 +149,7 @@ def test_rediarization_that_starts_colliding_keeps_the_source_and_resets_old_voi
     interrupted(directory)
 
     # TURNS_B would write track-s~2 and track-s~3, and track-s~3 is a source.
-    with caplog.at_level(logging.WARNING, "cassini_talk.diarization"):
+    with caplog.at_level(logging.WARNING, "zirmeto.diarization"):
         second = run(root, directory, scripted({"track-s": (X, TURNS_B, False)}, words), resume=True)
     assert words_of(directory) == {"One": "track-s", "Two": "track-s", "Three": "track-s~3"}
     check_speakers(second, ["track-s", "track-s~1", "track-s~2", "track-s~3"])
@@ -181,7 +181,7 @@ def test_old_voice_row_of_a_source_id_is_reset(root, caplog):
 def fake_voice_models(monkeypatch):
     """Fake diarizer and extractor; return the words each print plan read and what it embedded."""
     pytest.importorskip("numpy")
-    from cassini_talk import campplus, nemotron, worker_voices
+    from zirmeto import campplus, nemotron, worker_voices
 
     calls, embedded = [], []
 
@@ -217,9 +217,9 @@ def fake_voice_models(monkeypatch):
 def voice_step(root, tmp_path, monkeypatch, directory, background):
     """Run the voice step on fake models; return the words each print read and what was embedded."""
     calls, embedded = fake_voice_models(monkeypatch)
-    from cassini_talk import worker_voices
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.transcription import prepare_tracks, reserved_speakers
+    from zirmeto import worker_voices
+    from zirmeto.library import LibraryScanner
+    from zirmeto.transcription import prepare_tracks, reserved_speakers
 
     (meeting,) = LibraryScanner(root).scan().meetings
     tracks, _speakers = prepare_tracks(meeting)
@@ -277,7 +277,7 @@ def options_spy(client, seen):
 @pytest.mark.parametrize("how", ["missing", "unreadable"])
 def test_a_source_whose_audio_is_gone_keeps_its_id_and_its_name(root, tmp_path, caplog, how):
     """Codex #185: s~1's file goes; re-diarizing s must not write track-s~1 as its voice over Sam's row."""
-    from cassini_talk.voice_store import VoiceStore
+    from zirmeto.voice_store import VoiceStore
 
     directory = capture(root, ["s", "s~1"])
     words = {"track-s": WORDS, "track-s~1": THREE}
@@ -333,7 +333,7 @@ def test_a_missing_lane_track_keeps_its_lane_id_in_the_write_down_and_the_voice_
 
 
 def test_a_words_speaker_belongs_to_the_longest_id_and_a_lane_to_itself():
-    from cassini_talk.worker_voices import owner
+    from zirmeto.worker_voices import owner
 
     ids = {"track-s", "track-s~1"}
     assert owner("track-s~2", ids) == "track-s"
@@ -395,9 +395,9 @@ def test_background_preparation_sends_the_write_downs_reservations(root, tmp_pat
     """_voice_job_body: s~1's audio is gone, so only its reservation keeps Sam's words out of group s's print."""
     from test_voice_source import Models
 
-    from cassini_talk import voice_models, worker_voices
-    from cassini_talk.transcription import TranscriptionQueue
-    from cassini_talk.voice_store import VoiceStore
+    from zirmeto import voice_models, worker_voices
+    from zirmeto.transcription import TranscriptionQueue
+    from zirmeto.voice_store import VoiceStore
 
     directory = capture(root, ["s", "s~1"])
     run(root, directory, scripted({"track-s": (X, TURNS_A, False)}, {"track-s": WORDS, "track-s~1": THREE}))

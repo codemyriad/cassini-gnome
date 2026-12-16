@@ -67,7 +67,7 @@ def test_refresh_requires_an_explicit_source_and_revision(tmp_path):
 
 def test_refresh_and_check_resolve_source_paths_mapping(tmp_path):
     script, target, _ = fixture(tmp_path)
-    upstream_repo = tmp_path / "cassini-ux"
+    upstream_repo = tmp_path / "zirmeto-ux"
     (upstream_repo / "contract").mkdir(parents=True)
     (upstream_repo / "vectors/states").mkdir(parents=True)
     (upstream_repo / "contract/STATUS-BADGES.md").write_bytes(b"# Status badges\n")

@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,22 +27,22 @@ from dispatch_wait import dispatch_until, drain_app_workers  # noqa: E402
 from gi.repository import Adw, Gdk, Gio, Gtk  # noqa: E402
 from painted import painted_node  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.brand_mark import (  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.brand_mark import (  # noqa: E402
     ABOUT_MARK_ICON_NAME,
     MID_MARK_RESOURCE,
     NAV_MARK_RESOURCE,
     BrandLockup,
     BrandMark,
 )
-from cassini_talk.companion_setup import CompanionSetup  # noqa: E402
-from cassini_talk.library import LibrarySpeaker  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_text import reading_turns  # noqa: E402
-from cassini_talk.portable import Word  # noqa: E402
-from cassini_talk.settings_dialog import SettingsDialog  # noqa: E402
-from cassini_talk.tokens import speaker_colour, speaker_slot, token  # noqa: E402
-from cassini_talk.voice_board import seed  # noqa: E402
+from zirmeto.companion_setup import CompanionSetup  # noqa: E402
+from zirmeto.library import LibrarySpeaker  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_text import reading_turns  # noqa: E402
+from zirmeto.portable import Word  # noqa: E402
+from zirmeto.settings_dialog import SettingsDialog  # noqa: E402
+from zirmeto.tokens import speaker_colour, speaker_slot, token  # noqa: E402
+from zirmeto.voice_board import seed  # noqa: E402
 
 
 def until(check, message: str = "W1 token board did not settle") -> None:
@@ -63,31 +63,31 @@ def save_shot(window, out_dir: Path, name: str) -> None:
 
 with tempfile.TemporaryDirectory() as temporary:
     tmp = Path(temporary)
-    out_dir = Path(os.environ["CASSINI_SCREENSHOT_OUT"]).parent
+    out_dir = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).parent
     out_dir.mkdir(parents=True, exist_ok=True)
-    dark = os.environ.get("CASSINI_SCREENSHOT_SCHEME") == "dark"
+    dark = os.environ.get("ZIRMETO_SCREENSHOT_SCHEME") == "dark"
 
     schemas = tmp / "schemas"
     schemas.mkdir()
     shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml",
-        schemas / "io.codemyriad.CassiniTalk.gschema.xml",
+        ROOT / "data/io.codemyriad.Zirmeto.gschema.xml",
+        schemas / "io.codemyriad.Zirmeto.gschema.xml",
     )
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     fixtures = tmp / "fixtures"
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(fixtures)], check=True)
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(fixtures / "main/root"),
-        CASSINI_SCREENSHOT_ACTIVITY=str(fixtures / "main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(fixtures / "main/root"),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(fixtures / "main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     Gtk.Settings.get_default().props.gtk_cursor_blink = False
     Gtk.Settings.get_default().props.gtk_font_name = "Cantarell 11"
     Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK if dark else Adw.ColorScheme.FORCE_LIGHT)
 
-    app = CassiniApplication("com.gocassini.W1Tokens", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.W1Tokens", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -196,7 +196,7 @@ with tempfile.TemporaryDirectory() as temporary:
     )
     with (
         patch.object(app, "browser_connection", fake_browser),
-        patch("cassini_talk.companion_setup.setup_complete", return_value=True),
+        patch("zirmeto.companion_setup.setup_complete", return_value=True),
     ):
         companion_dialog = CompanionSetup(app)
         companion_dialog.present(window)
@@ -219,7 +219,7 @@ with tempfile.TemporaryDirectory() as temporary:
     until(lambda: not search_page.entry.has_focus() and not search_page.pending)
     save_shot(window, out_dir, "sidebar-search")
 
-    # 6. Saturn mark + lowercase cassini.talk wordmark (L-04, L-15) and button roles on raised dialog (L-37, L-46).
+    # 6. Saturn mark + lowercase zirmeto.talk wordmark (L-04, L-15) and button roles on raised dialog (L-37, L-46).
     brand_dialog = Adw.Dialog(title="Foundations", content_width=460)
     card_box = Gtk.Box(
         orientation=Gtk.Orientation.VERTICAL,
@@ -233,7 +233,7 @@ with tempfile.TemporaryDirectory() as temporary:
     hero_mark = BrandMark(56)
     assert lockup.mark.resource_path == NAV_MARK_RESOURCE
     assert hero_mark.resource_path == MID_MARK_RESOURCE
-    assert lockup.wordmark.get_label() == "cassini.talk"
+    assert lockup.wordmark.get_label() == "zirmeto.talk"
     marks_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20, valign=Gtk.Align.CENTER)
     marks_row.append(lockup)
     marks_row.append(hero_mark)
@@ -297,7 +297,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert icon_theme.has_icon(ABOUT_MARK_ICON_NAME)
     icon_paintable = icon_theme.lookup_icon(ABOUT_MARK_ICON_NAME, None, 128, 1, Gtk.TextDirection.NONE, 0)
     icon_file = icon_paintable.get_file()
-    assert icon_file is not None and icon_file.get_uri().startswith("resource:///io/codemyriad/CassiniTalk/")
+    assert icon_file is not None and icon_file.get_uri().startswith("resource:///io/codemyriad/Zirmeto/")
     expected_mid_sha = json.loads((ROOT / "ux/brand/UPSTREAM.json").read_text(encoding="utf-8"))["sha256"][
         "mark/saturn-mid.svg"
     ]

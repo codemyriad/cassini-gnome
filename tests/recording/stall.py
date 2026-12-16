@@ -43,7 +43,7 @@ import time
 import traceback
 from pathlib import Path
 
-if os.environ.get("CASSINI_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_ISOLATED_AUDIO") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use tests/recording/run.sh")
 if not os.environ.get("PULSE_SERVER", "").startswith("unix:/tmp/"):
     raise SystemExit("A private Pulse socket is required")
@@ -54,12 +54,12 @@ import gi  # noqa: E402
 gi.require_version("Gst", "1.0")
 from gi.repository import Gst  # noqa: E402
 
-from cassini_talk import recording_session  # noqa: E402
-from cassini_talk.browser_capture import BrowserCapture  # noqa: E402
-from cassini_talk.native_tap import NativeTap  # noqa: E402
+from zirmeto import recording_session  # noqa: E402
+from zirmeto.browser_capture import BrowserCapture  # noqa: E402
+from zirmeto.native_tap import NativeTap  # noqa: E402
 
 Gst.init(None)
-artifacts = Path(os.environ["CASSINI_TEST_ARTIFACTS"]) / "stall"
+artifacts = Path(os.environ["ZIRMETO_TEST_ARTIFACTS"]) / "stall"
 artifacts.mkdir(parents=True, exist_ok=True)
 BOUND = 30  # seconds; an upper limit only, never waited out by a passing case
 KINDS = ("microphone", "system")
@@ -164,7 +164,7 @@ class Observer:
 
     def __init__(self):
         self.pipeline = _parse_launch(
-            'pulsesrc device=@DEFAULT_SOURCE@ client-name="Cassini stall observer" ! fakesink name=out sync=false'
+            'pulsesrc device=@DEFAULT_SOURCE@ client-name="Zirmeto stall observer" ! fakesink name=out sync=false'
         )
         self.condition, self.ns = threading.Condition(), 0
         self.pipeline.get_by_name("out").get_static_pad("sink").add_probe(Gst.PadProbeType.BUFFER, self._probe)
@@ -244,7 +244,7 @@ def run_case(name, stall):
     directory = artifacts / name
     directory.mkdir()
     # A Library capture, so its native tracks keep clockAnchors.
-    os.environ["CASSINI_LIBRARY_DIR"] = str(directory / "Library")
+    os.environ["ZIRMETO_LIBRARY_DIR"] = str(directory / "Library")
     capture = BrowserCapture(lambda *_: None, tap_factory=NativeTap)
     observer = Observer()
     fsync, record = os.fsync, dict(case=name)

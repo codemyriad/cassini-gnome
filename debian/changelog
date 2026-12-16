@@ -1,4 +1,4 @@
-cassini-talk (0.4.4) unstable; urgency=medium
+zirmeto (0.4.4) unstable; urgency=medium
 
   * Show live transcripts and speakers while recording.
   * Add local semantic search.
@@ -6,7 +6,7 @@ cassini-talk (0.4.4) unstable; urgency=medium
 
  -- Silvio Tomatis <silviot@gmail.com>  Thu, 10 Dec 2026 12:00:00 +0100
 
-cassini-talk (0.4.3) unstable; urgency=medium
+zirmeto (0.4.3) unstable; urgency=medium
 
   * Refresh Library, recording, speaker naming and transcription progress.
   * Add title search, stars, in-app Trash and Saved voices management.
@@ -17,7 +17,7 @@ cassini-talk (0.4.3) unstable; urgency=medium
 
  -- Silvio Tomatis <silviot@gmail.com>  Mon, 16 Nov 2026 14:30:00 +0100
 
-cassini-talk (0.4.2) unstable; urgency=medium
+zirmeto (0.4.2) unstable; urgency=medium
 
   * Add listen-by-speaker controls, transcript/timeline actions and shortcuts.
   * Fix Nextcloud Talk discovery and retain participant names from the page.
@@ -29,7 +29,7 @@ cassini-talk (0.4.2) unstable; urgency=medium
 
  -- Silvio Tomatis <silviot@gmail.com>  Sun, 08 Nov 2026 01:53:01 +0100
 
-cassini-talk (0.4.1) unstable; urgency=medium
+zirmeto (0.4.1) unstable; urgency=medium
 
   * Fix wrapping speaker names and screen-reader playback in Search.
   * Keep browser Stop and automatic-recording choices through saving.
@@ -39,29 +39,29 @@ cassini-talk (0.4.1) unstable; urgency=medium
 
  -- Silvio Tomatis <silviot@gmail.com>  Fri, 06 Nov 2026 17:00:00 +0100
 
-cassini-talk (0.4.0) unstable; urgency=medium
+zirmeto (0.4.0) unstable; urgency=medium
 
-  * First release as Cassini talk (D45).
+  * First release as Zirmeto (D45).
   * Start recording reliably when the computer is silent; say why a source
     cannot open, and leave no empty meeting when nothing opened.
   * Save silent sources as exact silence, so writing down skips them.
   * Place every track at one start for playback, transcripts and speakers (D55).
-  * Set up and connect the browser companion from Cassini (0.2.13); keep
+  * Set up and connect the browser companion from Zirmeto (0.2.13); keep
     browser recordings through reloads, on one clock with the computer's audio.
   * Add a live spectrogram, Recording details and a test recording; move
     meetings to Trash with Undo; translate into five languages.
 
  -- Silvio Tomatis <silviot@gmail.com>  Thu, 05 Nov 2026 16:00:00 +0100
 
-cassini-talk (0.3.0+talk1) UNRELEASED; urgency=medium
+zirmeto (0.3.0+talk1) UNRELEASED; urgency=medium
 
-  * Rename the application and package to Cassini talk (D45).
-  * Use cassini-talk and cassini_talk throughout; install only the current identity.
-  * Keep the Library at Music/Cassini; no development-build migration.
+  * Rename the application and package to Zirmeto (D45).
+  * Use zirmeto and zirmeto throughout; install only the current identity.
+  * Keep the Library at Music/Zirmeto; no development-build migration.
 
  -- Silvio Tomatis <silviot@gmail.com>  Fri, 30 Oct 2026 12:00:00 +0100
 
-cassini-talk (0.3.0) UNRELEASED; urgency=medium
+zirmeto (0.3.0) UNRELEASED; urgency=medium
 
   * Add the meeting Library, import, export and search across meetings.
   * Record independent browser meetings, choose sources and support the
@@ -72,7 +72,7 @@ cassini-talk (0.3.0) UNRELEASED; urgency=medium
 
  -- Silvio Tomatis <silviot@gmail.com>  Thu, 29 Oct 2026 05:24:51 +0100
 
-cassini-talk (0.2.0) unstable; urgency=medium
+zirmeto (0.2.0) unstable; urgency=medium
 
   * Record meetings: microphone and desktop audio, and browser meetings
     per source through the companion extension and its native messaging
@@ -82,7 +82,7 @@ cassini-talk (0.2.0) unstable; urgency=medium
 
  -- Silvio Tomatis <silviot@gmail.com>  Tue, 27 Oct 2026 21:00:00 +0100
 
-cassini-talk (0.1.1) unstable; urgency=medium
+zirmeto (0.1.1) unstable; urgency=medium
 
   * Fix transcript-click crashes and GTK label sizing warnings.
   * Remove participant hiding and port inline interjection grouping.
@@ -90,7 +90,7 @@ cassini-talk (0.1.1) unstable; urgency=medium
 
  -- Silvio Tomatis <silviot@gmail.com>  Thu, 15 Oct 2026 13:10:00 +0200
 
-cassini-talk (0.1.0) unstable; urgency=medium
+zirmeto (0.1.0) unstable; urgency=medium
 
   * First release.
 

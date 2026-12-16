@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk.library import LibraryCollectionScanner, LibrarySnapshot, Meeting
-from cassini_talk.library_warm import WarmLibrary
+from zirmeto.library import LibraryCollectionScanner, LibrarySnapshot, Meeting
+from zirmeto.library_warm import WarmLibrary
 
 
 def test_one_scanner_serves_every_window_of_the_process():
@@ -63,8 +63,8 @@ def test_capture_activity_before_first_scan_does_not_trigger_observers_or_clear_
         pytest.skip("GTK/Adwaita window integration runs in distro jobs")
     from gi.repository import GLib
 
-    from cassini_talk.library_monitor import LibraryMonitor
-    from cassini_talk.library_window import LibraryWindow
+    from zirmeto.library_monitor import LibraryMonitor
+    from zirmeto.library_window import LibraryWindow
 
     class FakeWidget:
         def __init__(self, visible=True):

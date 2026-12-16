@@ -26,9 +26,9 @@ import gi  # noqa: E402
 gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst  # noqa: E402
 
-from cassini_talk import native_recorder, native_tap  # noqa: E402
-from cassini_talk.recorder import TAP_QUEUE  # noqa: E402
-from cassini_talk.recording_session import RecordingSession, WAVWriter  # noqa: E402
+from zirmeto import native_recorder, native_tap  # noqa: E402
+from zirmeto.recorder import TAP_QUEUE  # noqa: E402
+from zirmeto.recording_session import RecordingSession, WAVWriter  # noqa: E402
 
 Gst.init(None)
 BOUND = 10  # seconds; an upper limit only
@@ -216,7 +216,7 @@ class DrainingTaps:
 
 
 def start_capture(tmp_path, taps, *, microphone, others_source, features=()):
-    from cassini_talk.browser_capture import BrowserCapture
+    from zirmeto.browser_capture import BrowserCapture
 
     origin = int(time.time() * 1000)
     clock = ManualClock(origin)
@@ -502,7 +502,7 @@ def test_a_refused_or_lost_browser_stop_during_a_stall_marks_nothing(tmp_path, r
     conflicts with a declared kind, an invalid reason) or a first Stop for a lost
     browser (Q4: the fallback) marks no Stop. The audio queued behind the stall
     after its arrival is saved, and the recording goes on."""
-    from cassini_talk.recording_session import ProtocolError
+    from zirmeto.recording_session import ProtocolError
 
     taps = DrainingTaps()
     capture, clock = start_capture(

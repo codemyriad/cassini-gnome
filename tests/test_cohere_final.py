@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from cassini_talk.cohere_language import Evidence
+from zirmeto.cohere_language import Evidence
 
 VECTORS = json.loads(
     (Path(__file__).parent / "ux/transcription-parity/formatting-and-language-vectors.json").read_bytes()
@@ -25,7 +25,7 @@ def test_label(case):
 
 
 def test_damaged_label_model_does_not_discard_words(monkeypatch):
-    import cassini_talk.cohere_language as lid
+    import zirmeto.cohere_language as lid
 
     def corrupt():
         raise ValueError("bad model hash")

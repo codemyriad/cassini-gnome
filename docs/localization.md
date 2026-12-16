@@ -1,6 +1,6 @@
 # Localization (D50, D50.1, D50.2 and D50.3)
 
-Cassini talk supports English, Italian, French, Spanish, Brazilian Portuguese
+Zirmeto supports English, Italian, French, Spanish, Brazilian Portuguese
 and European Portuguese. `i18n.select_language()` takes GLib's ordered language
 names. Bare `pt` and Brazil select `pt-BR`; every other Portuguese region
 selects `pt-PT`. Unsupported preferences fall through to the next supported
@@ -21,11 +21,11 @@ French and Brazilian Portuguese zero, European Portuguese zero, visible decimal
 places and `many` at whole millions. Search independently pluralizes its places
 and meeting counts. No runtime Babel/ICU dependency is needed.
 
-Shared copy lives in `src/cassini_talk/strings.json`; do not edit translations
+Shared copy lives in `src/zirmeto/strings.json`; do not edit translations
 there by hand. It is the published coordination `ux-draft/strings.json`, copied
 byte for byte at the commit pinned in `tests/ux/UPSTREAM.json` together with its
 hash. If DrMeyers is unavailable again, the coordinator's authorized fallback
-is `/mnt/ai/cassini/i18n/`: copy its `strings.json`, run its `merge.py` on the copy,
+is `/mnt/ai/zirmeto/i18n/`: copy its `strings.json`, run its `merge.py` on the copy,
 then append the exact pending entries. Preserve every entry, do not invent missing
 copy, record every input hash under `additionalSources` and re-sync the published
 bytes when DrMeyers returns.
@@ -33,7 +33,7 @@ bytes when DrMeyers returns.
 GNOME-only messages, GtkBuilder text and desktop/AppStream descriptions live in
 `po/{en,it,fr,es,pt_BR,pt_PT}.po`. Follow [the shared glossary](i18n-glossary.md).
 Update `po/POTFILES.in` when adding translatable source files. Meson's
-`cassini-talk-pot` / `cassini-talk-update-po` targets support translator updates;
+`zirmeto-pot` / `zirmeto-update-po` targets support translator updates;
 `msgfmt --check --check-format` must pass. Runtime lookup uses the selected UI
 language even for a bare Portuguese system preference.
 
@@ -50,7 +50,7 @@ in `tests/i18n/CLDR-SOURCES.json` and the unmodified Unicode-3.0 license/notice.
 No additional runtime dependency or locale-table installation is needed.
 
 The board gate launches the installed app in French and Brazilian Portuguese
-using `CASSINI_SCREENSHOT_LANGUAGE`, with the formatting locale held at en_GB.
+using `ZIRMETO_SCREENSHOT_LANGUAGE`, with the formatting locale held at en_GB.
 It observes mapped widget text and real gettext menu labels, validates the
 1120×720 PNGs and rejects GTK warnings/criticals. The existing private Xvfb,
 D-Bus, HOME and audio isolation remain in effect. No fixed readiness delay is

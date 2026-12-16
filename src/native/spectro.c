@@ -6,9 +6,9 @@
 #include <stdint.h>
 
 typedef struct { float real, imaginary; } Complex;
-int cassini_spectro_abi(void) { return 1; }
+int zirmeto_spectro_abi(void) { return 1; }
 
-int cassini_spectro_mono(const unsigned char *pcm, size_t frames,
+int zirmeto_spectro_mono(const unsigned char *pcm, size_t frames,
                         unsigned channels, float *out) {
     if (!pcm || !out || (channels != 1 && channels != 2)) return -1;
     for (size_t i = 0; i < frames; i++) {
@@ -22,7 +22,7 @@ int cassini_spectro_mono(const unsigned char *pcm, size_t frames,
     return 0;
 }
 
-int cassini_spectro_window(float *frame, const float *window, unsigned n) {
+int zirmeto_spectro_window(float *frame, const float *window, unsigned n) {
     if (!frame || !window || n < 256 || n > 8192) return -1;
     double mean = 0;
     for (unsigned i = 0; i < n; i++) mean += frame[i];
@@ -31,7 +31,7 @@ int cassini_spectro_window(float *frame, const float *window, unsigned n) {
     return 0;
 }
 
-int cassini_spectro_powers(const Complex *fft, unsigned n,
+int zirmeto_spectro_powers(const Complex *fft, unsigned n,
                           const unsigned *first, const unsigned *last,
                           const double *lo, const double *hi, double scale,
                           double *out) {
@@ -50,7 +50,7 @@ int cassini_spectro_powers(const Complex *fft, unsigned n,
     return 0;
 }
 
-int cassini_spectro_codes(const double *power, double *held,
+int zirmeto_spectro_codes(const double *power, double *held,
                          int continuous, double release, unsigned char *out) {
     if (!power || !held || !out || release < 0) return -1;
     for (unsigned i = 0; i < 32; i++) {

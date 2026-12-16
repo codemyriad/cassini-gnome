@@ -3,8 +3,8 @@
 
 import pytest
 
-from cassini_talk import browser_health as H
-from cassini_talk.browser_connection import BrowserConnection as Controller
+from zirmeto import browser_health as H
+from zirmeto.browser_connection import BrowserConnection as Controller
 
 CAPS = ["multi-stream-v1", "tab-readiness-v1"]
 

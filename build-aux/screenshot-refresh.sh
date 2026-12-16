@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # D-1138/D-1242: regenerate the screenshots committed in docs/screenshots, in place. The nightly
-# .github/workflows/screenshot-refresh.yml (vendored from cassini-ux, see .github/screenshot-refresh/)
+# .github/workflows/screenshot-refresh.yml (vendored from zirmeto-ux, see .github/screenshot-refresh/)
 # runs this on ubuntu-24.04 when a UI-facing commit landed since the last refresh, then opens a PR with
 # whatever changed.
 #
@@ -47,8 +47,8 @@ PACKAGES=(gcc libc6-dev openbox x11-utils python3-gi python3-numpy gir1.2-gtk-4.
   ca-certificates git libglib2.0-bin python3-jsonschema python3-rfc3339-validator)
 IMAGE=ubuntu:26.04@sha256:065aa8626841f16057b78b027b464cd59c4fac36c204c72dcbf48d66f5fa8a96
 # The container's wall-clock budget in seconds (the workflow gives the job 60 minutes).
-limit=${CASSINI_RUN_TIMEOUT:-3000}
-[[ $limit =~ ^0*[1-9][0-9]{0,8}$ ]] || { echo "CASSINI_RUN_TIMEOUT must be whole seconds, from 1 to 999999999" >&2; exit 2; }
+limit=${ZIRMETO_RUN_TIMEOUT:-3000}
+[[ $limit =~ ^0*[1-9][0-9]{0,8}$ ]] || { echo "ZIRMETO_RUN_TIMEOUT must be whole seconds, from 1 to 999999999" >&2; exit 2; }
 
 is_png() { [ -f "$1" ] && [ ! -L "$1" ] && [ "$(head -c 8 "$1" | od -An -tx1 | tr -d ' \n')" = 89504e470d0a1a0a ]; }
 
@@ -84,18 +84,18 @@ update_from() {
 render() {
   local out work
   out=$(realpath -m "$1")
-  work=$(mktemp -d /tmp/cassini-screenshot-refresh-XXXXXXXX)
+  work=$(mktemp -d /tmp/zirmeto-screenshot-refresh-XXXXXXXX)
   # shellcheck disable=SC2064 # expand $work now
   trap "rm -rf '$work'" EXIT
   mkdir -p "$out"
-  CASSINI_WHISTLE_CACHE="$work/whistle-cache" build-aux/whistle-cache.sh
-  CASSINI_SHERPA_CACHE="$work/sherpa-cache" build-aux/sherpa-cache.sh
+  ZIRMETO_WHISTLE_CACHE="$work/whistle-cache" build-aux/whistle-cache.sh
+  ZIRMETO_SHERPA_CACHE="$work/sherpa-cache" build-aux/sherpa-cache.sh
   meson setup "$work/build" --prefix="$work/install" -Dprofile=development \
     -Dwhistle=enabled -Dwhistle_cache="$work/whistle-cache" -Dsherpa=enabled -Dsherpa_cache="$work/sherpa-cache"
   meson install -C "$work/build"
-  build-aux/ux-boards.sh "$work/install/bin/cassini-talk" "$out"
-  CASSINI_TEST_BUILD="$work/build" build-aux/ux-screenshot.sh tests/ui/what-is-recorded.py "$out/what-is-recorded.png"
-  CASSINI_TEST_BUILD="$work/build" build-aux/ux-screenshot.sh tests/ui/companion.py "$out/companion-setup.png"
+  build-aux/ux-boards.sh "$work/install/bin/zirmeto" "$out"
+  ZIRMETO_TEST_BUILD="$work/build" build-aux/ux-screenshot.sh tests/ui/what-is-recorded.py "$out/what-is-recorded.png"
+  ZIRMETO_TEST_BUILD="$work/build" build-aux/ux-screenshot.sh tests/ui/companion.py "$out/companion-setup.png"
 }
 
 # Render in a fresh pinned Ubuntu 26.04 container from a copy of this tree, then update docs/screenshots.
@@ -103,7 +103,7 @@ render_in_container() {
   local out
   # shellcheck source=build-aux/container.sh
   . build-aux/container.sh
-  out=$(mktemp -d /tmp/cassini-screenshot-refresh-out-XXXXXXXX)
+  out=$(mktemp -d /tmp/zirmeto-screenshot-refresh-out-XXXXXXXX)
   # shellcheck disable=SC2064 # expand $out now
   trap "rm -rf '$out' 2>/dev/null || true" EXIT
   # E1: timeout is the container's PID 1, so a hung render dies with everything it started, even when

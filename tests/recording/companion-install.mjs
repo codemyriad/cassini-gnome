@@ -8,15 +8,15 @@ import os from 'node:os';
 import {createInterface} from 'node:readline';
 import {createWriteStream} from 'node:fs';
 import {chromium} from 'playwright';
-assert.equal(process.env.CASSINI_ISOLATED_AUDIO, '1');
+assert.equal(process.env.ZIRMETO_ISOLATED_AUDIO, '1');
 assert.ok(!process.env.WAYLAND_DISPLAY);
 const root = path.resolve(import.meta.dirname, '../..');
-const out = process.env.CASSINI_TEST_ARTIFACTS;
-const build = process.env.CASSINI_TEST_BUILD;
+const out = process.env.ZIRMETO_TEST_ARTIFACTS;
+const build = process.env.ZIRMETO_TEST_BUILD;
 const profile = path.join(process.env.XDG_CONFIG_HOME, 'chromium');
-const resource = await mkdtemp(path.join(os.tmpdir(), 'cassini-companion-bundle-'));
+const resource = await mkdtemp(path.join(os.tmpdir(), 'zirmeto-companion-bundle-'));
 await cp(path.join(root, 'browser-extension'), resource, {recursive:true});
-const bin = await mkdtemp(path.join(os.tmpdir(), 'cassini-companion-bin-'));
+const bin = await mkdtemp(path.join(os.tmpdir(), 'zirmeto-companion-bin-'));
 // The app chooses a real supported browser. The wrapper only binds Chromium
 // to this test's private profile; it never loads or installs an extension.
 const quote = s => "'" + s.replaceAll("'", "'\\''") + "'";
@@ -28,7 +28,7 @@ exec ${quote(chromium.executablePath())} --no-sandbox --user-data-dir=${quote(pr
 `);
  await chmod(wrapper, 0o700);
 }
-const environment = {...process.env, PATH: bin+':'+process.env.PATH, CASSINI_LIBRARY_DIR:path.join(out,'Library')};
+const environment = {...process.env, PATH: bin+':'+process.env.PATH, ZIRMETO_LIBRARY_DIR:path.join(out,'Library')};
 const evidence = {method:'actual Developer mode and Load unpacked UI', expectedID:'pcafdaahfhjiolfpfnlhmljfgoabbaij', storeRequests:[], stages:[]};
 let app, context;
 const gtkDiagnostics=[];
@@ -89,8 +89,8 @@ try {
  assert.equal(opened.guide,false,'outer Add only presents setup; no preparation or browser launch');
  await poll(async()=>(await call()).setupReady,'outer setup sheet maps before step 1');
  await call('prepare');
- const state=await poll(async()=>{const state=await call();return state.guide&&state.copyReady ? state : null;},'Add from Cassini guide');
- assert.equal(state.primary,'Add from Cassini');
+ const state=await poll(async()=>{const state=await call();return state.guide&&state.copyReady ? state : null;},'Add from Zirmeto guide');
+ assert.equal(state.primary,'Add from Zirmeto');
  assert.equal(path.dirname(state.browserExecutable),bin,'the app must launch this test’s private browser wrapper');
  evidence.chosenBrowser={name:state.browserName,executable:state.browserExecutable,profile};
  assert.equal(state.done,false);
@@ -237,7 +237,7 @@ try {
  await stopApp();
  assert.deepEqual(gtkDiagnostics,[]);
  evidence.gtkDiagnostics=gtkDiagnostics;
- console.log('PASS actual Chromium Add from Cassini: fresh profile, native picker, pinned ID, handshake and same-path app update');
+ console.log('PASS actual Chromium Add from Zirmeto: fresh profile, native picker, pinned ID, handshake and same-path app update');
 } catch(error) {
  evidence.error=String(error.stack||error);
  try {execFileSync('import',['-window','root',path.join(out,'desktop-failure.png')]);} catch {}

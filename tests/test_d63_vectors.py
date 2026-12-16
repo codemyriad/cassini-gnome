@@ -22,7 +22,7 @@ WRITEDOWN = json.loads((ROOT / "writedown.json").read_text())
 
 @pytest.mark.parametrize("case", FALLBACK["cases"], ids=[case["name"] for case in FALLBACK["cases"]])
 def test_fallback_decisions_follow_the_shared_cases(case):
-    from cassini_talk import recognition_fallback as fallback
+    from zirmeto import recognition_fallback as fallback
 
     verdict, entries = fallback.decide(case["tracks"])
     assert verdict == case["expected"]["fires"]
@@ -30,7 +30,7 @@ def test_fallback_decisions_follow_the_shared_cases(case):
 
 
 def test_the_gate_compares_whole_frames():
-    from cassini_talk import recognition_fallback as fallback
+    from zirmeto import recognition_fallback as fallback
 
     assert fallback.holds(469) and not fallback.holds(468)
     assert fallback.fires(469, fallback.FEW_WORDS - 1) and not fallback.fires(469, fallback.FEW_WORDS)
@@ -86,9 +86,9 @@ def written(tmp_path, monkeypatch, case):
     from corpus_support import Mute, label, scripted
     from test_recognition_fallback import detector
 
-    from cassini_talk import speech_pipeline as pipeline
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.transcription import prepare_tracks
+    from zirmeto import speech_pipeline as pipeline
+    from zirmeto.library import LibraryScanner
+    from zirmeto.transcription import prepare_tracks
 
     stored_session(tmp_path, case)
     (meeting,) = LibraryScanner(tmp_path).scan().meetings
@@ -129,8 +129,8 @@ EMPTY_THEN_GAP = dict(
 
 
 def test_an_empty_gap_never_hides_a_later_gap_from_the_write_down(tmp_path, monkeypatch):
-    from cassini_talk.library import LibraryScanner
-    from cassini_talk.transcription import prepare_tracks, session_presence
+    from zirmeto.library import LibraryScanner
+    from zirmeto.transcription import prepare_tracks, session_presence
 
     stored_session(tmp_path / "prepared", EMPTY_THEN_GAP)
     (meeting,) = LibraryScanner(tmp_path / "prepared").scan().meetings

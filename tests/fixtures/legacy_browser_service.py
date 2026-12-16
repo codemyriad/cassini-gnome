@@ -8,7 +8,7 @@ import socket
 import sys
 from pathlib import Path
 
-assert os.environ.get("CASSINI_LEGACY_TEST") == "1"
+assert os.environ.get("ZIRMETO_LEGACY_TEST") == "1"
 assert sys.argv[1] == "--serve"
 path = Path(sys.argv[2])
 path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

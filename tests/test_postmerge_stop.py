@@ -17,8 +17,8 @@ from test_tap_stall import (  # noqa: E402
     start_capture,
 )
 
-from cassini_talk import native_recorder  # noqa: E402
-from cassini_talk.recording_session import ProtocolError, RecordingSession  # noqa: E402
+from zirmeto import native_recorder  # noqa: E402
+from zirmeto.recording_session import ProtocolError, RecordingSession  # noqa: E402
 
 
 def test_invalid_stop_problem_is_refused_before_sealing_or_stopping_devices(tmp_path):

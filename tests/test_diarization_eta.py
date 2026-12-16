@@ -10,7 +10,7 @@ import wave
 
 import pytest
 
-from cassini_talk import worker_diarization as worker
+from zirmeto import worker_diarization as worker
 
 # 48:03, the recording in the D-1270 report.
 REPORT_MS = 48 * 60_000 + 3_000
@@ -66,7 +66,7 @@ def test_worker_heartbeat_eta_falls_during_inference_and_diarized_clears_it(tmp_
         def close(self):
             pass
 
-    monkeypatch.setitem(sys.modules, "cassini_talk.nemotron", types.SimpleNamespace(Nemotron=Native))
+    monkeypatch.setitem(sys.modules, "zirmeto.nemotron", types.SimpleNamespace(Nemotron=Native))
     track = _audio(tmp_path / "track.wav", 16000)
     # 1 s of audio × 300 → a 5 min starting estimate.
     options = dict(scratch=tmp_path, modelPath="model", runtimePath="runtime", realtimeFactor=300)
@@ -100,7 +100,7 @@ def test_diarized_eta_counts_only_the_groups_still_to_run(tmp_path, monkeypatch)
         def close(self):
             pass
 
-    monkeypatch.setitem(sys.modules, "cassini_talk.nemotron", types.SimpleNamespace(Nemotron=Native))
+    monkeypatch.setitem(sys.modules, "zirmeto.nemotron", types.SimpleNamespace(Nemotron=Native))
     first = _audio(tmp_path / "a.wav", 16000)
     second = dict(_audio(tmp_path / "b.wav", 16000), id="guest", speaker="track-guest", kind="remote")
     options = dict(scratch=tmp_path, modelPath="model", runtimePath="runtime", realtimeFactor=120)
@@ -140,7 +140,7 @@ def test_speaker_stage_progress_counts_checked_audio_over_every_eligible_group(t
         def close(self):
             pass
 
-    monkeypatch.setitem(sys.modules, "cassini_talk.nemotron", types.SimpleNamespace(Nemotron=Native))
+    monkeypatch.setitem(sys.modules, "zirmeto.nemotron", types.SimpleNamespace(Nemotron=Native))
     first = _audio(tmp_path / "a.wav", 16000)
     second = dict(_audio(tmp_path / "b.wav", 32000), id="guest", speaker="track-guest", kind="remote")
     options = dict(scratch=tmp_path, modelPath="model", runtimePath="runtime", realtimeFactor=1)

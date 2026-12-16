@@ -1,23 +1,23 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: Cassini talk
-Upstream-Contact: Codemyriad <cassini@codemyriad.io>
+Upstream-Name: Zirmeto
+Upstream-Contact: Codemyriad <zirmeto@codemyriad.io>
 Source: https://github.com/codemyriad/cassini-gnome
 
 Files: *
 Copyright: 2026 Codemyriad OÜ
 License: GPL-3.0-or-later
 
-Files: src/cassini_talk/lid.176.ftz
+Files: src/zirmeto/lid.176.ftz
 Copyright: Facebook AI Research
 License: CC-BY-SA-3.0
  The unmodified fastText language identification model is distributed under
  Creative Commons Attribution-ShareAlike 3.0 Unported. See the accompanying
- src/cassini_talk/fasttext-LICENSE.txt for the full license text.
+ src/zirmeto/fasttext-LICENSE.txt for the full license text.
 Comment: https://fasttext.cc/docs/en/language-identification.html
 
-Files: src/cassini_talk/cldr-dates.json
-       src/cassini_talk/CLDR-LICENSE.txt
-       src/cassini_talk/CLDR-NOTICE.md
+Files: src/zirmeto/cldr-dates.json
+       src/zirmeto/CLDR-LICENSE.txt
+       src/zirmeto/CLDR-NOTICE.md
 Copyright: 2015-2024 Unicode, Inc.
 License: Unicode-3.0
 Comment: Six calendar names/pattern tables extracted from Unicode CLDR JSON
@@ -38,7 +38,7 @@ Copyright: 2026 Codemyriad OÜ
 License: CC0-1.0
 Comment: Conformance vectors vendored from https://github.com/codemyriad/cassini-format
 
-Files: data/io.codemyriad.CassiniTalk.metainfo.xml.in
+Files: data/io.codemyriad.Zirmeto.metainfo.xml.in
 Copyright: 2026 Codemyriad OÜ
 License: CC0-1.0
 
@@ -50,7 +50,7 @@ License: Apache-2.0
 Comment: Not in the source tree: the offline writing-down artifacts are
  fetched at build time from the URLs pinned, with their sha256, in
  whistle/pins.json, checked, and installed unmodified (never stripped) in
- /usr/share/cassini-talk/whistle. whistle.cact holds the Whistle speech
+ /usr/share/zirmeto/whistle. whistle.cact holds the Whistle speech
  recognition weights; libneedle3.so is the Needle 3.3.0 engine, taken from
  its pinned wheel; wrapper.whl is the cactus-needle 3.2.0 Python wrapper.
  Sources: https://huggingface.co/Cactus-Compute/whistle,
@@ -63,7 +63,7 @@ License: MIT
 Comment: Not in the source tree: Silero VAD v6.3, from
  https://github.com/snakers4/silero-vad at the revision pinned, with its
  sha256, in whistle/pins.json; fetched at build time and installed
- unmodified in /usr/share/cassini-talk/whistle.
+ unmodified in /usr/share/zirmeto/whistle.
 
 Files: onnxruntime/*
 Copyright: Microsoft Corporation
@@ -71,7 +71,7 @@ License: MIT
 Comment: Not in the source tree: ONNX Runtime 1.31.0, the PyPI wheel for the
  package's Python, fetched at build time from the URL pinned, with its
  sha256, in whistle/pins.json, and installed unpacked and unmodified (never
- stripped) in /usr/lib/<multiarch>/cassini-talk/python, without its
+ stripped) in /usr/lib/<multiarch>/zirmeto/python, without its
  transformers, quantization, tools and backend subpackages or its C API
  library.
  The extension module includes third-party components under their own
@@ -81,11 +81,11 @@ Comment: Not in the source tree: ONNX Runtime 1.31.0, the PyPI wheel for the
 Files: sherpa/libsherpa-onnx-c-api.so
 Copyright: 2023 Xiaomi Corporation and contributors
 License: Apache-2.0
-Comment: Not in the source tree: the Cassini fork C API at
+Comment: Not in the source tree: the Zirmeto fork C API at
  https://raw.githubusercontent.com/codemyriad/sherpa-onnx-go-linux/03a94bc4bfc1e1bd455cd2fa62b93e8d73817a85/
  fetched at build time, pinned by size and SHA256 in
- src/cassini_talk/sherpa-pins.json, installed unstripped in
- /usr/lib/<multiarch>/cassini-talk/sherpa. No model weights are packaged.
+ src/zirmeto/sherpa-pins.json, installed unstripped in
+ /usr/lib/<multiarch>/zirmeto/sherpa. No model weights are packaged.
  See sherpa/NOTICE.md and sherpa/LICENSE-sherpa-Apache-2.0.txt.
 
 Files: sherpa/libonnxruntime.so

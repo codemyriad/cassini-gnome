@@ -515,20 +515,20 @@ def apply_plan(value: dict, sha: str, root: Path, *, git: GitRepo | None = None)
     replace_once(root / "meson.build", r"^(\s*version:\s*)'[^']+'", f"          version: '{expected_pkg}'")
     changelog = root / "debian/changelog"
     stanza = (
-        f"cassini-talk ({expected_pkg}) unstable; urgency=medium\n\n"
+        f"zirmeto ({expected_pkg}) unstable; urgency=medium\n\n"
         f"  * Unattended daily test build from main ({sha[:12]}).\n\n"
-        f" -- Codemyriad <cassini@codemyriad.io>  {rfc2822_date}\n\n"
+        f" -- Codemyriad <zirmeto@codemyriad.io>  {rfc2822_date}\n\n"
     )
     changelog.write_text(stanza + changelog.read_text())
-    replace_once(root / "build-aux/rpm/cassini-talk.spec", r"^Version:\s*\S+", f"Version:        {expected_pkg}")
+    replace_once(root / "build-aux/rpm/zirmeto.spec", r"^Version:\s*\S+", f"Version:        {expected_pkg}")
     replace_once(root / "build-aux/arch/PKGBUILD", r"^pkgver=\S+", f"pkgver={expected_arch}")
     replace_once(
-        root / "data/cassini-talk.1",
-        r'\A\.TH CASSINI-TALK 1 "[^"]+" "cassini-talk [^"]+"',
-        f'.TH CASSINI-TALK 1 "{man_month}" "cassini-talk {expected_pkg}"',
+        root / "data/zirmeto.1",
+        r'\A\.TH ZIRMETO 1 "[^"]+" "zirmeto [^"]+"',
+        f'.TH ZIRMETO 1 "{man_month}" "zirmeto {expected_pkg}"',
     )
     replace_once(
-        root / "data/io.codemyriad.CassiniTalk.metainfo.xml.in",
+        root / "data/io.codemyriad.Zirmeto.metainfo.xml.in",
         r"^(\s*<releases>)$",
         f'  <releases>\n    <release version="{expected_pkg}" type="development" date="{iso_date}"/>',
     )
@@ -540,9 +540,9 @@ def verify_staged_versions(staged: list[Path], value: dict) -> None:
     if match is None:
         raise ValueError("Invalid version_name")
     base, beta = match[1], match[2]
-    deb_prefix = f"cassini-talk_{base}.beta.{beta}."
-    rpm_prefix = f"cassini-talk-{base}.beta.{beta}-1."
-    arch_exact = f"cassini-talk-{base}beta{beta}-1-x86_64.pkg.tar.zst"
+    deb_prefix = f"zirmeto_{base}.beta.{beta}."
+    rpm_prefix = f"zirmeto-{base}.beta.{beta}-1."
+    arch_exact = f"zirmeto-{base}beta{beta}-1-x86_64.pkg.tar.zst"
     names = [path.name for path in staged]
     debs = [name for name in names if name.endswith("_amd64.deb")]
     rpms = [name for name in names if name.endswith(".x86_64.rpm")]

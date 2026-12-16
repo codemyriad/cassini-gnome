@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 assert os.environ.get("GSK_RENDERER") == "cairo"
 
@@ -33,7 +33,7 @@ if "--listener" in sys.argv:
 # GTK warnings and callback exceptions can otherwise leave a passing Python
 # exit status. Keep the real app in a child and make those diagnostics fatal.
 if "--gtk-child" not in sys.argv:
-    log_path = Path(os.environ["CASSINI_SCREENSHOT_OUT"]).with_suffix(".gtk.log")
+    log_path = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"]).with_suffix(".gtk.log")
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("w") as log:
         result = subprocess.run(
@@ -68,17 +68,17 @@ from gi.repository import Adw, Gio, GLib  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
 from desktop_services import DesktopServices  # noqa: E402
 
-from cassini_talk import browser_service, companion, companion_bundle, library, meeting_text  # noqa: E402
-from cassini_talk.browser_watch import BrowserWatch  # noqa: E402
-from cassini_talk.capture_activity import BrowserActivity, read_browser_activity  # noqa: E402
-from cassini_talk.companion_setup import CompanionSetup  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.meeting_text import reading_turns  # noqa: E402
-from cassini_talk.portable import Word  # noqa: E402
-from cassini_talk.settings_dialog import SettingsDialog  # noqa: E402
+from zirmeto import browser_service, companion, companion_bundle, library, meeting_text  # noqa: E402
+from zirmeto.browser_watch import BrowserWatch  # noqa: E402
+from zirmeto.capture_activity import BrowserActivity, read_browser_activity  # noqa: E402
+from zirmeto.companion_setup import CompanionSetup  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.meeting_text import reading_turns  # noqa: E402
+from zirmeto.portable import Word  # noqa: E402
+from zirmeto.settings_dialog import SettingsDialog  # noqa: E402
 
 MAIN = threading.get_ident()
 RUN = subprocess.run
@@ -101,7 +101,7 @@ class MainThreadWork:
 
     def check(self, state, entry):
         assert self.cpu, (state, entry, "missing CPU samples")
-        if os.environ.get("CASSINI_PERF_GATE") == "1":
+        if os.environ.get("ZIRMETO_PERF_GATE") == "1":
             assert max(self.cpu) < 0.1, (state, entry, "main-thread CPU", max(self.cpu))
         print(
             f"PASS {state}/{entry}: max GTK dispatch/action CPU {max(self.cpu) * 1000:.1f} ms, "
@@ -165,14 +165,14 @@ def file_io_guard(call):
             frame = sys._getframe(1)
             while frame:
                 module = frame.f_globals.get("__name__", "")
-                if module.startswith("cassini_talk."):
+                if module.startswith("zirmeto."):
                     assert module not in {
-                        "cassini_talk.companion",
-                        "cassini_talk.companion_setup",
-                        "cassini_talk.browser_watch",
-                        "cassini_talk.capture_activity",
-                        "cassini_talk.browser_connection",
-                        "cassini_talk.settings_dialog",
+                        "zirmeto.companion",
+                        "zirmeto.companion_setup",
+                        "zirmeto.browser_watch",
+                        "zirmeto.capture_activity",
+                        "zirmeto.browser_connection",
+                        "zirmeto.settings_dialog",
                     }, f"GTK-thread file I/O in {module}: {call}"
                     break
                 frame = frame.f_back
@@ -214,9 +214,7 @@ with tempfile.TemporaryDirectory() as temporary, ExitStack() as guards:
         RUN([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(tmp / "fixtures")], check=True)
         schemas = tmp / "schemas"
         schemas.mkdir()
-        shutil.copyfile(
-            ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-        )
+        shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
         RUN(["glib-compile-schemas", str(schemas)], check=True)
         tools = tmp / "bin"
         tools.mkdir()
@@ -228,11 +226,11 @@ with tempfile.TemporaryDirectory() as temporary, ExitStack() as guards:
         os.environ.update(
             PATH=str(tools) + ":" + os.environ["PATH"],
             GSETTINGS_SCHEMA_DIR=str(schemas),
-            CASSINI_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
-            CASSINI_ISOLATED_AUDIO="1",
-            CASSINI_SCREENSHOT_NOW="1793107080000",
+            ZIRMETO_LIBRARY_DIR=str(tmp / "fixtures/main/root"),
+            ZIRMETO_ISOLATED_AUDIO="1",
+            ZIRMETO_SCREENSHOT_NOW="1793107080000",
         )
-        os.environ.pop("CASSINI_SCREENSHOT_ACTIVITY", None)
+        os.environ.pop("ZIRMETO_SCREENSHOT_ACTIVITY", None)
         services = DesktopServices()
         service = browser_service.BrowserService(tmp / "browser.json")
         server_ready = threading.Event()
@@ -258,7 +256,7 @@ with tempfile.TemporaryDirectory() as temporary, ExitStack() as guards:
         ):
             guards.enter_context(patch.object(owner, name, worker_only(getattr(owner, name))))
         guards.enter_context(
-            patch("cassini_talk.capture_activity.read_browser_activity", worker_only(read_browser_activity))
+            patch("zirmeto.capture_activity.read_browser_activity", worker_only(read_browser_activity))
         )
         for name in ("Popen", "run"):
             guards.enter_context(patch.object(subprocess, name, worker_only(getattr(subprocess, name))))
@@ -282,10 +280,10 @@ with tempfile.TemporaryDirectory() as temporary, ExitStack() as guards:
             return subprocess.Popen(["/bin/true"])
 
         guards.enter_context(patch.object(companion, "open_add", open_add))
-        app = CassiniApplication("com.gocassini.CompanionClickTest", "test", "development")
+        app = ZirmetoApplication("com.gozirmeto.CompanionClickTest", "test", "development")
         # Enable the real startup path; the private desktop services and broker
         # already exist, and no host socket/display/browser is reachable.
-        os.environ.pop("CASSINI_SCREENSHOT_ISOLATED")
+        os.environ.pop("ZIRMETO_SCREENSHOT_ISOLATED")
         app.register(None)
         app.activate()
         window = app.get_active_window()

@@ -19,30 +19,30 @@ np = pytest.importorskip("numpy")
 
 from fake_follow_worker import DeterministicDetector, DeterministicRecognizer  # noqa: E402
 
-from cassini_talk import portable, recognition_cache  # noqa: E402
-from cassini_talk import speech_pipeline as pipeline  # noqa: E402
-from cassini_talk.library import LibraryScanner  # noqa: E402
-from cassini_talk.library_publication import (  # noqa: E402
+from zirmeto import portable, recognition_cache  # noqa: E402
+from zirmeto import speech_pipeline as pipeline  # noqa: E402
+from zirmeto.library import LibraryScanner  # noqa: E402
+from zirmeto.library_publication import (  # noqa: E402
     capture_parent,
     publish_stopped,
     register_publish_observer,
     unregister_publish_observer,
 )
-from cassini_talk.library_v2 import finalize  # noqa: E402
-from cassini_talk.meeting_store import read_metadata  # noqa: E402
-from cassini_talk.parakeet_model import MODEL_ID as PARAKEET_MODEL_ID  # noqa: E402
-from cassini_talk.parakeet_model import MODEL_TAG as PARAKEET_MODEL_TAG  # noqa: E402
-from cassini_talk.recording_session import RecordingSession, WAVWriter  # noqa: E402
-from cassini_talk.rotating_wav import RotatingWAV  # noqa: E402
-from cassini_talk.session_follower import SessionFollower  # noqa: E402
-from cassini_talk.transcription import (  # noqa: E402
+from zirmeto.library_v2 import finalize  # noqa: E402
+from zirmeto.meeting_store import read_metadata  # noqa: E402
+from zirmeto.parakeet_model import MODEL_ID as PARAKEET_MODEL_ID  # noqa: E402
+from zirmeto.parakeet_model import MODEL_TAG as PARAKEET_MODEL_TAG  # noqa: E402
+from zirmeto.recording_session import RecordingSession, WAVWriter  # noqa: E402
+from zirmeto.rotating_wav import RotatingWAV  # noqa: E402
+from zirmeto.session_follower import SessionFollower  # noqa: E402
+from zirmeto.transcription import (  # noqa: E402
     RECOGNITION_CACHE_FILE,
     TranscriptionMode,
     TranscriptionQueue,
     recognition_cache_model,
     should_auto_write,
 )
-from cassini_talk.whistle_client import WhistleClient  # noqa: E402
+from zirmeto.whistle_client import WhistleClient  # noqa: E402
 
 WORKER_SCRIPT = Path(__file__).with_name("fake_follow_worker.py")
 KEY_MODEL = "whistle@" + "0" * 64
@@ -427,7 +427,7 @@ def test_v2_pure_cache_finalization_and_rejection(tmp_path, monkeypatch):
 
     # Reject legacy v1 format (D51), model mismatch, corrupted JSON, and invalid word timestamps.
     v1_path = tmp_path / "v1.json"
-    v1_path.write_text(json.dumps(dict(format="cassini.recognition-cache.v1", model=model_id, segments={})))
+    v1_path.write_text(json.dumps(dict(format="zirmeto.recognition-cache.v1", model=model_id, segments={})))
     assert recognition_cache.read(v1_path, model_id) == {}
     assert recognition_cache.read(cache_path, PARAKEET_MODEL_TAG) == {}
 
@@ -1160,7 +1160,7 @@ def test_long_input_11h_v2_cache_and_prefix_linear_scaling():
     assert t_2n <= max(t_n * 3.2, t_n + 0.25), f"Non-linear scaling: t(10k)={t_n:.4f}s, t(20k)={t_2n:.4f}s"
 
     # Also exercise TrackFollower's O(1) prefix checkpointing + single materialization at export_prefix().
-    from cassini_talk.session_follower import TrackFollower
+    from zirmeto.session_follower import TrackFollower
 
     def run_prefix_checkpoints(n_blocks: int) -> float:
         track = dict(id="t1", kind="microphone", sampleRate=16000, channels=1, offsetMs=0, file="track.wav")
@@ -1186,8 +1186,8 @@ def test_long_input_11h_v2_cache_and_prefix_linear_scaling():
     # Also exercise incremental minute-anchor clock mapping + bit-for-bit equality with mixdown.Mapping.
     from types import SimpleNamespace
 
-    from cassini_talk.library_v2 import mixdown
-    from cassini_talk.session_follower import _IncrementalSpanMapping
+    from zirmeto.library_v2 import mixdown
+    from zirmeto.session_follower import _IncrementalSpanMapping
 
     def run_incremental_anchors(n_minutes: int) -> tuple[float, _IncrementalSpanMapping, list[list[int]]]:
         anchors: list[list[int]] = []
@@ -1230,13 +1230,13 @@ def test_library_relocator_idle_polls_preserve_follower_and_relocation_preempts_
 
     from gi.repository import GLib
 
-    from cassini_talk import library_location as location
-    from cassini_talk.library_relocator import LibraryRelocator
+    from zirmeto import library_location as location
+    from zirmeto.library_relocator import LibraryRelocator
 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     lib = tmp_path / "lib"
     lib.mkdir()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(lib))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(lib))
     monkeypatch.setattr(location, "_PRIMARY_CACHE", None)
 
     bundle = FakeBundle.create(tmp_path)
@@ -1454,7 +1454,7 @@ def test_consecutive_whistle_job_and_follower_preserves_one_child_invariant(tmp_
 
 
 def test_env_transcription_mode_gates_all_auto_write_paths_and_falls_back_on_invalid(monkeypatch, caplog):
-    from cassini_talk.transcription import auto_write_enabled, resolve_transcription_mode
+    from zirmeto.transcription import auto_write_enabled, resolve_transcription_mode
 
     class AppStub:
         transcription_mode = "transcribeWhileRecording"
@@ -1464,37 +1464,37 @@ def test_env_transcription_mode_gates_all_auto_write_paths_and_falls_back_on_inv
 
     # Env recordOnly must gate BOTH resolve_transcription_mode and auto_write_enabled
     # (which controls native Stop, browser Stop, and close-and-save).
-    monkeypatch.setenv("CASSINI_TRANSCRIPTION_MODE", "recordOnly")
+    monkeypatch.setenv("ZIRMETO_TRANSCRIPTION_MODE", "recordOnly")
     assert resolve_transcription_mode(app) is TranscriptionMode.RECORD_ONLY
     assert not auto_write_enabled(app)
 
     # Env afterStop enables auto-write without live following.
-    monkeypatch.setenv("CASSINI_TRANSCRIPTION_MODE", "afterStop")
+    monkeypatch.setenv("ZIRMETO_TRANSCRIPTION_MODE", "afterStop")
     assert resolve_transcription_mode(app) is TranscriptionMode.AFTER_STOP
     assert auto_write_enabled(app)
 
     # Env transcribeWhileRecording enables auto-write and live following.
-    monkeypatch.setenv("CASSINI_TRANSCRIPTION_MODE", "transcribeWhileRecording")
+    monkeypatch.setenv("ZIRMETO_TRANSCRIPTION_MODE", "transcribeWhileRecording")
     assert resolve_transcription_mode(app) is TranscriptionMode.TRANSCRIBE_WHILE_RECORDING
     assert auto_write_enabled(app)
 
     # Invalid env value falls back to transcribeWhileRecording with a warning instead of raising.
     caplog.clear()
-    monkeypatch.setenv("CASSINI_TRANSCRIPTION_MODE", "invalidModeName")
-    with caplog.at_level("WARNING", logger="cassini_talk.transcription"):
+    monkeypatch.setenv("ZIRMETO_TRANSCRIPTION_MODE", "invalidModeName")
+    with caplog.at_level("WARNING", logger="zirmeto.transcription"):
         assert resolve_transcription_mode(app) is TranscriptionMode.TRANSCRIBE_WHILE_RECORDING
         assert auto_write_enabled(app)
-    assert any("CASSINI_TRANSCRIPTION_MODE" in rec.message for rec in caplog.records)
+    assert any("ZIRMETO_TRANSCRIPTION_MODE" in rec.message for rec in caplog.records)
 
     # Explicit per-instance override takes precedence over env.
-    monkeypatch.setenv("CASSINI_TRANSCRIPTION_MODE", "recordOnly")
+    monkeypatch.setenv("ZIRMETO_TRANSCRIPTION_MODE", "recordOnly")
     app.transcription_mode = "afterStop"
     assert resolve_transcription_mode(app) is TranscriptionMode.AFTER_STOP
     assert auto_write_enabled(app)
 
 
 def test_speech_models_select_notifies_changed_and_preempts_live_follower(tmp_path):
-    from cassini_talk.speech_models import SpeechModels
+    from zirmeto.speech_models import SpeechModels
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -1571,7 +1571,7 @@ def test_speech_models_select_notifies_changed_and_preempts_live_follower(tmp_pa
 
 
 def test_follower_cache_writes_are_linear_and_respect_byte_budget(tmp_path, monkeypatch):
-    from cassini_talk import meeting_store
+    from zirmeto import meeting_store
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -1589,7 +1589,7 @@ def test_follower_cache_writes_are_linear_and_respect_byte_budget(tmp_path, monk
             atomic_writes.append(len(json.dumps(value, separators=(",", ":")).encode("utf-8")))
         return orig_atomic_json(path, value, before_commit=before_commit)
 
-    monkeypatch.setattr("cassini_talk.transcription.atomic_json", counting_atomic_json)
+    monkeypatch.setattr("zirmeto.transcription.atomic_json", counting_atomic_json)
 
     class BurstFollowClient:
         def __init__(self, *_args, **_kw):
@@ -1701,7 +1701,7 @@ def test_library_relocator_never_calls_path_resolve_under_transcriber_lock(tmp_p
             monkeypatch.setitem(sys.modules, "gi", gi_mod)
             monkeypatch.setitem(sys.modules, "gi.repository", repo_mod)
 
-    from cassini_talk.library_relocator import LibraryRelocator
+    from zirmeto.library_relocator import LibraryRelocator
 
     class TrackingLock:
         def __init__(self):
@@ -1783,7 +1783,7 @@ def test_windowless_browser_recording_starts_live_follower(tmp_path, monkeypatch
     from types import SimpleNamespace
 
     _ensure_gi_for_main(monkeypatch)
-    from cassini_talk.main import CassiniApplication
+    from zirmeto.main import ZirmetoApplication
 
     rec_dir = tmp_path / "browser-meeting"
     rec_dir.mkdir()
@@ -1813,11 +1813,11 @@ def test_windowless_browser_recording_starts_live_follower(tmp_path, monkeypatch
         discard_test_recording=lambda: None,
         _ensure_transcriber=lambda: transcriber,
     )
-    app.live_recording_directories = lambda: CassiniApplication.live_recording_directories(app)
-    app._effective_transcription_mode = lambda: CassiniApplication._effective_transcription_mode(app)
-    app._sync_live_follower = lambda **kw: CassiniApplication._sync_live_follower(app, **kw)
+    app.live_recording_directories = lambda: ZirmetoApplication.live_recording_directories(app)
+    app._effective_transcription_mode = lambda: ZirmetoApplication._effective_transcription_mode(app)
+    app._sync_live_follower = lambda **kw: ZirmetoApplication._sync_live_follower(app, **kw)
 
-    CassiniApplication._native_changed(app)
+    ZirmetoApplication._native_changed(app)
     assert synced == [[str(rec_dir)]]
 
 
@@ -1825,9 +1825,9 @@ def test_failed_publication_releases_tail_follower_and_does_not_preempt_new_reco
     from types import SimpleNamespace
 
     _ensure_gi_for_main(monkeypatch)
-    from cassini_talk import library_publication
-    from cassini_talk.library_v2 import finalize as lib_finalize
-    from cassini_talk.main import CassiniApplication
+    from zirmeto import library_publication
+    from zirmeto.library_v2 import finalize as lib_finalize
+    from zirmeto.main import ZirmetoApplication
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -1907,10 +1907,10 @@ def test_failed_publication_releases_tail_follower_and_does_not_preempt_new_reco
             _ensure_transcriber=lambda: queue,
             write_down=lambda *_a, **_k: None,
         )
-        app._effective_transcription_mode = lambda: CassiniApplication._effective_transcription_mode(app)
-        app._sync_live_follower = lambda **kw: CassiniApplication._sync_live_follower(app, **kw)
+        app._effective_transcription_mode = lambda: ZirmetoApplication._effective_transcription_mode(app)
+        app._sync_live_follower = lambda **kw: ZirmetoApplication._sync_live_follower(app, **kw)
 
-        CassiniApplication.observe_library(app, SimpleNamespace(meetings=[failed_meeting], unavailable=False), {})
+        ZirmetoApplication.observe_library(app, SimpleNamespace(meetings=[failed_meeting], unavailable=False), {})
         assert queue._follow_directory == new_session.directory.resolve(), (
             "Failed unpublished session must not preempt a new live recording"
         )
@@ -2070,7 +2070,7 @@ def test_preempt_and_stop_do_not_block_gtk_on_warm_client_close(tmp_path):
 
 
 def test_session_follower_skips_reparse_when_manifest_unchanged(tmp_path, monkeypatch):
-    from cassini_talk import session_follower as sf
+    from zirmeto import session_follower as sf
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -2471,7 +2471,7 @@ def test_whistle_worker_ready_identity_uses_verified_pins_not_reread_after_load(
     import io
     import zipfile
 
-    from cassini_talk import whistle_worker
+    from zirmeto import whistle_worker
 
     bundle = tmp_path / "whistle-bundle"
     bundle.mkdir()
@@ -2479,7 +2479,7 @@ def test_whistle_worker_ready_identity_uses_verified_pins_not_reread_after_load(
     weights.write_bytes(b"fake-weights-v1")
     libneedle = bundle / "libneedle3.so"
     libneedle.write_bytes(b"fake-libneedle3")
-    libcpu = bundle / "libcassini_whistle_cpu.so"
+    libcpu = bundle / "libzirmeto_whistle_cpu.so"
     libcpu.write_bytes(b"fake-libcpu")
     wheel = bundle / "wrapper.whl"
     with zipfile.ZipFile(wheel, "w") as zf:
@@ -2493,7 +2493,7 @@ def test_whistle_worker_ready_identity_uses_verified_pins_not_reread_after_load(
         "libneedle3.so": sha(libneedle),
         "wrapper.whl": sha(wheel),
     }
-    manifest = dict(installed, **{"libcassini_whistle_cpu.so": sha(libcpu)})
+    manifest = dict(installed, **{"libzirmeto_whistle_cpu.so": sha(libcpu)})
     pins_v1 = json.dumps(dict(platform="manylinux2014_x86_64", installed=installed)).encode("utf-8")
     (bundle / "pins.json").write_bytes(pins_v1)
     (bundle / "manifest.json").write_text(json.dumps(manifest))
@@ -2538,11 +2538,11 @@ def test_observe_library_saving_to_saved_enqueues_before_empty_sync_recordings(t
     from types import SimpleNamespace
 
     _ensure_gi_for_main(monkeypatch)
-    from cassini_talk.main import CassiniApplication
+    from zirmeto.main import ZirmetoApplication
 
     lib = tmp_path / "lib"
     lib.mkdir()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(lib))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(lib))
     bundle = FakeBundle.create(tmp_path)
     tracker = dict(pids=[], clients=[], planned=[], completes=[])
 
@@ -2599,10 +2599,10 @@ def test_observe_library_saving_to_saved_enqueues_before_empty_sync_recordings(t
             _ensure_transcriber=lambda: queue,
             write_down=lambda meeting, resume=False: queue.enqueue(meeting.directory),
         )
-        app._effective_transcription_mode = lambda: CassiniApplication._effective_transcription_mode(app)
-        app._sync_live_follower = lambda **kw: CassiniApplication._sync_live_follower(app, **kw)
+        app._effective_transcription_mode = lambda: ZirmetoApplication._effective_transcription_mode(app)
+        app._sync_live_follower = lambda **kw: ZirmetoApplication._sync_live_follower(app, **kw)
 
-        CassiniApplication.observe_library(app, SimpleNamespace(meetings=[saved_meeting], unavailable=False), previous)
+        ZirmetoApplication.observe_library(app, SimpleNamespace(meetings=[saved_meeting], unavailable=False), previous)
         finished.wait(1, bound=30)
 
         assert len(tracker["pids"]) == 1, "observe_library must enqueue before empty sync_recordings cleanup"
@@ -2687,11 +2687,11 @@ def test_observe_library_saving_plus_live_keeps_stable_single_follower(tmp_path,
     from types import SimpleNamespace
 
     _ensure_gi_for_main(monkeypatch)
-    from cassini_talk.main import CassiniApplication
+    from zirmeto.main import ZirmetoApplication
 
     lib = tmp_path / "lib"
     lib.mkdir()
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(lib))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(lib))
     bundle = FakeBundle.create(tmp_path)
     tracker = dict(pids=[], clients=[], planned=[], completes=[])
 
@@ -2745,12 +2745,12 @@ def test_observe_library_saving_plus_live_keeps_stable_single_follower(tmp_path,
             _ensure_transcriber=lambda: queue,
             write_down=lambda *_a, **_k: None,
         )
-        app.follower_capture_directories = lambda: CassiniApplication.follower_capture_directories(app)
-        app._effective_transcription_mode = lambda: CassiniApplication._effective_transcription_mode(app)
-        app._sync_live_follower = lambda **kw: CassiniApplication._sync_live_follower(app, **kw)
+        app.follower_capture_directories = lambda: ZirmetoApplication.follower_capture_directories(app)
+        app._effective_transcription_mode = lambda: ZirmetoApplication._effective_transcription_mode(app)
+        app._sync_live_follower = lambda **kw: ZirmetoApplication._sync_live_follower(app, **kw)
 
         snapshot = SimpleNamespace(meetings=[saving_meeting], unavailable=False)
-        CassiniApplication.observe_library(app, snapshot, {})
+        ZirmetoApplication.observe_library(app, snapshot, {})
         wait_on_queue(
             queue,
             lambda: queue._follow_client_model == "whistle" and bool(tracker["pids"]),
@@ -2762,8 +2762,8 @@ def test_observe_library_saving_plus_live_keeps_stable_single_follower(tmp_path,
         # Repeating identical snapshots (A saving + B live) and firing _on_publish_started(A)
         # must NEVER restart or churn B's live follower.
         for _ in range(5):
-            CassiniApplication.observe_library(app, snapshot, {})
-        CassiniApplication._on_publish_started(app, saving_session.directory)
+            ZirmetoApplication.observe_library(app, snapshot, {})
+        ZirmetoApplication._on_publish_started(app, saving_session.directory)
         assert tracker["pids"] == [initial_pid]
         assert queue._follow_thread is initial_thread
         assert queue._follow_directory == live_session.directory.absolute()
@@ -2848,7 +2848,7 @@ def test_transcription_queue_init_does_not_call_library_root_on_gtk(tmp_path, mo
     def forbid_library_root(*_args, **_kwargs):
         raise AssertionError("TranscriptionQueue.__init__ must not call library_root(None) synchronously on GTK")
 
-    monkeypatch.setattr("cassini_talk.transcription.library_root", forbid_library_root)
+    monkeypatch.setattr("zirmeto.transcription.library_root", forbid_library_root)
     queue = TranscriptionQueue(
         lambda _: None,
         lambda _: None,
@@ -2864,7 +2864,7 @@ def test_transcription_queue_init_does_not_call_library_root_on_gtk(tmp_path, mo
 
 
 def test_follow_stop_drain_true_emits_ready_segment_before_acknowledging(tmp_path):
-    from cassini_talk.session_follower import run_follow_loop
+    from zirmeto.session_follower import run_follow_loop
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -3351,7 +3351,7 @@ def test_moved_meeting_destination_alias_preserved_across_trash_and_stop(tmp_pat
     )
     # Simulate Library relocation routing old_dir -> dest_dir via _owned() and transaction().
     monkeypatch.setattr(queue, "_owned", lambda d: dest_dir if Path(d).absolute() in (old_dir, dest_dir) else Path(d))
-    monkeypatch.setattr("cassini_talk.library_location.owned_directory", lambda d: dest_dir)
+    monkeypatch.setattr("zirmeto.library_location.owned_directory", lambda d: dest_dir)
     try:
         # Part A: Trash via destination path must cancel and wait for job enqueued via old_dir.
         assert queue.enqueue(old_dir)
@@ -3488,7 +3488,7 @@ def test_moved_meeting_pre_preparer_trash_and_stop_match_via_owned(tmp_path, mon
         mode=TranscriptionMode.AFTER_STOP,
     )
     monkeypatch.setattr(queue, "_owned", lambda d: dest_dir if Path(d).absolute() in (old_dir, dest_dir) else Path(d))
-    monkeypatch.setattr("cassini_talk.library_location.owned_directory", lambda d: dest_dir)
+    monkeypatch.setattr("zirmeto.library_location.owned_directory", lambda d: dest_dir)
 
     orig_mark_queued = queue._mark_queued
     gate = dict(entered=threading.Event(), release=threading.Event())
@@ -3677,8 +3677,8 @@ def test_native_changed_before_finished_preserves_warm_worker_handoff(tmp_path, 
     from types import SimpleNamespace
 
     _ensure_gi_for_main(monkeypatch)
-    monkeypatch.setattr("cassini_talk.library_location.owned_directory", lambda d: Path(d).resolve())
-    from cassini_talk.main import CassiniApplication
+    monkeypatch.setattr("zirmeto.library_location.owned_directory", lambda d: Path(d).resolve())
+    from zirmeto.main import ZirmetoApplication
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -3742,14 +3742,14 @@ def test_native_changed_before_finished_preserves_warm_worker_handoff(tmp_path, 
         _ensure_transcriber=lambda: queue,
         write_down=lambda path, resume=False: queue.enqueue(Path(path), resume=resume),
     )
-    app.follower_capture_directories = lambda: CassiniApplication.follower_capture_directories(app)
-    app._effective_transcription_mode = lambda: CassiniApplication._effective_transcription_mode(app)
-    app._sync_live_follower = lambda **kw: CassiniApplication._sync_live_follower(app, **kw)
-    app._native_changed = lambda *a: CassiniApplication._native_changed(app, *a)
+    app.follower_capture_directories = lambda: ZirmetoApplication.follower_capture_directories(app)
+    app._effective_transcription_mode = lambda: ZirmetoApplication._effective_transcription_mode(app)
+    app._sync_live_follower = lambda **kw: ZirmetoApplication._sync_live_follower(app, **kw)
+    app._native_changed = lambda *a: ZirmetoApplication._native_changed(app, *a)
 
     try:
         # 1. Active native recording starts the live follower and precomputes closed segments.
-        CassiniApplication._native_changed(app)
+        ZirmetoApplication._native_changed(app)
         wait_on_queue(
             queue,
             lambda: len(tracker["pids"]) == 1 and cached_segment_count(session.directory, "whistle", bundle) >= 2,
@@ -3762,14 +3762,14 @@ def test_native_changed_before_finished_preserves_warm_worker_handoff(tmp_path, 
         recorder.pipeline = None
         recorder.stopping = recorder._finishing = recorder._stop_requested = False
 
-        assert CassiniApplication.follower_capture_directories(app) == ([], [str(session.directory)])
-        CassiniApplication._native_changed(app)
+        assert ZirmetoApplication.follower_capture_directories(app) == ([], [str(session.directory)])
+        ZirmetoApplication._native_changed(app)
         with queue.lock:
             assert queue._follow_directory is not None or queue._warm_client is not None, (
                 "changed signal before finished cancelled the warm follower prematurely"
             )
 
-        CassiniApplication._native_finished(app, recorder, str(session.directory))
+        ZirmetoApplication._native_finished(app, recorder, str(session.directory))
         finished.wait(1, bound=30)
 
         # 3. Exact same worker PID must serve both live follow and final post-Stop transcription.
@@ -3790,7 +3790,7 @@ def test_native_changed_before_finished_preserves_warm_worker_handoff(tmp_path, 
             publication_error=None,
         )
         app.native_captures = {"cap-discarded": discarded}
-        assert CassiniApplication.follower_capture_directories(app) == ([], [])
+        assert ZirmetoApplication.follower_capture_directories(app) == ([], [])
     finally:
         queue.close()
         queue.executor.shutdown(wait=True)
@@ -3808,8 +3808,8 @@ def test_idle_browser_poll_during_recovery_saving_preserves_warm_worker_handoff(
     from types import SimpleNamespace
 
     _ensure_gi_for_main(monkeypatch)
-    monkeypatch.setattr("cassini_talk.library_location.owned_directory", lambda d: Path(d).resolve())
-    from cassini_talk.main import CassiniApplication
+    monkeypatch.setattr("zirmeto.library_location.owned_directory", lambda d: Path(d).resolve())
+    from zirmeto.main import ZirmetoApplication
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -3862,9 +3862,9 @@ def test_idle_browser_poll_during_recovery_saving_preserves_warm_worker_handoff(
         _ensure_transcriber=lambda: queue,
         write_down=lambda meeting, resume=False: queue.enqueue(getattr(meeting, "directory", meeting), resume=resume),
     )
-    app.follower_capture_directories = lambda: CassiniApplication.follower_capture_directories(app)
-    app._effective_transcription_mode = lambda: CassiniApplication._effective_transcription_mode(app)
-    app._sync_live_follower = lambda **kw: CassiniApplication._sync_live_follower(app, **kw)
+    app.follower_capture_directories = lambda: ZirmetoApplication.follower_capture_directories(app)
+    app._effective_transcription_mode = lambda: ZirmetoApplication._effective_transcription_mode(app)
+    app._sync_live_follower = lambda **kw: ZirmetoApplication._sync_live_follower(app, **kw)
 
     saving_meeting = SimpleNamespace(
         key="m-recovery",
@@ -3891,7 +3891,7 @@ def test_idle_browser_poll_during_recovery_saving_preserves_warm_worker_handoff(
 
     try:
         # 1. observe_library sees the recovery session in `saving` and starts the follower.
-        CassiniApplication.observe_library(app, SimpleNamespace(meetings=[saving_meeting], unavailable=False), {})
+        ZirmetoApplication.observe_library(app, SimpleNamespace(meetings=[saving_meeting], unavailable=False), {})
         assert app._observed_saving_directories == (str(session.directory),)
         wait_on_queue(
             queue,
@@ -3901,17 +3901,17 @@ def test_idle_browser_poll_during_recovery_saving_preserves_warm_worker_handoff(
 
         # 2. Idle browser poll / _native_changed() calls _sync_live_follower() with saving=():
         #    it must NOT cancel the active recovery follower.
-        CassiniApplication._native_changed(app)
-        CassiniApplication._sync_live_follower(app)
+        ZirmetoApplication._native_changed(app)
+        ZirmetoApplication._sync_live_follower(app)
         with queue.lock:
             assert queue._follow_directory is not None or queue._warm_client is not None, (
                 "Idle browser poll cancelled the recovery saving follower prematurely"
             )
 
         # 3. Publication completes (`saving` -> `saved`): observe_library enqueues and hands off warm worker.
-        monkeypatch.setattr("cassini_talk.library_publication.root_for", lambda _d: None)
+        monkeypatch.setattr("zirmeto.library_publication.root_for", lambda _d: None)
         previous = {"m-recovery": ("saving", "none", False)}
-        CassiniApplication.observe_library(app, SimpleNamespace(meetings=[saved_meeting], unavailable=False), previous)
+        ZirmetoApplication.observe_library(app, SimpleNamespace(meetings=[saved_meeting], unavailable=False), previous)
         assert app._observed_saving_directories == ()
         finished.wait(1, bound=30)
 
@@ -3921,7 +3921,7 @@ def test_idle_browser_poll_during_recovery_saving_preserves_warm_worker_handoff(
 
         # 4. _on_publish_failed drops the failed directory from _observed_saving_directories on GTK.
         app._observed_saving_directories = (str(session.directory),)
-        CassiniApplication._on_publish_failed(app, session.directory)
+        ZirmetoApplication._on_publish_failed(app, session.directory)
         from gi.repository import GLib
 
         if hasattr(GLib, "MainContext"):
@@ -3946,9 +3946,9 @@ def test_windowless_recovery_completion_handles_warm_handoff_and_failure(tmp_pat
     from types import SimpleNamespace
 
     _ensure_gi_for_main(monkeypatch)
-    monkeypatch.setattr("cassini_talk.library_location.owned_directory", lambda d: Path(d).resolve())
-    from cassini_talk.library_recovery import LibraryRecovery
-    from cassini_talk.main import CassiniApplication
+    monkeypatch.setattr("zirmeto.library_location.owned_directory", lambda d: Path(d).resolve())
+    from zirmeto.library_recovery import LibraryRecovery
+    from zirmeto.main import ZirmetoApplication
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -4008,10 +4008,10 @@ def test_windowless_recovery_completion_handles_warm_handoff_and_failure(tmp_pat
         _transcription_changed=lambda: transcription_changed_calls.append(True) or False,
         write_down=lambda meeting, resume=False: queue.enqueue(getattr(meeting, "directory", meeting), resume=resume),
     )
-    app.follower_capture_directories = lambda: CassiniApplication.follower_capture_directories(app)
-    app._effective_transcription_mode = lambda: CassiniApplication._effective_transcription_mode(app)
-    app._sync_live_follower = lambda **kw: CassiniApplication._sync_live_follower(app, **kw)
-    app._on_recovery_result = lambda directory, error, **kw: CassiniApplication._on_recovery_result(
+    app.follower_capture_directories = lambda: ZirmetoApplication.follower_capture_directories(app)
+    app._effective_transcription_mode = lambda: ZirmetoApplication._effective_transcription_mode(app)
+    app._sync_live_follower = lambda **kw: ZirmetoApplication._sync_live_follower(app, **kw)
+    app._on_recovery_result = lambda directory, error, **kw: ZirmetoApplication._on_recovery_result(
         app, directory, error, **kw
     )
 
@@ -4030,7 +4030,7 @@ def test_windowless_recovery_completion_handles_warm_handoff_and_failure(tmp_pat
             transcript="none",
             audio_ready=True,
         )
-        CassiniApplication.observe_library(app, SimpleNamespace(meetings=[saving_ok], unavailable=False), {})
+        ZirmetoApplication.observe_library(app, SimpleNamespace(meetings=[saving_ok], unavailable=False), {})
         assert app._observed_saving_directories == (str(session_ok.directory),)
         wait_on_queue(
             queue,
@@ -4039,12 +4039,12 @@ def test_windowless_recovery_completion_handles_warm_handoff_and_failure(tmp_pat
         )
 
         # Idle browser poll while windowless recovery is still in flight preserves follower.
-        CassiniApplication._sync_live_follower(app)
+        ZirmetoApplication._sync_live_follower(app)
         with queue.lock:
             assert queue._follow_directory is not None or queue._warm_client is not None
 
         # Recovery finishes on GTK without any open window/monitor to fire observe_library().
-        monkeypatch.setattr("cassini_talk.library_publication.root_for", lambda _d: None)
+        monkeypatch.setattr("zirmeto.library_publication.root_for", lambda _d: None)
         LibraryRecovery._result_finished(recovery_stub, session_ok.directory, None)
         assert app._observed_saving_directories == ()
         finished.wait(1, bound=30)
@@ -4065,7 +4065,7 @@ def test_windowless_recovery_completion_handles_warm_handoff_and_failure(tmp_pat
             transcript="none",
             audio_ready=True,
         )
-        CassiniApplication.observe_library(app, SimpleNamespace(meetings=[saving_fail], unavailable=False), {})
+        ZirmetoApplication.observe_library(app, SimpleNamespace(meetings=[saving_fail], unavailable=False), {})
         assert app._observed_saving_directories == (str(session_fail.directory),)
         wait_on_queue(
             queue,
@@ -4082,7 +4082,7 @@ def test_windowless_recovery_completion_handles_warm_handoff_and_failure(tmp_pat
         )
 
         # Subsequent idle browser poll must NOT restart the failed recovery follower.
-        CassiniApplication._sync_live_follower(app)
+        ZirmetoApplication._sync_live_follower(app)
         with queue.lock:
             assert queue._follow_directory is None
             assert queue._warm_client is None
@@ -4100,7 +4100,7 @@ def test_windowless_recovery_completion_handles_warm_handoff_and_failure(tmp_pat
 
 
 def _stage_journaled_publish(lib: Path, session_dir: Path, title: str = "Journaled recovery"):
-    from cassini_talk.library_v2 import journal
+    from zirmeto.library_v2 import journal
 
     layout = journal.Layout(lib)
     layout.ensure()
@@ -4134,8 +4134,8 @@ def test_journaled_checkpoint_recovery_delivers_result_without_open_window(tmp_p
     _ensure_gi_for_main(monkeypatch)
     from gi.repository import GLib
 
-    from cassini_talk.library_recovery import LibraryRecovery
-    from cassini_talk.main import CassiniApplication
+    from zirmeto.library_recovery import LibraryRecovery
+    from zirmeto.main import ZirmetoApplication
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -4162,9 +4162,9 @@ def test_journaled_checkpoint_recovery_delivers_result_without_open_window(tmp_p
         _sync_live_follower=lambda **kw: synced.append(kw),
         write_down=lambda directory, resume=False: enqueued.append((Path(directory).resolve(), resume)),
     )
-    app._effective_transcription_mode = lambda: CassiniApplication._effective_transcription_mode(app)
+    app._effective_transcription_mode = lambda: ZirmetoApplication._effective_transcription_mode(app)
     app._on_recovery_result = lambda directory, error, *, transcript_status=None: (
-        CassiniApplication._on_recovery_result(app, directory, error, transcript_status=transcript_status)
+        ZirmetoApplication._on_recovery_result(app, directory, error, transcript_status=transcript_status)
     )
 
     recovery = SimpleNamespace(
@@ -4180,7 +4180,7 @@ def test_journaled_checkpoint_recovery_delivers_result_without_open_window(tmp_p
         _phase=lambda _path, _saving: None,
     )
     recovery._result_finished = lambda d, e, s=None: LibraryRecovery._result_finished(recovery, d, e, s)
-    monkeypatch.setattr("cassini_talk.library_location.roots", lambda: [lib])
+    monkeypatch.setattr("zirmeto.library_location.roots", lambda: [lib])
 
     LibraryRecovery._sweep(recovery)
     if hasattr(GLib, "MainContext"):
@@ -4199,11 +4199,11 @@ def test_windowless_recovery_record_only_resumes_explicit_intent_only(tmp_path, 
     from types import SimpleNamespace
 
     _ensure_gi_for_main(monkeypatch)
-    monkeypatch.setattr("cassini_talk.library_location.owned_directory", lambda d: Path(d).resolve())
+    monkeypatch.setattr("zirmeto.library_location.owned_directory", lambda d: Path(d).resolve())
     from gi.repository import GLib
 
-    from cassini_talk.library_recovery import LibraryRecovery
-    from cassini_talk.main import CassiniApplication
+    from zirmeto.library_recovery import LibraryRecovery
+    from zirmeto.main import ZirmetoApplication
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -4213,7 +4213,7 @@ def test_windowless_recovery_record_only_resumes_explicit_intent_only(tmp_path, 
     session_queued.add_track("microphone", None, "microphone", 16000, 1, filename="track-microphone.wav")
     session_queued.append("microphone", make_speech_pcm16(16000, 1, [(0.5, 440.0, 0.3)]), 0.0)
     session_queued.finish()
-    from cassini_talk.meeting_store import update_metadata
+    from zirmeto.meeting_store import update_metadata
 
     update_metadata(
         session_queued.directory,
@@ -4236,9 +4236,9 @@ def test_windowless_recovery_record_only_resumes_explicit_intent_only(tmp_path, 
         _sync_live_follower=lambda **_kw: None,
         write_down=lambda directory, resume=False: enqueued.append((Path(directory).resolve(), resume)),
     )
-    app._effective_transcription_mode = lambda: CassiniApplication._effective_transcription_mode(app)
+    app._effective_transcription_mode = lambda: ZirmetoApplication._effective_transcription_mode(app)
     app._on_recovery_result = lambda directory, error, *, transcript_status=None: (
-        CassiniApplication._on_recovery_result(app, directory, error, transcript_status=transcript_status)
+        ZirmetoApplication._on_recovery_result(app, directory, error, transcript_status=transcript_status)
     )
 
     recovery = SimpleNamespace(
@@ -4254,7 +4254,7 @@ def test_windowless_recovery_record_only_resumes_explicit_intent_only(tmp_path, 
         _phase=lambda _path, _saving: None,
     )
     recovery._result_finished = lambda d, e, s=None: LibraryRecovery._result_finished(recovery, d, e, s)
-    monkeypatch.setattr("cassini_talk.library_location.roots", lambda: [lib])
+    monkeypatch.setattr("zirmeto.library_location.roots", lambda: [lib])
 
     # Persisted `queued` intent MUST resume even in recordOnly mode.
     LibraryRecovery._sweep(recovery)
@@ -4267,11 +4267,11 @@ def test_windowless_recovery_record_only_resumes_explicit_intent_only(tmp_path, 
 
     # Persisted `running` intent also resumes; `none` does NOT auto-start in recordOnly mode.
     enqueued.clear()
-    CassiniApplication._on_recovery_result(app, session_queued.directory, None, transcript_status="running")
+    ZirmetoApplication._on_recovery_result(app, session_queued.directory, None, transcript_status="running")
     assert enqueued == [(session_queued.directory.resolve(), True)]
 
     enqueued.clear()
-    CassiniApplication._on_recovery_result(app, session_queued.directory, None, transcript_status="none")
+    ZirmetoApplication._on_recovery_result(app, session_queued.directory, None, transcript_status="none")
     assert enqueued == []
 
 
@@ -4315,13 +4315,13 @@ def test_trash_maintenance_before_recovery_resumes_queued_transcript_once_withou
     from types import SimpleNamespace
 
     _ensure_gi_for_main(monkeypatch)
-    monkeypatch.setattr("cassini_talk.library_location.owned_directory", lambda d: Path(d).resolve())
+    monkeypatch.setattr("zirmeto.library_location.owned_directory", lambda d: Path(d).resolve())
     from gi.repository import GLib
 
-    from cassini_talk.library_recovery import LibraryRecovery
-    from cassini_talk.main import CassiniApplication
-    from cassini_talk.meeting_store import update_metadata
-    from cassini_talk.meeting_trash import MeetingTrash
+    from zirmeto.library_recovery import LibraryRecovery
+    from zirmeto.main import ZirmetoApplication
+    from zirmeto.meeting_store import update_metadata
+    from zirmeto.meeting_trash import MeetingTrash
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -4352,9 +4352,9 @@ def test_trash_maintenance_before_recovery_resumes_queued_transcript_once_withou
         _sync_live_follower=lambda **_kw: None,
         write_down=lambda directory, resume=False: enqueued.append((Path(directory).resolve(), resume)),
     )
-    app._effective_transcription_mode = lambda: CassiniApplication._effective_transcription_mode(app)
+    app._effective_transcription_mode = lambda: ZirmetoApplication._effective_transcription_mode(app)
     app._on_recovery_result = lambda directory, error, *, transcript_status=None: (
-        CassiniApplication._on_recovery_result(app, directory, error, transcript_status=transcript_status)
+        ZirmetoApplication._on_recovery_result(app, directory, error, transcript_status=transcript_status)
     )
 
     trash_stub = SimpleNamespace(app=app)
@@ -4374,7 +4374,7 @@ def test_trash_maintenance_before_recovery_resumes_queued_transcript_once_withou
     )
     app.library_recovery = recovery_stub
     recovery_stub._result_finished = lambda d, e, s=None: LibraryRecovery._result_finished(recovery_stub, d, e, s)
-    monkeypatch.setattr("cassini_talk.library_location.roots", lambda: [lib])
+    monkeypatch.setattr("zirmeto.library_location.roots", lambda: [lib])
 
     def drain_glib():
         if hasattr(GLib, "MainContext"):
@@ -4400,8 +4400,8 @@ def test_enqueue_from_recovery_does_not_call_path_resolve_on_gtk_thread(tmp_path
     from types import SimpleNamespace
 
     _ensure_gi_for_main(monkeypatch)
-    monkeypatch.setattr("cassini_talk.library_location.owned_directory", lambda d: Path(d).resolve())
-    from cassini_talk.main import CassiniApplication
+    monkeypatch.setattr("zirmeto.library_location.owned_directory", lambda d: Path(d).resolve())
+    from zirmeto.main import ZirmetoApplication
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -4437,9 +4437,9 @@ def test_enqueue_from_recovery_does_not_call_path_resolve_on_gtk_thread(tmp_path
         _ensure_transcriber=lambda: queue,
         write_down=lambda directory, resume=False: queue.enqueue(directory, resume=resume),
     )
-    app.follower_capture_directories = lambda: CassiniApplication.follower_capture_directories(app)
-    app._effective_transcription_mode = lambda: CassiniApplication._effective_transcription_mode(app)
-    app._sync_live_follower = lambda **kw: CassiniApplication._sync_live_follower(app, **kw)
+    app.follower_capture_directories = lambda: ZirmetoApplication.follower_capture_directories(app)
+    app._effective_transcription_mode = lambda: ZirmetoApplication._effective_transcription_mode(app)
+    app._sync_live_follower = lambda **kw: ZirmetoApplication._sync_live_follower(app, **kw)
 
     gtk_tid = threading.get_ident()
     orig_resolve = Path.resolve
@@ -4452,7 +4452,7 @@ def test_enqueue_from_recovery_does_not_call_path_resolve_on_gtk_thread(tmp_path
 
     try:
         monkeypatch.setattr(Path, "resolve", poisoned_gtk_resolve)
-        CassiniApplication._on_recovery_result(app, session.directory, None, transcript_status="queued")
+        ZirmetoApplication._on_recovery_result(app, session.directory, None, transcript_status="queued")
         assert not gtk_resolves, f"Path.resolve() called on GTK thread during recovery enqueue: {gtk_resolves}"
         assert app._observed_saving_directories == ()
         monkeypatch.setattr(Path, "resolve", orig_resolve)

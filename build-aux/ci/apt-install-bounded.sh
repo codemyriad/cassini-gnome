@@ -12,7 +12,7 @@
 # a local .deb path; apt resolves and downloads its dependencies the same way.
 # --dist-upgrade first brings the system up to the current indexes (D68), with
 # the same bounded download, before installing PACKAGE.
-# CASSINI_APT_UPDATE_TIMEOUT and CASSINI_APT_DOWNLOAD_TIMEOUT (seconds, default
+# ZIRMETO_APT_UPDATE_TIMEOUT and ZIRMETO_APT_DOWNLOAD_TIMEOUT (seconds, default
 # 60 and 180) bound one attempt's index refresh and package download.
 set -euo pipefail
 
@@ -32,17 +32,17 @@ for arg in "$@"; do
   esac
 done
 [ "$has_pkg" -eq 1 ] || { echo "Usage: apt-install-bounded.sh [--dist-upgrade] [APT_FLAG...] PACKAGE..." >&2; exit 2; }
-update_timeout=${CASSINI_APT_UPDATE_TIMEOUT:-60}
-download_timeout=${CASSINI_APT_DOWNLOAD_TIMEOUT:-180}
+update_timeout=${ZIRMETO_APT_UPDATE_TIMEOUT:-60}
+download_timeout=${ZIRMETO_APT_DOWNLOAD_TIMEOUT:-180}
 for budget in "$update_timeout" "$download_timeout"; do
   [[ $budget =~ ^[1-9][0-9]{0,4}$ ]] || { echo "apt-install-bounded.sh: timeouts must be whole seconds, 1 to 99999" >&2; exit 2; }
 done
 
 export DEBIAN_FRONTEND=noninteractive
 
-apt_root="${CASSINI_APT_SOURCES_DIR:-/etc/apt}"
+apt_root="${ZIRMETO_APT_SOURCES_DIR:-/etc/apt}"
 mkdir -p "$apt_root/apt.conf.d"
-conf_file="$apt_root/apt.conf.d/80cassini-network"
+conf_file="$apt_root/apt.conf.d/80zirmeto-network"
 cat > "$conf_file" <<'EOF'
 Acquire::Retries "5";
 Acquire::Retries::Delay "true";
@@ -55,7 +55,7 @@ chmod 0644 "$conf_file"
 
 rewrite_ubuntu_mirrors() {
   local stage="$1"
-  local certs_file="${CASSINI_SSL_CERTS_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+  local certs_file="${ZIRMETO_SSL_CERTS_FILE:-/etc/ssl/certs/ca-certificates.crt}"
   local kernel_scheme="http"
   local label="primary Ubuntu archive"
   if [ "$stage" = "kernel" ]; then

@@ -10,12 +10,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from cassini_talk.strings import text
+from zirmeto.strings import text
 
 
 def settings_dialog():
     try:
-        from cassini_talk import settings_dialog
+        from zirmeto import settings_dialog
     except (ImportError, ValueError) as error:
         pytest.skip(f"Settings dialog is unavailable: {error}")
     return settings_dialog
@@ -48,7 +48,7 @@ def speech_dialog(module, models):
 
 def test_first_click_on_remove_only_asks_and_the_second_step_removes_with_fallback():
     module = settings_dialog()
-    from cassini_talk.parakeet_model import INSTALLED_BYTES
+    from zirmeto.parakeet_model import INSTALLED_BYTES
 
     models = Speech()
     dialog, asked, rendered = speech_dialog(module, models)
@@ -93,8 +93,8 @@ def test_remove_trigger_is_flat_and_dim_never_suggested_or_destructive():
 
 
 def test_confirmation_six_copy_comes_from_the_shared_catalog():
-    from cassini_talk.parakeet_model import INSTALLED_BYTES
-    from cassini_talk.ux_formats import size
+    from zirmeto.parakeet_model import INSTALLED_BYTES
+    from zirmeto.ux_formats import size
 
     assert text("models.remove") == "Remove…"
     assert text("confirm.removeModel.title", model="Parakeet Ultra") == "Remove Parakeet Ultra?"
@@ -107,7 +107,7 @@ def test_confirmation_six_copy_comes_from_the_shared_catalog():
 def test_every_remove_path_goes_through_confirmation_six():
     from pathlib import Path
 
-    source = (Path(__file__).resolve().parents[1] / "src/cassini_talk/settings_dialog.py").read_text()
+    source = (Path(__file__).resolve().parents[1] / "src/zirmeto/settings_dialog.py").read_text()
     # Only the confirmed callbacks call remove(); the action handlers ask first.
     assert source.count("._remove_optional(") == 2
     assert source.count("speech_models.remove()") == 1

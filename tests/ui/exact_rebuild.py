@@ -7,7 +7,7 @@ from time import thread_time_ns
 
 from gi.repository import Gtk
 
-from cassini_talk.meeting_text import reading_turns, speaker_turns
+from zirmeto.meeting_text import reading_turns, speaker_turns
 
 
 def check_rebuild(window, page, paint, until, native_scroll):

@@ -4,7 +4,7 @@ from xml.etree import ElementTree
 
 import pytest
 
-from cassini_talk.markup_runs import bridge_link_spaces
+from zirmeto.markup_runs import bridge_link_spaces
 
 
 def test_bridging_preserves_all_text_word_links_and_highlight_boundaries():
@@ -63,8 +63,8 @@ def test_host_runs_resume_after_a_shaded_chip_closes():
 
 
 def test_stored_markup_literals_remain_text_with_their_original_seek_targets():
-    from cassini_talk.meeting_text import reading_markup, reading_turns
-    from cassini_talk.portable import Word
+    from zirmeto.meeting_text import reading_markup, reading_turns
+    from zirmeto.portable import Word
 
     values = ['<a href="item:0">', "</a>", '<span background="#000">', 'alpha="60%"']
     turn = reading_turns([Word("a", i * 100, i * 100 + 90, value) for i, value in enumerate(values)])[0]

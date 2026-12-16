@@ -1,0 +1,131 @@
+<?xml version='1.0' encoding='utf-8'?>
+<schemalist gettext-domain="zirmeto">
+  <schema id="io.codemyriad.Zirmeto" path="/io/codemyriad/Zirmeto/">
+    <key name="summary-tier" type="s">
+      <default>'auto'</default>
+      <choices>
+        <choice value="auto" />
+        <choice value="low-ram" />
+        <choice value="balanced" />
+        <choice value="quality" />
+      </choices>
+      <aliases>
+        <alias value="near-luna" target="quality" />
+      </aliases>
+      <summary>Local summary model preference</summary>
+    </key>
+    <key name="speech-model" type="s">
+      <default>'whistle'</default>
+      <choices>
+        <choice value="whistle" />
+        <choice value="parakeet-ultra-0.6b-int8" />
+        <choice value="parakeet-ultra-0.6b-int8-v2" />
+        <choice value="cohere-transcribe-2-nano-q4km-v1" />
+      </choices>
+      <summary>Speech model for new jobs</summary>
+    </key>
+    <key name="speech-model-preference" type="s">
+      <default>'auto'</default>
+      <choices>
+        <choice value="auto" />
+        <choice value="whistle" />
+        <choice value="parakeet-ultra-0.6b-int8" />
+        <choice value="parakeet-ultra-0.6b-int8-v2" />
+        <choice value="cohere-transcribe-2-nano-q4km-v1" />
+      </choices>
+      <summary>Explicit speech model preference, or verified automatic default</summary>
+    </key>
+    <key name="parakeet-default-announced" type="b">
+      <default>false</default>
+      <summary>Parakeet automatic default notice shown</summary>
+    </key>
+    <key name="parakeet-suggestion-dismissed" type="b">
+      <default>false</default>
+      <summary>Parakeet recommendation dismissed</summary>
+    </key>
+    <key name="parakeet-suggestion-shown" type="b">
+      <default>false</default>
+      <summary>Post-transcription Parakeet recommendation shown</summary>
+    </key>
+    <key name="whistle-transcribed" type="b">
+      <default>false</default>
+      <summary>A Whistle transcription completed successfully</summary>
+    </key>
+    <key name="record-shortcut-enabled" type="b">
+      <default>false</default>
+      <summary>Global recording shortcut explicitly enabled</summary>
+    </key>
+    <key name="record-shortcut-description" type="s">
+      <default>'Ctrl+Alt+R'</default>
+      <summary>Desktop recording shortcut description</summary>
+    </key>
+    <key name="browser-ever-connected" type="b">
+      <default>false</default>
+      <summary>Browser companion has connected before</summary>
+    </key>
+    <key name="background-notification-shown" type="b">
+      <default>false</default>
+      <summary>Windowless automatic recording notification shown</summary>
+    </key>
+    <key name="skip-record-first" type="b">
+      <default>false</default>
+      <summary>Skip recording introduction</summary>
+    </key>
+    <key name="export-folder-uri" type="s">
+      <default>''</default>
+      <summary>Last folder selected for export</summary>
+    </key>
+    <key name="companion-card-dismissed" type="b">
+      <default>false</default>
+      <summary>Companion card dismissed</summary>
+    </key>
+    <key name="library-filter" type="s">
+      <default>'all'</default>
+      <choices>
+        <choice value="all" />
+        <choice value="starred" />
+      </choices>
+      <summary>Library filter at rest: all meetings or only starred ones (L-34)</summary>
+    </key>
+    <key name="window-width" type="i">
+      <default>1200</default>
+      <summary>Window width</summary>
+    </key>
+    <key name="window-height" type="i">
+      <default>780</default>
+      <summary>Window height</summary>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+      <summary>Window maximized</summary>
+    </key>
+    <key name="show-sidebar" type="b">
+      <default>true</default>
+      <summary>Show the speakers sidebar</summary>
+    </key>
+    <key name="show-properties" type="b">
+      <default>true</default>
+      <summary>Show the properties pane</summary>
+    </key>
+    <key name="voice-setup" type="s">
+      <default>'unanswered'</default>
+      <choices>
+        <choice value="unanswered" />
+        <choice value="enabled" />
+        <choice value="declined" />
+      </choices>
+      <summary>Answer to the one-question voice setup</summary>
+      <description>Whether “Recognise people you name?” was answered with Remember voices or Not now (D-977).</description>
+    </key>
+    <key name="remember-voices" type="b">
+      <default>true</default>
+      <summary>Remember people I name</summary>
+      <description>The default of “Remember this voice” in Name a speaker. Set by the answer to “Recognise people you name?” and changeable in Preferences › Transcription (D103 §3).</description>
+    </key>
+    <key name="follow-along" type="b">
+      <default>true</default>
+      <summary>Follow along</summary>
+      <description>Keep the word being spoken in view while playing.</description>
+    </key>
+  </schema>
+</schemalist>

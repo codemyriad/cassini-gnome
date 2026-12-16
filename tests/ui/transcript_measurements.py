@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 from gi.repository import Gtk, Pango
 
-from cassini_talk import transcript_label
-from cassini_talk.transcript_label import TranscriptLabel
+from zirmeto import transcript_label
+from zirmeto.transcript_label import TranscriptLabel
 
 
 def check_measurements(window):

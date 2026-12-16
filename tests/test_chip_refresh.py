@@ -7,9 +7,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from cassini_talk.meeting_text import reading_markup
-from cassini_talk.portable import Word
-from cassini_talk.transcript import Turn
+from zirmeto.meeting_text import reading_markup
+from zirmeto.portable import Word
+from zirmeto.transcript import Turn
 
 
 def test_header_refresh_updates_chip_names_and_theme_without_replacing_rows(monkeypatch):
@@ -18,7 +18,7 @@ def test_header_refresh_updates_chip_names_and_theme_without_replacing_rows(monk
         gi.require_version(name, version)
     from gi.repository import Adw
 
-    from cassini_talk.meeting_page import MeetingPage
+    from zirmeto.meeting_page import MeetingPage
 
     names, dark = {"a": "Ada", "b": "Ben"}, [False]
     turn = Turn(0, "a", [Word("a", 0, 400, "Before")], 0, 0, 400)

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -20,14 +20,14 @@ gi.require_version("Gst", "1.0")
 from dispatch_wait import dispatch_until  # noqa: E402
 from gi.repository import Gio, Gtk  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.main import CassiniApplication  # noqa: E402
-from cassini_talk.model_download import ModelStore, model_root  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.main import ZirmetoApplication  # noqa: E402
+from zirmeto.model_download import ModelStore, model_root  # noqa: E402
 
 notice = model_root() / "NOTICE.txt"
 notice.parent.mkdir(parents=True)
 notice.write_text("Synthetic local model notices. No downloaded audio or transcript.\n")
-app = CassiniApplication("com.gocassini.ModelNoticesTest", "test", "development")
+app = ZirmetoApplication("com.gozirmeto.ModelNoticesTest", "test", "development")
 app.register(None)
 app.activate()
 window = app.get_active_window()
@@ -52,7 +52,7 @@ with patch.object(ModelStore, "fetch_manifest", side_effect=AssertionError("Abou
     revision = model_root() / "fixture-model" / ("a" * 64)
     revision.mkdir(parents=True)
     (revision / "weights.bin").write_bytes(b"synthetic private fixture")
-    (revision / ".cassini-model.json").write_text(
+    (revision / ".zirmeto-model.json").write_text(
         json.dumps(
             dict(
                 id="fixture-model",

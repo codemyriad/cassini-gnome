@@ -39,12 +39,12 @@ except ValueError:
     pytest.skip("GStreamer typelib is unavailable", allow_module_level=True)
 from gi.repository import GLib, Gst  # noqa: E402
 
-from cassini_talk.browser_capture import BrowserCapture  # noqa: E402
-from cassini_talk.library import LibraryScanner  # noqa: E402
-from cassini_talk.native_recorder import NativeRecorder  # noqa: E402
-from cassini_talk.native_tap import NativeTap  # noqa: E402
-from cassini_talk.recorder import CAPTURE_CONVERT  # noqa: E402
-from cassini_talk.silent_tracks import MIN_FRAMES, frame_samples, silent  # noqa: E402
+from zirmeto.browser_capture import BrowserCapture  # noqa: E402
+from zirmeto.library import LibraryScanner  # noqa: E402
+from zirmeto.native_recorder import NativeRecorder  # noqa: E402
+from zirmeto.native_tap import NativeTap  # noqa: E402
+from zirmeto.recorder import CAPTURE_CONVERT  # noqa: E402
+from zirmeto.silent_tracks import MIN_FRAMES, frame_samples, silent  # noqa: E402
 
 Gst.init(None)
 
@@ -215,7 +215,7 @@ def run_until(predicate):
 
 def library(tmp_path, monkeypatch):
     root = tmp_path / "Library"
-    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(root))
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(root))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     return root
 
@@ -243,7 +243,7 @@ def saved_pcm(track):
 
 def logged_warnings(caplog):
     """What the capture code logged at WARNING or above (each such line is a fault here)."""
-    records = (r for r in caplog.records if r.name.startswith("cassini_talk"))
+    records = (r for r in caplog.records if r.name.startswith("zirmeto"))
     return [r.getMessage() for r in records if r.levelno >= logging.WARNING]
 
 
@@ -361,8 +361,8 @@ def test_broker_native_taps_save_float_silence_as_zeros(tmp_path, monkeypatch, c
         assert not capture.error and not failures and not logged_warnings(caplog)
         buffers = feed.check()
         if signal_owned:
-            from cassini_talk.capture_details import read_details
-            from cassini_talk.strings import text
+            from zirmeto.capture_details import read_details
+            from zirmeto.strings import text
 
             (meeting,) = LibraryScanner(root).scan().meetings
             assert text("details.othersRoute.mixedGeneric") in read_details(meeting).notes

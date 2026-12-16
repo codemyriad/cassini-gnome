@@ -14,7 +14,7 @@ from contextlib import suppress
 from pathlib import Path
 from unittest.mock import patch
 
-if os.environ.get("CASSINI_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
+if os.environ.get("ZIRMETO_SCREENSHOT_ISOLATED") != "1" or os.environ.get("WAYLAND_DISPLAY"):
     raise SystemExit("Use build-aux/ux-screenshot.sh")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -26,9 +26,9 @@ gi.require_version("Gst", "1.0")
 gi.require_version("GdkX11", "4.0")
 from gi.repository import Adw, Gdk, GdkX11, Gio, GLib, Gtk  # noqa: E402
 
-Gio.resources_register(Gio.Resource.load(str(Path(os.environ["CASSINI_TEST_BUILD"]) / "src/cassini-talk.gresource")))
-from cassini_talk.library_v2 import trash as storage  # noqa: E402
-from cassini_talk.main import CassiniApplication  # noqa: E402
+Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
+from zirmeto.library_v2 import trash as storage  # noqa: E402
+from zirmeto.main import ZirmetoApplication  # noqa: E402
 
 
 def until(check, message="Trash GUI did not reach expected state"):
@@ -68,7 +68,7 @@ def frames(window, count=3):
 
 
 def capture(window, suffix):
-    target = Path(os.environ["CASSINI_SCREENSHOT_OUT"])
+    target = Path(os.environ["ZIRMETO_SCREENSHOT_OUT"])
     target.parent.mkdir(parents=True, exist_ok=True)
     ticks = []
     window.add_tick_callback(lambda *_: (ticks.append(True), len(ticks) < 3)[1])
@@ -221,21 +221,19 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(root / "fixtures")], check=True)
     schemas = root / "schemas"
     schemas.mkdir()
-    shutil.copyfile(
-        ROOT / "data/io.codemyriad.CassiniTalk.gschema.xml", schemas / "io.codemyriad.CassiniTalk.gschema.xml"
-    )
+    shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     library = root / "fixtures/main/root"
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        CASSINI_LIBRARY_DIR=str(library),
-        CASSINI_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
-        CASSINI_SCREENSHOT_NOW="1793107080000",
+        ZIRMETO_LIBRARY_DIR=str(library),
+        ZIRMETO_SCREENSHOT_ACTIVITY=str(root / "fixtures/main/activity.json"),
+        ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
     Gtk.Settings.get_default().props.gtk_enable_animations = False
     Adw.StyleManager.get_default().set_color_scheme(
         Adw.ColorScheme.FORCE_DARK
-        if os.environ.get("CASSINI_SCREENSHOT_SCHEME") == "dark"
+        if os.environ.get("ZIRMETO_SCREENSHOT_SCHEME") == "dark"
         else Adw.ColorScheme.FORCE_LIGHT
     )
 
@@ -255,7 +253,7 @@ with tempfile.TemporaryDirectory() as temporary:
     for blocker in blockers:
         blocker.start()
 
-    app = CassiniApplication("com.gocassini.TrashTest", "test", "development")
+    app = ZirmetoApplication("com.gozirmeto.TrashTest", "test", "development")
     app.register(None)
     app.activate()
     window = app.get_active_window()
@@ -280,7 +278,7 @@ with tempfile.TemporaryDirectory() as temporary:
         ("Preferences", "app.preferences"),
         ("Keyboard shortcuts", "app.shortcuts"),
         ("Help", "app.help"),
-        ("_About Cassini talk", "app.about"),
+        ("_About Zirmeto", "app.about"),
     ], items
     assert app.get_accels_for_action("app.help") == ["F1"]
 

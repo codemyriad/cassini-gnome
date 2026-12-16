@@ -13,14 +13,14 @@ is known. The received-only hint is shown when no own meetings are present.
 There is no new duplicate feedback or missing-folder variant. File/import errors
 keep the Library open with the diagnostic; friendly error copy can be published later.
 
-Export offers Cassini file (default) and Markdown, through the header, menu
+Export offers Zirmeto file (default) and Markdown, through the header, menu
 and Ctrl+Shift+E (the old Ctrl+E shortcut stays removed). Phase 2 (`L-11`, `D99` §2,
 PARITY §2) adds a collapsed "More formats" disclosure below Markdown with Plain text
 (`.txt`), Subtitles (SRT) and Subtitles (WebVTT), for transcribed meetings only
 (`export_model.available_formats`). A meeting whose transcript is none, queued,
 running, failed or damaged is audio-only: Markdown and More formats are hidden (not
 greyed out), `export.audioOnly.note` is shown, and only the audio choice remains: a
-Cassini file with an empty word-timed transcript (`D12`), or "Original audio" for an
+Zirmeto file with an empty word-timed transcript (`D12`), or "Original audio" for an
 imported plain-audio file (`Meeting.plain_audio`), which copies the stored imported
 bytes unchanged with their own extension. A transcript that stops being complete
 while the dialog is open hides the text rows and falls back to the audio choice;
@@ -51,7 +51,7 @@ speaker turns, first-speaking speaker order and time-sorted notes. The two
 published byte goldens are unchanged. An unavailable date is omitted, as no date
 is known; a known duration is retained. UI callers supply the system time zone.
 
-Cassini export writes all v1 descriptor tags and independently readable payloads.
+Zirmeto export writes all v1 descriptor tags and independently readable payloads.
 PCM sources retain their known offsets, stereo is averaged to mono and tracks
 are summed without normalisation. A bounded five-ms lookahead, 50-ms release
 limiter caps peaks at 0.95 while retaining quiet levels and duration. GStreamer
@@ -141,7 +141,7 @@ private-home export.
 ## Batch and ZIP archive import (D96)
 
 Open (`open_multiple`), OS file activation and drag-and-drop accept several
-files at once and `.zip` archives using `import.filter.cassiniAndZip`. Multi-file
+files at once and `.zip` archives using `import.filter.zirmetoAndZip`. Multi-file
 and ZIP imports run on a dedicated single-worker `ThreadPoolExecutor` so the
 Library monitor continues scanning without contention. Queued imports present
 their `Adw.Dialog` (`import.progress` + `common.cancel`) only when started;
@@ -194,7 +194,7 @@ rejects unbacked private-home paths before staging anything).
 
 Bulk export runs on a dedicated single-worker `ThreadPoolExecutor` with
 `export.zip.progress` (`done`, `total`) and `common.cancel`, and publishes
-`Cassini.zip` (or `Cassini 2.zip` on collision) atomically with directory
+`Zirmeto.zip` (or `Zirmeto 2.zip` on collision) atomically with directory
 `fsync`, followed by the `export.zip.done` plural toast and `common.show`:
 
 - Every archive entry uses `ZIP_STORED` (`compress_type == 0`) at the root of
@@ -207,10 +207,10 @@ Bulk export runs on a dedicated single-worker `ThreadPoolExecutor` with
 - Stages at most one meeting snapshot at a time next to the destination (never
   `/tmp` PCM) and unlinks each temporary snapshot immediately after streaming it
   into the `.zip`.
-- Unedited received Cassini `.opus` documents and plain imported `.opus` audio
-  files without a Cassini document yet are copied byte-for-byte so plain audio
+- Unedited received Zirmeto `.opus` documents and plain imported `.opus` audio
+  files without a Zirmeto document yet are copied byte-for-byte so plain audio
   is never left behind and re-importing an unedited archive deduplicates by
   SHA-256 (`imported == 0`). Own recordings and locally edited meetings export
-  verified v1 Cassini `.opus` documents with internal Library extensions
+  verified v1 Zirmeto `.opus` documents with internal Library extensions
   stripped. Cancelling mid-write removes incomplete staged files without showing
   an error toast.
