@@ -20,7 +20,7 @@ def test_only_a_browsers_own_streams_count():
     assert browser_streams([], [stream(binary="x", **{"application.name": "Brave"})], own_pid=1) == (False, True)
 
 
-def test_cassinis_own_streams_and_monitors_are_not_the_browser():
+def test_zirmetos_own_streams_and_monitors_are_not_the_browser():
     assert browser_streams([stream(pid=7)], [stream(pid=7)], own_pid=7) == (False, False)
     assert browser_streams([stream(**{"stream.monitor": "true"})], [], own_pid=1) == (False, False)
 
