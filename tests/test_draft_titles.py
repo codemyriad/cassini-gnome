@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import pytest
 from test_library import capture, write_metadata
 
-from cassini_talk import draft_titles, local_llm, summary_models, summary_service
+from cassini_talk import draft_titles, library_location, local_llm, summary_models, summary_service
 from cassini_talk.draft_titles import draft, recording_day, topics, transcript_language
 from cassini_talk.library import LibraryScanner
 from cassini_talk.meeting_rename import rename_meeting
@@ -92,6 +92,45 @@ def no_models(monkeypatch):
         (summary_service, "SummaryService"),
     ):
         monkeypatch.setattr(module, name, forbidden)
+
+
+@pytest.fixture
+def competing(monkeypatch):
+    """Run work on another thread until it finishes or has to wait for Library routing."""
+    routing, threads, errors = library_location.routing, {}, []
+
+    def observed():
+        if settled := threads.get(threading.current_thread()):
+            if library_location._LOCAL_LOCK.acquire(blocking=False):
+                library_location._LOCAL_LOCK.release()
+            else:
+                settled.set()
+        return routing()
+
+    def start(work):
+        settled = threading.Event()
+
+        def run():
+            try:
+                work()
+            except BaseException as error:
+                errors.append(error)
+            finally:
+                settled.set()
+
+        thread = threading.Thread(target=run, daemon=True)
+        threads[thread] = settled
+        thread.start()
+        assert settled.wait(30)
+
+    def finish():
+        for thread in threads:
+            thread.join(30)
+            assert not thread.is_alive()
+        assert not errors
+
+    monkeypatch.setattr(library_location, "routing", observed)
+    return SimpleNamespace(start=start, finish=finish)
 
 
 def test_vectors_and_stop_list_are_the_shared_ones():
@@ -278,10 +317,17 @@ def test_imported_names_are_kept(untitled):
 
 
 @pytest.mark.parametrize("value, title", [("My name", "My name"), ("", None)])
-def test_rename_or_clear_before_the_write_wins(untitled, value, title):
-    directory = untitled(ENGLISH, title="Old", titleSource="user")
-    # check() runs after draft() registers its cancel token and before it reads the meeting.
-    assert not draft(directory, lambda: rename_meeting(directory, value))
+def test_rename_or_clear_during_a_draft_wins(untitled, competing, value, title):
+    directory = untitled(ENGLISH)
+    calls = []
+
+    def check():
+        calls.append(1)
+        if len(calls) == 1:  # draft() holds its locks and has not read the meeting yet.
+            competing.start(lambda: rename_meeting(directory, value))
+
+    assert draft(directory, check)
+    competing.finish()
     assert read_metadata(directory)["title"] == title
 
 
@@ -532,20 +578,12 @@ def test_generated_title_renames_the_published_file(tmp_path, monkeypatch, langu
     assert meeting.automatic_title is None and len(list(tmp_path.glob("*.opus"))) == 1
 
 
-@pytest.mark.parametrize("destination", ["untitled", "renamed", "cleared while queued"])
-def test_draft_follows_a_published_move_that_kept_its_source(tmp_path, monkeypatch, destination):
-    """Only the destination counts, however untitled the retained source still looks."""
+@pytest.fixture
+def moving(tmp_path, monkeypatch):
+    """An untitled, transcribed, published meeting with a Library Move requested."""
     from test_library_edits import simple_session
 
-    from cassini_talk import library_location, library_move_pair
     from cassini_talk.library_v2 import finalize
-
-    class Interrupted(BaseException):
-        pass
-
-    def crash(point):
-        if point == "published":
-            raise Interrupted
 
     old, new = tmp_path / "old", tmp_path / "new"
     old.mkdir()
@@ -557,6 +595,22 @@ def test_draft_follows_a_published_move_that_kept_its_source(tmp_path, monkeypat
     body = dict(format="cassini.words.v1", language="en", complete=True, items=items)
     update_metadata(source, transcript=dict(status="done", reference=REFERENCE), transcript_body=body)
     library_location.request(new)
+    return source
+
+
+@pytest.mark.parametrize("destination", ["untitled", "renamed"])
+def test_draft_follows_a_published_move_that_kept_its_source(moving, monkeypatch, destination):
+    """Only the destination counts, however untitled the retained source still looks."""
+    from cassini_talk import library_move_pair
+
+    class Interrupted(BaseException):
+        pass
+
+    def crash(point):
+        if point == "published":
+            raise Interrupted
+
+    source = moving
     monkeypatch.setattr(library_move_pair, "CHECKPOINT", crash)
     with pytest.raises(Interrupted):
         library_location.process()
@@ -566,12 +620,32 @@ def test_draft_follows_a_published_move_that_kept_its_source(tmp_path, monkeypat
         rename_meeting(source, "My name")
     retained = (source / "meeting.json").read_bytes()
     assert read_metadata(source)["title"] is None
-
-    def check():
-        if destination == "cleared while queued" and read_metadata(target)["title"]:
-            rename_meeting(target, "")
-
-    assert draft(source, check) == (destination == "untitled")
-    expected = {"untitled": "solar panel · battery storage", "renamed": "My name", "cleared while queued": None}
+    assert draft(source) == (destination == "untitled")
+    expected = {"untitled": "solar panel · battery storage", "renamed": "My name"}
     assert read_metadata(target)["title"] == expected[destination]
     assert (source / "meeting.json").read_bytes() == retained
+
+
+def test_move_and_clear_after_registration_win_over_the_draft(moving, competing, monkeypatch):
+    """Neither may land between registering under the old folder and writing to the new one."""
+    source, register = moving, summary_service.pending_title
+    moved = []
+
+    def move_and_clear():
+        library_location.process()
+        target = library_location.owned_directory(source)
+        moved.append((target, read_metadata(target)["title"]))
+        rename_meeting(target, "My name")
+        rename_meeting(target, "")
+
+    def registered(directory, token):
+        register(directory, token)
+        competing.start(move_and_clear)
+        return token
+
+    monkeypatch.setattr(summary_service, "pending_title", registered)
+    assert draft(source)
+    competing.finish()
+    ((target, title),) = moved
+    assert read_metadata(target)["title"] is None
+    assert target != source and title == "solar panel · battery storage"

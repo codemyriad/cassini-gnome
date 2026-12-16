@@ -157,30 +157,32 @@ def untitled(meeting, metadata):
 def draft(directory, check=lambda: None):
     """Save an instant title for an untitled transcribed meeting. Returns whether one was saved.
 
-    Reading and writing share one Library transaction, so a rename lands wholly before or after it.
-    A Library Move can keep the source folder after publishing its copy, so the meeting's current
-    folder is resolved first, and again once no Move can be under way.
+    Like a rename, this holds routing and then one Library transaction, so a rename, a clear or a
+    published Move lands wholly before or after it, never between finding the folder and writing.
+    *check* runs under these locks and must not take routing itself.
     """
+    from . import library_location as location
     from .library_edits import mutation
-    from .library_location import owned_directory
     from .meeting_store import read_metadata, update_metadata
     from .summary_service import eligible, load, pending_title
 
-    directory = owned_directory(directory)
-    cancelled = pending_title(directory, Event())
-    with mutation(directory):
-        check()
-        directory = owned_directory(directory)
-        meeting = load(directory)
-        if cancelled.is_set() or not eligible(meeting):
-            return False
-        current = read_metadata(directory)
-        if current["revision"] != meeting.metadata.get("revision") or not untitled(meeting, current):
-            return False
-        value = title(meeting, transcript_language(meeting))
-        if not value:
-            return False
-        update_metadata(
-            directory, before_commit=check, title=value, titleSource="meeting-window", titleGeneration="instant"
-        )
-        return True
+    with location.routing():
+        directory = location.owned_directory(directory)
+        cancelled = pending_title(directory, Event())
+        with mutation(directory):
+            check()
+            # An unpublished folder moves under the metadata lock alone, so look again.
+            directory = location.owned_directory(directory)
+            meeting = load(directory)
+            if cancelled.is_set() or not eligible(meeting):
+                return False
+            current = read_metadata(directory)
+            if current["revision"] != meeting.metadata.get("revision") or not untitled(meeting, current):
+                return False
+            value = title(meeting, transcript_language(meeting))
+            if not value:
+                return False
+            update_metadata(
+                directory, before_commit=check, title=value, titleSource="meeting-window", titleGeneration="instant"
+            )
+            return True
