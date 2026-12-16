@@ -6,7 +6,8 @@ import json
 import threading
 from types import SimpleNamespace
 
-from cassini_talk.pipewire_watch import PipeWireWatch, browser_streams
+from cassini_talk.call_policy import PIPEWIRE, CallPolicy
+from cassini_talk.pipewire_watch import PipeWireWatch, _CallStreams, browser_streams
 
 
 def stream(pid=4242, binary="chrome", **extra):
@@ -59,3 +60,56 @@ def test_events_trigger_one_listing_and_changes_are_reported_once():
         assert seen[0] == (True, True)
     finally:
         watch.close()
+
+
+def test_unrelated_playback_does_not_extend_a_muted_call_or_prevent_the_next():
+    streams = _CallStreams()
+    policy = CallPolicy()
+    old, call, other = [dict(stream(), index=i) for i in range(3)]
+
+    def sample(ms, mic, outputs):
+        return policy.pipewire(ms, *streams.update([stream()] if mic else [], outputs, ms / 1000))
+
+    sample(0, False, [old])
+    sample(10000, True, [old])
+    sample(10500, True, [old, call])
+    assert [a.key for a in policy.advance(12000)] == [PIPEWIRE]
+    sample(40000, True, [old, call, other])
+    sample(50000, False, [old, call, other])
+    assert policy.advance(100000) == []  # Muted, still listening.
+    sample(101000, False, [old, other])
+    assert policy.advance(110999) == []
+    (stop,) = policy.advance(111000)
+    assert (stop.action, stop.key, stop.reason) == ("stop", PIPEWIRE, "callEnded")
+    sample(120000, True, [old, other, dict(stream(), index=4)])
+    assert [a.key for a in policy.advance(122000)] == [PIPEWIRE]
+
+
+def test_call_playback_closes_before_microphone_with_background_music():
+    streams = _CallStreams()
+    music, call = [dict(stream(), index=i) for i in range(2)]
+    streams.update([], [music], 0)
+    streams.update([], [music, call], 9)
+    assert streams.update([stream()], [music, call], 10) == (True, True)
+    assert streams.update([stream()], [music], 100) == (True, False)
+    assert streams.update([], [music], 101) == (False, False)
+
+
+def test_playback_already_open_or_arriving_after_the_microphone():
+    streams = _CallStreams()
+    streams.update([], [stream()], 0)
+    assert streams.update([stream()], [stream()], 10) == (True, True)
+    assert streams.update([], [stream()], 30) == (False, True)
+    assert streams.update([], [], 40) == (False, False)
+    assert streams.update([stream()], [], 50) == (True, False)
+    assert streams.update([stream()], [stream()], 60) == (True, True)
+
+
+def test_delayed_call_output_replaces_preexisting_playback():
+    streams = _CallStreams()
+    music, call = [dict(stream(), index=i) for i in range(2)]
+    streams.update([], [music], 0)
+    streams.update([stream()], [music], 10)
+    streams.update([stream()], [music, call], 15)
+    assert streams.update([], [music, call], 80) == (False, True)
+    assert streams.update([], [music], 90) == (False, False)

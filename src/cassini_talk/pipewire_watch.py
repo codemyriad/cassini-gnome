@@ -15,6 +15,9 @@ import logging
 import os
 import subprocess
 import threading
+import time
+
+from .call_policy import FALLBACK_START_MS
 
 LOG = logging.getLogger(__name__)
 BROWSER_BINARIES = frozenset(
@@ -45,8 +48,8 @@ def _browser(properties):
     return any(word in name for word in BROWSER_NAMES)
 
 
-def browser_streams(source_outputs, sink_inputs, *, own_pid=None):
-    """(mic, output) from `pactl --format=json list source-outputs|sink-inputs`."""
+def _streams(source_outputs, sink_inputs, *, own_pid=None):
+    """Browser stream indices from `pactl --format=json list source-outputs|sink-inputs`."""
     own = str(os.getpid() if own_pid is None else own_pid)
 
     def held(streams, *, capture):
@@ -57,10 +60,47 @@ def browser_streams(source_outputs, sink_inputs, *, own_pid=None):
             if capture and str(properties.get("stream.monitor", "")).lower() == "true":
                 continue  # Recording another stream's sound is not a microphone.
             if _browser(properties):
-                return True
-        return False
+                yield str(stream.get("index", "unknown"))
 
-    return held(source_outputs, capture=True), held(sink_inputs, capture=False)
+    return bool(set(held(source_outputs, capture=True))), set(held(sink_inputs, capture=False))
+
+
+def browser_streams(source_outputs, sink_inputs, *, own_pid=None):
+    mic, outputs = _streams(source_outputs, sink_inputs, own_pid=own_pid)
+    return mic, bool(outputs)
+
+
+class _CallStreams:
+    """Follow playback associated with microphone acquisition across mute.
+
+    Pulse exposes no tab id. Prefer outputs opened around the microphone
+    request. If playback was already running, keep it as a candidate until
+    a fresh output appears. Unrelated later playback must not extend a call.
+    """
+
+    def __init__(self):
+        self.opened = {}
+        self.outputs = set()
+        self.started = None
+
+    def update(self, sources, sinks, now):
+        mic, outputs = _streams(sources, sinks)
+        new = outputs - self.opened.keys()
+        self.opened = {key: self.opened.get(key, now) for key in outputs}
+        self.outputs.intersection_update(outputs)
+        if mic:
+            window = FALLBACK_START_MS / 1000
+            if self.started is None:
+                self.started = now
+                recent = {key for key, at in self.opened.items() if at >= now - window}
+                self.outputs = recent or outputs
+            elif new:
+                recent = {key for key in self.outputs if self.opened[key] >= self.started - window}
+                if not recent or now <= self.started + window:
+                    self.outputs = recent | new
+        elif not self.outputs:
+            self.started = None
+        return mic, bool(self.outputs)
 
 
 def _pactl_list(kind, run):
@@ -103,13 +143,16 @@ class PipeWireWatch:
         self._dirty.set()
 
     def _lists(self):
+        streams = _CallStreams()
         while self._dirty.wait() and not self.closed.is_set():
             self.closed.wait(SETTLE_S)  # One listing for a burst of events.
             self._dirty.clear()
             if self.closed.is_set():
                 return
             try:
-                state = browser_streams(_pactl_list("source-outputs", self.run), _pactl_list("sink-inputs", self.run))
+                state = streams.update(
+                    _pactl_list("source-outputs", self.run), _pactl_list("sink-inputs", self.run), time.monotonic()
+                )
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 LOG.debug("Could not list sound streams: %s", error)
                 continue
