@@ -19,9 +19,9 @@ const challenges=['https://challenges.cloudflare.com/cdn-cgi/challenge-platform/
  'https://www.google.com/recaptcha/api2/anchor?fixture=1',
  'https://recaptcha.google.com/recaptcha/api2/bframe?fixture=1',
  'https://www.recaptcha.net/recaptcha/api2/anchor?fixture=1'];
-const ordinary=['https://meet.google.com/','https://embed.cassini.test/call/fixture'];
-const tampered=['https://accessor.cassini.test/','https://proxy.cassini.test/'];
-const temporary=await mkdtemp(path.join(os.tmpdir(),'cassini-challenge-frames-'));
+const ordinary=['https://meet.google.com/','https://embed.zirmeto.test/call/fixture'];
+const tampered=['https://accessor.zirmeto.test/','https://proxy.zirmeto.test/'];
+const temporary=await mkdtemp(path.join(os.tmpdir(),'zirmeto-challenge-frames-'));
 let context;
 try {
  const extension=path.join(temporary,'extension');
@@ -30,12 +30,12 @@ try {
  const key=generateKeyPairSync('rsa',{modulusLength:2048}).publicKey.export({type:'spki',format:'der'});
  // The fixture runs first in the same world and document_start injection as the shipped hooks.
  await writeFile(path.join(extension,'fixture.js'), `
-   if (location.hostname === 'accessor.cassini.test') {
+   if (location.hostname === 'accessor.zirmeto.test') {
      globalThis.fixtureReads = 0;
      Object.defineProperty(RTCPeerConnection.prototype, 'setRemoteDescription', {
        get() { ++fixtureReads; throw new TypeError('Illegal invocation'); }
      });
-   } else if (location.hostname === 'proxy.cassini.test') {
+   } else if (location.hostname === 'proxy.zirmeto.test') {
      globalThis.RTCPeerConnection = new Proxy(RTCPeerConnection, {
        get(target, key, receiver) {
          if (key === 'prototype') throw new TypeError('Unavailable prototype');
@@ -44,7 +44,7 @@ try {
      });
    }
  `);
- manifest.content_scripts=[{matches:['https://accessor.cassini.test/*','https://proxy.cassini.test/*'],js:['fixture.js'],world:'MAIN',run_at:'document_start'}];
+ manifest.content_scripts=[{matches:['https://accessor.zirmeto.test/*','https://proxy.zirmeto.test/*'],js:['fixture.js'],world:'MAIN',run_at:'document_start'}];
  await writeFile(path.join(extension,'manifest.json'),JSON.stringify({...manifest,key:key.toString('base64')}));
  context=await chromium.launchPersistentContext(path.join(temporary,'profile'),{channel:'chromium',headless:true,
   args:['--no-proxy-server',`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
@@ -57,7 +57,7 @@ try {
  const tabId=await popup.evaluate(async ()=>(await chrome.tabs.getCurrent()).id);
  await popup.evaluate(tabId=>chrome.runtime.sendMessage({target:'background',type:'status',tabId,fresh:true}),tabId);
  await popup.close();
- assert.deepEqual((await worker.evaluate(()=>chrome.scripting.getRegisteredContentScripts())).map(s=>s.id).sort(),['cassini-isolated','cassini-main']);
+ assert.deepEqual((await worker.evaluate(()=>chrome.scripting.getRegisteredContentScripts())).map(s=>s.id).sort(),['zirmeto-isolated','zirmeto-main']);
  const frames=[ordinary[1],...challenges].map(url=>`<iframe src="${url}"></iframe>`).join('');
  await context.route('**/*',route=>{
   const url=route.request().url();
@@ -71,7 +71,7 @@ try {
   const native=fn=>typeof fn==='function'&&/\{\s*\[native code\]\s*\}\s*$/.test(Function.prototype.toString.call(fn));
   const pc=RTCPeerConnection.prototype,node=AudioNode.prototype,context=(globalThis.AudioContext||globalThis.webkitAudioContext).prototype;
   return {
-   collector:Object.getOwnPropertyDescriptor(globalThis,'__cassiniCallEvidenceV1')!==undefined,
+   collector:Object.getOwnPropertyDescriptor(globalThis,'__zirmetoCallEvidenceV1')!==undefined,
    hook:Object.getOwnPropertyDescriptor(globalThis,'__cassiniPageHook')!==undefined,
    streamThen:Object.getOwnPropertyDescriptor(MediaStream.prototype,'then')!==undefined,
    statsThen:Object.getOwnPropertyDescriptor(RTCStatsReport.prototype,'then')!==undefined,
@@ -101,7 +101,7 @@ try {
   await page.goto(url);
   assert.deepEqual(await page.evaluate(()=>({
    marked:Object.hasOwn(globalThis,'__cassiniPageHook'),
-   evidence:globalThis.__cassiniCallEvidenceV1?.read() ?? null,
+   evidence:globalThis.__zirmetoCallEvidenceV1?.read() ?? null,
    accessorReads:globalThis.fixtureReads??0
   })),{marked:false,evidence:null,accessorReads:0});
  }

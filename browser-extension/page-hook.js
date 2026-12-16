@@ -3,7 +3,7 @@
   try { install(); } catch { /* Leave the hook unavailable in this frame. */ }
 })(() => {
   "use strict";
-  if (globalThis.__zirmetoPageHook) return;
+  if (globalThis.__cassiniPageHook) return;
   const peerProperty = Object.getOwnPropertyDescriptor(window, "RTCPeerConnection");
   const original = peerProperty?.value;
   if (typeof original !== "function" || !peerProperty.writable) return;
@@ -577,20 +577,20 @@
     port.onmessage = receive;
     discover(true);
   }
-  window.addEventListener("zirmeto-port", bindChannel, true);
+  window.addEventListener("cassini-port", bindChannel, true);
   async function receive(event) {
     const message = event.data;
     if (message.type === "detach" && !active) {
       detached = true;
       clearTimeout(closeTimer);
       peers.clear();
-      window.removeEventListener("zirmeto-port", bindChannel, true);
+      window.removeEventListener("cassini-port", bindChannel, true);
       for (const {owner,name,original,installed} of wrappers) {
         if (!installed || Object.getOwnPropertyDescriptor(owner,name)?.value !== installed) continue;
         if (original) Object.defineProperty(owner,name,original);
         else delete owner[name];
       }
-      delete globalThis.__zirmetoPageHook;
+      delete globalThis.__cassiniPageHook;
       channel.close();
       return;
     }
@@ -859,6 +859,6 @@
     const value = Object.getOwnPropertyDescriptor(entry.owner,entry.name)?.value;
     if (value !== entry.original?.value) entry.installed = value;
   }
-  globalThis.__zirmetoPageHook = {protocol:1, revision:hookRevision};
-  window.dispatchEvent(new Event("zirmeto-hook-installed"));
+  globalThis.__cassiniPageHook = {protocol:1, revision:hookRevision};
+  window.dispatchEvent(new Event("cassini-hook-installed"));
 });

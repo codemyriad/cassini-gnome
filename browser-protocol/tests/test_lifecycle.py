@@ -95,7 +95,7 @@ class LifecycleRunnerTests(unittest.TestCase):
                              ('replace-on-mismatch', 'protocol-mismatch'), ('no-budget', 'budget'),
                              ('always-held', 'budget'), ('early-hold', 'budget'), ('budget-elsewhere', 'budget')]:
             with self.subTest(mutant=mutant):
-                self.assertFalse(quiet(FIXTURE, CASES[name], SHORT, env={'CASSINI_LIFECYCLE_FIXTURE_MUTANT': mutant}))
+                self.assertFalse(quiet(FIXTURE, CASES[name], SHORT, env={'ZIRMETO_LIFECYCLE_FIXTURE_MUTANT': mutant}))
 
     def test_budget_mutants_fail_for_their_reason(self):
         for mutant, reason in [('always-held', 'held after 0 admitted crashes'),
@@ -103,7 +103,7 @@ class LifecycleRunnerTests(unittest.TestCase):
                                ('budget-elsewhere', 'no start budget record exists at the endpoint-derived path'),
                                ('no-budget', 'more than 3 admitted starts')]:
             with self.subTest(mutant=mutant):
-                message = failure(FIXTURE, CASES['budget'], SHORT, env={'CASSINI_LIFECYCLE_FIXTURE_MUTANT': mutant})
+                message = failure(FIXTURE, CASES['budget'], SHORT, env={'ZIRMETO_LIFECYCLE_FIXTURE_MUTANT': mutant})
                 self.assertIsNotNone(message)
                 self.assertIn(reason, message)
 
@@ -117,7 +117,7 @@ class LifecycleRunnerTests(unittest.TestCase):
                 if mutant == 'quit-leaves-service' and case['kind'] == 'budget':
                     continue   # every service there crashes, so a quit has nothing left to stop
                 with self.subTest(mutant=mutant, case=case['name']):
-                    message = failure(FIXTURE, case, SHORT, env={'CASSINI_LIFECYCLE_FIXTURE_MUTANT': mutant})
+                    message = failure(FIXTURE, case, SHORT, env={'ZIRMETO_LIFECYCLE_FIXTURE_MUTANT': mutant})
                     self.assertIsNotNone(message)
                     self.assertIn(reason, message)
 
@@ -125,7 +125,7 @@ class LifecycleRunnerTests(unittest.TestCase):
         with unittest.mock.patch.object(runner, 'CLIENT_BOUND', 3.0):
             for name in ('protocol-mismatch', 'budget'):
                 with self.subTest(case=name):
-                    message = failure(FIXTURE, CASES[name], SHORT, env={'CASSINI_LIFECYCLE_FIXTURE_MUTANT': 'quit-hangs'})
+                    message = failure(FIXTURE, CASES[name], SHORT, env={'ZIRMETO_LIFECYCLE_FIXTURE_MUTANT': 'quit-hangs'})
                     self.assertIsNotNone(message)
                     self.assertIn("installation-a's quit did not return within 3 s", message)
 
@@ -135,14 +135,14 @@ class LifecycleRunnerTests(unittest.TestCase):
         kinds = [kind for kind in runner.VECTORS['clientKinds'] if kind != 'audio-host']
         with unittest.mock.patch.dict(runner.VECTORS, clientKinds=kinds):
             self.assertTrue(quiet(FIXTURE, CASES['convergence'], SHORT,
-                                  env={'CASSINI_LIFECYCLE_FIXTURE_MUTANT': 'retire-audio-host'}))
+                                  env={'ZIRMETO_LIFECYCLE_FIXTURE_MUTANT': 'retire-audio-host'}))
 
     def test_charge_before_election_passes_every_logged_check(self):
         # The mutant's losing start writes no `admitted` line, so only the persistent record
         # exposes it: with the record check removed, the incumbent case would pass.
         with unittest.mock.patch.object(runner.Case, 'charged', lambda self: None):
             self.assertTrue(quiet(FIXTURE, CASES['incumbent-wins'], SHORT,
-                                  env={'CASSINI_LIFECYCLE_FIXTURE_MUTANT': 'charge-before-election'}))
+                                  env={'ZIRMETO_LIFECYCLE_FIXTURE_MUTANT': 'charge-before-election'}))
 
 
 if __name__ == '__main__':

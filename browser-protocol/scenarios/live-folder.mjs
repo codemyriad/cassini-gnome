@@ -11,7 +11,7 @@
 //   stop()              stop this recording the way a person does (returns once asked)
 //   audioHostPids()     live pids of the audio native hosts (scenarios/native-launcher.mjs)
 //   folders()           names of the Recording-* folders in the app's Library
-//   controlHost         the app's production control host (io.codemyriad.cassini.control) as
+//   controlHost         the app's production control host (io.codemyriad.zirmeto.control) as
 //                       writeNativeHost({..., observe}) registered it (scenarios/native-launcher.mjs)
 //   browserPid()        pid of the browser process that runs the extension
 //   saved?(path)        optional: wait for app-owned files written after Stop (bounded)
@@ -25,7 +25,7 @@
 // meeting is the call tab (in the browser with the extension), remote its far end, worker
 // the extension's service worker. Every wait polls the folder (scenarios/folder-clock.mjs)
 // or the app, with a labelled bound from scenario.json; nothing sleeps (E1). The recording's
-// identity (captureId, timelineOriginMs) is the extension's cassiniSessions[] entry for the
+// identity (captureId, timelineOriginMs) is the extension's session entry for the
 // meeting tab; every resume request is read off the control pipe by the launcher's relay
 // (scenario.json evidence.resumeObservation), never from the app.
 //
@@ -191,7 +191,7 @@ export async function runLiveFolder({ meeting, remote, app, worker, out, log = c
       browserPid = await app.browserPid();
       assert.ok(Number.isInteger(browserPid) && browserPid > 1, `setup: the browser pid, got ${browserPid}`);
       notes.browserPid = browserPid;  // what every control host's parent is checked against
-      // The meeting tab, as the extension sees it: its cassiniSessions[] entry names the recording.
+      // The meeting tab, as the extension sees it: its session entry names the recording.
       const tabs = await worker.evaluate(async url => (await chrome.tabs.query({})).filter(t => t.url === url).map(t => t.id), meeting.url());
       assert.equal(tabs.length, 1, `setup: exactly one tab shows the meeting ${meeting.url()}, found ${JSON.stringify(tabs)}`);
       const [meetingTab] = tabs;
@@ -229,11 +229,12 @@ export async function runLiveFolder({ meeting, remote, app, worker, out, log = c
       // The recording's identity and timeline origin, as the extension's service worker holds
       // them for the meeting tab: app-neutral, and what a resume request must name.
       const entry = await poll(() => { sample(); return worker.evaluate(async tab => {
-        const { cassiniSessions = [] } = await chrome.storage.session.get('cassiniSessions');
-        const found = cassiniSessions.filter(s => s.tabId === tab);
+        const key = 'cassiniSessions';
+        const sessions = (await chrome.storage.session.get(key))[key] || [];
+        const found = sessions.filter(s => s.tabId === tab);
         return found.length ? found : null;
-      }, meetingTab); }, 'record: the extension holds a cassiniSessions entry for the meeting tab', bounds.record, { pollMs });
-      assert.equal(entry.length, 1, `record: one cassiniSessions entry for the meeting tab, found ${JSON.stringify(entry)}`);
+      }, meetingTab); }, 'record: the extension holds a session entry for the meeting tab', bounds.record, { pollMs });
+      assert.equal(entry.length, 1, `record: one session entry for the meeting tab, found ${JSON.stringify(entry)}`);
       assert.ok(typeof entry[0].captureId === 'string' && entry[0].captureId, `record: the entry's captureId ${JSON.stringify(entry[0])}`);
       assert.ok(Number.isSafeInteger(entry[0].startedAt) && entry[0].startedAt >= 0, `record: the entry's startedAt ${JSON.stringify(entry[0])}`);
       ({ captureId, startedAt: origin } = entry[0]);

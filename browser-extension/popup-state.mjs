@@ -40,10 +40,11 @@ function tabFallback(result, tab) {
 }
 
 export function popupState(result, tab, reloadedTabId = null) {
-  const view = popupStatus(result, tab, reloadedTabId);
+  const status = popupStatus(result, tab, reloadedTabId);
   // Names describe this tab's call only, and only while no capture is being reported instead.
   const sourced = result?.browserHealth?.tabs?.find(item => item.tabId === tab?.id)?.state === 'ready';
-  view.participants = sourced && result?.tabEvidence?.tabId === tab?.id ? cleanParticipants(result.participants) : [];
+  const participants = sourced && result?.tabEvidence?.tabId === tab?.id ? cleanParticipants(result.participants) : [];
+  const view = {...status, participants};
   const health = result?.browserHealth;
   // Without a health row, this tab's own page evidence still says whether it
   // needs a reload or is being checked. Evidence-only `ready` is only a relay

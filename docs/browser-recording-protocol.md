@@ -3,15 +3,15 @@
 The canonical contract, schemas, shared extension and conformance vectors are
 vendored under [browser-protocol](../browser-protocol/README.md). Its exact Git
 revision is recorded in [PINNED_COMMIT](../browser-protocol/PINNED_COMMIT).
-GNOME packages version 0.2.50 with a D124 identity overlay. The original
-tree proof and the overlay digests are both verified by make lint. Remove
-the overlay when the shared D-1321 extension lands. Keep all four native
-registrations until the previous extension retires. Run the extension suite with
+GNOME packages the shared Zirmeto extension 0.2.51 unchanged. `make lint`
+verifies the upstream Git tree and compares the packaged files with the pin.
+For capture and control, the extension tries the Zirmeto host first and falls
+back to the legacy host. Keep all four registrations until older extensions retire.
+Run the extension suite with
 `ZIRMETO_TEST_NATIVE_HOST_FIXTURE=$PWD/browser-protocol/tests/browser_host_fixture.py node --test browser-extension/tests/*.test.cjs`.
 
-The current pin, `4ac1eece`, ships companion 0.2.49: a remote receiver is captured only after fresh inbound
-audio packets prove it (`packetProof`, 0.2.49, #136, D-1452) and Start/Stop waits are bounded (0.2.48, #134,
-D-1440). 0.2.47 (#130) can start the popup's whole-tab recording as an independent service capture for an app that
+Version 0.2.49 requires fresh inbound audio packets before capturing a remote receiver
+(`packetProof`, #136, D-1452). Version 0.2.48 bounds Start/Stop waits (#134, D-1440). 0.2.47 (#130) can start the popup's whole-tab recording as an independent service capture for an app that
 configures `whole-tab-service-v1`; GNOME does not opt in yet, so that Start stays the direct whole-tab capture.
 Before it, `b918596e` shipped companion 0.2.46 with `calls-v2` (#132, #133, D-1441/D-1442): the
 extension hooks built-in meeting sites only (and sites the user enables), and pushes `callStarted`/`callEnded`

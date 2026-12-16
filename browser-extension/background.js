@@ -2,6 +2,10 @@ import { AppControl } from "./app-control.js";
 import { readTalkParticipants, cleanParticipants } from "./participants.mjs";
 import { siteKey, meetingSite, registerSites } from "./meeting-sites.mjs";
 
+// SPEC-CONTROL compatibility keys for recovery and reconnect throttling.
+const budgetKey = "cassiniControlBudget";
+const sessionsKey = "cassiniSessions";
+const activeKey = "cassiniActive";
 // --- Shared helpers & constants ---
 
 const utf8Encoder = new TextEncoder();
@@ -309,21 +313,20 @@ async function recordSources(session, values) {
 }
 let lastStatus = { recording: false, message: "Ready. Choose Separate tracks or Whole tab." };
 let storageTail = Promise.resolve();
-// SPEC-CONTROL and existing session recovery share these two storage keys.
 function persistSessions() {
   if (!identitiesHydrated) return recovery.then(() => persistSessions());
   const write = async () => {
     const values = [...sessions.values()].filter(s => s.path).map(s =>
       ({ recording: true, mode: s.mode, path: s.path, tabId: s.tabId, startedAt: s.origin, captureId: s.token, pageState: pageState(s.tabId) }));
-    if (values.length) await chrome.storage.session.set({ cassiniActive: values[0], cassiniSessions: values });
-    else { await chrome.storage.session.remove("cassiniActive"); await chrome.storage.session.remove("cassiniSessions"); }
+    if (values.length) await chrome.storage.session.set({ [activeKey]: values[0], [sessionsKey]: values });
+    else { await chrome.storage.session.remove(activeKey); await chrome.storage.session.remove(sessionsKey); }
   };
   storageTail = storageTail.then(write, write);
   return storageTail;
 }
 const recovery = (async () => {
-  const stored = await chrome.storage.session.get(["cassiniActive", "cassiniSessions"]);
-  const previous = Array.isArray(stored.cassiniSessions) ? stored.cassiniSessions.slice(0, 100) : stored.cassiniActive ? [stored.cassiniActive] : [];
+  const stored = await chrome.storage.session.get([activeKey, sessionsKey]);
+  const previous = Array.isArray(stored[sessionsKey]) ? stored[sessionsKey].slice(0, 100) : stored[activeKey] ? [stored[activeKey]] : [];
   for (const value of previous) {
     pageStates.set(value.tabId, value.pageState === "closed" ? "closed" : "navigating");
     const status = { recording: false, tabId: value.tabId ?? null, path: value.path, captureId: value.captureId,
@@ -332,7 +335,7 @@ const recovery = (async () => {
     if (value.mode === "tab" && await hasOffscreenDocument()) await chrome.offscreen.closeDocument();
   }
   if (previous.length) {
-    await chrome.storage.session.remove("cassiniActive"); await chrome.storage.session.remove("cassiniSessions");
+    await chrome.storage.session.remove(activeKey); await chrome.storage.session.remove(sessionsKey);
     await chrome.action.setBadgeText({ text: "" });
   }
   identitiesHydrated = true;
@@ -344,12 +347,19 @@ const recovery = (async () => {
 
 // --- Native audio host ---
 
+const captureHost = "io.codemyriad.zirmeto";
+const legacyCaptureHost = "io.codemyriad.cassini";
+
 class NativeHost {
   constructor(onFailure) {
     this.pending = [];
     this.closed = false;
-    this.port = chrome.runtime.connectNative("io.codemyriad.zirmeto");
-    this.port.onMessage.addListener(message => {
+    this.connect(captureHost, onFailure);
+  }
+  connect(name, onFailure) {
+    const port = this.port = chrome.runtime.connectNative(name);
+    port.onMessage.addListener(message => {
+      if (port !== this.port) return;
       const request = this.pending.shift();
       if (request) {
         clearTimeout(request.timer);
@@ -357,8 +367,20 @@ class NativeHost {
       }
       if (message.type === "error" && !["source", "command"].includes(message.scope)) onFailure(message.message, "nativeHostError");
     });
-    this.port.onDisconnect.addListener(() => {
+    port.onDisconnect.addListener(() => {
       const message = chrome.runtime.lastError?.message || "Lost the connection to Zirmeto. Audio recorded so far was saved.";
+      if (port !== this.port || this.closed) return;
+      // Only a missing registration guarantees the handshake was never delivered.
+      // Keep its original deadline. Never replay a refusal, crash or live session.
+      const [first] = this.pending;
+      if (name === captureHost && message === "Specified native messaging host not found." &&
+          this.pending.length === 1 && first.handshake) {
+        try {
+          this.connect(legacyCaptureHost, onFailure);
+          this.port.postMessage(first.handshake);
+          return;
+        } catch { /* Fail the existing request below. */ }
+      }
       for (const request of this.pending.splice(0)) { clearTimeout(request.timer); request.reject(Object.assign(new Error(message), {lossCause:"transportClosed"})); }
       if (!this.closed) onFailure(message, "transportClosed");
     });
@@ -367,7 +389,7 @@ class NativeHost {
     if (this.closed) return Promise.reject(new Error("Zirmeto is no longer connected."));
     if (this.pending.length >= 512) return Promise.reject(new Error("Zirmeto cannot keep up with the audio. Audio recorded so far was saved."));
     return new Promise((resolve, reject) => {
-      const request = { resolve, reject, timer: setTimeout(() => {
+      const request = { resolve, reject, handshake: ["start", "resume"].includes(packet.type) ? packet : null, timer: setTimeout(() => {
         reject(Object.assign(new Error("Zirmeto stopped responding. Audio recorded so far was saved."), {lossCause:"nativeHostError"}));
         this.close();
       }, 10000) };
@@ -478,43 +500,51 @@ function settleRecordRequest(command) {
 async function requestRecording(action, tabId) {
   if (!["start", "stop"].includes(action)) throw refused("Unknown recording action.", "invalid");
   if (!validTabId(tabId)) throw refused("Choose a valid browser tab.", "invalid");
-  if (recordRequests.get(tabId)?.state === "pending") throw refused("Zirmeto is still answering the previous request.", "busy");
+  if (popupRecordRequest(tabId)) throw refused("Zirmeto is still answering the previous request.", "busy");
   const unavailable = appControl.recordUnavailable();
   if (unavailable) throw unavailable;
-  let build;
-  if (action === "start") {
-    let tab;
-    try { tab = await chrome.tabs.get(tabId); }
-    catch { throw refused("That meeting is no longer available.", "gone"); }
-    if (!/^https?:/.test(tab?.url || "")) throw refused("Open the meeting tab first. Recording works on web pages only.", "notWebPage");
-    if (!appControl.callsV2 && ![...frames].some(frame => frame.tabId === tabId && relayReady(frame) && frame.sourceCount > 0))
-      throw refused("No audio is available from that meeting yet.", "noSources");
-    if (!listed.has(tabId) && ![...frames].some(frame => frame.tabId === tabId)) throw refused("Choose a meeting to record.", "gone");
-    const callId = activeCalls.get(tabId);
-    build = () => {
-      if (sessions.has(tabId) || pendingStartFor(tabId) || activeCalls.get(tabId) !== callId)
-        throw refused("The meeting changed before Zirmeto could start. Try again.", "gone");
-      if (appControl.callsV2) return {action, tabId, ...(callId ? {callId} : {})};
-      return {action, tabId, callGeneration:callId || documentFor(tabId), documentGeneration:documentFor(tabId), pageState:pageState(tabId), title:tab.title || "Meeting", url:tab.url};
-    };
-  } else {
-    // Stop is bound to the capture (or pending start) the user clicked Stop
-    // for. If it ended or was replaced while publication drained, the ask is
-    // refused: it never names a newer recording in the same tab.
-    const target = sessions.get(tabId) ?? pendingStartRequest(tabId);
-    if (!target) throw refused("No recording is running in this tab.", "gone");
-    build = () => {
-      const session = "token" in target ? target : target.session; // a session, or the pending start's capture
-      const current = session ? sessions.get(tabId) === session : [...pendingStarts.values()].includes(target);
-      if (!current) throw refused("That recording already ended.", "gone");
-      return { action, tabId, ...(session ? { captureId: session.token } : {}) };
-    };
-  }
-  if (recordRequests.get(tabId)?.state === "pending") throw refused("Zirmeto is still answering the previous request.", "busy");
-  clearRecordRequest(tabId);
+  // Reserve the tab before Chrome can yield to another popup or a tab removal.
+  const target = action === "stop" ? sessions.get(tabId) ?? pendingStartRequest(tabId) : null;
+  if (action === "stop" && !target) throw refused("No recording is running in this tab.", "gone");
   const request = { action, state: "pending", epoch: appControl.recordEpoch };
   recordRequests.set(tabId, request);
   try {
+    let build;
+    if (action === "start") {
+      const callId = activeCalls.get(tabId);
+      const documentId = documentFor(tabId);
+      // A committed top document can have only embedded relays, or none yet.
+      const topDocument = () => documents.get(tabId)?.id ?? documentFor(tabId);
+      const topDocumentId = topDocument();
+      let tab;
+      try { tab = await chrome.tabs.get(tabId); }
+      catch { throw refused("That meeting is no longer available.", "gone"); }
+      if (appControl.recordEpoch !== request.epoch) throw appControl.recordConnectionLost();
+      if (!/^https?:/.test(tab?.url || "")) throw refused("Open the meeting tab first. Recording works on web pages only.", "notWebPage");
+      if (!appControl.callsV2 && ![...frames].some(frame => frame.tabId === tabId && relayReady(frame) && frame.sourceCount > 0))
+        throw refused("No audio is available from that meeting yet.", "noSources");
+      const checkMeeting = () => {
+        const eligible = (listed.has(tabId) && lookup(tab.url)) || [...frames].some(frame => frame.tabId === tabId && !frame.obsolete);
+        if (recordRequests.get(tabId) !== request || pageState(tabId) === "closed" || !eligible ||
+            sessions.has(tabId) || pendingStartFor(tabId) || activeCalls.get(tabId) !== callId ||
+            topDocument() !== topDocumentId || documentFor(tabId) !== documentId)
+          throw refused("The meeting changed before Zirmeto could start. Try again.", "gone");
+      };
+      checkMeeting();
+      build = () => {
+        checkMeeting();
+        if (appControl.callsV2) return {action, tabId, ...(callId ? {callId} : {})};
+        return {action, tabId, callGeneration:callId || documentId, documentGeneration:documentId, pageState:pageState(tabId), title:tab.title || "Meeting", url:tab.url};
+      };
+    } else {
+      // Stop stays bound to the capture or pending start the user clicked.
+      build = () => {
+        const session = "token" in target ? target : target.session;
+        const current = session ? sessions.get(tabId) === session : [...pendingStarts.values()].includes(target);
+        if (!current || recordRequests.get(tabId) !== request) throw refused("That recording already ended.", "gone");
+        return { action, tabId, ...(session ? { captureId: session.token } : {}) };
+      };
+    }
     const answer = await appControl.requestRecording(build);
     if (!answer.ok) throw popupRefusal(answer.error, answer.code);
     if (recordRequests.get(tabId) === request) {
@@ -802,8 +832,10 @@ async function start(mode, tabId = null, options = {}) {
 const spanDocument = frame => frame.topDocumentId;
 function stampDocument(packet, documentGeneration) {
   if (packet?.type !== "track") return packet;
-  const { documentGeneration: _ignored, ...track } = packet;
-  return validToken(documentGeneration) ? { ...track, documentGeneration } : track;
+  const track = { ...packet };
+  if (validToken(documentGeneration)) track.documentGeneration = documentGeneration;
+  else delete track.documentGeneration;
+  return track;
 }
 
 // One admission path for page frames and whole-tab offscreen capture. A retired
@@ -1282,8 +1314,8 @@ const appControl = new AppControl({
   snapshot: async options => { await recovery; return [await meetings(options), controlStatus()]; },
   command: controlCommand,
   // D-1401: the reconnect churn budget outlives an evicted worker (Chrome clears it with the browser session).
-  budgetStore: { load: async () => (await chrome.storage.session.get("zirmetoControlBudget")).zirmetoControlBudget,
-                 save: value => chrome.storage.session.set({zirmetoControlBudget: value}) }
+  budgetStore: { load: async () => (await chrome.storage.session.get(budgetKey))[budgetKey],
+                 save: value => chrome.storage.session.set({[budgetKey]: value}) }
 });
 void Promise.all([identityReady,diagnosticsReady,sitesReady]).then(() => {
   appControl.start();

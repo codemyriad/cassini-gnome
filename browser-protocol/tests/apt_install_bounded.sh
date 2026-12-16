@@ -11,9 +11,9 @@ for arg in "$@"; do
 done
 [ "$has_pkg" -eq 1 ] || { echo "Usage: apt_install_bounded.sh [APT_FLAG...] PACKAGE..." >&2; exit 2; }
 
-apt_root="${CASSINI_APT_SOURCES_DIR:-/etc/apt}"
+apt_root="${ZIRMETO_APT_SOURCES_DIR:-/etc/apt}"
 mkdir -p "$apt_root/apt.conf.d"
-cat > "$apt_root/apt.conf.d/80cassini-network" <<'EOF'
+cat > "$apt_root/apt.conf.d/80zirmeto-network" <<'EOF'
 Acquire::Retries "3";
 Acquire::Retries::Delay "true";
 Acquire::Retries::Delay::Maximum "5";
@@ -43,7 +43,7 @@ import os
 import re
 from pathlib import Path
 
-root = Path(os.environ.get('CASSINI_APT_SOURCES_DIR', '/etc/apt'))
+root = Path(os.environ.get('ZIRMETO_APT_SOURCES_DIR', '/etc/apt'))
 attempt = int(os.environ['APT_RETRY_ATTEMPT'])
 paths = [
     root / 'sources.list',

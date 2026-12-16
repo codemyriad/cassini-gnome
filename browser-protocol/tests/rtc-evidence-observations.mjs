@@ -10,7 +10,7 @@ import os from 'node:os';import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {installRtcTopologyProbe,summarizeRtcTopology,waitRtcTopology} from './rtc-topology-probe.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
-const directory=await mkdtemp(path.join(os.tmpdir(),'cassini-rtc-evidence-'));
+const directory=await mkdtemp(path.join(os.tmpdir(),'zirmeto-rtc-evidence-'));
 const server=createServer((request,response)=>{response.setHeader('Content-Type','text/html');response.end('<!doctype html><title>Controlled RTC evidence study</title><main id="state"></main>');});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -38,7 +38,7 @@ async function gathered(page,index) {
   },index);
 }
 try{
-  for(const fixture of ['duplex','passive-viewer','mic-preview','synthetic-sender','captured-clone','unrelated-mic-peer','unrelated-mic-same-backend','split-pc-4person-webaudio','echo','unanswered-early-media','unanswered-ringing-no-capture','cross-frame-capture','cross-frame-split','cross-document-split','forged-page-evidence','repaired-frame-positive-media','primordial-poison-positive','webaudio-mic','webaudio-track-source','webaudio-non-mic','stream-clone'].filter(name=>!process.env.CASSINI_RTC_CASE||name===process.env.CASSINI_RTC_CASE)){
+  for(const fixture of ['duplex','passive-viewer','mic-preview','synthetic-sender','captured-clone','unrelated-mic-peer','unrelated-mic-same-backend','split-pc-4person-webaudio','echo','unanswered-early-media','unanswered-ringing-no-capture','cross-frame-capture','cross-frame-split','cross-document-split','forged-page-evidence','repaired-frame-positive-media','primordial-poison-positive','webaudio-mic','webaudio-track-source','webaudio-non-mic','stream-clone'].filter(name=>!process.env.ZIRMETO_RTC_CASE||name===process.env.ZIRMETO_RTC_CASE)){
     report.runningFixture=fixture;
     console.log("RTC fixture:",fixture);
     const context=await chromium.launchPersistentContext(path.join(directory,'profile-'+fixture),{channel:'chromium',headless:true,
@@ -50,11 +50,11 @@ try{
       await context.addInitScript(installRtcTopologyProbe);
       const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');await privateControl(worker);
       await context.addInitScript(()=>{
-        globalThis.cassiniObservedDiscovery=null;
+        globalThis.zirmetoObservedDiscovery=null;
         addEventListener('message',event=>{
-          if(event.source===window&&event.data?.channel==='cassini-page'&&event.data.type==='discovery'){
+          if(event.source===window&&event.data?.channel==='zirmeto-page'&&event.data.type==='discovery'){
             const value=event.data;
-            cassiniObservedDiscovery={sourceCount:value.sourceCount,heard:value.heard,hookCallGeneration:value.callGeneration};
+            zirmetoObservedDiscovery={sourceCount:value.sourceCount,heard:value.heard,hookCallGeneration:value.callGeneration};
           }
         });
       });
@@ -77,7 +77,7 @@ try{
           // and the MediaStreamDestination output is what the sender transmits.
           window.audio=new AudioContext();window.fixtureGain=audio.createGain();window.fixtureOutput=audio.createMediaStreamDestination();
           audio.createMediaStreamSource(capture).connect(fixtureGain);fixtureGain.connect(fixtureOutput);await audio.resume();
-          const track=fixtureOutput.stream.getAudioTracks()[0];cassiniRtcDeclareCaptured(track);
+          const track=fixtureOutput.stream.getAudioTracks()[0];zirmetoRtcDeclareCaptured(track);
           if(fixture==='split-pc-4person-webaudio')peers[1].addTransceiver(track,{direction:'sendonly'});
           else peers[0].addTrack(track);
         }else if(fixture==='webaudio-track-source'){
@@ -87,7 +87,7 @@ try{
             ?audio.createMediaStreamTrackSource(micTrack)
             :audio.createMediaStreamSource(new MediaStream([micTrack]));
           source.connect(fixtureGain);fixtureGain.connect(fixtureOutput);await audio.resume();
-          const track=fixtureOutput.stream.getAudioTracks()[0];cassiniRtcDeclareCaptured(track);peers[0].addTrack(track);
+          const track=fixtureOutput.stream.getAudioTracks()[0];zirmetoRtcDeclareCaptured(track);peers[0].addTrack(track);
         }else if(fixture==='webaudio-non-mic'){
           // A live captured microphone exists in the page, but the sent output
           // is fed only by generated and media-element audio; the microphone
@@ -98,7 +98,7 @@ try{
           audio.createMediaElementSource(element).connect(gain);gain.connect(output);await audio.resume();await element.play();
           peers[0].addTrack(output.stream.getAudioTracks()[0]);
         }else if(fixture==='stream-clone'){
-          const track=capture.clone().getAudioTracks()[0];cassiniRtcDeclareCaptured(track);peers[0].addTrack(track);
+          const track=capture.clone().getAudioTracks()[0];zirmetoRtcDeclareCaptured(track);peers[0].addTrack(track);
         }else if(fixture==='synthetic-sender'){
           window.audio=new AudioContext();const tone=audio.createOscillator(),output=audio.createMediaStreamDestination();tone.connect(output);tone.start();await audio.resume();
           peers[0].addTrack(output.stream.getAudioTracks()[0]);
@@ -160,15 +160,15 @@ try{
       }
       await negotiate();
       if(fixture==='forged-page-evidence')await caller.evaluate(()=>{
-        postMessage({channel:'cassini-page',type:'callEvidence',state:'active',samePeerCount:1,callGeneration:'forged'},'*');
-        try{Object.defineProperty(globalThis,'__cassiniCallEvidenceV1',{value:{read:()=>({samePeerCount:1})}})}catch{}
+        postMessage({channel:'zirmeto-page',type:'callEvidence',state:'active',samePeerCount:1,callGeneration:'forged'},'*');
+        try{Object.defineProperty(globalThis,'__zirmetoCallEvidenceV1',{value:{read:()=>({samePeerCount:1})}})}catch{}
       });
       const sending=separateFrame||['passive-viewer','mic-preview','unanswered-ringing-no-capture','forged-page-evidence'].includes(fixture)?'none':'any';
       const before=await waitRtcTopology(caller,{sending});
       const topology=summarizeRtcTopology(before,await waitRtcTopology(caller,{previous:before,sending}));
-      await caller.waitForFunction(()=>globalThis.__cassiniCallEvidenceV1?.read().revision>=3);
+      await caller.waitForFunction(()=>globalThis.__zirmetoCallEvidenceV1?.read().revision>=3);
       const observed=await caller.evaluate(()=>{
-        const value=globalThis.__cassiniCallEvidenceV1.read();
+        const value=globalThis.__zirmetoCallEvidenceV1.read();
         return {revision:value.revision,ageMs:value.ageMs,receivedPeers:value.receivedPeers,
           capturedSendingPeers:value.capturedSendingPeers,samePeerCount:value.samePeerCount,cohortQualified:value.cohortQualified};
       });
@@ -186,7 +186,7 @@ try{
       }
       // Preserve the actual observed values even when a required positive or
       // negative fails, so fixture/algorithm failures remain diagnosable.
-      const legacySourceObservation=await caller.evaluate(()=>cassiniObservedDiscovery);
+      const legacySourceObservation=await caller.evaluate(()=>zirmetoObservedDiscovery);
       const observation={fixture,candidateR1,topology,packagedHookObservation:observed,legacySourceObservation,
         ...(fixture==='unrelated-mic-same-backend'?{nativeRemoteIdentityShared:true}:{}),
         ...(['echo','unanswered-early-media','unrelated-mic-peer','unrelated-mic-same-backend'].includes(fixture)?{acceptedPositive:'D80.4/D80.5 interactive captured-media session in one document/frame'}: {})};
@@ -200,8 +200,8 @@ try{
         const first=await waitRtcTopology(separateFrame,{sending:'captured',receiving:false});
         const second=await waitRtcTopology(separateFrame,{previous:first,sending:'captured',receiving:false});
         observation.separateSenderTopology=summarizeRtcTopology(first,second);
-        await separateFrame.waitForFunction(()=>__cassiniCallEvidenceV1.read().capturedSendingPeers>0);
-        const foreign=await separateFrame.evaluate(()=>{const value=__cassiniCallEvidenceV1.read();return {cohortQualified:value.cohortQualified,receivedPeers:value.receivedPeers,capturedSendingPeers:value.capturedSendingPeers}});
+        await separateFrame.waitForFunction(()=>__zirmetoCallEvidenceV1.read().capturedSendingPeers>0);
+        const foreign=await separateFrame.evaluate(()=>{const value=__zirmetoCallEvidenceV1.read();return {cohortQualified:value.cohortQualified,receivedPeers:value.receivedPeers,capturedSendingPeers:value.capturedSendingPeers}});
         observation.separateSenderObservation=foreign;
         assert.equal(foreign.capturedSendingPeers,1);assert.equal(foreign.receivedPeers,0);assert.equal(foreign.cohortQualified,false);
       }
@@ -211,19 +211,19 @@ try{
         // Disconnecting the processed path withdraws captured provenance at
         // once; reconnecting it qualifies again after fresh send progress.
         await caller.evaluate(()=>fixtureGain.disconnect(fixtureOutput));
-        await caller.waitForFunction(()=>__cassiniCallEvidenceV1.read().capturedSendingPeers===0&&!__cassiniCallEvidenceV1.read().cohortQualified);
+        await caller.waitForFunction(()=>__zirmetoCallEvidenceV1.read().capturedSendingPeers===0&&!__zirmetoCallEvidenceV1.read().cohortQualified);
         await caller.evaluate(()=>fixtureGain.connect(fixtureOutput));
-        await caller.waitForFunction(()=>__cassiniCallEvidenceV1.read().cohortQualified===true);
+        await caller.waitForFunction(()=>__zirmetoCallEvidenceV1.read().cohortQualified===true);
         observation.webAudioDisconnectWithdraws=true;
       }
-      if(fixture==='passive-viewer')await caller.waitForFunction(()=>cassiniObservedDiscovery?.sourceCount===1&&cassiniObservedDiscovery.heard===true);
-      observation.legacySourceObservation=await caller.evaluate(()=>cassiniObservedDiscovery);
+      if(fixture==='passive-viewer')await caller.waitForFunction(()=>zirmetoObservedDiscovery?.sourceCount===1&&zirmetoObservedDiscovery.heard===true);
+      observation.legacySourceObservation=await caller.evaluate(()=>zirmetoObservedDiscovery);
       const tabId=await worker.evaluate(async url=>(await chrome.tabs.query({})).find(tab=>tab.url===url).id,url+'caller');
       const hello=(await packet(worker,{type:'hello'})).packet;
       for(const capability of pair)assert.ok(hello.capabilities.includes(capability));
       if(fixture==='repaired-frame-positive-media'){
         await worker.evaluate(async tabId=>{
-          await chrome.scripting.executeScript({target:{tabId,frameIds:[0]},world:'ISOLATED',func:()=>{globalThis.__cassiniRelay.retire();globalThis.__cassiniRepairInjection=true;}});
+          await chrome.scripting.executeScript({target:{tabId,frameIds:[0]},world:'ISOLATED',func:()=>{globalThis.__cassiniRelay.retire();globalThis.__zirmetoRepairInjection=true;}});
           await chrome.scripting.executeScript({target:{tabId,frameIds:[0]},world:'ISOLATED',files:['relay.js']});
         },tabId);
       }
@@ -232,7 +232,7 @@ try{
       const published=await packet(worker,{tabId,state:expected,after}).catch(async error=>{
         observation.workerFailure=await worker.evaluate(async tabId=>({
           states:fixturePackets.filter(packet=>packet.type==='callSignals').slice(-5).map(packet=>packet.tabs.map(row=>({tabId:row.tabId,state:row.callEvidence.state}))),
-          isolated:(await chrome.scripting.executeScript({target:{tabId,frameIds:[0]},world:'ISOLATED',func:()=>({repair:globalThis.__cassiniRepairInjection,valid:globalThis.__cassiniRelay?.valid(),trusted:globalThis.__cassiniRelay?.observerDocumentStart})}))[0]?.result
+          isolated:(await chrome.scripting.executeScript({target:{tabId,frameIds:[0]},world:'ISOLATED',func:()=>({repair:globalThis.__zirmetoRepairInjection,valid:globalThis.__cassiniRelay?.valid(),trusted:globalThis.__cassiniRelay?.observerDocumentStart})}))[0]?.result
         }),tabId);throw error;
       });
       if(separatePage){
@@ -240,7 +240,7 @@ try{
         await packet(worker,{tabId:senderTab,state:'unknown',after:await barrier(worker)});
       }
       const trusted=fixture!=='repaired-frame-positive-media';
-      const hookDocument=await caller.evaluate(()=>__cassiniCallEvidenceV1.read().documentGeneration);
+      const hookDocument=await caller.evaluate(()=>__zirmetoCallEvidenceV1.read().documentGeneration);
       assert.equal(published.row.sourceDocumentGeneration,trusted?hookDocument:null);
       assert.notEqual(published.row.documentGeneration,published.row.sourceDocumentGeneration);
       let inventory;
@@ -323,7 +323,7 @@ try{
         });
         await remote.evaluate(()=>{peers.forEach(pc=>pc.close());window.peers=[]});
         await negotiate();
-        await caller.waitForFunction(()=>Number(__cassiniCallEvidenceV1.read().hookGeneration)>=1&&__cassiniCallEvidenceV1.read().samePeerCount===1);
+        await caller.waitForFunction(()=>Number(__zirmetoCallEvidenceV1.read().hookGeneration)>=1&&__zirmetoCallEvidenceV1.read().samePeerCount===1);
         const next=await packet(worker,{tabId,state:'active',after:await barrier(worker)});
         assert.notEqual(next.row.callEvidence.callGeneration,initial,'new interactive episode gets a background ID');
         assert.equal(next.row.documentGeneration,published.row.documentGeneration);assert.equal(next.row.sourceDocumentGeneration,published.row.sourceDocumentGeneration);
@@ -347,7 +347,7 @@ try{
         observation.worker.withdrawalWithHealthyPongMs=withdrawalMs;
         // The published control signal withdraws after 2 s without renewal; wait for the frozen collector
         // itself to pass its 2.5 s local-preview freshness bound before asserting the popup's initial check.
-        await caller.waitForFunction(()=>__cassiniCallEvidenceV1.read().cohortQualified===false);
+        await caller.waitForFunction(()=>__zirmetoCallEvidenceV1.read().cohortQualified===false);
       }
       if(fixture==='synthetic-sender'){
         // Exercise the real MAIN capture scan: DOM sender dedup must never
@@ -356,7 +356,7 @@ try{
           const previous=chrome.runtime.connectNative.bind(chrome.runtime);
           globalThis.fixtureManualStarts=0;globalThis.fixtureManualStops=0;
           chrome.runtime.connectNative=name=>{
-            if(name!=='io.codemyriad.cassini')return previous(name);
+            if(name!=='io.codemyriad.zirmeto')return previous(name);
             const event=()=>{const listeners=[];return {addListener:fn=>listeners.push(fn),emit:value=>listeners.forEach(fn=>fn(value))}};
             return {onMessage:event(),onDisconnect:event(),postMessage(value){
               if(value.type==='start')fixtureManualStarts++;if(value.type==='stop')fixtureManualStops++;
@@ -375,18 +375,18 @@ try{
         await caller.evaluate(()=>{
           dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
           dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
-          const doc=__cassiniCallEvidenceV1.read().documentGeneration;
-          postMessage({channel:'cassini-page',type:'discovery',sourceCount:0,heard:false,documentGeneration:doc,callGeneration:'0'},'*');
-          postMessage({channel:'cassini-page',type:'discovery',sourceCount:64,heard:true,documentGeneration:doc,callGeneration:'FORGED'},'*');
+          const doc=__zirmetoCallEvidenceV1.read().documentGeneration;
+          postMessage({channel:'zirmeto-page',type:'discovery',sourceCount:0,heard:false,documentGeneration:doc,callGeneration:'0'},'*');
+          postMessage({channel:'zirmeto-page',type:'discovery',sourceCount:64,heard:true,documentGeneration:doc,callGeneration:'FORGED'},'*');
         });
-        const revision=await caller.evaluate(()=>__cassiniCallEvidenceV1.read().revision);
-        await caller.waitForFunction(revision=>__cassiniCallEvidenceV1.read().revision>=revision+3,revision);
+        const revision=await caller.evaluate(()=>__zirmetoCallEvidenceV1.read().revision);
+        await caller.waitForFunction(revision=>__zirmetoCallEvidenceV1.read().revision>=revision+3,revision);
         // Reconfiguration publishes a fresh protocol status snapshot; status
         // is a notification, not a host command action.
         const live=(await packet(worker,{type:'status',after:await barrier(worker)})).packet;
         assert.equal(live.sessions.some(session=>session.tabId===tabId&&session.recording===true),true,JSON.stringify(live));
         assert.equal(await worker.evaluate(()=>fixtureManualStops),0,'synthetic lifecycle cannot terminate the active recording');
-        assert.equal(await caller.evaluate(()=>__cassiniCallEvidenceV1.read().samePeerCount),0);
+        assert.equal(await caller.evaluate(()=>__zirmetoCallEvidenceV1.read().samePeerCount),0);
         await packet(worker,{tabId,state:'unknown',after:await barrier(worker)});
         index=await worker.evaluate(tabId=>{
           const index=fixturePackets.length;

@@ -5,7 +5,7 @@
 The product's native host is a thin relay to the browser service (D-1441), so
 this test-only host speaks the native wire to the service's session writer
 (recording_session.BrowserHost) directly. The runner gives every case a
-private test Library in CASSINI_LIBRARY_DIR and stops the run if a meeting
+private test Library in ZIRMETO_LIBRARY_DIR and stops the run if a meeting
 lands anywhere else, so there is no default.
 """
 
@@ -37,4 +37,4 @@ def main(directory, incoming=None, outgoing=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main(os.environ["CASSINI_LIBRARY_DIR"]))
+    sys.exit(main(os.environ["ZIRMETO_LIBRARY_DIR"]))

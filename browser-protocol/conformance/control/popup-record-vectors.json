@@ -12,7 +12,7 @@
     {"from": "app", "message": {"type": "command", "requestId": "manual-18", "action": "stop", "tabId": 2, "independent": true, "reason": "user", "captureId": "capture-1"}},
     {"from": "app", "message": {"type": "recordRequestResult", "requestId": "popup-1731500000000-2", "ok": true}},
     {"from": "extension", "message": {"type": "recordRequest", "requestId": "popup-1731500000000-3", "action": "start", "tabId": 2, "callGeneration": "call-A", "title": "Weekly sync", "url": "https://meet.example/call", "documentGeneration": "doc-A", "pageState": "present"}},
-    {"from": "app", "message": {"type": "recordRequestResult", "requestId": "popup-1731500000000-3", "ok": false, "error": "Cassini needs microphone access before it can record. Open Cassini to allow it.", "code": "permission"}}
+    {"from": "app", "message": {"type": "recordRequestResult", "requestId": "popup-1731500000000-3", "ok": false, "error": "Zirmeto needs microphone access before it can record. Open Zirmeto to allow it.", "code": "permission"}}
   ],
   "wire": [
     {"name": "opt-out", "from": "app", "valid": true, "message": {"type": "recordRequests", "enabled": false}},

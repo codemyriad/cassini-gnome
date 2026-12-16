@@ -28,7 +28,7 @@ SCHEMA = Draft202012Validator(json.loads((ROOT / 'schemas/service-start-budget.s
 
 
 def run(*cases, mutant=''):
-    env = dict(os.environ, CASSINI_BUDGET_FIXTURE_MUTANT=mutant)
+    env = dict(os.environ, ZIRMETO_BUDGET_FIXTURE_MUTANT=mutant)
     arguments = [part for case in cases for part in ('--case', case)]
     return subprocess.run([sys.executable, str(RUNNER), *arguments, sys.executable, str(FIXTURE)],
                           env=env, capture_output=True, text=True, timeout=600)
@@ -40,8 +40,8 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(list(budget.HOLDS), holds)
         self.assertEqual((budget.WINDOW_MS, budget.LIMIT, budget.HOLD_BASE_MS, budget.HOLD_MAX_MS),
                          (60_000, 3, 30_000, 300_000))
-        self.assertEqual(str(budget.path_for('/run/user/1/cassini/browser.sock')),
-                         '/run/user/1/cassini/browser.sock.start-budget.json')
+        self.assertEqual(str(budget.path_for('/run/user/1/zirmeto/browser.sock')),
+                         '/run/user/1/zirmeto/browser.sock.start-budget.json')
 
     def test_valid_mirrors_the_schema(self):
         samples = [

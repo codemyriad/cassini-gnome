@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codemyriad.io/cassini/control-lifecycle.schema.json",
-  "title": "Cassini host and broker lifecycle test interface (D-1405)",
+  "$id": "https://codemyriad.io/zirmeto/control-lifecycle.schema.json",
+  "title": "Zirmeto host and broker lifecycle test interface (D-1405)",
   "description": "Test-only lines exchanged by conformance/control/lifecycle.py and a host launcher. Production IPC is the platform's own mechanism; the launcher adapts it to these lines.",
   "oneOf": [
     {"$ref": "#/$defs/status"},
@@ -33,7 +33,7 @@
       "then": {"required": ["holdMs"]}
     },
     "start": {
-      "description": "A line `LAUNCHER service` appends to CASSINI_LIFECYCLE_DIR/starts.ndjson. `start`: its first action, before the single-instance election and before any startup failure. `admitted`: after winning the election and being admitted by the service-start budget, before initialization; a lost election or a refused start writes none.",
+      "description": "A line `LAUNCHER service` appends to ZIRMETO_LIFECYCLE_DIR/starts.ndjson. `start`: its first action, before the single-instance election and before any startup failure. `admitted`: after winning the election and being admitted by the service-start budget, before initialization; a lost election or a refused start writes none.",
       "type": "object", "additionalProperties": false, "required": ["type", "identity", "pid"],
       "properties": {
         "type": {"enum": ["start", "admitted"]},

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cassini privacy-safe browser platform topology replay fixture",
+  "title": "Zirmeto privacy-safe browser platform topology replay fixture",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,7 +15,7 @@
   ],
   "properties": {
     "schema": {
-      "const": "cassini-platform-topology/v1"
+      "const": "zirmeto-platform-topology/v1"
     },
     "platform": {
       "type": "string",

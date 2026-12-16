@@ -110,7 +110,7 @@ def connection(host, listener, env, case, resumed=False):
 
 def run(host, case):
     try:
-        with tempfile.TemporaryDirectory(prefix='cassini-control-') as temporary:
+        with tempfile.TemporaryDirectory(prefix='zirmeto-control-') as temporary:
             directory = Path(temporary)
             directory.chmod(0o700)
             endpoint = directory / 'broker.sock'
@@ -120,7 +120,7 @@ def run(host, case):
                 listener.listen()
                 listener.settimeout(3)
                 # A control host must never reach a real Library either.
-                env = dict(os.environ, CASSINI_CONTROL_SOCKET=str(endpoint), CASSINI_LIBRARY_DIR=str(directory / 'Library'))
+                env = dict(os.environ, ZIRMETO_CONTROL_SOCKET=str(endpoint), ZIRMETO_LIBRARY_DIR=str(directory / 'Library'))
                 connection(host, listener, env, case)
                 if case.get('kind') == 'reconnect':
                     connection(host, listener, env, case, resumed=True)

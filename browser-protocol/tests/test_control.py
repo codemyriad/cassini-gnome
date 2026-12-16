@@ -96,7 +96,7 @@ class ControlTests(unittest.TestCase):
         fixture = ROOT / 'conformance/control/fixture-host.py'
         case = next(c for c in cases if c['name'] == 'start-by-tab-id')
         for fault in ['status', 'tab']:
-            with self.subTest(fault=fault), patch.dict(os.environ, CASSINI_CONTROL_FAULT=fault), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with self.subTest(fault=fault), patch.dict(os.environ, ZIRMETO_CONTROL_FAULT=fault), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertFalse(runner.run(fixture, case))
 
     def test_audio_vectors_and_runner_are_unchanged(self):
@@ -107,12 +107,12 @@ class ControlTests(unittest.TestCase):
         # D61 appended track-clock-and-document-fields: the extra track keys are acknowledged
         # and the three clock facts are copied into session.json. Mac review of #39 appended
         # track-invalid-clock-facts-are-omitted and track-clock-facts-are-not-cross-checked.
-        # The original 91 audio cases remain byte-identical; PR #1's nine
+        # D124 changes only the test title in the first 91 cases. PR #1's nine
         # additive label-provenance cases follow them without changing audio semantics.
         legacy = (json.dumps(cases[:91], indent=2, ensure_ascii=False) + '\n').encode()
-        self.assertEqual(hashlib.sha256(legacy).hexdigest(), '1ecb25a8e57899eb437822c983b6daab3ffe76f723d2edfeb266308b444ce979')
-        # The runner gained per-case private Libraries (test Library isolation).
-        self.assertEqual(hashlib.sha256((ROOT / 'conformance/run.py').read_bytes()).hexdigest(), 'e1c01b919bcfb465e511058d285171f9ff1095f9193b8ca4684cc40236a26cb1')
+        self.assertEqual(hashlib.sha256(legacy).hexdigest(), 'bc942f3e33ad40a2026328fa1a8c19dae130c73b8ddd31a1764117790dd38a4c')
+        # D124 renamed the runner's private Library override and temporary prefix.
+        self.assertEqual(hashlib.sha256((ROOT / 'conformance/run.py').read_bytes()).hexdigest(), 'a48b67c6796a2c4ac501e3d81ebbd15cac4ca83ce8f0c8fa84767cba542355b6')
 
 if __name__ == '__main__':
     unittest.main()

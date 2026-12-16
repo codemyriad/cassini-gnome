@@ -48,7 +48,7 @@ test: build
 	meson test -C $(BUILDDIR) --print-errorlogs
 
 lint:
-	python3 build-aux/verify-extension.py --pinned browser-extension
+	python3 browser-protocol/verify.py --pinned browser-extension
 	python3 build-aux/generate-brand-tokens.py --check
 	ruff check src tests
 	ruff format --check src tests

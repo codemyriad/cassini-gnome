@@ -27,7 +27,7 @@ export async function registerSites(scripting, builtins, enabled) {
   const patterns = [...new Set([...builtins.flatMap(site => site.matches), ...enabled.map(site => site + '/*')])];
   const registered = await scripting.getRegisteredContentScripts();
   const scripts = [['MAIN', 'page-hook.js'], ['ISOLATED', 'relay.js']].map(([world,file]) => ({
-    id:'cassini-' + world.toLowerCase(), world, js:[file], matches:patterns, allFrames:true, runAt:'document_start'
+    id:'zirmeto-' + world.toLowerCase(), world, js:[file], matches:patterns, allFrames:true, runAt:'document_start'
   }));
   const missing = [], changed = [];
   for (const script of scripts) {

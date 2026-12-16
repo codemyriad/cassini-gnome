@@ -3,7 +3,7 @@
 from pathlib import Path
 import os,subprocess
 root=Path(__file__).resolve().parents[2]
-ev=Path(os.environ['CASSINI_RELAY_EVIDENCE']).expanduser().resolve();ev.mkdir(parents=True,exist_ok=True)
+ev=Path(os.environ['ZIRMETO_RELAY_EVIDENCE']).expanduser().resolve();ev.mkdir(parents=True,exist_ok=True)
 proof=root/'proofs/native-relay-events'
 test=root/'extension/tests/multistream-relay.test.cjs';fixed=test.read_bytes()
 command=['node','--require',str(proof/'manual-lifetime.cjs'),'--test',str(test)]

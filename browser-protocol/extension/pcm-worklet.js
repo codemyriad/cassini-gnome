@@ -1,5 +1,5 @@
 // Batch PCM on the audio render clock; UI/main-thread delays do not change timestamps.
-class CassiniPCM extends AudioWorkletProcessor {
+class ZirmetoPCM extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.channels = options.processorOptions.channels;
@@ -51,4 +51,4 @@ class CassiniPCM extends AudioWorkletProcessor {
     return true; // the output remains silent; remote audio is never played twice
   }
 }
-registerProcessor("cassini-pcm", CassiniPCM);
+registerProcessor("zirmeto-pcm", ZirmetoPCM);

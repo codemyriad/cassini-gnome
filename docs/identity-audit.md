@@ -6,8 +6,8 @@ The table indexes each matching source line, including repeated occurrences on t
 
 | Group | Reason and removal trigger |
 |---|---|
-| Protocol | Unmodified, offline Git tree proof and conformance suite for 4ac1eece240959c998715943eaba662265f74b15. Never installed as the extension. Repin when D-1321 supplies a shared replacement and remove the temporary extension overlay. |
-| Browser | Old extension registrations, SPEC-CONTROL session storage keys and pinned harness inputs. Remove aliases after retirement and session keys and harness adapters after a compatible protocol repin. |
+| Protocol | Upstream Git tree, compatibility fixtures and audit at b65b2a12e53fcd535ef04e2b6c56a6c1e000292f. Refresh only through a shared repin. |
+| Browser | Legacy native host aliases, session keys and in-page hooks preserve pairing, active sessions and communication with open tabs. Retire only after compatible clients and tabs have migrated. |
 | Repository | Working GitHub, GHCR and source receipts. Switch active references only after Silvio moves repositories manually and verifies packages and shared workflows. |
 | Models | D54 distribution, User-Agent and frozen Sherpa source artifacts. Chris must verify mirror, notices, redirect policy and digests before client switch. Replace fork filenames only with a new approved pin. |
 | Pins | Byte-exact upstream schemas, catalog keys, tools and fixtures. Refresh together at a replacement upstream revision. Retain archived recording vectors. |
@@ -110,15 +110,15 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 
 | Group | Path | Lines |
 |---|---|---|
-| Browser | `browser-extension/background.js` | 318–319, 325–326, 335 |
-| Browser | `browser-extension/control_host.py` | 9–10 |
+| Browser | `browser-extension/app-control.js` | 4 |
+| Browser | `browser-extension/background.js` | 6–8, 351 |
 | Browser | `browser-extension/install-host.py` | 60, 66 |
-| Browser | `browser-extension/tests/background-lifecycle.test.cjs` | 27, 34, 51, 64, 75, 86 |
-| Browser | `browser-extension/tests/independent-sessions.test.cjs` | 88–89, 190, 266, 295 |
-| Browser | `browser-extension/tests/popup-tab-status.test.cjs` | 40 |
+| Browser | `browser-extension/page-hook.js` | 6, 580, 587, 593, 862–863 |
+| Browser | `browser-extension/relay.js` | 4, 58, 68, 144 |
+| Browser | `browser-extension/tests/relay-readiness.test.cjs` | 37, 69, 74 |
+| Browser | `browser-extension/tests/support/session-keys.cjs` | 2 |
 | Browser | `src/zirmeto/companion.py` | 19 |
 | Browser | `tests/browser-setup/installed.mjs` | 28 |
-| Browser | `tests/conformance_host.py` | 8, 40 |
 | Browser | `tests/test_browser_profile.py` | 17–18 |
 | Browser | `tests/test_companion.py` | 145–146 |
 | Format | `CONTRIBUTING.md` | 298 |
@@ -343,128 +343,41 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Pins | `ux/library-vectors/round-trip/verify.py` | 50, 68, 96–97, 120, 147–148, 179–180, 280–281, 309–310, 319, 328–329, 400, 466–467, 488, 491, 495, 519 |
 | Pins | `ux/library-vectors/verify.py` | 173–178, 181–183 |
 | Pins | `ux/semantic-search/README.md` | 5 |
-| Protocol | `browser-protocol/.github/workflows/ci.yml` | 19, 92, 96–98, 103, 125–126, 134, 142–143, 184, 189–190, 195, 197, 199, 227 |
-| Protocol | `browser-protocol/AGENTS.md` | 1, 3, 6, 16 |
-| Protocol | `browser-protocol/README.md` | 1, 3, 10–11, 26, 50, 61, 85, 132–133, 137, 201, 209, 216, 237–238, 243, 246, 248, 256 |
-| Protocol | `browser-protocol/SPEC-CONTROL.md` | 3, 5–6, 22, 24, 67, 109, 132–134, 147, 149, 156, 158, 173–174, 286, 288, 393, 430, 620, 1026, 1101, 1348, 1384, 1435–1436, 1454, 1465, 2290, 2419 |
-| Protocol | `browser-protocol/SPEC.md` | 34, 37–38, 41, 407, 649 |
-| Protocol | `browser-protocol/TESTING.md` | 4, 38, 50, 55, 60–61, 82, 240, 369, 440 |
-| Protocol | `browser-protocol/conformance/check-session-events.py` | 166 |
-| Protocol | `browser-protocol/conformance/control/fixture-host.py` | 11, 30, 39 |
-| Protocol | `browser-protocol/conformance/control/lifecycle-fixture.py` | 16, 43–47, 105, 203 |
-| Protocol | `browser-protocol/conformance/control/lifecycle-vectors.json` | 3 |
-| Protocol | `browser-protocol/conformance/control/lifecycle.py` | 10, 74–76, 79–80, 128, 258, 281 |
-| Protocol | `browser-protocol/conformance/control/popup-record-vectors.json` | 15 |
-| Protocol | `browser-protocol/conformance/control/run-service-budget.py` | 10–14, 102, 115–118, 121, 123 |
-| Protocol | `browser-protocol/conformance/control/run.py` | 113, 123 |
-| Protocol | `browser-protocol/conformance/control/service-budget-fixture.py` | 9, 27, 30–34 |
-| Protocol | `browser-protocol/conformance/control/tab-readiness-vectors.json` | 112, 140 |
-| Protocol | `browser-protocol/conformance/live-folder/README.md` | 89, 111 |
-| Protocol | `browser-protocol/conformance/live-folder/scenario.json` | 61, 67 |
-| Protocol | `browser-protocol/conformance/multistream/README.md` | 189 |
-| Protocol | `browser-protocol/conformance/multistream/activity.py` | 18 |
-| Protocol | `browser-protocol/conformance/multistream/fallback.json` | 3 |
-| Protocol | `browser-protocol/conformance/multistream/speech/ATTRIBUTION.md` | 30 |
-| Protocol | `browser-protocol/conformance/refusals/writer.json` | 493, 518 |
-| Protocol | `browser-protocol/conformance/run.py` | 4, 50, 102, 132 |
+| Protocol | `browser-protocol/.github/workflows/ci.yml` | 126, 134, 142–143, 189, 195, 197, 199, 227 |
+| Protocol | `browser-protocol/AGENTS.md` | 6 |
+| Protocol | `browser-protocol/README.md` | 10–11 |
+| Protocol | `browser-protocol/SPEC-CONTROL.md` | 21, 445, 1041 |
+| Protocol | `browser-protocol/SPEC.md` | 34, 42 |
+| Protocol | `browser-protocol/TESTING.md` | 38, 240 |
+| Protocol | `browser-protocol/conformance/control/host-names.json` | 3 |
+| Protocol | `browser-protocol/conformance/live-folder/README.md` | 111 |
+| Protocol | `browser-protocol/conformance/live-folder/scenario.json` | 61 |
 | Protocol | `browser-protocol/conformance/session-events/ORIGIN.md` | 3 |
-| Protocol | `browser-protocol/conformance/vectors.json` | 5, 70, 101, 132, 163, 194, 225, 255, 271, 287, 303, 319, 335, 351, 367, 383, 410, 437, 464, 491, 518, 545, 572, 599, 626, 653, 680, 744–745, 761, 791, 830 |
-| Protocol | `browser-protocol/extension/app-control.js` | 36, 83, 103, 110, 140, 159, 205–206, 232, 241, 293, 337 |
-| Protocol | `browser-protocol/extension/background.js` | 71–73, 91, 101–103, 317–318, 324–325, 334, 339, 350, 360, 366–367, 370, 380, 480, 495, 512, 629, 651, 703, 712, 851, 1113, 1271, 1284–1285 |
-| Protocol | `browser-protocol/extension/brand-tokens.css` | 1 |
-| Protocol | `browser-protocol/extension/capture.js` | 535 |
-| Protocol | `browser-protocol/extension/manifest.json` | 4, 13, 35, 55 |
-| Protocol | `browser-protocol/extension/meeting-sites.mjs` | 30 |
-| Protocol | `browser-protocol/extension/offscreen.html` | 1 |
-| Protocol | `browser-protocol/extension/page-hook.js` | 6, 580, 587, 593, 620, 862–863 |
-| Protocol | `browser-protocol/extension/pcm-worklet.js` | 2, 54 |
-| Protocol | `browser-protocol/extension/popup-state.mjs` | 6, 17–18, 21–22, 61, 67–70, 80, 88, 92–95, 100, 111, 114, 117–118, 122, 124, 128 |
-| Protocol | `browser-protocol/extension/popup.html` | 2, 5, 14, 57, 66, 74–75 |
-| Protocol | `browser-protocol/extension/popup.js` | 16, 50, 110, 192, 229 |
-| Protocol | `browser-protocol/extension/relay.js` | 4, 58, 68, 110, 122, 135, 144, 208 |
-| Protocol | `browser-protocol/extension/tests/app-control.test.cjs` | 16–17, 68, 174, 198, 212 |
-| Protocol | `browser-protocol/extension/tests/background-lifecycle.test.cjs` | 27, 34, 44, 51, 64, 75, 86 |
-| Protocol | `browser-protocol/extension/tests/disk-stop-restart.test.cjs` | 25 |
-| Protocol | `browser-protocol/extension/tests/independent-sessions.test.cjs` | 88–89, 190, 250, 266, 295 |
-| Protocol | `browser-protocol/extension/tests/multistream-relay.test.cjs` | 11–12 |
-| Protocol | `browser-protocol/extension/tests/popup-actions-bound.test.cjs` | 11, 72 |
-| Protocol | `browser-protocol/extension/tests/popup-call-without-app.test.cjs` | 1, 17 |
-| Protocol | `browser-protocol/extension/tests/popup-record.test.cjs` | 100, 102, 389 |
-| Protocol | `browser-protocol/extension/tests/popup-state.test.cjs` | 41, 91, 123, 150, 154, 158, 269, 298 |
-| Protocol | `browser-protocol/extension/tests/popup-tab-status.test.cjs` | 22, 40, 45, 126–128 |
-| Protocol | `browser-protocol/extension/tests/reconnect-budget.test.cjs` | 69 |
-| Protocol | `browser-protocol/extension/tests/relay-lifecycle.test.cjs` | 11, 13, 15, 17, 20–21, 40, 68, 70 |
-| Protocol | `browser-protocol/extension/tests/relay-readiness.test.cjs` | 24, 37, 43, 59, 63, 69, 74, 112 |
-| Protocol | `browser-protocol/extension/tests/result-codes.test.cjs` | 92, 110 |
-| Protocol | `browser-protocol/extension/tests/support/app-control-harness.cjs` | 25, 30, 33, 59 |
-| Protocol | `browser-protocol/extension/tests/support/page-capture-harness.cjs` | 5, 45, 83 |
-| Protocol | `browser-protocol/extension/tests/whole-tab-service.test.cjs` | 76, 267 |
-| Protocol | `browser-protocol/package-lock.json` | 2, 7 |
-| Protocol | `browser-protocol/package.json` | 2 |
-| Protocol | `browser-protocol/products/README.md` | 9 |
-| Protocol | `browser-protocol/products/meet.md` | 15–16 |
-| Protocol | `browser-protocol/products/setup.md` | 10–11, 14, 17, 21 |
-| Protocol | `browser-protocol/products/teams.md` | 8–9 |
-| Protocol | `browser-protocol/products/zoom.md` | 8–9 |
+| Protocol | `browser-protocol/docs/identity-audit.md` | 3, 18–21, 36–38, 40, 51, 56 |
+| Protocol | `browser-protocol/extension/app-control.js` | 4 |
+| Protocol | `browser-protocol/extension/background.js` | 6–8, 351 |
+| Protocol | `browser-protocol/extension/page-hook.js` | 6, 580, 587, 593, 862–863 |
+| Protocol | `browser-protocol/extension/relay.js` | 4, 58, 68, 144 |
+| Protocol | `browser-protocol/extension/tests/relay-readiness.test.cjs` | 37, 69, 74 |
+| Protocol | `browser-protocol/extension/tests/support/session-keys.cjs` | 2 |
 | Protocol | `browser-protocol/proofs/native-relay-events/README.md` | 4 |
-| Protocol | `browser-protocol/proofs/native-relay-events/replay.py` | 6 |
-| Protocol | `browser-protocol/scenarios/live-folder.mjs` | 14, 28, 194, 232–233, 235–236 |
-| Protocol | `browser-protocol/scenarios/native-launcher.mjs` | 34, 47 |
-| Protocol | `browser-protocol/scenarios/nextcloud-talk.mjs` | 82–83 |
-| Protocol | `browser-protocol/scenarios/tones.mjs` | 13 |
-| Protocol | `browser-protocol/schemas/control-lifecycle.schema.json` | 3–4, 36 |
-| Protocol | `browser-protocol/schemas/platform-topology.schema.json` | 3, 18 |
-| Protocol | `browser-protocol/schemas/request.schema.json` | 3 |
-| Protocol | `browser-protocol/tests/apt_install_bounded.sh` | 14, 16, 46 |
-| Protocol | `browser-protocol/tests/bfcache.mjs` | 26, 28, 55, 57, 102, 104, 113, 120, 181 |
-| Protocol | `browser-protocol/tests/browser_host_fixture.py` | 5, 24 |
+| Protocol | `browser-protocol/scenarios/live-folder.mjs` | 232 |
+| Protocol | `browser-protocol/scenarios/nextcloud-talk.mjs` | 82 |
 | Protocol | `browser-protocol/tests/call-generation.mjs` | 53 |
-| Protocol | `browser-protocol/tests/capture-real-time.mjs` | 27, 29 |
-| Protocol | `browser-protocol/tests/capture-render-stall.mjs` | 69, 281 |
-| Protocol | `browser-protocol/tests/challenge-frames.mjs` | 22–24, 33, 38, 47, 60, 74–75, 103–104 |
-| Protocol | `browser-protocol/tests/control_host_fixture.py` | 12 |
-| Protocol | `browser-protocol/tests/extension-reload.mjs` | 15–16, 76, 109, 122, 180 |
-| Protocol | `browser-protocol/tests/fake_host.py` | 4, 7–8 |
-| Protocol | `browser-protocol/tests/fixtures/platforms/ms-teams-2026-11-12.json` | 2 |
-| Protocol | `browser-protocol/tests/independent-sessions.mjs` | 4, 17, 19, 21, 24–25, 45, 81–82, 86, 88–89, 91, 126–128, 131, 142, 145, 147 |
-| Protocol | `browser-protocol/tests/launcher_paths.py` | 216 |
-| Protocol | `browser-protocol/tests/lifecycle_portable_launcher.py` | 28–31, 37 |
-| Protocol | `browser-protocol/tests/live-folder-driver.test.mjs` | 306, 391, 536 |
-| Protocol | `browser-protocol/tests/meeting-site-scope.mjs` | 13, 38, 49, 63, 74, 77 |
-| Protocol | `browser-protocol/tests/nextcloud-app-cache.patch` | 17, 30 |
-| Protocol | `browser-protocol/tests/nextcloud-popup-open.mjs` | 14, 32, 42 |
-| Protocol | `browser-protocol/tests/nextcloud-talk-recovery.mjs` | 29–32, 34, 39, 138, 142–143, 246, 328, 365 |
-| Protocol | `browser-protocol/tests/nextcloud-talk.mjs` | 24, 27, 37, 39, 63, 70, 79, 149, 154, 170–171, 176, 185 |
-| Protocol | `browser-protocol/tests/platform-topology-replay.mjs` | 422, 428, 461–462, 468–469, 509, 790, 853, 900, 966, 1068, 1154, 1233 |
-| Protocol | `browser-protocol/tests/popup-toolbar.mjs` | 12, 14 |
-| Protocol | `browser-protocol/tests/popup.mjs` | 212, 214, 233, 238, 270, 278 |
-| Protocol | `browser-protocol/tests/private-audio.sh` | 11, 19, 31, 38–39, 48–49 |
+| Protocol | `browser-protocol/tests/challenge-frames.mjs` | 75, 103 |
+| Protocol | `browser-protocol/tests/extension-reload.mjs` | 215–218, 236, 243 |
+| Protocol | `browser-protocol/tests/meeting-site-scope.mjs` | 38, 49, 63, 74, 77 |
+| Protocol | `browser-protocol/tests/nextcloud-app-cache.patch` | 30 |
+| Protocol | `browser-protocol/tests/nextcloud-popup-open.mjs` | 42 |
+| Protocol | `browser-protocol/tests/platform-topology-replay.mjs` | 1068, 1233 |
 | Protocol | `browser-protocol/tests/product-topologies.mjs` | 44 |
-| Protocol | `browser-protocol/tests/rtc-evidence-attacks.mjs` | 13, 16, 18–19, 30, 35, 40, 44, 60, 63, 67, 69, 80, 85–86, 100, 103, 105, 118–119, 127–129 |
-| Protocol | `browser-protocol/tests/rtc-evidence-control.mjs` | 7 |
-| Protocol | `browser-protocol/tests/rtc-evidence-observations.mjs` | 13, 41, 53, 55, 57, 80, 90, 101, 163–164, 169, 171, 189, 203–204, 214, 216, 219–220, 226, 235, 243, 326, 350, 359, 378–380, 382–383, 389 |
-| Protocol | `browser-protocol/tests/rtc-evidence-pipelines.mjs` | 85, 110 |
-| Protocol | `browser-protocol/tests/rtc-topology-probe.mjs` | 8, 437, 517, 527, 534, 542, 760, 955, 961, 964, 971, 974, 981, 1184, 1219, 1242, 1314, 1481, 1528, 1562, 1663 |
-| Protocol | `browser-protocol/tests/rtc-topology-probe.test.mjs` | 42, 57, 236, 238, 311–313, 324, 442–443, 446, 491, 495, 504 |
-| Protocol | `browser-protocol/tests/support/enable-fixture-site.mjs` | 8–9 |
-| Protocol | `browser-protocol/tests/support/private-audio.mjs` | 4, 6 |
-| Protocol | `browser-protocol/tests/test_audio_isolation.py` | 14, 27–28, 31 |
-| Protocol | `browser-protocol/tests/test_brand_alignment.py` | 1, 3, 7, 87–88, 96, 189, 203 |
-| Protocol | `browser-protocol/tests/test_ci_hygiene.py` | 90–91, 142, 261, 266, 271, 283, 305, 307, 339, 355, 382, 767, 840, 852 |
-| Protocol | `browser-protocol/tests/test_conformance_runner.py` | 15, 17, 27 |
-| Protocol | `browser-protocol/tests/test_control.py` | 99 |
-| Protocol | `browser-protocol/tests/test_library_isolation.py` | 3–4, 37, 42, 53, 61, 66, 71, 80, 86 |
-| Protocol | `browser-protocol/tests/test_lifecycle.py` | 98, 106, 120, 128, 138, 145 |
-| Protocol | `browser-protocol/tests/test_live_folder_oracle.py` | 67 |
-| Protocol | `browser-protocol/tests/test_pinning.py` | 20, 100 |
-| Protocol | `browser-protocol/tests/test_service_budget.py` | 31, 43–44 |
-| Protocol | `browser-protocol/tests/webaudio-capture.mjs` | 32, 37, 93, 98, 101, 111, 133 |
-| Protocol | `browser-protocol/tests/whole-tab-close.mjs` | 19–20, 95, 98, 107, 110, 122, 140 |
-| Protocol | `browser-protocol/tests/worker-recovery.mjs` | 3, 15–16, 18, 33, 36, 39, 46, 61, 65 |
-| Protocol | `browser-protocol/tools/brand-tokens.py` | 2, 46 |
-| Protocol | `browser-protocol/ux/UPSTREAM.json` | 2, 5 |
+| Protocol | `browser-protocol/tests/rtc-evidence-observations.mjs` | 226, 235 |
+| Protocol | `browser-protocol/tests/rtc-evidence-pipelines.mjs` | 110 |
+| Protocol | `browser-protocol/tests/test_brand_alignment.py` | 88 |
+| Protocol | `browser-protocol/tests/webaudio-capture.mjs` | 111, 133 |
+| Protocol | `browser-protocol/ux/UPSTREAM.json` | 2 |
 | Protocol | `browser-protocol/ux/brand/tokens.json` | 2, 4 |
-| Protocol | `browser-protocol/ux/strings/strings.json` | 1054, 1072, 1075, 1078, 1081, 1084, 1090, 1105, 1108, 1111, 1114, 1117, 1123, 1138, 1141, 1144, 1147, 1150, 1221, 1236, 1239, 1242, 1245, 1248, 1254, 1265, 1269, 1272, 1275, 1278, 1281, 1320, 1340, 1343, 1346, 1349, 1352, 1791, 1800, 1803, 1806, 1809, 1812, 1815, 2284, 2297, 2300, 2303, 2306, 2309, 2478, 2492, 2513–2514, 2527, 2531, 2534, 2537, 2540, 2543, 2664, 2888, 3063, 3072, 3132, 3141, 3254, 3269, 3272, 3275, 3278, 3281, 3287, 3298, 3302, 3305, 3308, 3311, 3314, 3320, 3334, 3338, 3341, 3344, 3347, 3350, 3794, 4125, 4161, 4288, 4297, 4301, 4304, 4307, 4310, 4313, 4350, 4363, 4366, 4369, 4372, 4375, 4446–4447, 4462, 4465, 4468, 4471, 4474, 4525, 4546, 4557, 4560, 4563, 4566, 4569, 4583, 4589, 4633, 4645, 4648, 4651, 4654, 4657, 4663, 4671, 4674, 4677, 4680, 4683, 4686, 4692, 4703, 4706, 4709, 4712, 4715, 5062, 5077, 5080, 5083, 5086, 5089, 5128, 5143, 5146, 5149, 5152, 5155, 6450, 6464, 6467, 6470, 6473, 6476, 6554, 6568, 6571, 6574, 6577, 6580, 6685, 6700, 6703, 6706, 6709, 6712, 6816, 6831, 6834, 6837, 6840, 6843, 7283, 7286, 7289, 8031, 8221, 8233, 8236, 8239, 8242, 8245, 8517, 8532, 8535, 8538, 8541, 8544, 8583, 8598, 8601, 8604, 8607, 8610, 8891, 9018, 9033, 9036, 9039, 9042, 9045, 9266, 9642, 9645, 9648, 9651, 9654, 9928, 10686, 10701, 10704, 10707, 10710, 10713, 10719, 10731, 10734, 10737, 10740, 10743, 10947, 10965, 10968, 10971, 10974, 10977, 11027, 11223, 11238, 11241, 11244, 11247, 11250, 11256, 11271, 11274, 11277, 11280, 11283, 11388, 11403, 11406, 11409, 11412, 11415, 11522, 11537, 11540, 11543, 11546, 11549, 11658, 11675, 11678, 11681, 11684, 11687, 11728, 11743, 11746, 11749, 11752, 11755, 11900, 11917, 11920, 11923, 11926, 11929, 12175, 12181, 12190, 12193, 12196, 12199, 12202, 12613, 12628, 12631, 12634, 12637, 12640, 12952, 12963, 12966, 12969, 12972, 12975, 13050, 13134, 13146, 13149, 13152, 13155, 13158, 13232, 13259, 13261, 13270, 13273, 13276, 13279, 13282, 13288, 13290, 13299, 13302, 13305, 13308, 13311, 13317, 13319, 13328, 13331, 13334, 13337, 13340, 13346, 13348, 13357, 13360, 13363, 13366, 13369, 13377, 13406, 13590, 13602, 13605, 13608, 13611, 13614, 13620, 13632, 13635, 13638, 13641, 13644, 13743, 13755, 13758, 13761, 13764, 13767, 14148, 14160, 14163, 14166, 14169, 14172, 15528, 15540, 15543, 15546, 15549, 15552, 16818, 16830, 16833, 16836, 16839, 16842, 17781, 17790, 17793, 17796, 17799, 17802, 17805, 17820, 17841, 17853, 17856, 17859, 17862, 17865, 17871, 17879, 17882, 17885, 17888, 17891, 17894, 17900, 17908, 17911, 17914, 17917, 17920, 17923, 17929, 17939, 17942, 17945, 17948, 17951, 17954, 18076, 18088, 18091, 18094, 18097, 18100, 18136, 18145, 18148, 18151, 18154, 18157, 18160, 18166, 18178, 18181, 18184, 18187, 18190, 18256, 18268, 18271, 18274, 18277, 18280, 18736, 18747, 18750, 18753, 18756, 18759, 18925, 18937, 18940, 18943, 18946, 18949, 18955, 18967, 18970, 18973, 18976, 18979, 19043, 19050, 19054, 19057, 19060, 19063, 19066, 19311, 19478, 19485, 19489, 19492, 19495, 19498, 19501, 19507, 19514, 19518, 19521, 19524, 19527, 19530, 19847, 20795, 20826, 20857, 20886, 20908, 20921, 20924, 20927, 20930, 20933, 20939, 20952, 20955, 20958, 20961, 20964, 21946, 21958, 21961, 21964, 21967, 21970, 22006, 22018, 22021, 22024, 22027, 22030, 22036, 22051, 22054, 22057, 22060, 22063, 22099, 22111, 22114, 22117, 22120, 22123, 22129, 22141, 22144, 22147, 22150, 22153, 22159, 22171, 22174, 22177, 22180, 22183, 22189, 22201, 22204, 22207, 22210, 22213, 22219, 22231, 22234, 22237, 22240, 22243, 22249, 22261, 22264, 22267, 22270, 22273, 22279, 22291, 22294, 22297, 22300, 22303, 22309, 22324, 22327, 22330, 22333, 22336, 22473, 22485, 22488, 22491, 22494, 22497, 22563, 22575, 22578, 22581, 22584, 22587, 22592–22593, 22607, 22610, 22613, 22616, 22619, 22625, 22635, 22639, 22642, 22645, 22648, 22651, 22892, 23042, 23052, 23056, 23059, 23062, 23065, 23068, 23138, 23148, 23152, 23155, 23158, 23161, 23164, 23628, 23639, 23642, 23645, 23648, 23651, 23700, 23703, 23706, 23709, 23712, 23729, 23732, 23735, 23738, 23741, 23948, 23965, 23968, 23971, 23974, 23977, 24015, 24029, 24032, 24035, 24038, 24041, 24584, 24587, 24590, 24593, 24596, 24617, 24620, 24623, 24626, 24629, 24651, 24654, 24657, 24660, 24663, 24682, 24685, 24688, 24691, 24694, 24716, 24719, 24722, 24725, 24728, 24747, 24750, 24753, 24756, 24759, 25050, 25065, 25068, 25071, 25074, 25077, 25928, 26032, 26269, 26276, 26280, 26283, 26286, 26289, 26292, 26356, 26363, 26367, 26370, 26373, 26376, 26379, 26912, 26923, 26926, 26929, 26932, 26935, 27333, 27355, 27369, 27372, 27375, 27378, 27381, 27607, 27621, 27624, 27627, 27630, 27633, 27703, 27717, 27720, 27723, 27726, 27729, 27840, 28965, 28999, 29022, 29035, 29039, 29043, 29047, 29051, 29087, 29100, 29104, 29108, 29112, 29116, 29152, 29160, 29167, 29170, 29173, 29176, 29179, 29215, 29223, 29227, 29230, 29233, 29236, 29239, 29377, 29389, 29392, 29395, 29398, 29401, 29418, 29421, 29424, 29427, 29430, 29433, 29449–29451, 29453, 29457–29459, 29461, 29465–29467, 29469, 29473–29475, 29477, 29481–29483, 29485, 29489–29490, 29492, 29868, 29871, 29874, 29877, 29880, 29900, 29903, 29906, 29909, 29912, 29929, 29932, 29935, 29938, 29941, 29961, 29964, 29967, 29970, 29973, 30678, 30697, 30700, 30703, 30706, 30709, 31047, 31061, 31064, 31067, 31070, 31073, 31144, 31158, 31161, 31164, 31167, 31170, 31176, 31186, 31190, 31193, 31196, 31199, 31202, 31473, 31489, 31492, 31495, 31498, 31501, 31569, 31583, 31587, 31590, 31593, 31596, 31599, 31605, 31623, 31626, 31629, 31632, 31635, 31653, 31655, 31996, 32116, 32130, 32133, 32136, 32139, 32142, 32148, 32162, 32165, 32168, 32171, 32174, 32357, 32410, 32426, 32429, 32432, 32435, 32438, 32444, 32460, 32463, 32466, 32469, 32472, 32478, 32494, 32497, 32500, 32503, 32506, 33477, 33491, 33494, 33497, 33500, 33503, 33608, 33622, 33625, 33628, 33631, 33634, 33711, 34944–34945, 34959, 34962, 34965, 34968, 34971, 35214, 35236, 35250, 35253, 35256, 35259, 35262, 35280, 35404, 35458, 35472, 35475, 35478, 35481, 35484, 35502, 35690, 35704, 35880, 36532, 36546, 36549, 36552, 36555, 36558, 36955, 36972, 36975, 36978, 36981, 36984, 37064, 37322, 37336, 37339, 37342, 37345, 37348, 37364, 37386, 37396, 37400, 37403, 37406, 37409, 37412, 37430, 37652 |
+| Protocol | `browser-protocol/ux/strings/strings.json` | 2514, 2528, 2549, 4197, 4482, 4707, 19883, 22628, 22671, 29001, 29035, 35013, 35571, 35759, 35773 |
 | Repository | `.github/ISSUE_TEMPLATE/config.yml` | 4 |
 | Repository | `.github/workflows/ci-images.yml` | 4 |
 | Repository | `.github/workflows/screenshot-refresh.yml` | 1–2 |

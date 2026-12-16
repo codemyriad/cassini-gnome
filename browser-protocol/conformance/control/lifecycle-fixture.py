@@ -13,7 +13,7 @@ and its client reports `held`. The service is the only process that ever closes 
 A starting client blocks on the service's stdout pipe: the service writes `ready` once it
 listens (or `held` when refused) and closes it; a crash or a lost election ends it empty.
 
-CASSINI_LIFECYCLE_FIXTURE_MUTANT selects a deliberately broken variant the self-tests must
+ZIRMETO_LIFECYCLE_FIXTURE_MUTANT selects a deliberately broken variant the self-tests must
 see fail: `retire` (a client replaces a service of another installation), `retire-watcher`
 (only the watcher does), `retire-from-a` (only installation-a's clients do), `takeover` (a
 second service unlinks and rebinds the endpoint), `slow-takeover` (it does so after a delay,
@@ -40,11 +40,11 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import service_budget  # noqa: E402
 
-DIRECTORY = Path(os.environ['CASSINI_LIFECYCLE_DIR'])
-ENDPOINT = os.environ['CASSINI_CONTROL_SOCKET']
-IDENTITY = os.environ.get('CASSINI_LIFECYCLE_IDENTITY', 'installation')
-PROTOCOL = int(os.environ.get('CASSINI_LIFECYCLE_PROTOCOL', '1'))
-MUTANT = os.environ.get('CASSINI_LIFECYCLE_FIXTURE_MUTANT', '')
+DIRECTORY = Path(os.environ['ZIRMETO_LIFECYCLE_DIR'])
+ENDPOINT = os.environ['ZIRMETO_CONTROL_SOCKET']
+IDENTITY = os.environ.get('ZIRMETO_LIFECYCLE_IDENTITY', 'installation')
+PROTOCOL = int(os.environ.get('ZIRMETO_LIFECYCLE_PROTOCOL', '1'))
+MUTANT = os.environ.get('ZIRMETO_LIFECYCLE_FIXTURE_MUTANT', '')
 START_BOUND = 3.0   # failure-only bound on a service coming up or answering
 IDLE_EXIT = 300.0   # a service nobody talks to ends itself
 
@@ -102,7 +102,7 @@ def service():
         tell(json.dumps(dict(outcome='held', holdMs=wait)))
         return   # refused: exit cheaply, before any initialization
     log('admitted')
-    if os.environ.get('CASSINI_LIFECYCLE_FAIL_AT_START') == '1':
+    if os.environ.get('ZIRMETO_LIFECYCLE_FAIL_AT_START') == '1':
         sys.exit(1)   # crash before listening, with no end recorded
     try:
         os.unlink(ENDPOINT)   # under the election lock, a leftover socket is stale
@@ -200,7 +200,7 @@ def retires(kind, status):
 
 
 def client(kind):
-    if MUTANT == 'always-held' and os.environ.get('CASSINI_LIFECYCLE_FAIL_AT_START') == '1':
+    if MUTANT == 'always-held' and os.environ.get('ZIRMETO_LIFECYCLE_FAIL_AT_START') == '1':
         print(json.dumps(dict(outcome='held', holdMs=service_budget.HOLD_BASE_MS)), flush=True)
         return   # wrong: never starts a service, never consults the budget
     status = request(dict(type='service-status'))

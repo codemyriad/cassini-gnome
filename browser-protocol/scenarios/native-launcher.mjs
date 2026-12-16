@@ -31,7 +31,7 @@ export const RELAY_START_MS = 30000;
 // arguments (the caller origin, a parent window) follow it. observe: an absolute directory
 // for the control-pipe observation (above); node is the relay's interpreter.
 export async function writeNativeHost({ manifestDirectory, launcherDirectory = manifestDirectory, pidDirectory,
-  name, command, allowedOrigins, description = 'Cassini test host', observe = null, node = process.execPath }) {
+  name, command, allowedOrigins, description = 'Zirmeto test host', observe = null, node = process.execPath }) {
   if (!NAME.test(name)) throw new Error(`invalid native host name ${name}`);
   if (!Array.isArray(command) || !command.length || !command.every(part => typeof part === 'string' && part))
     throw new Error('command is the host argv, a non-empty array of strings');
@@ -44,7 +44,7 @@ export async function writeNativeHost({ manifestDirectory, launcherDirectory = m
   // directories are single-quoted. The pid file appears whole (rename), never half-written.
   const lines = [
     '#!/bin/sh',
-    `# Written by cassini-browser-protocol scenarios/native-launcher.mjs: record this pid, ${observe === null ? '' : 'relay stdout, '}then exec the host.`,
+    `# Written by zirmeto-browser-protocol scenarios/native-launcher.mjs: record this pid, ${observe === null ? '' : 'relay stdout, '}then exec the host.`,
     // Private files for the launcher's own records; the host gets the browser's umask back.
     'mask=$(umask)',
     'umask 077',

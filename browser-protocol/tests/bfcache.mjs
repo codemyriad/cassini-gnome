@@ -23,9 +23,9 @@ for(const mode of modes) {
 assert.ok(['idle','retained'].includes(mode));
 const retained=mode==='retained';
 assert.ok(!retained||process.platform==='linux','retained native BFCache proof needs private Linux profile manifests');
-const temporary=await mkdtemp(path.join(os.tmpdir(),'cassini-bfcache-'));
+const temporary=await mkdtemp(path.join(os.tmpdir(),'zirmeto-bfcache-'));
 const extension=path.join(temporary,'extension');
-await cp(path.resolve(process.env.CASSINI_TEST_EXTENSION||path.join(root,'extension')),extension,{recursive:true});
+await cp(path.resolve(process.env.ZIRMETO_TEST_EXTENSION||path.join(root,'extension')),extension,{recursive:true});
 const manifestPath=path.join(extension,'manifest.json'),manifest=JSON.parse(await readFile(manifestPath,'utf8'));
 const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048}),key=publicKey.export({type:'spki',format:'der'});
 manifest.key=key.toString('base64');await writeFile(manifestPath,JSON.stringify(manifest));
@@ -52,9 +52,9 @@ if(retained) {
  await mkdir(hosts,{recursive:true});await mkdir(audioRoot);
  controlServer=createSocketServer(peer=>{control=peer;let pending='';peer.setEncoding('utf8');peer.on('data',data=>{pending+=data;for(let end;(end=pending.indexOf('\n'))>=0;){events.push(JSON.parse(pending.slice(0,end)));pending=pending.slice(end+1);notifications.emit('native')}})});
  await new Promise(resolve=>controlServer.listen(socket,resolve));
- for(const [name,fixture]of [['io.codemyriad.cassini','browser_host_fixture.py'],['io.codemyriad.cassini.control','control_host_fixture.py']]) {
+ for(const [name,fixture]of [['io.codemyriad.zirmeto','browser_host_fixture.py'],['io.codemyriad.zirmeto.control','control_host_fixture.py']]) {
   const executable=path.join(temporary,name+'.py');
-  await writeFile(executable,`#!/usr/bin/env python3\nimport os,sys\nos.environ['CASSINI_LIBRARY_DIR']=${JSON.stringify(audioRoot)}\nos.environ['CASSINI_CONTROL_SOCKET']=${JSON.stringify(socket)}\nsys.argv=[${JSON.stringify(path.join(root,'tests',fixture))},${JSON.stringify(audioRoot)}]\nexec(compile(open(sys.argv[0]).read(),sys.argv[0],'exec'))\n`);await chmod(executable,0o700);
+  await writeFile(executable,`#!/usr/bin/env python3\nimport os,sys\nos.environ['ZIRMETO_LIBRARY_DIR']=${JSON.stringify(audioRoot)}\nos.environ['ZIRMETO_CONTROL_SOCKET']=${JSON.stringify(socket)}\nsys.argv=[${JSON.stringify(path.join(root,'tests',fixture))},${JSON.stringify(audioRoot)}]\nexec(compile(open(sys.argv[0]).read(),sys.argv[0],'exec'))\n`);await chmod(executable,0o700);
   await writeFile(path.join(hosts,name+'.json'),JSON.stringify({name,description:'Private BFCache fixture',path:executable,type:'stdio',allowed_origins:[`chrome-extension://${id}/`]}));
  }
 }
@@ -99,9 +99,9 @@ try {
  await call('Runtime.enable');await call('Log.enable');
  // The same tested event helper runs in the worker's isolated fixture realm.
  await worker.evaluate('globalThis.fixtureEventValue='+eventValue.toString());
- const consoleReady=observed('log',()=>logs.some(s=>s.includes('cassini BFCache worker log probe')),'worker console observer');
+ const consoleReady=observed('log',()=>logs.some(s=>s.includes('zirmeto BFCache worker log probe')),'worker console observer');
  await worker.evaluate(()=>{
-  console.warn('cassini BFCache worker log probe');
+  console.warn('zirmeto BFCache worker log probe');
   globalThis.fixtureConnections=[];globalThis.fixtureNativePackets=[];globalThis.fixtureNativeConnections=0;
   const observers=new Set(),changed=()=>{for(const notify of observers)notify()};
   globalThis.fixtureConnectionValue=read=>fixtureEventValue(notify=>{
@@ -110,14 +110,14 @@ try {
   const nativeConnect=chrome.runtime.connectNative.bind(chrome.runtime);
   chrome.runtime.connectNative=name=>{
    const port=nativeConnect(name);
-   if(name==='io.codemyriad.cassini') {
+   if(name==='io.codemyriad.zirmeto') {
     fixtureNativeConnections++;const post=port.postMessage.bind(port);
     port.postMessage=packet=>{fixtureNativePackets.push({type:packet.type,captureId:packet.captureId,failureReason:packet.failureReason,cause:packet.cause});return post(packet)};
    }
    return port;
   };
   chrome.runtime.onConnect.addListener(port=>{
-   if(port.name!=='cassini-frame'||port.sender.frameId!==0)return;
+   if(port.name!=='zirmeto-frame'||port.sender.frameId!==0)return;
    const row={tabId:port.sender.tab.id,documentId:port.sender.documentId,ready:false,disconnected:false};fixtureConnections.push(row);changed();
    // Observe native lifecycle/handshake only; never read lastError here.
    // An observer read would mask the unchecked receiving-callback regression.
@@ -178,7 +178,7 @@ try {
  assert.equal(connections.length,2,'one replacement relay after one BFCache restore');report.connections=connections;
  // This readiness probe runs only AFTER observing the fresh handshake, so it
  // cannot repair a missing pageshow reconnection and turn this test green.
- report.bridge=await worker.evaluate(tabId=>chrome.tabs.sendMessage(tabId,{type:'cassini-connect'}),initial.tabId);
+ report.bridge=await worker.evaluate(tabId=>chrome.tabs.sendMessage(tabId,{type:'zirmeto-connect'}),initial.tabId);
  assert.equal(report.bridge.connected,true);
  if(!popup){popup=await context.newPage();await popup.goto(`chrome-extension://${id}/popup.html`);}
  report.status=await status();

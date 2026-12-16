@@ -1,7 +1,7 @@
 # Layered recording checks
 
 1. Portable raw-JSON stdio vectors in conformance/, against both executable hosts. Each case
-   gets a private `CASSINI_LIBRARY_DIR`; a host that writes elsewhere stops the run
+   gets a private `ZIRMETO_LIBRARY_DIR`; a host that writes elsewhere stops the run
    (tests/test_library_isolation.py guards the real user Library). Includes
    null/type/lexical-number rules, nonfinite input, sequence, silence gaps, EOF, errors and WAV
    finalization. Swift additionally tests malformed/truncated/oversize native framing directly.
@@ -47,18 +47,18 @@ The independent-session capability adds `tests/independent-sessions.mjs`: two
 real Chromium WebRTC calls, separate native host connections and folders, both
 tabs muted and an explicitly private Pulse sink muted. It checks two isolated
 tones, media-clone deduplication, and one meeting continuing after the other's
-Stop. It requires CASSINI_ISOLATED_AUDIO=1 and validates the private Pulse socket
+Stop. It requires ZIRMETO_ISOLATED_AUDIO=1 and validates the private Pulse socket
 and sink before mutating them; it refuses to run against a desktop sound server.
 Use the GNOME private recording harness locally. Hosted CI starts its own server.
 Every test that un-mutes Chromium (`ignoreDefaultArgs: ['--mute-audio']`: `independent-sessions`, `worker-recovery`,
 `bfcache`) plays real tones and calls `requirePrivateAudio()` (`tests/support/private-audio.mjs`): it refuses to run
-without `CASSINI_ISOLATED_AUDIO=1` and a private Pulse socket, so it can never reach the desktop sound server.
+without `ZIRMETO_ISOLATED_AUDIO=1` and a private Pulse socket, so it can never reach the desktop sound server.
 `tests/test_audio_isolation.py` fails if any test un-mutes the browser without that guard. Locally, run them under `tests/private-audio.sh` (a private PulseAudio server with a null sink on its own socket;
 `tests/private-audio.sh --fetch` once unpacks the `pulseaudio` .deb into `~/.cache`, installing nothing and leaving a PipeWire desktop untouched),
 for example `npm run test:audible`; `npm test` already wraps `worker-recovery` and `bfcache` that way.
 The default audio writer/control bridge are test fixtures, not product hosts.
-CASSINI_NATIVE_HOST and CASSINI_CONTROL_NATIVE_HOST select actual app adapters;
-CASSINI_TEST_EXTENSION and PLAYWRIGHT_MODULE select a pinned installed extension
+ZIRMETO_NATIVE_HOST and ZIRMETO_CONTROL_NATIVE_HOST select actual app adapters;
+ZIRMETO_TEST_EXTENSION and PLAYWRIGHT_MODULE select a pinned installed extension
 and local Playwright. The generated launchers force all output into the private
 fixture Library. Failure artifacts keep recent control events and manifests.
 
@@ -79,7 +79,7 @@ same checker): a `mode:"tab"` capture never stops for zero sources, a hang-up or
 never falls back, and ends only on a closed tab or transport. `tests/test_whole_tab_lifecycle.py`
 shows the D33 and D52 call oracles fail them, and `extension/tests/whole-tab-service.test.cjs`
 checks the popup's whole-tab Start is independent with the microphone off only for an app that configured
-`whole-tab-service-v1` (otherwise, and with Cassini closed, it stays the direct native capture), and ends as
+`whole-tab-service-v1` (otherwise, and with Zirmeto closed, it stays the direct native capture), and ends as
 `pageGone` (another address, a hash-route change, or either right after an in-page call change)
 or `tabClosed`, never as a loss, while an identical-address reload keeps recording. Closing the tab also ends the
 captured track in the offscreen document; the unit cases deliver that `ended` mid-drain, before `tabs.onRemoved` on a
@@ -366,7 +366,7 @@ The existing popup transport omits tabId from its legacy status requests (rather
 than sending a null reload target); explicit null remains an invalid scoped ID.
 The unpacked Chromium reload regression exercises this real popup/RPC pairing.
 
-The popup runs no timer. It refreshes when the worker pushes a change notice over its `cassini-popup`
+The popup runs no timer. It refreshes when the worker pushes a change notice over its `zirmeto-popup`
 port, and it inspects the meeting page (repair-on-open and the participant roster) only for the open check or
 a click on Check again (`fresh` status requests); `tests/support/popup-check.mjs` lets real-browser tests act as
 that person. Popup review regressions retain rejoin guidance across observed status refreshes,
@@ -437,7 +437,7 @@ WAV tracks, absence of a captured microphone, separate tone content, and normal
 Stop/finalization. It does not synthesize peers, page discovery, meeting inventory,
 or PCM messages. A graph or a connected control host alone cannot pass.
 
-CI's required `nextcloud-talk` job checks out a fixed Gocassini harness commit
+CI's required `nextcloud-talk` job checks out a fixed Nextcloud harness commit
 and its digest/app-checksum-locked NC34 baseline, creates a public room in a
 disposable full stack, runs the test, and preserves service logs, browser-owned
 navigation/relay events, page discovery, native messages and synthetic recording
@@ -671,3 +671,13 @@ launcher. The runner opens no IPC and sends no Unix-only signal, and
 (Unix socket, or named pipe on Windows) through convergence, incumbent and mismatch on
 Linux and, in `.github/workflows/lifecycle-windows.yml`, on Windows. A product host proves
 the rules only when its own launcher passes: GNOME first, then macOS and Windows.
+
+## D124 pairing
+
+`npm test` runs the private independent-session fixture with preferred registrations
+and again with only legacy registrations. Both disconnect control during capture,
+require a fresh snapshot with both sessions, check the folders and stop each tab.
+The VM tests also count native commands and reject replay on transport loss.
+For desktop adapters, use the matching protocol pin and the new `ZIRMETO_*`
+environment variables. Verify both extension generations against each dual-registered
+desktop before retiring the old builds.

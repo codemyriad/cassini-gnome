@@ -16,7 +16,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && (github.event.action == 'labeled' && format('{0}-label-{1}', github.event.pull_request.number, github.run_id) || github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
 env:
-  CASSINI_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
+  ZIRMETO_PERF_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1' || '' }}
 jobs:
   launcher-paths:
     # Light gate for launcher-macos on pull requests: did the PR touch the launcher, the relay,
@@ -89,18 +89,18 @@ jobs:
       - name: Isolated output device for generated tab tone
         run: |
           sudo bash tests/apt_install_bounded.sh pulseaudio xvfb xauth
-          private=$(mktemp -d /tmp/cassini-audio-ci-XXXXXXXX)
+          private=$(mktemp -d /tmp/zirmeto-audio-ci-XXXXXXXX)
           mkdir -m 700 "$private/daemon"
           cat > "$private/server.pa" <<EOF
           load-module module-native-protocol-unix socket=$private/pulse.sock auth-anonymous=1
-          load-module module-null-sink sink_name=cassini_ci rate=48000 channels=2
-          set-default-sink cassini_ci
-          set-default-source cassini_ci.monitor
+          load-module module-null-sink sink_name=zirmeto_ci rate=48000 channels=2
+          set-default-sink zirmeto_ci
+          set-default-source zirmeto_ci.monitor
           EOF
           PULSE_RUNTIME_PATH="$private/daemon" pulseaudio -n --daemonize --exit-idle-time=-1 --file="$private/server.pa" --log-target="file:$private/server.log"
           for _ in $(seq 1 100); do [ -S "$private/pulse.sock" ] && break; sleep .1; done
           test -S "$private/pulse.sock"
-          echo "CASSINI_ISOLATED_AUDIO=1" >> "$GITHUB_ENV"
+          echo "ZIRMETO_ISOLATED_AUDIO=1" >> "$GITHUB_ENV"
           echo "PULSE_SERVER=unix:$private/pulse.sock" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npx playwright install --with-deps chromium
@@ -122,7 +122,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      PROJECT_NAME: cassini-extension-nextcloud-${{ github.run_id }}-${{ github.run_attempt }}
+      PROJECT_NAME: zirmeto-extension-nextcloud-${{ github.run_id }}-${{ github.run_attempt }}
       CASSINI_COMPAT_FIXTURE: '1'
     steps:
       - uses: actions/checkout@v5
@@ -181,22 +181,22 @@ jobs:
       - name: Start a locked Nextcloud 34 and Talk 24 stack
         id: talk-stack
         env:
-          CASSINI_COMPAT_APP_CACHE: ${{ runner.temp }}/locked-talk-apps
+          ZIRMETO_COMPAT_APP_CACHE: ${{ runner.temp }}/locked-talk-apps
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/nextcloud-lock/env.sh"
           echo "started=true" >> "$GITHUB_OUTPUT"
           timeout 900 talk-harness/bin/cassini dev stack up --services full --recording-backend none --cassini none --debug-skip-storage-scaffold --reset
-          # Cassini mode none skips AppAPI setup; verify/enable its locked bundled bytes
+          # Disabling the recorder skips AppAPI setup; verify/enable its locked bundled bytes
           # explicitly so the stack observation validates every locked app.
           python3 talk-harness/scripts/nextcloud_compatibility.py install-app --stack "$RUNNER_TEMP/nextcloud-lock/stack.json" --project "$PROJECT_NAME" app_api
           mkdir -p protocol/artifacts
           python3 talk-harness/scripts/nextcloud_compatibility.py observe --stack "$RUNNER_TEMP/nextcloud-lock/stack.json" --project "$PROJECT_NAME" --image "$NEXTCLOUD_IMAGE" --out protocol/artifacts/nextcloud-stack.json
-          call_url=$(talk-harness/bin/cassini dev room create --name 'Cassini extension regression' | tail -n1)
+          call_url=$(talk-harness/bin/cassini dev room create --name 'Zirmeto extension regression' | tail -n1)
           echo "NEXTCLOUD_TEST_CALL_URL=$call_url" >> "$GITHUB_ENV"
-          other_call_url=$(talk-harness/bin/cassini dev room create --name 'Cassini separate cohort regression' | tail -n1)
+          other_call_url=$(talk-harness/bin/cassini dev room create --name 'Zirmeto separate cohort regression' | tail -n1)
           echo "NEXTCLOUD_TEST_OTHER_CALL_URL=$other_call_url" >> "$GITHUB_ENV"
-          recovery_call_url=$(talk-harness/bin/cassini dev room create --name 'Cassini ongoing recovery regression' | tail -n1)
+          recovery_call_url=$(talk-harness/bin/cassini dev room create --name 'Zirmeto ongoing recovery regression' | tail -n1)
           echo "NEXTCLOUD_TEST_RECOVERY_CALL_URL=$recovery_call_url" >> "$GITHUB_ENV"
       - name: Detect the real call and preserve separate incoming PCM
         working-directory: protocol

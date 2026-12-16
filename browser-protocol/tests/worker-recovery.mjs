@@ -1,6 +1,6 @@
 import {enableFixtureSite} from './support/enable-fixture-site.mjs';
 // Loaded MV3 worker lifecycle. Default fixture host is portable; either app may
-// set CASSINI_NATIVE_HOST to run this same adapter against its installed host.
+// set ZIRMETO_NATIVE_HOST to run this same adapter against its installed host.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, mkdir, writeFile, chmod, rm } from 'node:fs/promises';
@@ -12,10 +12,10 @@ import { requirePrivateAudio } from './support/private-audio.mjs';
 requirePrivateAudio(); // this test un-mutes Chromium
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const extension = path.resolve(process.env.CASSINI_TEST_EXTENSION || path.join(root, 'extension'));
-const temporary = await mkdtemp(path.join(os.tmpdir(), 'cassini-worker-'));
+const extension = path.resolve(process.env.ZIRMETO_TEST_EXTENSION || path.join(root, 'extension'));
+const temporary = await mkdtemp(path.join(os.tmpdir(), 'zirmeto-worker-'));
 const profile = path.join(temporary, 'profile');
-const server = createServer((_request, response) => response.end('<!doctype html><title>Cassini worker fixture</title><button>Join</button>'));
+const server = createServer((_request, response) => response.end('<!doctype html><title>Zirmeto worker fixture</title><button>Join</button>'));
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 let context;
 try {
@@ -30,20 +30,20 @@ try {
   context = await launch([`--allowlisted-extension-id=${id}`]);
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   // Every host, the fixture or an app's real one, runs with a private Library:
-  // a legacy host resolves ~/Music/Cassini from the user record, not HOME.
+  // a host can resolve its default Library from the user record, not HOME.
   const library = path.join(temporary, 'Library');
   await mkdir(library);
-  const configured = process.env.CASSINI_NATIVE_HOST;
+  const configured = process.env.ZIRMETO_NATIVE_HOST;
   const fixture = path.join(root, 'tests/browser_host_fixture.py');
   const host = path.join(temporary, 'host.py');
-  const environment = `import os,sys\nos.environ['CASSINI_LIBRARY_DIR']=${JSON.stringify(library)}\n`;
+  const environment = `import os,sys\nos.environ['ZIRMETO_LIBRARY_DIR']=${JSON.stringify(library)}\n`;
   await writeFile(host, '#!/usr/bin/env python3\n' + environment + (configured
     ? `os.execv(${JSON.stringify(path.resolve(configured))},[${JSON.stringify(path.resolve(configured))},*sys.argv[1:]])\n`
     : `sys.argv=[${JSON.stringify(fixture)},${JSON.stringify(library)}]\nexec(compile(open(sys.argv[0]).read(),sys.argv[0],'exec'))\n`));
   await chmod(host, 0o700);
   const hosts = path.join(profile, 'NativeMessagingHosts');
   await mkdir(hosts, { recursive: true });
-  await writeFile(path.join(hosts, 'io.codemyriad.cassini.json'), JSON.stringify({ name: 'io.codemyriad.cassini', description: 'Cassini worker test', path: path.resolve(host), type: 'stdio', allowed_origins: [`chrome-extension://${id}/`] }));
+  await writeFile(path.join(hosts, 'io.codemyriad.zirmeto.json'), JSON.stringify({ name: 'io.codemyriad.zirmeto', description: 'Zirmeto worker test', path: path.resolve(host), type: 'stdio', allowed_origins: [`chrome-extension://${id}/`] }));
   await enableFixtureSite(context,id,`http://127.0.0.1:${server.address().port}`);
   const meetingPage = await context.newPage();
   const errors = [];
@@ -58,11 +58,11 @@ try {
   });
   const meetingTab = await worker.evaluate(async url => {
     const [selected] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const tab = { ...selected, url, title: 'Cassini worker fixture' }; chrome.tabs.query = async () => [tab]; return tab;
+    const tab = { ...selected, url, title: 'Zirmeto worker fixture' }; chrome.tabs.query = async () => [tab]; return tab;
   }, meetingPage.url());
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
-  for (const mode of (process.env.CASSINI_WORKER_TEST_MODES || 'tracks,tab').split(',')) {
+  for (const mode of (process.env.ZIRMETO_WORKER_TEST_MODES || 'tracks,tab').split(',')) {
     const current = context.serviceWorkers().find(item => item.url().includes(id)) || await context.waitForEvent('serviceworker');
     await current.evaluate(tab => { chrome.tabs.query = async () => [tab]; }, meetingTab);
     const result = await workerDeathDuringRecording({ context, meetingPage, popup, extensionId: id, mode, library });

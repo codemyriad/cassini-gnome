@@ -10,7 +10,7 @@ import {connectReceiveSlots} from '../scenarios/product-topologies.mjs';
 import {openPopupForTab} from './support/popup-check.mjs';
 
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const temporary = await mkdtemp(path.join(os.tmpdir(), 'cassini-site-scope-'));
+const temporary = await mkdtemp(path.join(os.tmpdir(), 'zirmeto-site-scope-'));
 const extension = path.join(temporary, 'extension');
 const profile = path.join(temporary, 'profile');
 await cp(fileURLToPath(new URL('../extension/', import.meta.url)), extension, {recursive:true});

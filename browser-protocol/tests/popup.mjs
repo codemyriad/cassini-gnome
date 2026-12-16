@@ -208,10 +208,10 @@ try {
   console.log('PASS popup: Start/Stop asks the app for the current tab with reasons and feedback, current-tab health/reload, refused reload, honest recovery, copy without meeting URLs, connection loss, light/dark rendering');
 } finally {await browser?.close();await new Promise(resolve=>server.close(resolve));}
 
-// D-976: the Saturn mark and lowercase wordmark head the popup, and the drawn colours are the
-// cassini-ux brand roles in the active mode (vendored ux/brand/tokens.json via brand-tokens.css).
+// D-976: the Saturn mark and Zirmeto wordmark head the popup, and the drawn colours are the
+// shared UX brand roles in the active mode (vendored ux/brand/tokens.json via brand-tokens.css).
 async function brandLook(page,mode){
-  assert.equal(await page.locator('header h1').textContent(),'cassini.talk');
+  assert.equal(await page.locator('header h1').textContent(),'Zirmeto');
   assert.ok(await page.locator('header img.mark').evaluate(img=>img.complete&&img.naturalWidth>0&&img.getAttribute('src')==='brand/saturn-nav.svg'),'the Saturn mark loads');
   assert.equal(Math.round(await page.locator('header img.mark').evaluate(img=>img.getBoundingClientRect().height)),26,'mark at 26');
   assert.equal(await page.locator('header h1').evaluate(e=>getComputedStyle(e).fontSize),'18px','wordmark at 18');
@@ -230,12 +230,12 @@ function rgb(hex){const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));re
 
 async function recordFlow(page){
   await page.evaluate(()=>{fixture.status.appRecording='disconnected';fixture.status.browserHealth.tabs=[{tabId:7,state:'ready'}]});
-  await page.getByText('Open Cassini to record from the browser.',{exact:true}).waitFor();
+  await page.getByText('Open Zirmeto to record from the browser.',{exact:true}).waitFor();
   assert.equal(await page.locator('#record').isDisabled(),true);
   await page.evaluate(()=>{fixture.status.appRecording='available';fixture.status.browserHealth.tabs=[]});
   await page.getByText(/Join the call first/).waitFor();
   assert.equal(await page.locator('#record').isDisabled(),true);
-  // A refusal from Cassini stays visible and the button stays usable.
+  // A refusal from Zirmeto stays visible and the button stays usable.
   await page.evaluate(()=>{fixture.status.browserHealth.tabs=[{tabId:7,state:'ready'}];
     fixture.recordReply=()=>({error:'Generated app refusal',code:'needsSetup'})});
   const start=page.getByRole('button',{name:'Start recording',exact:true});
@@ -267,7 +267,7 @@ async function recordFlow(page){
   await start.click();
   await page.getByRole('button',{name:'Starting…',exact:true}).waitFor();
   assert.equal(await page.locator('#record').isDisabled(),true);
-  assert.equal(await page.locator('#status').textContent(),'Asking Cassini to start recording…');
+  assert.equal(await page.locator('#status').textContent(),'Asking Zirmeto to start recording…');
   // The whole card renders the pending state, not just the heading and button.
   assert.equal(await page.locator('#card').getAttribute('data-tone'),'neutral');
   assert.match(await page.locator('#explanation').textContent(),/Waiting for it to confirm/);
@@ -275,7 +275,7 @@ async function recordFlow(page){
   assert.equal(await page.locator('#reload').isVisible(),false);
   assert.equal(await page.locator('#record-error').isVisible(),false,'a new click clears the old refusal');
   await page.evaluate(()=>window.finishRecord());
-  await page.getByRole('heading',{name:'Asking Cassini to start recording…',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Asking Zirmeto to start recording…',exact:true}).waitFor();
   await page.evaluate(()=>{fixture.captures=[{tabId:7,recording:true,tracks:2}]});
   const stop=page.getByRole('button',{name:'Stop recording',exact:true});
   await stop.waitFor();

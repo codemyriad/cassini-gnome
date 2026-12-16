@@ -107,7 +107,7 @@
     if (port !== connected) return;
     if (token) {
       drainingToken = token;
-      for (const request of pending) control({ type: "ack", token, request, error: "Cassini disconnected. Audio recorded so far was saved." });
+      for (const request of pending) control({ type: "ack", token, request, error: "Zirmeto disconnected. Audio recorded so far was saved." });
       control({ type: "stop", token });
     }
     pending.clear(); pendingStart = null; token = null; port = null;
@@ -119,7 +119,7 @@
   function connect() {
     if (port || retired) return;
     let connected;
-    try { connected = chrome.runtime.connect({ name: "cassini-frame" }); }
+    try { connected = chrome.runtime.connect({ name: "zirmeto-frame" }); }
     catch { retire(); return; }
     port = connected;
     armHandshake(1500);
@@ -132,7 +132,7 @@
     });
   }
   function runtimeMessage(message, _sender, respond) {
-    if (message.type !== "cassini-connect") return;
+    if (message.type !== "zirmeto-connect") return;
     if (!valid()) { retire(); return; }
     connect(); control({ type: "discover" });
     if (handshakeComplete) respond({connected:hookReady, protocol, instanceId, needsReload:!hookReady});
@@ -205,7 +205,7 @@
       return;
     }
     if (drainingToken && event.data.token === drainingToken && type === "packet") {
-      control({ type: "ack", token: drainingToken, request, error: "Cassini disconnected. Audio recorded so far was saved." });
+      control({ type: "ack", token: drainingToken, request, error: "Zirmeto disconnected. Audio recorded so far was saved." });
       return;
     }
     if (drainingToken && event.data.token === drainingToken && type === "stopped") {

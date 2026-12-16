@@ -1,7 +1,7 @@
 import {enableFixtureSite} from './support/enable-fixture-site.mjs';
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Loaded extension, real WebRTC and native framing; private fixture control broker.
-// CASSINI_NATIVE_HOST/CASSINI_CONTROL_NATIVE_HOST can select the product adapters.
+// ZIRMETO_NATIVE_HOST/ZIRMETO_CONTROL_NATIVE_HOST can select the product adapters.
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {watch} from 'node:fs';
@@ -14,15 +14,15 @@ import {connectReceiveSlots} from '../scenarios/product-topologies.mjs';
 import {eventValue} from './support/event-value.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const extension=path.resolve(process.env.CASSINI_TEST_EXTENSION||path.join(root,'extension'));
+const extension=path.resolve(process.env.ZIRMETO_TEST_EXTENSION||path.join(root,'extension'));
 const id='pcafdaahfhjiolfpfnlhmljfgoabbaij';
-if(process.env.CASSINI_ISOLATED_AUDIO!=='1')throw Error('Use the private audio harness, never the desktop sound server.');
+if(process.env.ZIRMETO_ISOLATED_AUDIO!=='1')throw Error('Use the private audio harness, never the desktop sound server.');
 const pulse=process.env.PULSE_SERVER||'';
-if(!/^unix:\/tmp\/cassini-audio-[^/]+\/pulse\.sock$/.test(pulse)&&!(process.env.CI==='true'&&/^unix:\/run\/user\/\d+\/pulse\/native$/.test(pulse)))throw Error('A private Pulse socket is required.');
+if(!/^unix:\/tmp\/zirmeto-audio-[^/]+\/pulse\.sock$/.test(pulse)&&!(process.env.CI==='true'&&/^unix:\/run\/user\/\d+\/pulse\/native$/.test(pulse)))throw Error('A private Pulse socket is required.');
 function pactl(...args){return execFileSync('pactl',['--server='+pulse,...args],{encoding:'utf8'}).trim();}
 const sink=pactl('get-default-sink');
-assert.ok(['cassini_desktop','cassini_ci'].includes(sink));
-const temporary=await mkdtemp(path.join(os.tmpdir(),'cassini-independent-'));
+assert.ok(['zirmeto_desktop','zirmeto_ci'].includes(sink));
+const temporary=await mkdtemp(path.join(os.tmpdir(),'zirmeto-independent-'));
 const profile=path.join(temporary,'profile'),audioRoot=path.join(temporary,'audio');
 await mkdir(audioRoot);await mkdir(profile);
 const socketPath=path.join(temporary,'control.sock'),events=[];
@@ -42,7 +42,7 @@ const server=unixServer(connection=>{
  });
 });
 await new Promise(resolve=>server.listen(socketPath,resolve));
-const web=httpServer((_req,response)=>response.end('<!doctype html><title>Cassini isolated source fixture</title><button>Join</button>'));
+const web=httpServer((_req,response)=>response.end('<!doctype html><title>Zirmeto isolated source fixture</title><button>Join</button>'));
 await new Promise(resolve=>web.listen(0,'127.0.0.1',resolve));
 const address=`http://127.0.0.1:${web.address().port}/`;
 function observePacket(read,label,timeout=20000){
@@ -77,18 +77,20 @@ const report={sink,pulse:'private',cases:[]};
 const meetings=[];
 try {
   const hosts=path.join(profile,'NativeMessagingHosts');await mkdir(hosts);
+  const names = JSON.parse(await readFile(path.join(root,'conformance/control/host-names.json'),'utf8'));
+  const {capture, control: controlName} = process.argv.includes('--legacy-only') ? names.legacy : names.preferred;
   for(const [name,fixture,configured] of [
-    ['io.codemyriad.cassini','browser_host_fixture.py',process.env.CASSINI_NATIVE_HOST],
-    ['io.codemyriad.cassini.control','control_host_fixture.py',process.env.CASSINI_CONTROL_NATIVE_HOST],
+    [capture,'browser_host_fixture.py',process.env.ZIRMETO_NATIVE_HOST],
+    [controlName,'control_host_fixture.py',process.env.ZIRMETO_CONTROL_NATIVE_HOST],
   ]){
     const host=path.join(temporary,name+'.py');
     const source=path.join(root,'tests',fixture);
-    const environment=`import os\nos.environ['CASSINI_LIBRARY_DIR']=${JSON.stringify(audioRoot)}\n`;
+    const environment=`import os\nos.environ['ZIRMETO_LIBRARY_DIR']=${JSON.stringify(audioRoot)}\n`;
     const program=environment+(configured
-      ? `import os\nos.environ['CASSINI_CONTROL_SOCKET']=${JSON.stringify(socketPath)}\nos.execv(${JSON.stringify(path.resolve(configured))},[${JSON.stringify(path.resolve(configured))}])\n`
-      : `import os,sys\nos.environ['CASSINI_CONTROL_SOCKET']=${JSON.stringify(socketPath)}\nsys.argv=[${JSON.stringify(source)},${JSON.stringify(audioRoot)}]\nexec(compile(open(sys.argv[0]).read(),sys.argv[0],'exec'))\n`);
+      ? `import os\nos.environ['ZIRMETO_CONTROL_SOCKET']=${JSON.stringify(socketPath)}\nos.execv(${JSON.stringify(path.resolve(configured))},[${JSON.stringify(path.resolve(configured))}])\n`
+      : `import os,sys\nos.environ['ZIRMETO_CONTROL_SOCKET']=${JSON.stringify(socketPath)}\nsys.argv=[${JSON.stringify(source)},${JSON.stringify(audioRoot)}]\nexec(compile(open(sys.argv[0]).read(),sys.argv[0],'exec'))\n`);
     await writeFile(host,'#!/usr/bin/env python3\n'+program);await chmod(host,0o700);
-    await writeFile(path.join(hosts,name+'.json'),JSON.stringify({name,description:'Cassini private concurrency fixture',path:host,type:'stdio',allowed_origins:[`chrome-extension://${id}/`]}));
+    await writeFile(path.join(hosts,name+'.json'),JSON.stringify({name,description:'Zirmeto private concurrency fixture',path:host,type:'stdio',allowed_origins:[`chrome-extension://${id}/`]}));
   }
   context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,ignoreDefaultArgs:['--mute-audio'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,`--allowlisted-extension-id=${id}`,'--autoplay-policy=no-user-gesture-required','--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns']});
   const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
@@ -123,12 +125,12 @@ try {
     const get = chrome.tabs.get.bind(chrome.tabs);
     let release, entered;
     const gate = new Promise(resolve => release = resolve);
-    globalThis.cassiniLookupEntry = new Promise(resolve => entered = resolve);
-    globalThis.cassiniHeldLookupEntered = false;
-    globalThis.cassiniReleaseLookup = () => { chrome.tabs.get = get; release(); };
+    globalThis.zirmetoLookupEntry = new Promise(resolve => entered = resolve);
+    globalThis.zirmetoHeldLookupEntered = false;
+    globalThis.zirmetoReleaseLookup = () => { chrome.tabs.get = get; release(); };
     chrome.tabs.get = async id => {
       if (id === heldTab) {
-        globalThis.cassiniHeldLookupEntered = true;
+        globalThis.zirmetoHeldLookupEntered = true;
         entered(true);
         await gate;
       }
@@ -139,17 +141,24 @@ try {
   heldStart.catch(() => {}); // Preserve the original failure if a later assertion fails.
   try {
     // The worker promise is the entry event. The helper supplies the hang guard.
-    await eventValue(()=>()=>{},()=>worker.evaluate(()=>globalThis.cassiniLookupEntry),{label:'held management lookup',timeout:20000});
+    await eventValue(()=>()=>{},()=>worker.evaluate(()=>globalThis.zirmetoLookupEntry),{label:'held management lookup',timeout:20000});
     const second = await command('start',meetings[1].tabId,{},5000);
     meetings[1].directory = second.path;
-    assert.equal(await worker.evaluate(() => globalThis.cassiniHeldLookupEntered),true);
+    assert.equal(await worker.evaluate(() => globalThis.zirmetoHeldLookupEntered),true);
     report.pendingLookupIsolation = true;
-  } finally { await worker.evaluate(() => globalThis.cassiniReleaseLookup()); }
+  } finally { await worker.evaluate(() => globalThis.zirmetoReleaseLookup()); }
   meetings[0].directory = (await heldStart).path;
   for(const meeting of meetings)assert.ok(path.resolve(meeting.directory).startsWith(audioRoot+path.sep),'test capture must stay inside its private Library');
   assert.notEqual(meetings[0].directory,meetings[1].directory,'independent native host creates distinct folders');
   await Promise.all(meetings.map(m=>waitForFrames(m.directory,96000,'complete samples while muted')));
   for(const meeting of meetings){const value=await manifest(meeting.directory);assert.equal(value.tracks.length,1,'receiver and its media clone share one source');const track=value.tracks[0];assert.equal(track.kind,'remote');const raw=(await readFile(path.join(meeting.directory,track.file))).subarray(44);const target=power(raw,meeting.frequency),other=power(raw,meeting.frequency===440?880:440);assert.ok(target>0.001,'muted source tone is present');assert.ok(other<target*0.01,'no bleed between independent meetings');report.cases.push({frequency:meeting.frequency,frames:track.frames,tonePower:target,otherPower:other,sinkMuted:true,tabMuted:true});}
+  // A new control connection must recover both sessions without restarting audio.
+  const previous = control, offset = events.length;
+  previous.end();
+  await observePacket(() => control !== previous && events.slice(offset).find(event =>
+    event.type === 'status' && event.sessions?.length === 2), 'control reconnect');
+  assert.deepEqual((await readdir(audioRoot)).sort(), meetings.map(m=>path.basename(m.directory)).sort(),
+    'one recording per start across reconnect');
   const stopped=await command('stop',meetings[0].tabId);assert.equal(stopped.sessions.length,1);assert.equal(stopped.sessions[0].tabId,meetings[1].tabId);
   const firstFrames=await count(meetings[0].directory),secondFrames=await count(meetings[1].directory);
   await waitForFrames(meetings[1].directory,secondFrames+48000,'second meeting continues after first Stop');

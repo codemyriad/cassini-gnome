@@ -26,17 +26,17 @@ const otherRoom = new URL(otherCallURL);
 assert.equal(otherRoom.origin, room.origin, 'navigation check requires the same disposable backend');
 assert.notEqual(otherRoom.pathname, room.pathname, 'navigation check requires a different room');
 
-const artifactName = process.env.CASSINI_RECOVERY_ARTIFACT || 'nextcloud-talk-recovery.json';
-const incidentWindowMs = Number(process.env.CASSINI_INCIDENT_WINDOW_MS || 125000);
-const silenceWindowMs = Number(process.env.CASSINI_SILENCE_WINDOW_MS || 40000);
-const diagnosticOnly = process.env.CASSINI_RECOVERY_DIAGNOSTIC === '1';
+const artifactName = process.env.ZIRMETO_RECOVERY_ARTIFACT || 'nextcloud-talk-recovery.json';
+const incidentWindowMs = Number(process.env.ZIRMETO_INCIDENT_WINDOW_MS || 125000);
+const silenceWindowMs = Number(process.env.ZIRMETO_SILENCE_WINDOW_MS || 40000);
+const diagnosticOnly = process.env.ZIRMETO_RECOVERY_DIAGNOSTIC === '1';
 
-const temporary = await mkdtemp(path.join(os.tmpdir(), 'cassini-nextcloud-recovery-'));
+const temporary = await mkdtemp(path.join(os.tmpdir(), 'zirmeto-nextcloud-recovery-'));
 const extension = path.join(temporary, 'extension');
 const profile = path.join(temporary, 'profile');
 const audioRoot = path.join(temporary, 'recordings');
 const hosts = path.join(profile, 'NativeMessagingHosts');
-await cp(path.resolve(process.env.CASSINI_TEST_EXTENSION || path.join(root, 'extension')), extension, {recursive: true});
+await cp(path.resolve(process.env.ZIRMETO_TEST_EXTENSION || path.join(root, 'extension')), extension, {recursive: true});
 await Promise.all([mkdir(audioRoot), mkdir(hosts, {recursive: true}), mkdir(path.join(root, 'artifacts'), {recursive: true})]);
 
 const manifestPath = path.join(extension, 'manifest.json');
@@ -135,12 +135,12 @@ const server = createServer(peer => {
 });
 await new Promise(resolve => server.listen(socket, resolve));
 
-for (const [name, fixture] of [['io.codemyriad.cassini', 'browser_host_fixture.py'], ['io.codemyriad.cassini.control', 'control_host_fixture.py']]) {
+for (const [name, fixture] of [['io.codemyriad.zirmeto', 'browser_host_fixture.py'], ['io.codemyriad.zirmeto.control', 'control_host_fixture.py']]) {
   const host = path.join(temporary, name + '.py');
   await writeFile(host,
     `#!/usr/bin/env python3\nimport os,sys\n` +
-    `os.environ['CASSINI_LIBRARY_DIR']=${JSON.stringify(audioRoot)}\n` +
-    `os.environ['CASSINI_CONTROL_SOCKET']=${JSON.stringify(socket)}\n` +
+    `os.environ['ZIRMETO_LIBRARY_DIR']=${JSON.stringify(audioRoot)}\n` +
+    `os.environ['ZIRMETO_CONTROL_SOCKET']=${JSON.stringify(socket)}\n` +
     `sys.argv=[${JSON.stringify(path.join(root, 'tests', fixture))},${JSON.stringify(audioRoot)}]\n` +
     `exec(compile(open(sys.argv[0]).read(),sys.argv[0],'exec'))\n`);
   await chmod(host, 0o700);
@@ -243,7 +243,7 @@ try {
   meeting.on('pageerror', error => pageErrors.push(error?.name || 'Error'));
 
   phase = 'passive';
-  await joinNextcloudTalk(meeting, {url: callURL, name: 'Cassini observer', muted: true});
+  await joinNextcloudTalk(meeting, {url: callURL, name: 'Zirmeto observer', muted: true});
   for (const [name, frequency] of [['Peer One', 440], ['Peer Two', 660], ['Peer Three', 880], ['Peer Four', 1100]]) {
     const browser = await chromium.launch({
       channel: 'chromium', headless: true,
@@ -325,7 +325,7 @@ try {
   control.destroy();
   await controlEvent(()=>controlEpoch>previous && events.some(e=>e._epoch===controlEpoch && e.type==='hello'),'reconnect');
   assert.equal((await configure()).callId,initialCallGen);
-  const beforeUnmute = await meeting.evaluate(() => cassiniRtcTopology());
+  const beforeUnmute = await meeting.evaluate(() => zirmetoRtcTopology());
   for(const remote of remotePages) await setTalkMuted(remote,false);
   await Promise.all(remotePages.map(remote => confirmTalkMuted(remote, false)));
   await waitRtcTopology(meeting, {previous: beforeUnmute, receivingPeers: 4});
@@ -362,7 +362,7 @@ try {
   await leaveButton.click();
   await leaveButton.waitFor({state: 'hidden', timeout: 15000});
   await controlEvent(()=>events.find(e=>e.type==='callEnded'&&e.callId===initialCallGen),'leave_ends_call',15000);
-  await joinNextcloudTalk(meeting,{url:otherCallURL,name:'Cassini observer',muted:true});
+  await joinNextcloudTalk(meeting,{url:otherCallURL,name:'Zirmeto observer',muted:true});
   assert.equal((await inspectPopup(popup)).status, 'No call in progress');
   assert.deepEqual(pageErrors, []);
   success = true;

@@ -64,7 +64,7 @@ EVIDENCE_CASES = [
 class LiveFolderOracle(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temporary = tempfile.TemporaryDirectory(prefix='cassini-live-folder-')
+        cls.temporary = tempfile.TemporaryDirectory(prefix='zirmeto-live-folder-')
         cls.root = Path(cls.temporary.name) / 'made'  # only make.py writes here (digests)
         cls.work = Path(cls.temporary.name) / 'work'
         cls.work.mkdir()

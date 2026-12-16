@@ -1,14 +1,14 @@
-# Cassini browser recording protocol
+# Zirmeto browser recording protocol
 
-Cassini records online meetings with each participant on their own audio track. The only
+Zirmeto records online meetings with each participant on their own audio track. The only
 place where those tracks still exist separately is inside the browser: once the audio
 reaches the speakers it is one mix, and the operating system cannot tell who said what.
 So the recording has to start in the browser. Separation still depends on the sources the
 meeting exposes: a mixed receiver remains mixed, and a track is not a verified participant.
 
 This repository is the code that does that, shared between
-[Cassini for GNOME](https://github.com/codemyriad/cassini-gnome) and
-[Cassini for Mac](https://github.com/codemyriad/cassini-mac) (Windows later). Each app has
+[Zirmeto for GNOME](https://github.com/codemyriad/cassini-gnome) and
+[Zirmeto for Mac](https://github.com/codemyriad/cassini-mac) (Windows later). Each app has
 its own native recorder, written in Python and Swift respectively. What they have in common
 is the browser side, and the agreement on how browser and recorder talk to each other. That
 common part lives here, so there is one copy of it instead of two drifting ones.
@@ -23,7 +23,7 @@ common part lives here, so there is one copy of it instead of two drifting ones.
 * The extension streams that audio to a small local program through
   [Chrome native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
   (length-prefixed JSON on stdin/stdout, nothing on the network). Each app ships its own
-  such program; both answer to the name `io.codemyriad.cassini`.
+  such program; both answer to the name `io.codemyriad.zirmeto`.
 * `SPEC.md` is the contract between the two: the messages, their types and limits, how
   timestamps and gaps are handled, and the on-disk result (a folder with one WAV per source
   and a `session.json`). `schemas/` holds the same thing as JSON Schema.
@@ -47,7 +47,7 @@ a recording that gets interrupted must still leave playable files behind.
 | Path | What it is |
 |---|---|
 | `SPEC.md` | Recording wire protocol and on-disk session contract (changelog inside). |
-| `SPEC-CONTROL.md` | App/browser control host (`io.codemyriad.cassini.control`) contract. |
+| `SPEC-CONTROL.md` | App/browser control host (`io.codemyriad.zirmeto.control`) contract. |
 | `TESTING.md` | Test layers, what each proves, and how to run them. |
 | `schemas/` | JSON Schema for requests, responses, sessions, control and platform topologies. |
 | `extension/` | The Chromium MV3 extension; `extension/tests/` holds its Node unit tests. |
@@ -58,7 +58,7 @@ a recording that gets interrupted must still leave playable files behind.
 | `products/` | Manual live-product checklists (Teams, Zoom, Meet) and result template. |
 | `proofs/` | Archived reproduction evidence for specific fixes (diagnostic only, not a CI gate). |
 | `docs/history/` | Superseded design proposals kept for context; never controlling. |
-| `ux/` | Vendored cassini-ux files pinned by `ux/UPSTREAM.json`; edit them in cassini-ux, not here. |
+| `ux/` | Vendored shared UX files pinned by `ux/UPSTREAM.json`; edit them in shared UX, not here. |
 | `tools/brand-tokens.py` | Regenerates `extension/brand-tokens.css` from `ux/brand/tokens.json`. |
 | `verify.py`, `vendor.py`, `refresh-hashes.py`, `SHA256SUMS` | Vendoring: snapshot checksums and the pinned-commit proof apps verify. |
 
@@ -82,7 +82,7 @@ python3 conformance/run.py /absolute/path/to/native-host
 ```
 
 The host must speak native-messaging stdio and answer `start` with the folder it created.
-Every case runs the host with a fresh private Library: the runner sets `CASSINI_LIBRARY_DIR`
+Every case runs the host with a fresh private Library: the runner sets `ZIRMETO_LIBRARY_DIR`
 to a new temporary folder (and HOME/XDG directories beside it). Hosts MUST honour that
 test-only override when it is set, also when they normally resolve the Library from the
 system user record, where HOME cannot redirect them. Products never set it. A host that
@@ -129,19 +129,19 @@ saved generated audio, in Separate tracks and Whole tab modes. It checks retaine
 interruption/path, cleared badge and closed offscreen capture. CI uses an isolated PulseAudio
 null sink and a small checked-in browser-test writer (not either production recorder).
 Either app runs the same adapter against its real host with
-`CASSINI_NATIVE_HOST=/absolute/executable CASSINI_TEST_EXTENSION=/absolute/extension node tests/worker-recovery.mjs`.
-`CASSINI_WORKER_TEST_MODES=tracks` runs the device-independent portion; Whole tab needs an
+`ZIRMETO_NATIVE_HOST=/absolute/executable ZIRMETO_TEST_EXTENSION=/absolute/extension node tests/worker-recovery.mjs`.
+`ZIRMETO_WORKER_TEST_MODES=tracks` runs the device-independent portion; Whole tab needs an
 output device and stays on DrMeyers rather than hosted macOS. The Mac loaded-extension and
 tab adapters also call `scenarios/worker-recovery.mjs`; GNOME adopts this adapter with its pin.
 
-App/browser management is a separate persistent host, `io.codemyriad.cassini.control`;
+App/browser management is a separate persistent host, `io.codemyriad.zirmeto.control`;
 see [SPEC-CONTROL.md](SPEC-CONTROL.md). Its desktop-free VM corpus is
 `node conformance/control/run-extension.cjs`; a real control-host test launcher can run
 `python3 conformance/control/run.py /absolute/host-launcher` against isolated test IPC.
 The service-start budget runs through
 `python3 conformance/control/run-service-budget.py /absolute/host-launcher`.
-The audio protocol/corpus remain unchanged. App-side discovery uses counts without recording;
-GNOME owns page discovery, while background/relay and management transport are shared.
+The shared page hook and relay report source counts and call state without
+recording audio. The worker obtains tab titles and URLs from Chrome.
 
 ## changing things
 
@@ -155,9 +155,13 @@ Most of this code was written by coding agents (one per app, plus a reviewer), s
 read by a human but not proof-read line by line. The vectors and the browser tests are the
 evidence that it works; a gap in them is a bug worth reporting.
 
-## SPEC v1.1, native sessions and browser targets
+## Recording spec, native sessions and browser targets
 
-SPEC v1.1 amends wire/session version 1 additively. Both native recorders use the same
+[SPEC.md](SPEC.md) keeps wire and session version 1. The v1.2 draft adds optional
+`labelSource` provenance for browser tracks and discovered sources. Both native
+hosts must adopt the matching vectors before rollout.
+
+The native session format introduced in v1.1 uses the same
 one-WAV-per-source folder: `source: "macos"` and `source: "gnome"`, with microphone and
 system/application audio kept separate. `conformance/native-session/` contains complete
 synthetic WAV files and both native manifest variants, checked by
@@ -170,82 +174,88 @@ switching-slot models; their results do not establish live product/version compa
 Playwright is pinned to 1.61.1. `npm ci`, `npx playwright install chromium`, and `npm test`
 run the unit/topology checks. Firefox and Flatpak remain future work.
 
-## generic interactive-media evidence (since companion 0.2.26)
+## Call detection and recording
 
-Verified automatic admission uses live received RTC progress plus a live page-captured
-microphone actually sent on the same peer connection, with current document/call
-binding. This describes interactive media, not proven answered human intent: echo,
-microphone tests and early media can qualify. Passive viewing, media playback,
-preview-only capture, synthetic senders and unrelated/cross-frame peers do not.
-Listen-only, stale or unbound observations stay unknown; manual recording remains.
-D80.5 binds the cohort to one current browser document/frame and relay port:
-fresh page-captured sending and remote received progress may be on different PCs.
-The real split-PC Talk flow must publish acknowledged active evidence in CI.
-A microphone the page processes through WebAudio (Microsoft Teams) or copies with
-`MediaStream.clone()` still counts as page-captured (companion 0.2.28). So does a
-microphone a dedicated worker carries into a generated track or into a trackless
-encoded sender, as current Google Meet does (companion 0.2.41).
-A microphone preview, synthetic sender, passive viewer, or combination across
-documents/frames cannot qualify; unrelated split PCs within one document/frame
-are intentional interactive-media positives, like echo.
+The extension loads its hook on [built-in meeting sites](extension/meeting-origins.json)
+and sites enabled with **Detect calls on this site**. On a connected WebRTC peer,
+a live remote audio track starts a call even if you join muted. Silence and mute
+do not end it. Closing all peers for two seconds, replacing the top document or
+closing the tab ends the call. The app decides whether to record automatically.
 
-Apps must acknowledge both call-signals-v1 and verified-auto-admission-v1 and adopt
-SPEC-CONTROL.md's freshness/identity rules. Heartbeat is transport health, not media
-proof. Copy diagnostics shares the popup's content-free evidence/capability/transport
-model and excludes URLs, titles, identifiers, paths and media. Protocol publication
-does not make old apps adopt the rule; GNOME/Mac adoption is a separate change.
+An app configures `calls-v2` on the control connection. The extension sends
+`callStarted` and `callEnded` before the corresponding `meetings` snapshot.
+After reconnect the app reconciles from the snapshot. Older apps still get
+`sourceCount` and `heard`, but the companion no longer advertises
+`call-signals-v1` or `verified-auto-admission-v1`. See
+[Simple call signals](SPEC-CONTROL.md#simple-call-signals-calls-v2-d-1441)
+for site scope, event fields and app policy.
 
 ## Browser compatibility
 
 The companion targets desktop Chromium 116 or later and requires the native hosts shipped
-by Cassini for GNOME or Mac. Each Chromium distribution needs its own native-host
-registration. Sandboxed browsers also need a working native-messaging bridge to the app.
+by Zirmeto for GNOME or Mac. Each Chromium distribution needs its own native-host
+registration for [all four D124 names](SPEC-CONTROL.md#d124-host-migration).
+Install the same signed identity on both desktops. Remove the GNOME overlay when
+repinning the unmodified extension and protocol together. Sandboxed browsers also need a working native-messaging bridge to the app.
 A working extension popup alone cannot confirm either connection. Firefox and Safari
 would require separate browser integrations.
 
 For calls implemented entirely with WebAudio or WASM, open the popup on the call tab
 and choose **Record the whole tab instead**. This records the stereo playback, including
 any alerts played by the tab. A microphone that the tab does not play back is excluded.
-For embedded calls, opening the meeting itself in a top-level tab allows Cassini to
-check its call evidence.
+A call in an eligible child frame can supply the tab's call signal when the
+top frame has no call.
 
 ## browser companion popup
 
-The extension popup reports the active tab’s meeting-source readiness separately
-from its app-control connection. Its Start recording / Stop recording button asks
-the connected Cassini app (`popup-record-v1`), which records through its own
-control command; the popup explains why the button is unavailable when the app is
-missing, too old, or the tab is not ready. A detected source is not
-a verified participant or proof of saved audio. A missing current-tab health row
-means no meeting is reported, not proof that page injection succeeded or failed.
+The popup asks the worker for `status` with the active `tabId`. Opening it or
+pressing **Check again** adds `fresh: true` to connect eligible frames and read
+the Talk roster. A `changed` notice triggers a cached status read. A ready hook
+can have no call. Neither a call nor a listed name confirms saved audio.
 
-Reload guidance targets only the current tab, warns that reloading interrupts
-the call, and respects the background worker’s refusal to reload active captures.
-Connection details can be copied without meeting titles, URLs or recording paths.
-The packaged-file self-check remains diagnostic and never gates page readiness.
+For separate tracks, **Start recording** and **Stop recording** send a
+`recordRequest` to the worker. The app answers with `recordRequestResult`
+and controls capture through its own `command`. A `calls-v2` connection needs
+no separate opt-in. Older apps opt in with `recordRequests` under
+`popup-record-v1`. Acceptance leaves the popup waiting for capture state or
+command completion for up to ten seconds.
 
-Run `node tests/popup.mjs` for the popup’s isolated Chromium interaction checks;
-`node --test extension/tests/popup-state.test.cjs` covers its evidence-to-status
-mapping, and `node --test extension/tests/popup-record.test.cjs` the app ask.
-The popup asks the app to start separate-track recording. Its explicit whole-tab
-fallback starts and stops directly and records only sound played by the tab. The popup does not expose app auto-record policy,
-confirmed saved audio, or an app launcher:
-those need explicit app-backed APIs instead of inferred or simulated state.
+**Record the whole tab instead** sends `start` with `mode: "tab"` directly to
+the worker. Its `stop` also goes directly to the worker, even if the app link
+drops. With `whole-tab-service-v1` configured, the app manages this independent
+capture. Otherwise the standalone native host records it.
+
+Copied diagnostics exclude URLs, titles, identifiers, paths, names and media.
+The packaged-file self-check is diagnostic only. Run `node tests/popup.mjs`
+for isolated Chromium interactions and
+`node --test extension/tests/popup-{state,record}.test.cjs` for status mapping
+and request handling.
 
 ### brand and shared copy (D-976)
 
-The popup header is the `cassini.talk` Saturn (`saturn-nav`, 26 px) beside the
-lowercase wordmark (cassini-ux L-04, L-15). Every colour is a cassini-ux brand
+The popup header is the `Zirmeto` Saturn (`saturn-nav`, 26 px) beside the
+Zirmeto wordmark (shared UX L-04, L-15). Every colour is a shared UX brand
 role: `extension/brand-tokens.css` is generated from the vendored
 `ux/brand/tokens.json` by `python3 tools/brand-tokens.py --write`, light on
 `:root` and dark under `prefers-color-scheme: dark`; the popup holds no colour
 literal. Start and Stop use the Record red (L-20), secondary buttons ink at 10%
-(L-54). The subtitle and the privacy line are the cassini-ux catalog's
-`settings.tab.browserCompanion` and `companion.privacy`, verbatim.
+(L-54).
 
-`ux/UPSTREAM.json` pins the vendored cassini-ux files (tokens, `saturn-nav.svg`,
+The extension ships an English manifest and popup. The popup uses three
+English strings verbatim from the shared catalog.
+
+| Popup text | shared UX key |
+| --- | --- |
+| Browser companion | `settings.tab.browserCompanion` |
+| Detect calls on this site | `companion.detectCallsOnSite` |
+| Recordings are still saved on this computer, in your Zirmeto Library. Nothing is uploaded. | `companion.privacy.folder` with a generic Library label (the extension cannot know the selected path) |
+
+The catalog is pinned at `692d5b6`. The alignment tests also check that each entry has translations for Italian,
+French, Spanish, Brazilian Portuguese and European Portuguese in the catalog.
+
+`ux/UPSTREAM.json` pins the vendored shared UX files (tokens, `saturn-nav.svg`,
 `ux/strings/strings.json`) by commit and SHA-256. Never edit them here: change
-cassini-ux, copy the files at the new commit, update the pin, regenerate the CSS,
+shared UX, copy the files at the new commit, update the pin, regenerate the CSS,
 and run `python3 -m unittest tests.test_brand_alignment`.
 
 ## Licence
@@ -253,5 +263,5 @@ and run `python3 -m unittest tests.test_brand_alignment`.
 Copyright © 2026 Codemyriad OÜ and contributors.
 
 This repository (the protocol, the browser extension and the conformance files) is free software under the GNU General Public License, version 3 or later
-(`GPL-3.0-or-later`); see [LICENSE](LICENSE). Cassini for GNOME and Cassini for Mac, which vendor
+(`GPL-3.0-or-later`); see [LICENSE](LICENSE). Zirmeto for GNOME and Zirmeto for Mac, which vendor
 these files, use the same licence.

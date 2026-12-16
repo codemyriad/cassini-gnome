@@ -87,8 +87,8 @@ def select_runner(
     variables,
     *,
     event_name='push',
-    head_repo='codemyriad/cassini-browser-protocol',
-    repository='codemyriad/cassini-browser-protocol',
+    head_repo='codemyriad/zirmeto-browser-protocol',
+    repository='codemyriad/zirmeto-browser-protocol',
 ):
     """Evaluate a job's runs-on expression under GitHub Actions event, repo, and vars contexts."""
     if not (runs_on.startswith('${{') and runs_on.endswith('}}')):
@@ -139,7 +139,7 @@ class CiHygieneTests(unittest.TestCase):
         header = text.split('\njobs:\n', 1)[0]
         group_expr = re.search(r'^  group: (.+)$', header, re.M).group(1)
         cancel_expr = re.search(r'^  cancel-in-progress: (.+)$', header, re.M).group(1)
-        perf_expr = re.search(r'^  CASSINI_PERF_GATE: (.+)$', header, re.M).group(1)
+        perf_expr = re.search(r'^  ZIRMETO_PERF_GATE: (.+)$', header, re.M).group(1)
         ci_jobs = dict(jobs(WORKFLOWS / 'ci.yml'))
 
         def make_github(event_name, *, action='', added_label='', labels=(), pr_number=42, run_id=900):
@@ -258,17 +258,17 @@ class CiHygieneTests(unittest.TestCase):
                     results[jname] = 'skipped'
             return perf_gate, active
 
-        # Unlabeled docs PR skips launcher-macos and runs contract + nextcloud-talk with CASSINI_PERF_GATE == ''.
+        # Unlabeled docs PR skips launcher-macos and runs contract + nextcloud-talk with ZIRMETO_PERF_GATE == ''.
         self.assertEqual(
             simulate_dag('pull_request', action='opened', changed_files=('README.md',)),
             ('', ['launcher-paths', 'contract', 'nextcloud-talk']),
         )
-        # Unlabeled capture PR runs all 4 jobs with CASSINI_PERF_GATE == ''.
+        # Unlabeled capture PR runs all 4 jobs with ZIRMETO_PERF_GATE == ''.
         self.assertEqual(
             simulate_dag('pull_request', action='synchronize', changed_files=('extension/capture.js',)),
             ('', ['launcher-paths', 'launcher-macos', 'contract', 'nextcloud-talk']),
         )
-        # full-ci labeled PR runs all 4 jobs (even on docs-only diff) with CASSINI_PERF_GATE == '1'.
+        # full-ci labeled PR runs all 4 jobs (even on docs-only diff) with ZIRMETO_PERF_GATE == '1'.
         self.assertEqual(
             simulate_dag('pull_request', action='labeled', added_label='full-ci', labels=('full-ci',), changed_files=('README.md',)),
             ('1', ['launcher-paths', 'launcher-macos', 'contract', 'nextcloud-talk']),
@@ -280,7 +280,7 @@ class CiHygieneTests(unittest.TestCase):
                     simulate_dag('pull_request', action='labeled', added_label=other_label, labels=(other_label,), changed_files=('extension/capture.js',)),
                     ('', []),
                 )
-        # Push to main runs all 4 jobs without perf gate; schedule and workflow_dispatch run all 4 with CASSINI_PERF_GATE == '1'.
+        # Push to main runs all 4 jobs without perf gate; schedule and workflow_dispatch run all 4 with ZIRMETO_PERF_GATE == '1'.
         self.assertEqual(
             simulate_dag('push', changed_files=('README.md',)),
             ('', ['launcher-paths', 'launcher-macos', 'contract', 'nextcloud-talk']),
@@ -302,9 +302,9 @@ class CiHygieneTests(unittest.TestCase):
         self.assertLess(verify, save)
         self.assertLess(save, start)
         self.assertNotIn('restore-keys:', text)
-        self.assertIn('CASSINI_COMPAT_APP_CACHE:', text)
+        self.assertIn('ZIRMETO_COMPAT_APP_CACHE:', text)
         self.assertIn('git -C talk-harness apply --check', text)
-        self.assertIn('PROJECT_NAME: cassini-extension-nextcloud-${{ github.run_id }}-${{ github.run_attempt }}', text)
+        self.assertIn('PROJECT_NAME: zirmeto-extension-nextcloud-${{ github.run_id }}-${{ github.run_attempt }}', text)
         self.assertIn("if: always() && steps.talk-stack.outputs.started == 'true'", text)
 
     def test_every_job_has_a_timeout(self):
@@ -336,7 +336,7 @@ class CiHygieneTests(unittest.TestCase):
                 ('push', None),
                 ('schedule', None),
                 ('workflow_dispatch', None),
-                ('pull_request', 'codemyriad/cassini-browser-protocol'),
+                ('pull_request', 'codemyriad/zirmeto-browser-protocol'),
             ):
                 for setting in (None, '', ' ', 'garbage{', '["self-hosted","cm-hetzner"]',
                                 '["self-hosted","cm-hetzne"]', 'hetzner-typo', 'true', 'github'):
@@ -352,7 +352,7 @@ class CiHygieneTests(unittest.TestCase):
                             select_runner(value, {'CM_RUNNER': setting}, event_name=event_name, head_repo=head_repo),
                             CM_HETZNER,
                         )
-            for untrusted_head in ('fork/cassini-browser-protocol', 'codemyriad/other-repo', '', None):
+            for untrusted_head in ('fork/zirmeto-browser-protocol', 'codemyriad/other-repo', '', None):
                 with self.subTest(workflow=name, untrusted_head=untrusted_head):
                     self.assertEqual(
                         select_runner(
@@ -379,7 +379,7 @@ class CiHygieneTests(unittest.TestCase):
                             value,
                             {'CM_RUNNER': 'hetzner'},
                             event_name=prohibited_event,
-                            head_repo='codemyriad/cassini-browser-protocol',
+                            head_repo='codemyriad/zirmeto-browser-protocol',
                         ),
                         'ubuntu-24.04',
                     )
@@ -764,7 +764,7 @@ class CiHygieneTests(unittest.TestCase):
         ci_text = (WORKFLOWS / 'ci.yml').read_text(encoding='utf-8')
         self.assertNotRegex(ci_text, r'\bapt-get\b')
         self.assertIn('sudo bash tests/apt_install_bounded.sh pulseaudio xvfb xauth', ci_text)
-        # Ensure mirror healing + 80cassini-network precede Playwright's --with-deps apt-get call in contract.
+        # Ensure mirror healing + 80zirmeto-network precede Playwright's --with-deps apt-get call in contract.
         contract_block = dict(jobs(WORKFLOWS / 'ci.yml'))['contract']
         self.assertLess(
             contract_block.index('tests/apt_install_bounded.sh'),
@@ -837,7 +837,7 @@ class CiHygieneTests(unittest.TestCase):
                             'PATH': f'{bindir}:{os.environ["PATH"]}',
                             'APT_TEST_LOG': str(log),
                             'APT_TEST_MODE': mode,
-                            'CASSINI_APT_SOURCES_DIR': str(apt_dir),
+                            'ZIRMETO_APT_SOURCES_DIR': str(apt_dir),
                         },
                         capture_output=True,
                         text=True,
@@ -849,7 +849,7 @@ class CiHygieneTests(unittest.TestCase):
                     self.assertEqual(sum('--download-only' in row for row in calls), downloads)
                     self.assertEqual(sum('--no-download' in row for row in calls), installs)
                     self.assertEqual(other.read_text(encoding='utf-8'), 'deb https://example.invalid/repo stable main\n')
-                    policy = (apt_dir / 'apt.conf.d/80cassini-network').read_text(encoding='utf-8')
+                    policy = (apt_dir / 'apt.conf.d/80zirmeto-network').read_text(encoding='utf-8')
                     self.assertIn('Acquire::http::Timeout "15";', policy)
                     self.assertIn('APT::Update::Error-Mode "any";', policy)
                     if mode in ('fail-2', 'fail-all'):

@@ -5,8 +5,8 @@ export async function enableFixtureSite(context, extensionId, url) {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(hostname)) throw Error('Expected a loopback fixture');
   const target = await context.newPage(), popup = await context.newPage();
   try {
-    await target.route(origin + '/cassini-enable', route => route.fulfill({body:'Fixture site'}));
-    await target.goto(origin + '/cassini-enable');
+    await target.route(origin + '/zirmeto-enable', route => route.fulfill({body:'Fixture site'}));
+    await target.goto(origin + '/zirmeto-enable');
     await popup.goto('chrome-extension://' + extensionId + '/popup.html');
     const result = await popup.evaluate(async ({url,site}) => {
       const [tab] = await chrome.tabs.query({url});

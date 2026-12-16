@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
-const moduleURL='data:text/javascript;base64,'+Buffer.from('export const capture=options=>globalThis.__cassiniPageCapture(options);').toString('base64');
+const moduleURL='data:text/javascript;base64,'+Buffer.from('export const capture=options=>globalThis.__zirmetoPageCapture(options);').toString('base64');
 
 module.exports = async function fixture(run, settings={}) {
  const messages=[],listeners=[],timers=[],captures=[],media=[];let now=0,uuid=0,contextError=false,nativeFinished=false;
@@ -42,7 +42,7 @@ module.exports = async function fixture(run, settings={}) {
   if(settings.deliver){settings.deliver(message);return;}
   if(message.type==='packet')queueMicrotask(()=>control({type:'ack',token:message.token,request:message.request,...(nativeFinished?{error:'Native capture already saved',scope:'command',code:'state'}:{})}));
  }};
- globalThis.__cassiniPageCapture=async options=>{
+ globalThis.__zirmetoPageCapture=async options=>{
   const item={...options,stopped:false};captures.push(item);
   if(settings.capture){item.recorder=await settings.capture(options);return item.recorder;}
   options.getSharedContext?.();
@@ -80,7 +80,7 @@ module.exports = async function fixture(run, settings={}) {
   for(const slot of slots)slot.packets++;
   await scan();
  },async start(token='recording',options={}){activeToken=token;await control({type:'start',token,origin:0,moduleURL,workletURL:'',...options})}})}
- finally {await control({type:'stop',token:activeToken});delete globalThis.__cassiniPageCapture;}
+ finally {await control({type:'stop',token:activeToken});delete globalThis.__zirmetoPageCapture;}
 }
 
 module.exports.moduleURL=moduleURL;

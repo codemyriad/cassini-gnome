@@ -4,7 +4,7 @@ export async function privateControl(worker){
   const event=()=>{const listeners=new Set();return {addListener:fn=>listeners.add(fn),emit:message=>{for(const fn of listeners)fn(message)}}};
   globalThis.fixturePackets=[];globalThis.fixtureObservers=new Set();globalThis.fixtureCaptureAttempts=0;
   chrome.runtime.connectNative=name=>{
-   if(name!=='io.codemyriad.cassini.control'){fixtureCaptureAttempts++;throw Error('Input/recording factory forbidden in evidence test')}
+   if(name!=='io.codemyriad.zirmeto.control'){fixtureCaptureAttempts++;throw Error('Input/recording factory forbidden in evidence test')}
    const port={onMessage:event(),onDisconnect:event(),postMessage(packet){
     fixturePackets.push(structuredClone(packet));for(const notify of [...fixtureObservers])notify();
     if(packet.type==='hello')queueMicrotask(()=>port.onMessage.emit({type:'configure',capabilities:['call-signals-v1','verified-auto-admission-v1']}));

@@ -9,7 +9,7 @@ import threading
 
 incoming = open(sys.stdin.fileno(), "rb", buffering=0, closefd=False)
 connection = socket.socket(socket.AF_UNIX)
-connection.connect(os.environ["CASSINI_CONTROL_SOCKET"])
+connection.connect(os.environ["ZIRMETO_CONTROL_SOCKET"])
 stream = connection.makefile("rwb")
 done = threading.Event()
 
