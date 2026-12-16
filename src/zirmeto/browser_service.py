@@ -1282,10 +1282,10 @@ class BrowserService:
         self._changed()
         return self.snapshot()
 
-    def pipewire_changed(self, mic, output):
+    def pipewire_changed(self, mic, output, call_output=None):
         with self.lock:
             self.browser_streams = dict(mic=bool(mic), output=bool(output))
-            submission = self._enqueue(self.policy.pipewire(self._now(), mic, output))
+            submission = self._enqueue(self.policy.pipewire(self._now(), mic, output, call_output))
         self._launch(submission)
         self._changed()
 

@@ -78,7 +78,7 @@ class CallPolicy:
         self.evidence = evidence
         self.recordings = {}
         self.suppressed = set()  # (tab, callId) the user stopped
-        self.mic = self.output = False
+        self.mic = self.output = self.call_output = False
         self.armed = None  # fallback eligible since
         self.quiet = None  # fallback's browser streams released since
         self.fallback_blocked = False  # a user Stop/Discard until the browser releases both streams
@@ -159,10 +159,13 @@ class CallPolicy:
 
         return self._run(now, step)
 
-    def pipewire(self, now, mic, output):
+    def pipewire(self, now, mic, output, call_output=None):
         def step():
             if self.linux:
                 self.mic, self.output = bool(mic), bool(output)
+                # Only natural end detection uses the narrower playback estimate.
+                # Explicit Stop stays in force until all browser streams close.
+                self.call_output = self.output if call_output is None else bool(call_output)
 
         return self._run(now, step)
 
@@ -318,5 +321,5 @@ class CallPolicy:
         if not (self.mic or self.output):
             self.fallback_blocked = self.calls_blocked = False
         self.armed = (self.armed if self.armed is not None else now) if self._eligible() else None
-        released = PIPEWIRE in self.recordings and not (self.mic or self.output)
+        released = PIPEWIRE in self.recordings and not (self.mic or self.call_output)
         self.quiet = (self.quiet if self.quiet is not None else now) if released else None

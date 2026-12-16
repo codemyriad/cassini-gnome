@@ -64,7 +64,20 @@ With automatic recording on:
 browser has a microphone stream and an output stream for FALLBACK_START (2 s)
 with no hooked call recording, the service records the computer: Me from the
 microphone and The others from the computer's sound. It ends FALLBACK_END (10 s)
-after the browser releases both streams. A hooked call's `callStarted`
+after the browser releases both streams. PipeWire does not identify tabs, so the
+watcher uses playback stream IDs and opening times. It prefers streams opened
+within 2 s of microphone acquisition. If none qualify, it follows existing
+playback unless a new stream appears in the first 10 s. Muting keeps the
+recording alive while that playback remains open. A replacement stream opening
+within 2 s either side of the old one closing counts as a handoff, even during
+mute. These estimates apply only to automatic end detection. An explicit Stop
+still blocks automatic resumption until all browser streams close.
+
+Shared streams, simultaneous playback, or joining muted long before opening
+the microphone can still delay the stop. A delayed handoff while muted can
+also look like a call ending.
+
+A hooked call's `callStarted`
 supersedes a young fallback (which is discarded) and never records a call twice.
 
 ## Lost browser audio
