@@ -1378,11 +1378,14 @@ class SettingsDialog(Adw.PreferencesDialog):
         try:
             active = library_root()
             self.folder.set_title(path_caption(active))
-            others = [path for path in existing_defaults() if path != active]
         except OSError as error:
             self.folder.set_title(text("errors.libraryOffline.line"))
             self.folder.set_subtitle(str(error))
             return
+        try:
+            others = [path for path in existing_defaults() if path != active and path.is_dir()]
+        except OSError:
+            others = []
         if list(self.other_folders) != others:
             for row in self.other_folders.values():
                 self.folder_group.remove(row)

@@ -521,7 +521,7 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Repository | `tests/test_screenshot_refresh.py` | 21, 68 |
 | Repository | `tests/test_tokens.py` | 25, 116 |
 | Repository | `tests/test_ux_refresh.py` | 76 |
-| Repository | `tests/ui/library.py` | 455 |
+| Repository | `tests/ui/library.py` | 465 |
 | Storage | `.github/workflows/recording.yml` | 111, 177 |
 | Storage | `README.md` | 211 |
 | Storage | `build-aux/flatpak/io.codemyriad.Zirmeto.Devel.json` | 16–17 |
@@ -571,6 +571,7 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Storage | `tests/test_voice_application.py` | 351, 386 |
 | Storage | `tests/test_zip_export.py` | 645, 650 |
 | Storage | `tests/ui/library-move.py` | 181, 199 |
+| Storage | `tests/ui/library.py` | 63 |
 | Storage | `tests/ui/starring.py` | 74 |
 | Storage | `tests/ui/trash.py` | 285, 354, 440 |
 | Upgrade | `NEWS` | 137–138 |

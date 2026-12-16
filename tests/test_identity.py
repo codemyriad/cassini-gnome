@@ -109,8 +109,15 @@ def test_dangling_library(tmp_path, monkeypatch):
     new.mkdir(parents=True)
     link = new.parent / "Cassini"
     link.symlink_to(tmp_path / "offline")
-    with pytest.raises(OSError, match="unavailable"):
-        location.primary()
+    from zirmeto.library_publication import capture_parent
+    from zirmeto.received import import_one
+
+    assert location.primary() == link
+    with pytest.raises(FileNotFoundError):
+        capture_parent(location.primary())
+    with pytest.raises(FileNotFoundError):
+        import_one(next(OPUS.glob("002-*.opus")))
+    assert not link.exists() and not list(new.iterdir())
     assert location.folder_text("companion.privacy.folder")
 
 

@@ -281,6 +281,13 @@ with tempfile.TemporaryDirectory() as temporary:
     meetings = len(window.snapshot.meetings)
     assert dialog.library_stats.startswith(f"{meetings} meetings · "), dialog.library_stats
     # D107 §1: the card is "Music › Zirmeto" (here the fixture folder) over its meetings and size.
+    from zirmeto.storage_compat import OLD_LIBRARY
+
+    unused = Path.home() / "Music" / OLD_LIBRARY
+    unused.parent.mkdir(exist_ok=True)
+    unused.symlink_to(tmp / "disconnected")
+    dialog.render_folder()
+    assert unused not in dialog.other_folders
     assert dialog.folder.get_title() == path_caption(library_root())
     assert dialog.folder.get_subtitle() == dialog.library_stats
     assert dialog.zip_button.get_sensitive() and not dialog.move_lines.get_visible()

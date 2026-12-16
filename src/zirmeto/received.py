@@ -18,6 +18,7 @@ from . import import_types, portable
 from .audio_import import decode_to_opus
 from .export_audio import check_cancel
 from .library import LibraryScanner, library_root
+from .library_location import resolve_for_write
 from .library_schema import valid
 from .meeting_store import atomic_json, read_metadata
 from .open_meeting import load_open_meeting
@@ -264,7 +265,7 @@ def _prepare_one(
     # file is only read. Opus/Ogg bytes are copied untouched.
     plain = import_types.is_plain_audio(original.name)
     requested_root = root
-    root = library_root(root).resolve()
+    root = resolve_for_write(library_root(root))
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with IMPORT_LOCK:
         stage = Path(tempfile.mkdtemp(prefix=".received-", dir=root))
@@ -428,7 +429,7 @@ def commit_staged(staged_item, *, dedup_index=None):
     """Publish a privately staged archive item, or deduplicate if published concurrently."""
     with IMPORT_LOCK:
         try:
-            root = library_root(staged_item.requested_root).resolve()
+            root = resolve_for_write(library_root(staged_item.requested_root))
             root.mkdir(mode=0o700, parents=True, exist_ok=True)
             key = staged_item.dedup_sha
             candidates = _dedup_candidates(root, staged_item.requested_root, key, None, dedup_index)
@@ -481,7 +482,7 @@ def _publish_import(stage, identifier, root, *, cancel=None):
     try:
         while True:
             check_cancel(cancel)
-            target_root = library_root(root).resolve()
+            target_root = resolve_for_write(library_root(root))
             target_root.mkdir(parents=True, exist_ok=True, mode=0o700)
             if current.parent != target_root:
                 replacement = Path(tempfile.mkdtemp(prefix=".received-", dir=target_root))

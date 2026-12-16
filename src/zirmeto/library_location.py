@@ -56,13 +56,20 @@ def existing_defaults():
     for path in _default_paths():
         try:
             mode = path.stat().st_mode
-        except FileNotFoundError as error:
+        except FileNotFoundError:
+            # A disconnected link still selects this Library until it returns.
             if path.is_symlink():
-                raise OSError(f"Library unavailable: {path}") from error
+                yield path
             continue
         if not stat.S_ISDIR(mode):
             raise NotADirectoryError(path)
         yield path
+
+
+def resolve_for_write(root):
+    """Allow a new Library, but never create a disconnected symlink target."""
+    root = Path(root)
+    return root.resolve(strict=root.is_symlink())
 
 
 def display_folder():
@@ -104,8 +111,10 @@ def initial_root():
     override = os.environ.get("ZIRMETO_LIBRARY_DIR")
     if override is not None:
         return Path(override).absolute()
-    existing = list(existing_defaults())
-    root = existing[0] if existing else music_directory() / "Zirmeto"
+    existing = next(existing_defaults(), None)
+    root = existing or music_directory() / "Zirmeto"
+    if root.is_symlink() and not root.exists():
+        return root
     from .companion import in_flatpak
 
     if in_flatpak() and not _host_storage(root):

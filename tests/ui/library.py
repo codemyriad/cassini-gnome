@@ -59,7 +59,12 @@ def menu_actions(model):
 with tempfile.TemporaryDirectory() as tmp:
     fixtures = Path(tmp) / "fixtures"
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(fixtures)], check=True)
-    os.environ["ZIRMETO_LIBRARY_DIR"] = str(fixtures / "main/root")
+    os.environ.pop("ZIRMETO_LIBRARY_DIR", None)
+    link = Path.home() / "Music/Cassini"
+    link.parent.mkdir(exist_ok=True)
+    target = fixtures / "main/root"
+    disconnected = target.rename(target.with_name("disconnected"))
+    link.symlink_to(target, target_is_directory=True)
     os.environ["ZIRMETO_SCREENSHOT_ACTIVITY"] = str(fixtures / "main/activity.json")
     os.environ["ZIRMETO_SCREENSHOT_NOW"] = "1793107080000"
     schema_dir = Path(tmp) / "schemas"
@@ -76,7 +81,12 @@ with tempfile.TemporaryDirectory() as tmp:
             assert not model._inspect_started
     app.activate()
     window = next(w for w in app.get_windows() if isinstance(w, LibraryWindow))
-    until(lambda: not window._pending and app._startup_finished)
+    until(lambda: window.get_mapped() and window.offline.get_mapped() and app._startup_finished)
+    assert window.root_box.get_visible_child_name() == "offline"
+    assert window.offline.get_text() == text("errors.libraryOffline.line")
+    assert not (link.parent / "Zirmeto").exists()
+    disconnected.rename(target)
+    until(lambda: window.root_box.get_visible_child_name() == "library" and len(window.snapshot.meetings) == 9)
     assert app._watchdog._thread is not None and app._watchdog._thread.is_alive()
     for model in (app.speech_models, app.diarization_models, app.voice_models):
         if model is not None:

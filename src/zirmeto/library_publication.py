@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .export_audio import check_cancel
+from .library_location import resolve_for_write
 from .library_v2 import journal
 from .library_v2.fsutil import fsync_dir
 
@@ -85,7 +86,7 @@ def root_for(directory):
 
 def capture_parent(root):
     """Create and sync the managed layout before the first capture checkpoint."""
-    root = Path(root).resolve()
+    root = resolve_for_write(root)
     missing = []
     parent = root
     while not parent.exists():
