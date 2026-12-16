@@ -245,7 +245,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert dialog.test_button.get_label() == "Test"
     # D-1162 (L-90): never set up, so the note under the title reads "Needs the browser companion. Set it
     # up", the switch greyed and a red dot; every button and switch in a card, in the middle of its row.
-    assert dialog.browser_meetings.get_description() == (
+    assert dialog.browser_meetings_note.get_label() == (
         'Needs the browser companion. <a href="zirmeto:browser-companion">Set it up</a>'
     )
     assert dialog.browser_meetings_note is not None and dialog.browser_meetings_note.get_text().endswith("Set it up")
@@ -324,6 +324,12 @@ with tempfile.TemporaryDirectory() as temporary:
     assert not app.recording_settings.get_boolean("skip-record-first")
     assert dialog.shortcut.get_subtitle() == "Ctrl+Alt+R"
     assert not app.recording_settings.get_boolean("record-shortcut-enabled")
+    # GTK can register the application with the portal before any shortcut request.
+    desktop.calls[:] = [
+        call
+        for call in desktop.calls
+        if not (call["method"] == "Register" and call["values"][0] == app.get_application_id())
+    ]
     assert dialog.change_shortcut.get_sensitive() and not desktop.calls
     # Declining must leave opt-in false and allow another explicit attempt.
     desktop.denied = True

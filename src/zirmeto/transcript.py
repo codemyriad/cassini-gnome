@@ -25,7 +25,7 @@ from .source_ownership import own_gap_ranges, turn_break
 # between words do not make the highlight flicker.
 LINGER_MS = 300
 
-# Ported from gozirmeto’s transcript overlap implementation. Judge whole
+# Ported from the Go recorder’s transcript overlap implementation. Judge whole
 # speaker runs, not individual fragments, so competing speech stays separate.
 SEAM_GAP_MS = 400
 ASIDE_MAX_MS = 2000

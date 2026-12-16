@@ -1,5 +1,5 @@
 {
-  "note": "D-1287/D-1288 POC overlay from codemyriad/cassini-ux#95. Removed once zirmeto-ux#95 merges and strings.json is refreshed.",
+  "note": "D-1287/D-1288 POC overlay from codemyriad/cassini-ux#95. Remove when the shared catalog contains these strings.",
   "entries": [
     {
       "id": "models.cohereNano.name",

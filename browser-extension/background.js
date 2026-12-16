@@ -309,20 +309,21 @@ async function recordSources(session, values) {
 }
 let lastStatus = { recording: false, message: "Ready. Choose Separate tracks or Whole tab." };
 let storageTail = Promise.resolve();
+// SPEC-CONTROL and existing session recovery share these two storage keys.
 function persistSessions() {
   if (!identitiesHydrated) return recovery.then(() => persistSessions());
   const write = async () => {
     const values = [...sessions.values()].filter(s => s.path).map(s =>
       ({ recording: true, mode: s.mode, path: s.path, tabId: s.tabId, startedAt: s.origin, captureId: s.token, pageState: pageState(s.tabId) }));
-    if (values.length) await chrome.storage.session.set({ zirmetoActive: values[0], zirmetoSessions: values });
-    else { await chrome.storage.session.remove("zirmetoActive"); await chrome.storage.session.remove("zirmetoSessions"); }
+    if (values.length) await chrome.storage.session.set({ cassiniActive: values[0], cassiniSessions: values });
+    else { await chrome.storage.session.remove("cassiniActive"); await chrome.storage.session.remove("cassiniSessions"); }
   };
   storageTail = storageTail.then(write, write);
   return storageTail;
 }
 const recovery = (async () => {
-  const stored = await chrome.storage.session.get(["zirmetoActive", "zirmetoSessions"]);
-  const previous = Array.isArray(stored.zirmetoSessions) ? stored.zirmetoSessions.slice(0, 100) : stored.zirmetoActive ? [stored.zirmetoActive] : [];
+  const stored = await chrome.storage.session.get(["cassiniActive", "cassiniSessions"]);
+  const previous = Array.isArray(stored.cassiniSessions) ? stored.cassiniSessions.slice(0, 100) : stored.cassiniActive ? [stored.cassiniActive] : [];
   for (const value of previous) {
     pageStates.set(value.tabId, value.pageState === "closed" ? "closed" : "navigating");
     const status = { recording: false, tabId: value.tabId ?? null, path: value.path, captureId: value.captureId,
@@ -331,7 +332,7 @@ const recovery = (async () => {
     if (value.mode === "tab" && await hasOffscreenDocument()) await chrome.offscreen.closeDocument();
   }
   if (previous.length) {
-    await chrome.storage.session.remove("zirmetoActive"); await chrome.storage.session.remove("zirmetoSessions");
+    await chrome.storage.session.remove("cassiniActive"); await chrome.storage.session.remove("cassiniSessions");
     await chrome.action.setBadgeText({ text: "" });
   }
   identitiesHydrated = true;

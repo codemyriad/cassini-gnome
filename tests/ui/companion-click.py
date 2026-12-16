@@ -310,9 +310,8 @@ with tempfile.TemporaryDirectory() as temporary, ExitStack() as guards:
         assert isinstance(window._activity_source, BrowserActivity)
         activity_sources.append(window._activity_source)
         assert app.browser_watch.connection is not None
-        assert (
-            len(list((Path(os.environ["XDG_CONFIG_HOME"]) / "google-chrome/NativeMessagingHosts").glob("*.json"))) == 2
-        )
+        hosts = Path(os.environ["XDG_CONFIG_HOME"]) / "google-chrome/NativeMessagingHosts"
+        assert {path.stem for path in hosts.glob("*.json")} == set(companion.HOST_NAMES)
         meeting = next(m for m in window.snapshot.meetings if m.title == "Client call, Rossi & Partners")
         words = tuple(Word(meeting.speakers[0].id, i * 100, i * 100 + 90, f"word{i}") for i in range(3600))
         window.monitor.callback = lambda _snapshot: None

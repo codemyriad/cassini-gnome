@@ -7,7 +7,7 @@ The table indexes each matching source line, including repeated occurrences on t
 | Group | Reason and removal trigger |
 |---|---|
 | Protocol | Unmodified, offline Git tree proof and conformance suite for 4ac1eece240959c998715943eaba662265f74b15. Never installed as the extension. Repin when D-1321 supplies a shared replacement and remove the temporary extension overlay. |
-| Browser | Old extension registrations and pinned harness inputs. Remove aliases after retirement and harness adapters after repin. |
+| Browser | Old extension registrations, SPEC-CONTROL session storage keys and pinned harness inputs. Remove aliases after retirement and session keys and harness adapters after a compatible protocol repin. |
 | Repository | Working GitHub, GHCR and source receipts. Switch active references only after Silvio moves repositories manually and verifies packages and shared workflows. |
 | Models | D54 distribution, User-Agent and frozen Sherpa source artifacts. Chris must verify mirror, notices, redirect policy and digests before client switch. Replace fork filenames only with a new approved pin. |
 | Pins | Byte-exact upstream schemas, catalog keys, tools and fixtures. Refresh together at a replacement upstream revision. Retain archived recording vectors. |
@@ -108,18 +108,22 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 
 | Group | Path | Lines |
 |---|---|---|
+| Browser | `browser-extension/background.js` | 318–319, 325–326, 335 |
 | Browser | `browser-extension/control_host.py` | 9–10 |
 | Browser | `browser-extension/install-host.py` | 60, 66 |
+| Browser | `browser-extension/tests/background-lifecycle.test.cjs` | 27, 34, 51, 64, 75, 86 |
+| Browser | `browser-extension/tests/independent-sessions.test.cjs` | 88–89, 190, 266, 295 |
+| Browser | `browser-extension/tests/popup-tab-status.test.cjs` | 40 |
 | Browser | `src/zirmeto/companion.py` | 19 |
 | Browser | `tests/browser-setup/installed.mjs` | 28 |
 | Browser | `tests/conformance_host.py` | 8, 40 |
+| Browser | `tests/test_browser_profile.py` | 17–18 |
 | Browser | `tests/test_companion.py` | 145–146 |
 | Format | `CONTRIBUTING.md` | 298 |
 | Format | `README.md` | 213 |
 | Format | `data/zirmeto.1` | 19 |
 | Format | `docs/d95-meeting-time.md` | 24 |
 | Format | `docs/import-export.md` | 76, 120 |
-| Format | `docs/zirmeto-ux-auto-cjk.patch` | 15 |
 | Format | `src/zirmeto/export_dialog.py` | 21 |
 | Format | `src/zirmeto/library_edits.py` | 106, 232 |
 | Format | `src/zirmeto/library_v2/finalize.py` | 17, 166, 234 |
@@ -220,6 +224,7 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Models | `tests/voices/prepare_model.py` | 16 |
 | Pins | `.github/screenshot-refresh/apps.json` | 7, 11–13, 18, 29, 47, 51, 64 |
 | Pins | `build-aux/ci/pr-shots.py` | 2, 23 |
+| Pins | `docs/zirmeto-ux-auto-cjk.patch` | 15, 20 |
 | Pins | `src/zirmeto/cohere_strings.json` | 2 |
 | Pins | `src/zirmeto/fir-48k-16k.json` | 3 |
 | Pins | `src/zirmeto/import-types.json` | 2, 5 |
@@ -564,7 +569,7 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Upgrade | `NEWS` | 137–138 |
 | Upgrade | `README.md` | 60 |
 | Upgrade | `build-aux/arch/PKGBUILD` | 15–17 |
-| Upgrade | `build-aux/ci/package_migration.py` | 22, 24, 26–27, 49–50, 52–54, 70, 74, 82, 87–88, 93, 96, 175, 177–178, 189, 203 |
+| Upgrade | `build-aux/ci/package_migration.py` | 22, 24, 26–27, 49–50, 52–54, 70, 74, 82, 87–88, 93, 96, 178, 180–181, 192, 206 |
 | Upgrade | `build-aux/rpm/zirmeto.spec` | 8–10, 260 |
 | Upgrade | `build-aux/smoke-installed.py` | 115–117 |
 | Upgrade | `data/io.codemyriad.Zirmeto.metainfo.xml.in` | 125 |

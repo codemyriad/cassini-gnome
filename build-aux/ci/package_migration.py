@@ -108,10 +108,13 @@ def legacy_package(kind, root):
 
 
 def installed(kind, name):
+    # Pacman can resolve the old package name through Provides. Check
+    # installed package names directly so a virtual provider cannot match.
+    if kind == "arch":
+        return name in output("pacman", "-Qq").splitlines()
     args = {
         "deb": ["dpkg-query", "-W", "-f=${db:Status-Status}", name],
         "rpm": ["rpm", "-q", name],
-        "arch": ["pacman", "-Q", name],
     }[kind]
     result = subprocess.run(args, capture_output=True, text=True)
     return result.returncode == 0 and (kind != "deb" or result.stdout == "installed")
@@ -223,6 +226,16 @@ def run(kind, candidate):
                     broker.kill()  # Only this smoke test's own fixture process.
                     broker.communicate(timeout=BOUND)
                     raise
+
+        # Exercise removal in the same disposable container, then restore the
+        # exact artifact for the subsequent installed and offline smoke tests.
+        remove = {"deb": ["dpkg", "--purge"], "rpm": ["rpm", "-e"], "arch": ["pacman", "-R", "--noconfirm"]}
+        command(*remove[kind], CURRENT, env=env)
+        assert not installed(kind, CURRENT)
+        assert all((hashlib.sha256(p.read_bytes()).digest(), p.stat().st_mode) == fact for p, fact in saved.items())
+        print(f"PASS {kind}: uninstall preserved recording, configuration and voice files", flush=True)
+        command(*args, candidate, env=env)
+        assert installed(kind, CURRENT)
 
 
 def main():

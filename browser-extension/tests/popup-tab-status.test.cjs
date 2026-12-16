@@ -37,7 +37,7 @@ for(const phase of ['lookup','native','storage'])test('scoped status exposes sta
   if(phase==='lookup'){
    const get=app.chrome.tabs.get;app.chrome.tabs.get=async id=>{entered();await gate;return get(id)};
   } else if(phase==='storage'){
-   const set=app.chrome.storage.session.set;app.chrome.storage.session.set=async value=>{if(value.zirmetoActive){entered();await gate}return set(value)};
+   const set=app.chrome.storage.session.set;app.chrome.storage.session.set=async value=>{if(value.cassiniActive){entered();await gate}return set(value)};
   } else {
    const connect=app.chrome.runtime.connectNative;
    app.chrome.runtime.connectNative=name=>{

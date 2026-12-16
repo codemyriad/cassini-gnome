@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """G12: the Ogg Opus structure check every Library v2 output passes before it is published.
 
-From REVIEWS/gozirmeto-lessons.md G12 (the validator gozirmeto converged on): the
+From the Go recorder review (G12): the
 first page is BOS and only it is; one logical stream (never chained or
 multiplexed); contiguous page sequence numbers from 0; valid CRCs; OpusHead is
 the first packet and OpusTags the second; the EOS page completes a packet and

@@ -3,7 +3,7 @@
 
 Per track, never the mix: attribution stays with the track's own audio; only
 the gate pools a speaker's tracks (D63 #1). The
-seam policy is ported from gozirmeto 5a5d77bb (stt.go dedupMergedFallbackWords),
+seam policy is ported from the Go recorder 5a5d77bb (stt.go dedupMergedFallbackWords),
 the word energy gate from filterWordsByEnergy. Activity is energy inside the
 decoded audio; padding and ownership masking are zeros, so they are inactive.
 """
@@ -31,7 +31,7 @@ FLOOR_FRAMES = 10 * RATE // FRAME  # non-silent frames needed to estimate a nois
 MIN_RUN_FRAMES = 5  # active runs shorter than 160 ms (clicks, taps) are not speech
 SILENT = 255  # frame code for digital silence (zero after mean removal)
 
-# gozirmeto stt.go word energy gate.
+# Go recorder stt.go word energy gate.
 WORD_PEAK = 0.001
 WORD_RMS = 0.0001
 WORD_ACTIVE = 0.0005
@@ -39,7 +39,7 @@ WORD_ACTIVE_MS = 5
 WORD_PRE_MS = 100
 WORD_POST_MS = 200
 
-# gozirmeto stt.go seam alignment tolerances.
+# Go recorder stt.go seam alignment tolerances.
 DUPLICATE_MS = 400
 SINGLETON_MS = 200
 SHIFT_MS = 100
@@ -156,7 +156,7 @@ class ActivityMeter:
 
 
 def window_bounds(total):
-    """gozirmeto nonVADWindowBounds: 15 s windows overlapping by 0.5 s; the last is short."""
+    """Go recorder nonVADWindowBounds: 15 s windows overlapping by 0.5 s; the last is short."""
     if total <= 0:
         return []
     if total <= WINDOW:
@@ -222,7 +222,7 @@ def audio_windows(chunks, windows, heartbeat=None, *, clock=None):
 def energetic(words, samples, base_ms):
     """Keep words whose own audio (100 ms before, 200 ms after) is not near-silence.
 
-    Unlike gozirmeto, the window's mean is removed first, so a DC offset is not energy.
+    Unlike the Go recorder, the window's mean is removed first, so a DC offset is not energy.
     """
     centred = np.asarray(samples, dtype=np.float64) - float(np.mean(samples)) if len(samples) else samples
     audio_end = len(centred) * 1000 // RATE
@@ -248,7 +248,7 @@ def energetic(words, samples, base_ms):
 
 
 def normal(text):
-    """gozirmeto normalizeOverlapWord, with NFC and Unicode casefolding."""
+    """Go recorder normalizeOverlapWord, with NFC and Unicode casefolding."""
     value = unicodedata.normalize("NFC", text).replace("‘", "'").replace("’", "'").casefold()
     value = value.strip(' \t\n\r\f\v,!?;:"“”()[]{}<>').rstrip(".")
     return value if any(c.isalnum() for c in value) else ""
@@ -370,7 +370,7 @@ def merge_seam(previous, following, window_start_ms, overlap_ms):
 
 
 def need(vad_words):
-    """gozirmeto margin: the fallback must clearly beat the VAD pass to replace it."""
+    """Go recorder margin: the fallback must clearly beat the VAD pass to replace it."""
     return 1 if vad_words == 0 else vad_words + max(2, math.ceil(vad_words / 5))
 
 

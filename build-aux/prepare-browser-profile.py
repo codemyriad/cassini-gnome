@@ -23,10 +23,12 @@ def prepare(root, profile, recordings):
     scripts = profile.parent / "hosts"
     scripts.mkdir(mode=0o700, parents=True, exist_ok=True)
     scripts.chmod(0o700)
-    for name, module, arguments in [
-        ("io.codemyriad.zirmeto", "browser_host", f"directory={str(recordings)!r}, open_completed=False"),
-        ("io.codemyriad.zirmeto.control", "browser_control_host", ""),
-    ]:
+    from zirmeto.companion import HOST_NAMES
+
+    for name in HOST_NAMES:
+        control = name.endswith(".control")
+        module = "browser_control_host" if control else "browser_host"
+        arguments = "" if control else f"directory={str(recordings)!r}, open_completed=False"
         script = scripts / f"{name}.py"
         script.write_text(
             "#!/usr/bin/python3\nimport sys\n"

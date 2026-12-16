@@ -1,6 +1,6 @@
 # Recording validation
 
-The strategy follows the `../gozirmeto` Nextcloud Talk harness: use generated
+The strategy follows the Go recorder Nextcloud Talk harness: use generated
 media, validate saved artifacts rather than UI success messages, and keep
 repeatable browser tests separate from the larger meeting-service integration.
 The browser protocol and source format are shared with Zirmeto for Mac.
@@ -40,7 +40,7 @@ its bounded queue and loss counters are observed directly, without sleeps.
 | Native Linux E2E | Actual PulseAudio capture from distinct virtual microphone/desktop sources through `NativeRecorder`; check each track's expected frequency, cross-channel leakage, and published Opus |
 | Chromium E2E | Actual extension invocation, MAIN hook, isolated relay, service worker, Chrome Native Messaging, Python host; real peer connections with different tones; mute, replacement offsets, navigation interruption, and mixed-tab fallback |
 | GTK E2E | Recording controls, validation, quit finalization, opening a session, playing and pausing a source |
-| Nextcloud Talk | Optional two-guest real meeting against the Go Zirmeto harness, with Chromium-generated fake devices |
+| Nextcloud Talk | Optional two-guest real meeting against the Go recorder harness, with Chromium-generated fake devices |
 
 Tests must fail when a required dependency or capture path is unavailable.
 The regular pytest suite skips GStreamer-only tests on machines without GI;
@@ -81,14 +81,14 @@ removed on exit; the cached test image may be reused.
 
 ## Nextcloud Talk
 
-Reuse a separate project in the adjacent Go Zirmeto harness; do not reset an
+Set `RECORDER_CLI` to the Go recorder executable. Use a separate project to avoid resetting an
 existing developer stack. A core Talk stack is sufficient for two local peers:
 
 ```sh
 PROJECT_NAME=zirmeto-gnome-recording NEXTCLOUD_HOST_PORT=28880 \
-  ../gozirmeto/bin/zirmeto dev stack up --services core --recording-backend none
+  "$RECORDER_CLI" dev stack up --services core --recording-backend none
 PROJECT_NAME=zirmeto-gnome-recording NEXTCLOUD_HOST_PORT=28880 \
-  ../gozirmeto/bin/zirmeto dev room create --name 'Recording test'
+  "$RECORDER_CLI" dev room create --name 'Recording test'
 ZIRMETO_TALK_ONLY=1 TALK_CALL_URL=http://127.0.0.1:28880/call/ROOM_TOKEN \
   tests/recording/run.sh node tests/recording/browser.mjs
 ```

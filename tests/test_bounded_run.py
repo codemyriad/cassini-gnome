@@ -286,6 +286,10 @@ def test_the_scope_stays_in_the_callers_slice(tmp_path):
     slice_ = f"zirmeto_bounded_run_test_{os.getpid()}.slice"  # a dash would nest it
     caller = ["systemd-run", "--user", "--scope", "--quiet", "--collect", f"--slice={slice_}", "--"]
     env = {**os.environ, "ZIRMETO_BOUNDED_RUN_MECHANISM": "scope"}
+    # Meson gives the test a private runtime directory. The outer caller,
+    # like bounded-run itself, needs the user manager's actual socket.
+    if not (Path(env.get("XDG_RUNTIME_DIR", "/")) / "systemd/private").is_socket():
+        env["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
     run, pid, start, errors = run_reporting(caller, env, tmp_path)
     try:
         cgroup = Path(f"/proc/{pid}/cgroup").read_text()

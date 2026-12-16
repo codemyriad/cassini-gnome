@@ -15,7 +15,7 @@ GNOME's exact geometry, which Mac must match:
   source is its own entry). A rotated entry's files are framed each from
   their own first sample and their counts are summed.
 
-This is not gozirmeto's envelope geometry: its frameStats sees a 16 kHz mono
+This is not the Go recorder's envelope geometry: its frameStats sees a 16 kHz mono
 downmix in overlapping 32 ms windows at a 16 ms hop. Only the "any sample
 != 0" test is shared.
 

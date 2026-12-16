@@ -14,6 +14,8 @@ def test_development_profile_registers_both_hosts_for_loaded_extension(tmp_path)
     identifier = module.prepare(root, profile, recordings)
     assert identifier == "pcafdaahfhjiolfpfnlhmljfgoabbaij"
     for name, module_name in [
+        ("io.codemyriad.cassini", "browser_host"),
+        ("io.codemyriad.cassini.control", "browser_control_host"),
         ("io.codemyriad.zirmeto", "browser_host"),
         ("io.codemyriad.zirmeto.control", "browser_control_host"),
     ]:

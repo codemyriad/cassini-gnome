@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""D24 word assignment, ported from pinned gozirmeto e5746ec (S-11).
+"""D24 word assignment, ported from pinned the Go recorder e5746ec (S-11).
 
 No model, NumPy or native library is imported here. Stable voice identity comes
 from first turns; display numbering comes from the resulting word order.

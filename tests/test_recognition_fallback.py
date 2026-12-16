@@ -316,7 +316,7 @@ def test_seam_does_not_trust_a_lone_match_beyond_two_hundred_ms():
     previous = [word("yes", 14550, 14700)]
     following = [word("yes", 14900, 15000)]
     merged = fallback.merge_seam(previous, following, 14500, 500)
-    # As in gozirmeto: two quick "yes" may be real, so the midpoint keeps each side's own.
+    # As in the Go recorder: two quick "yes" may be real, so the midpoint keeps each side's own.
     assert merged == previous + following
 
 

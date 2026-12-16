@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Portable readable blocks and timing repair; no IO or UI dependencies.
 
-Port of gozirmeto 1111155, portable.ts and core/overlap.ts. Word indices
+Port of the Go recorder 1111155, portable.ts and core/overlap.ts. Word indices
 always address the input: neither grouping nor display repair edits the source.
 """
 
