@@ -530,3 +530,48 @@ def test_generated_title_renames_the_published_file(tmp_path, monkeypatch, langu
     expected = expected or recording_day(meeting).isoformat()
     assert meeting.title == expected and meeting.title in meeting.audio_file.name
     assert meeting.automatic_title is None and len(list(tmp_path.glob("*.opus"))) == 1
+
+
+@pytest.mark.parametrize("destination", ["untitled", "renamed", "cleared while queued"])
+def test_draft_follows_a_published_move_that_kept_its_source(tmp_path, monkeypatch, destination):
+    """Only the destination counts, however untitled the retained source still looks."""
+    from test_library_edits import simple_session
+
+    from cassini_talk import library_location, library_move_pair
+    from cassini_talk.library_v2 import finalize
+
+    class Interrupted(BaseException):
+        pass
+
+    def crash(point):
+        if point == "published":
+            raise Interrupted
+
+    old, new = tmp_path / "old", tmp_path / "new"
+    old.mkdir()
+    monkeypatch.setenv("CASSINI_LIBRARY_DIR", str(old))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    sid, source = simple_session(old, 0.1, title="")
+    finalize.finalize(old, sid)
+    items = [dict(speaker="me", startMs=0, endMs=50, text=word) for word in ENGLISH.split()]
+    body = dict(format="cassini.words.v1", language="en", complete=True, items=items)
+    update_metadata(source, transcript=dict(status="done", reference=REFERENCE), transcript_body=body)
+    library_location.request(new)
+    monkeypatch.setattr(library_move_pair, "CHECKPOINT", crash)
+    with pytest.raises(Interrupted):
+        library_location.process()
+    target = library_location.owned_directory(source)
+    assert source.is_dir() and target.is_dir() and target != source
+    if destination != "untitled":
+        rename_meeting(source, "My name")
+    retained = (source / "meeting.json").read_bytes()
+    assert read_metadata(source)["title"] is None
+
+    def check():
+        if destination == "cleared while queued" and read_metadata(target)["title"]:
+            rename_meeting(target, "")
+
+    assert draft(source, check) == (destination == "untitled")
+    expected = {"untitled": "solar panel · battery storage", "renamed": "My name", "cleared while queued": None}
+    assert read_metadata(target)["title"] == expected[destination]
+    assert (source / "meeting.json").read_bytes() == retained

@@ -158,14 +158,19 @@ def draft(directory, check=lambda: None):
     """Save an instant title for an untitled transcribed meeting. Returns whether one was saved.
 
     Reading and writing share one Library transaction, so a rename lands wholly before or after it.
+    A Library Move can keep the source folder after publishing its copy, so the meeting's current
+    folder is resolved first, and again once no Move can be under way.
     """
     from .library_edits import mutation
+    from .library_location import owned_directory
     from .meeting_store import read_metadata, update_metadata
     from .summary_service import eligible, load, pending_title
 
+    directory = owned_directory(directory)
     cancelled = pending_title(directory, Event())
     with mutation(directory):
         check()
+        directory = owned_directory(directory)
         meeting = load(directory)
         if cancelled.is_set() or not eligible(meeting):
             return False
