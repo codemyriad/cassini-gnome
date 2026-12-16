@@ -206,6 +206,7 @@ def test_capture_activity_before_first_scan_does_not_trigger_observers_or_clear_
         drawn_from_warm=False,
         _loaded_key=None,
         _loaded_directory=None,
+        _attempted_audio=None,
         _external_meeting=False,
         search_page=None,
         recording_page=None,

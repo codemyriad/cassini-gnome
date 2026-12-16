@@ -1,0 +1,945 @@
+{
+  "drafts": [
+    {
+      "id": "first-spelling",
+      "input": {
+        "text": "[00:02] Maria Rossi: Solar Panels. solar panels. Battery pack. BATTERY PACK.",
+        "room": "",
+        "day": "2026-12-15",
+        "language": "en"
+      },
+      "expected": "Solar Panels · Battery pack"
+    },
+    {
+      "id": "rank-disjoint",
+      "input": {
+        "text": "wind farms. wind farms. solar farms. solar farms. solar farms. Grid costs. grid costs.",
+        "room": "",
+        "day": "2026-12-15",
+        "language": "en"
+      },
+      "expected": "solar farms · Grid costs"
+    },
+    {
+      "id": "italian",
+      "input": {
+        "text": "Allora cioè, dell’Energia solare. Diciamo energia SOLARE! Sì, quindi, energia solare.",
+        "room": "",
+        "day": "2026-12-15",
+        "language": "it"
+      },
+      "expected": "Energia solare"
+    },
+    {
+      "id": "acronym",
+      "input": {
+        "text": "AI safety. ai safety. AI SAFETY.",
+        "room": "",
+        "day": "2026-12-15",
+        "language": "en"
+      },
+      "expected": "AI safety"
+    },
+    {
+      "id": "contractions",
+      "input": {
+        "text": "we're shipping, we're shipping. blue però bird. blue um bird.",
+        "room": "",
+        "day": "2026-12-15",
+        "language": "en"
+      },
+      "expected": "2026-12-15"
+    },
+    {
+      "id": "turns",
+      "input": {
+        "text": "12:45 Alex Smith: blue\n12:46 Alex Smith: bird\nblue\nbird",
+        "room": "",
+        "day": "2026-12-15",
+        "language": "en"
+      },
+      "expected": "2026-12-15"
+    },
+    {
+      "id": "no-history",
+      "input": {
+        "text": "Okay yeah, actually basically. Okay yeah, actually basically. Allora quindi, allora quindi. Single topic.",
+        "room": "  Sala\t Nord  ",
+        "day": "2026-12-15",
+        "language": "en"
+      },
+      "expected": "Sala Nord · 2026-12-15"
+    },
+    {
+      "id": "empty",
+      "input": {
+        "text": "",
+        "room": "   ",
+        "day": "2026-12-15",
+        "language": "en"
+      },
+      "expected": "2026-12-15"
+    },
+    {
+      "id": "boundaries",
+      "input": {
+        "text": "budget, review. budget, review. beta beta beta. co-op plan. CO-OP plan.",
+        "room": "",
+        "day": "2026-12-15",
+        "language": "en"
+      },
+      "expected": "co-op plan"
+    },
+    {
+      "id": "german",
+      "input": {
+        "text": "Wir haben. Wir haben. Das ist. Das ist.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "de"
+      },
+      "expected": "Studio · 2026-12-15"
+    },
+    {
+      "id": "spanish",
+      "input": {
+        "text": "Creo que los paneles. Creo que los paneles.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "es"
+      },
+      "expected": "Studio · 2026-12-15"
+    },
+    {
+      "id": "french",
+      "input": {
+        "text": "Je pense que nous avons. Je pense que nous avons.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "fr"
+      },
+      "expected": "Studio · 2026-12-15"
+    },
+    {
+      "id": "explicit-language-wins",
+      "input": {
+        "text": "The solar panels. The solar panels.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "de"
+      },
+      "expected": "Studio · 2026-12-15"
+    },
+    {
+      "id": "und-threshold",
+      "input": {
+        "text": "The solar panels. And solar panels. The of alpha beta.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "und"
+      },
+      "expected": "solar panels"
+    },
+    {
+      "id": "und-below",
+      "input": {
+        "text": "The solar panels. And solar panels. The of alpha beta gamma.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "und"
+      },
+      "expected": "Studio · 2026-12-15"
+    },
+    {
+      "id": "missing-language",
+      "input": {
+        "text": "Solar panels. Solar panels.",
+        "room": "Studio",
+        "day": "2026-12-15"
+      },
+      "expected": "Studio · 2026-12-15"
+    },
+    {
+      "id": "missing-qualifies",
+      "input": {
+        "text": "The of solar panels. And the solar panels.",
+        "room": "Studio",
+        "day": "2026-12-15"
+      },
+      "expected": "solar panels"
+    },
+    {
+      "id": "region-en-gb",
+      "input": {
+        "text": "The solar panels. The solar panels.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "en-GB"
+      },
+      "expected": "solar panels"
+    },
+    {
+      "id": "region-it-it",
+      "input": {
+        "text": "Energia solare. Energia solare.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "it-IT"
+      },
+      "expected": "Energia solare"
+    },
+    {
+      "id": "region-de-de",
+      "input": {
+        "text": "The solar panels. The solar panels.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "de-DE"
+      },
+      "expected": "Studio · 2026-12-15"
+    },
+    {
+      "id": "und-spanish",
+      "input": {
+        "text": "Creo que los paneles solares funcionan bien hoy. Creo que los paneles solares son una buena opcion para la oficina.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "und"
+      },
+      "expected": "Studio · 2026-12-15"
+    },
+    {
+      "id": "und-french",
+      "input": {
+        "text": "Je pense que nous avons besoin de nouveaux serveurs demain. Je pense que nous avons choisi le bon budget pour la semaine.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "und"
+      },
+      "expected": "Studio · 2026-12-15"
+    },
+    {
+      "id": "und-portuguese",
+      "input": {
+        "text": "Eu acho que a gente precisa revisar os contratos novos. Eu acho que a gente precisa fechar o cronograma antes de sexta.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "und"
+      },
+      "expected": "Studio · 2026-12-15"
+    },
+    {
+      "id": "und-dutch",
+      "input": {
+        "text": "Ik denk dat we de planning morgen moeten bijwerken. Ik denk dat we deze week de nieuwe versie kunnen testen.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "und"
+      },
+      "expected": "Studio · 2026-12-15"
+    },
+    {
+      "id": "mixed",
+      "input": {
+        "text": "The solar panels. Quindi solar panels. Energia solare. And energia solare.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "it"
+      },
+      "expected": "solar panels · Energia solare"
+    },
+    {
+      "id": "accent",
+      "input": {
+        "text": "Qualità audio. qualità audio.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "it"
+      },
+      "expected": "Qualità audio"
+    },
+    {
+      "id": "composed",
+      "input": {
+        "text": "café nero. CAFÉ NERO.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "it"
+      },
+      "expected": "café nero"
+    },
+    {
+      "id": "decomposed",
+      "input": {
+        "text": "café nero. CAFÉ NERO.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "it"
+      },
+      "expected": "café nero"
+    },
+    {
+      "id": "remaining-mark",
+      "input": {
+        "text": "q̇bit design. Q̇BIT DESIGN.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "en"
+      },
+      "expected": "q̇bit design"
+    },
+    {
+      "id": "sharp-s",
+      "input": {
+        "text": "Hauptstraße project. HAUPTSTRASSE project.",
+        "room": "Studio",
+        "day": "2026-12-15",
+        "language": "en"
+      },
+      "expected": "Studio · 2026-12-15"
+    }
+  ],
+  "writes": [
+    {
+      "id": "automatic",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": null
+        },
+        "stage": "instant",
+        "candidate": "Solar panels",
+        "fresh": true
+      },
+      "expected": {
+        "titleSource": "meeting-window",
+        "title": "Solar panels",
+        "titleGeneration": "instant"
+      }
+    },
+    {
+      "id": "no-redraft",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panel costs",
+          "titleGeneration": "refined"
+        },
+        "stage": "instant",
+        "candidate": "Solar panels",
+        "fresh": true
+      },
+      "expected": null
+    },
+    {
+      "id": "rename-instant",
+      "input": {
+        "current": {
+          "titleSource": "user",
+          "title": "Mine"
+        },
+        "stage": "instant",
+        "candidate": "Solar panels",
+        "fresh": true
+      },
+      "expected": null
+    },
+    {
+      "id": "rename-refined",
+      "input": {
+        "current": {
+          "titleSource": "user",
+          "title": "Mine"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "restored-instant",
+      "input": {
+        "current": {
+          "titleSource": "user",
+          "title": "Original",
+          "titleGeneration": "instant"
+        },
+        "stage": "instant",
+        "candidate": "Solar panels",
+        "fresh": true
+      },
+      "expected": null
+    },
+    {
+      "id": "restored-refined",
+      "input": {
+        "current": {
+          "titleSource": "user",
+          "title": "Original",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "received-instant",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": null,
+          "automaticTitle": "Original"
+        },
+        "stage": "instant",
+        "candidate": "Solar panels",
+        "fresh": true
+      },
+      "expected": null
+    },
+    {
+      "id": "received-refined",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": null,
+          "automaticTitle": "Original"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "legacy-instant",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Original"
+        },
+        "stage": "instant",
+        "candidate": "Solar panels",
+        "fresh": true
+      },
+      "expected": null
+    },
+    {
+      "id": "legacy-refined",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Original"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "cleared",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": null
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": false,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "changed-transcript",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": null
+        },
+        "stage": "instant",
+        "candidate": "Solar panels",
+        "fresh": false
+      },
+      "expected": null
+    },
+    {
+      "id": "tiny",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": {
+        "titleSource": "meeting-window",
+        "title": "Solar panel costs",
+        "titleGeneration": "refined"
+      }
+    },
+    {
+      "id": "target-boundary",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 300000000
+        }
+      },
+      "expected": {
+        "titleSource": "meeting-window",
+        "title": "Solar panel costs",
+        "titleGeneration": "refined"
+      }
+    },
+    {
+      "id": "ceiling",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 600000000
+        }
+      },
+      "expected": {
+        "titleSource": "meeting-window",
+        "title": "Solar panel costs",
+        "titleGeneration": "refined"
+      }
+    },
+    {
+      "id": "too-large",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 600000001
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "unknown",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "existing",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panel costs",
+          "titleGeneration": "refined"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "existing-tier",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 0
+        }
+      },
+      "expected": {
+        "titleSource": "meeting-window",
+        "title": "Solar panel costs",
+        "titleGeneration": "refined"
+      }
+    },
+    {
+      "id": "existing-needs-download",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "existing-tier",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 1
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "cloud",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "cloud",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "failed",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "no-installed",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": false,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "no-consent",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": false,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "no-pinned",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": false,
+          "fits": true,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "no-fits",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": false,
+          "additionalBytes": 229000000
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "installed",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 0,
+          "totalBytes": 600000000
+        }
+      },
+      "expected": {
+        "titleSource": "meeting-window",
+        "title": "Solar panel costs",
+        "titleGeneration": "refined"
+      }
+    },
+    {
+      "id": "installed-over",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 0,
+          "totalBytes": 600000001
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "installed-unknown",
+      "input": {
+        "current": {
+          "titleSource": "meeting-window",
+          "title": "Solar panels",
+          "titleGeneration": "instant"
+        },
+        "stage": "refined",
+        "candidate": "Solar panel costs",
+        "fresh": true,
+        "model": {
+          "path": "title-only",
+          "consent": true,
+          "installed": true,
+          "pinned": true,
+          "fits": true,
+          "additionalBytes": 0,
+          "totalBytes": null
+        }
+      },
+      "expected": null
+    }
+  ],
+  "budgets": [
+    {
+      "id": "bytes-299999999",
+      "input": {
+        "additionalBytes": 299999999
+      },
+      "expected": "target"
+    },
+    {
+      "id": "bytes-300000000",
+      "input": {
+        "additionalBytes": 300000000
+      },
+      "expected": "stretch"
+    },
+    {
+      "id": "bytes-600000000",
+      "input": {
+        "additionalBytes": 600000000
+      },
+      "expected": "stretch"
+    },
+    {
+      "id": "bytes-600000001",
+      "input": {
+        "additionalBytes": 600000001
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "bytes-None",
+      "input": {
+        "additionalBytes": null
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "budget-installed",
+      "input": {
+        "additionalBytes": 0,
+        "totalBytes": 600000000
+      },
+      "expected": "target"
+    },
+    {
+      "id": "budget-installed-over",
+      "input": {
+        "additionalBytes": 0,
+        "totalBytes": 600000001
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "budget-installed-unknown",
+      "input": {
+        "additionalBytes": 0,
+        "totalBytes": null
+      },
+      "expected": "blocked"
+    }
+  ]
+}

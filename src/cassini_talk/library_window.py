@@ -96,6 +96,9 @@ class LibraryWindow(Adw.ApplicationWindow):
         self._activity_day = None
         self._loaded_key = None
         self._loaded_directory = None
+        # The published file the player holds, and the (key, directory, file) it last tried to load.
+        self._loaded_audio = None
+        self._attempted_audio = None
         self.snapshot = None
         self._source_snapshot = None
         self._observed_phases = None
@@ -2286,6 +2289,37 @@ class LibraryWindow(Adw.ApplicationWindow):
             if hasattr(self, "split"):
                 self.split.set_show_content(False)
 
+    def _follow_audio(self, snapshot):
+        """Reload the player, where it was, when its meeting's audio has moved or been renamed.
+
+        A title renames the published file, by itself after transcription (D-1532). A deferred
+        preroll may already have failed on the old name; the new one clears that error.
+        """
+        if self._external_meeting:
+            return
+        failed = self._loaded_key is None and self._attempted_audio is not None and self._playback_failed
+        key = self._attempted_audio[0] if failed else self._loaded_key
+        meeting = next((m for m in snapshot.meetings if m.key == key), None)
+        if meeting is None:
+            return
+        if failed:
+            if self._attempted_audio == (meeting.key, meeting.directory, meeting.audio_file):
+                return
+        elif self._audio_current(meeting):
+            return
+        dialog = self.meeting_page.speakers_dialog if self.meeting_page else None
+        if dialog and not dialog.closed:
+            dialog._finish_sample()  # Puts the playhead back where the sample took it from.
+        position, playing, at_end = self.player.position, self.player.playing, self.player._at_end
+        if self._ensure_player(meeting, keep_listening=True):
+            if self.listen.active:
+                self.listen.resume(position)
+            else:
+                self.player.seek(position)
+            self.player._at_end = at_end  # Play still starts over after the end.
+            if playing:
+                self.player.play()
+
     def _project_activity(self, snapshot):
         meetings = tuple(
             replace(m, lifecycle="saving")
@@ -2317,13 +2351,7 @@ class LibraryWindow(Adw.ApplicationWindow):
         privacy = self._privacy_markup()
         if self.privacy_line.get_label() != privacy:
             self.privacy_line.set_label(privacy)
-        loaded = next((m for m in snapshot.meetings if m.key == self._loaded_key), None)
-        if loaded and not self._external_meeting and self._loaded_directory != loaded.directory:
-            position, playing = self.player.position, self.player.playing
-            if self._ensure_player(loaded):
-                self.player.seek(position)
-                if playing:
-                    self.player.play()
+        LibraryWindow._follow_audio(self, snapshot)
         if self.search_page:
             self.search_page.update(snapshot)
         updated_recording = None
@@ -2857,8 +2885,19 @@ class LibraryWindow(Adw.ApplicationWindow):
         index = max(0, min(len(self.RATES) - 1, index + direction))
         action.change_state(GLib.Variant("s", self.RATES[index]))
 
-    def _ensure_player(self, meeting, *, preroll=True):
-        if self.player.loaded and self._loaded_key == meeting.key and self._loaded_directory == meeting.directory:
+    def _audio_current(self, meeting):
+        """Whether what the player loaded for *meeting* is still where it was.
+
+        Session tracks stay loaded when their published file first appears.
+        """
+        return (
+            self._loaded_key == meeting.key
+            and self._loaded_directory == meeting.directory
+            and (None in (self._loaded_audio, meeting.audio_file) or self._loaded_audio == meeting.audio_file)
+        )
+
+    def _ensure_player(self, meeting, *, preroll=True, keep_listening=False):
+        if self.player.loaded and self._audio_current(meeting):
             return not self._playback_failed
         use_file = meeting.audio_file is not None
         if not meeting.has_audio or (not use_file and not FolderPlayer.can_play(meeting)):
@@ -2869,9 +2908,13 @@ class LibraryWindow(Adw.ApplicationWindow):
             self.player = desired()
             self.player.set_rate(self._rate)
             self._connect_player()
+            keep_listening = False
         self._playback_failed = False
-        # A (re)load replaces what the player plays, so listening ends here too.
-        self.listen.stop()
+        self._attempted_audio = meeting.key, meeting.directory, meeting.audio_file
+        # A (re)load replaces what the player plays, so listening ends here too,
+        # unless the caller reloads the same audio and resumes it.
+        if not keep_listening:
+            self.listen.stop()
         try:
             # D-1437: preroll=False keeps opening the audio sink off the GTK thread: a
             # low-priority idle after the page's first frame hands it to the player's
@@ -2888,6 +2931,7 @@ class LibraryWindow(Adw.ApplicationWindow):
         if not self._playback_failed:
             self._loaded_key = meeting.key
             self._loaded_directory = meeting.directory
+            self._loaded_audio = meeting.audio_file
         self.player.set_rate(self._rate)
         return not self._playback_failed
 

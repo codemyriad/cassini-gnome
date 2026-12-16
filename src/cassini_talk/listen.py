@@ -143,6 +143,12 @@ class ListenController(GObject.Object):
         self.thaw_notify()
         self.emit("stopped")
 
+    def resume(self, position):
+        """Listen on from *position* after the player has reloaded the same audio."""
+        self._listening_position = position
+        self._player.span_follow = self._follow
+        self._player.seek(position)
+
     def _release(self):
         for handler in self._handlers:
             self._player.disconnect(handler)

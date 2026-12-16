@@ -248,6 +248,7 @@ def test_stop_updates_live_row_in_place_without_rebuilding_unrelated_5000_rows(t
         _observed_phases=None,
         _loaded_key=None,
         _loaded_directory=None,
+        _attempted_audio=None,
         _external_meeting=False,
         search_page=None,
         recording_page=None,
@@ -546,3 +547,152 @@ def test_drag_and_drop_extensionless_validation_is_async_cached_and_discards_sta
     _path4, _cancel4, cb4 = pending_probes.pop()
     cb4(True)
     assert opened_batches == [(uncached_dir,)]
+
+
+@pytest.fixture
+def playback(tmp_path):
+    """The window's real playback code and Player, with a saved meeting whose preroll has not run yet.
+
+    *rename* gives the published file its title's name, as a draft title does; *release* lets the
+    player's worker go on to the preroll. The page only records whether its controls work.
+    """
+    import threading
+    import wave
+
+    gi.require_version("Gst", "1.0")
+    from gi.repository import Gst
+
+    Gst.init(None)
+    if Gst.ElementFactory.find("playbin") is None:
+        pytest.skip("GStreamer playbin unavailable")
+    from cassini_talk.listen import ListenController
+    from cassini_talk.player import Player
+
+    path = tmp_path / "Untitled.wav"
+    with wave.open(str(path), "wb") as out:
+        out.setparams((1, 2, 16000, 0, "NONE", None))
+        out.writeframes(bytes(2 * 16000 * 60))
+    untitled = replace(
+        meeting(tmp_path / "Recording-a", "Untitled", 1000), duration_ms=60_000, has_audio=True, audio_file=path
+    )
+    player = Player()
+    player._pipeline.set_property("audio-sink", Gst.ElementFactory.make("fakesink", None))
+    player._pipeline.get_property("audio-sink").set_property("sync", True)
+    errors = []
+    window = SimpleNamespace(
+        player=player,
+        meeting_page=None,
+        _external_meeting=False,
+        _playback_failed=False,
+        _loaded_key=None,
+        _loaded_directory=None,
+        _loaded_audio=None,
+        _attempted_audio=None,
+        _rate=1.0,
+        get_application=lambda: SimpleNamespace(watch_player=lambda _player: None),
+    )
+    window.listen = ListenController(lambda: window.player)
+    for name in ("_audio_current", "_ensure_player", "_connect_player", "_playback_error"):
+        setattr(window, name, getattr(LibraryWindow, name).__get__(window))
+    window.meeting_page = SimpleNamespace(
+        speakers_dialog=None, rebind_player=lambda _player: None, _error=lambda: errors.append(True)
+    )
+    window._connect_player()
+    gate = threading.Event()
+    player._queue(gate.wait, 30)
+    assert window._ensure_player(untitled, preroll=False)
+
+    def rename(name="Solar panel.wav"):
+        titled = path.rename(tmp_path / name)
+        return replace(untitled, title=titled.stem, audio_file=titled)
+
+    def scanned(current):
+        LibraryWindow._follow_audio(window, LibrarySnapshot(meetings=(current,)))
+
+    yield SimpleNamespace(
+        window=window, player=player, errors=errors, untitled=untitled, rename=rename, scanned=scanned, release=gate.set
+    )
+    gate.set()
+    player.shutdown()
+    assert player.settle(5)
+
+
+def test_rename_before_a_deferred_preroll_loads_the_new_file(playback):
+    """D-1532: the scan sees the new name before the preroll opens the old one."""
+    from playback_events import wait_for_playback
+
+    player, window = playback.player, playback.window
+    assert player.prepare() is not None  # Queued on the worker, which is held.
+    player.seek(20_000)
+    titled = playback.rename()
+    playback.scanned(titled)
+    assert window._loaded_audio == titled.audio_file and player.position == 20_000
+    playback.release()
+    wait_for_playback(lambda: player._prerolled, "the renamed file's preroll")
+    assert player.settle(5)
+    assert player._pipeline.get_property("current-uri") == titled.audio_file.as_uri()
+    assert playback.errors == [] and not window._playback_failed
+    assert player.position == 20_000 and not player.playing
+
+
+def test_rename_recovers_a_deferred_preroll_that_failed_on_the_old_file(playback):
+    """D-1532: the preroll opens the old name before the scan sees the new one."""
+    from playback_events import wait_for_playback
+
+    player, window = playback.player, playback.window
+    player.seek(20_000)
+    titled = playback.rename()
+    assert player.prepare() is not None
+    playback.release()
+    wait_for_playback(lambda: playback.errors, "the old file's error")
+    assert window._playback_failed and window._loaded_key is None
+    playback.scanned(playback.untitled)  # A scan from before the rename retries nothing.
+    assert window._playback_failed
+    playback.scanned(titled)
+    assert not window._playback_failed and window._loaded_key == titled.key
+    wait_for_playback(lambda: player._prerolled, "the renamed file's preroll")
+    assert player.settle(5)
+    assert len(playback.errors) == 1 and player.position == 20_000
+    player.play()
+    wait_for_playback(lambda: player.position > 20_000, "playback of the renamed file")
+    assert len(playback.errors) == 1
+
+
+@pytest.mark.parametrize("listening", [False, True])
+def test_rename_during_playback_keeps_playing_and_listening(playback, listening):
+    from playback_events import wait_for_playback
+
+    player, window = playback.player, playback.window
+    playback.release()
+    if listening:
+        turns = [SimpleNamespace(speaker="a", start_ms=start, end_ms=start + 20_000) for start in (10_000, 35_000)]
+        window.listen.set_turns(turns)
+        assert window.listen.start("a", 1)
+    else:
+        player.seek(35_000)
+        player.play()
+    wait_for_playback(lambda: player._prerolled and player.position > 35_000, "playback")
+    before = player.position
+    playback.scanned(playback.rename())
+    assert player.playing and player.position == before
+    assert window.listen.active == listening
+    if listening:
+        assert window.listen.index == 1 and player._span[0] == 55_500
+    wait_for_playback(lambda: player._prerolled and player.position > before, "playback of the renamed file")
+    assert playback.errors == []
+
+
+def test_rename_at_the_end_still_plays_again_from_the_start(playback):
+    from playback_events import wait_for_playback
+
+    player = playback.player
+    playback.release()
+    player.seek(59_900)
+    player.play()
+    wait_for_playback(lambda: player._at_end, "the end")
+    playback.scanned(playback.rename())
+    assert player.position == 60_000 and not player.playing
+    player.play()
+    assert player.position == 0
+    wait_for_playback(lambda: player._prerolled and 0 < player.position < 59_000, "playback from the start")
+    assert playback.errors == []

@@ -355,13 +355,33 @@ def refined_source(backend, summary, transcript, budget):
     return summary
 
 
+def title_evidence(text, draft):
+    """At most 1,200 code points of spoken *text*, centred on the first mention of each draft topic."""
+    if len(text) <= 1200:
+        return text
+    topics = draft.split(" · ")
+    size = 1200 if len(topics) == 1 else 599
+    windows = []
+    for topic in topics:
+        # A topic is two whole words of one turn, so it never spans a line.
+        pair = r"[^\S\n]+".join(map(re.escape, topic.split()))
+        found = re.search(rf"(?<!\w)(?<!\w-){pair}(?!\w|[-'’]\w)", text, re.I) if pair else None
+        if not found or len(topics) > 2:
+            return text[:600] + "\n[…]\n" + text[-600:]
+        start = max(0, min(found.start() - size // 2, len(text) - size))
+        windows.append(text[start : start + size])
+    return "\n".join(windows)
+
+
 def standalone_title(backend, transcript, draft):
     """Refine the instant draft without requesting a summary."""
-    anchor = transcript if len(transcript) <= 1200 else transcript[:600] + "\n[…]\n" + transcript[-600:]
-    roster = speakers(anchor)
-    evidence = "\n".join(
-        line[match.end(1) :].lstrip(": ") if (match := SPEAKER.match(line)) else line for line in anchor.splitlines()
+    roster = speakers(transcript)
+    draft = normalize("NFC", draft)
+    spoken = "\n".join(
+        line[match.end(1) :].lstrip(": ") if (match := SPEAKER.match(line)) else line
+        for line in normalize("NFC", transcript).splitlines()
     )
+    evidence = title_evidence(spoken, draft)
     lang = language(evidence)
     prompt = (
         "Return only one concise title of 2–6 words in the transcript language. "
