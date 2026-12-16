@@ -85,7 +85,7 @@ def _name(field):
     return field.split(b"=", 1)[0].decode("ascii", "replace").upper()
 
 
-def rewrite_fields(fields, live, replacements, chunk_prefixes=(MANIFEST_PREFIX,)):
+def rewrite_fields(fields, live, replacements, chunk_prefixes=(MANIFEST_PREFIX,), *, manifest=None):
     """Rebuild only known v1 fields from the selected generation, preserving unrelated raw comments."""
     from ..portable_writer import HINT
 
@@ -110,21 +110,37 @@ def rewrite_fields(fields, live, replacements, chunk_prefixes=(MANIFEST_PREFIX,)
     clean = [field for field in fields if not _name(field).startswith(portable.READ_PREFIXES)]
     tags = {prefix + key: live.tags[prefix + key] for key in sorted(keys) if prefix + key in live.tags}
     tags[prefix + "DECODE_HINT"] = HINT
+    manifest = deepcopy(live.manifest) if manifest is None else manifest
+    readable = manifest.get("readableTranscripts")
+    refs = []
+    if isinstance(readable, list):
+        # Withdrawn variants may have only a dangling reference (fixture 026).
+        kept = []
+        for item in readable:
+            ref = item.get("payloadRef") if isinstance(item, dict) else None
+            if isinstance(ref, dict) and portable.complete_chunks(live.tags, ref):
+                kept.append(item)
+                refs.append(ref)
+        manifest["readableTranscripts"] = kept
     for entry in live.transcripts:
-        ref = entry.payload_ref
-        start = ref["prefix"]
-        if not start.startswith(prefix + "TX_"):
-            raise ValueError("Invalid transcript reference")
-        if start in chunk_prefixes:
+        if entry.payload_ref.get("prefix") in chunk_prefixes:
             continue
-        portable.load_body(live, entry.id)
+        if entry.format == portable.WORDS_FORMAT:
+            portable.load_body(live, entry.id)
+        refs.append(entry.payload_ref)
+    for ref in refs:
+        if not portable.complete_chunks(live.tags, ref):
+            raise ValueError("Incomplete transcript reference")
+        start = ref["prefix"]
         for key in ("MIME", "ENCODING", "CHUNK_COUNT", "SHA256", "RAW_BYTES", "GZIP_BYTES"):
             if start + key in live.tags:
                 tags[start + key] = live.tags[start + key]
         for i in range(ref["chunkCount"]):
             key = start + f"{i:03d}"
             tags[key] = live.tags[key]
-    return edited_fields(clean, {**tags, **replacements}, chunk_prefixes)
+    tags.update(replacements)
+    tags.update(chunk_set(MANIFEST_PREFIX, manifest, MANIFEST_MIME)[0])
+    return edited_fields(clean, tags, chunk_prefixes)
 
 
 def edited_fields(fields, replacements, chunk_prefixes=(MANIFEST_PREFIX,)):
@@ -237,13 +253,11 @@ def edit_meeting(root, origin, session_id, changes, *, untitled=None):
         manifest["meeting"]["title"] = displayed
         if not xschema.valid(extension[xschema.DOMAIN]):
             raise ValueError('x["codemyriad.io"] does not match its schema')
-        replacements, _ = chunk_set(MANIFEST_PREFIX, manifest, MANIFEST_MIME)
-        if displayed != old_display:
-            replacements = {"TITLE": displayed, **replacements}
+        replacements = {"TITLE": displayed} if displayed != old_display else {}
         with open(path, "rb") as stream:
             vendor, fields = comment_fields(stream)
             digest = portable.compute_audio_digest(stream)["sha256"]
-        fields = rewrite_fields(fields, live, replacements)
+        fields = rewrite_fields(fields, live, replacements, manifest=manifest)
 
         def write_stage(stage):
             rewrite(path, stage, fields, vendor)

@@ -778,3 +778,48 @@ def test_title_only_install_is_explicit_verified_and_removable(remote, tmp_path,
     assert models.title_status(*args).reason == "titles.invalid"
     models.remove_title(*args)
     assert not final.exists() and not remote.requests
+
+
+def test_upgrade_profile(remote, tmp_path, monkeypatch):
+    import subprocess
+    from pathlib import Path
+
+    Gio = pytest.importorskip("gi.repository.Gio")
+
+    from zirmeto.browser_service import BrowserService
+    from zirmeto.identity import settings
+    from zirmeto.model_download import has_downloaded_models
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    old = tmp_path / "cassini"
+    old.mkdir()
+    (old / "browser.json").write_text('{"autoRecord": true}')
+    service = BrowserService()
+    try:
+        assert service.auto_record
+    finally:
+        service.close()
+
+    shutil.copy(Path(__file__).parents[1] / "data/io.codemyriad.Zirmeto.gschema.xml", tmp_path)
+    subprocess.run(["glib-compile-schemas", "--strict", str(tmp_path)], check=True)
+    source = Gio.SettingsSchemaSource.new_from_directory(str(tmp_path), None, False)
+    keyfile = tmp_path / "preferences.ini"
+    keyfile.write_text("[io/codemyriad/CassiniTalk]\nremember-voices=false\nspeech-model='parakeet-ultra-0.6b-int8'\n")
+    backend = Gio.keyfile_settings_backend_new(str(keyfile), "/", None)
+    current = settings(source=source, backend=backend)
+    assert not current.get_boolean("remember-voices")
+    assert current.get_string("speech-model") == "parakeet-ultra-0.6b-int8"
+    current.reset("remember-voices")
+    assert settings(source=source, backend=backend).get_user_value("remember-voices") is None
+
+    revision = download(store(old, remote), remote)
+    (revision / ".zirmeto-model.json").rename(revision / ".cassini-model.json")
+    (revision / ".zirmeto-NOTICE.txt").rename(revision / ".cassini-NOTICE.txt")
+    client = store(tmp_path / "zirmeto", remote)
+    client.root.mkdir(parents=True)
+    assert has_downloaded_models()
+    assert client.installed(ID, REVISION)
+    assert client.download(ID, REVISION) == revision
+    client.remove(ID, REVISION)
+    assert not client.installed(ID, REVISION)

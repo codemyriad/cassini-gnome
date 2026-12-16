@@ -15,7 +15,7 @@ from pathlib import Path
 from . import moments
 from .library_publication import root_for
 from .library_v2 import edit, journal, publish, xschema
-from .portable_writer import MANIFEST_MIME, WORDS_MIME, chunk_set
+from .portable_writer import WORDS_MIME, chunk_set
 
 _LOCAL = threading.local()
 
@@ -232,12 +232,10 @@ def commit_metadata(directory, current, changes, *, before_commit=None, words=No
     replacements["CASSINI_SPEAKER_COUNT"] = str(len(entries))
     if displayed != previous_title:
         replacements["TITLE"] = displayed
-    tags, _ = chunk_set(edit.MANIFEST_PREFIX, manifest, MANIFEST_MIME)
-    replacements.update(tags)
     with path.open("rb") as stream:
         vendor, fields = edit.comment_fields(stream)
         digest = portable.compute_audio_digest(stream)["sha256"]
-    fields = edit.rewrite_fields(fields, live, replacements, chunk_prefixes=tuple(prefixes))
+    fields = edit.rewrite_fields(fields, live, replacements, chunk_prefixes=tuple(prefixes), manifest=manifest)
 
     def write_stage(stage):
         edit.rewrite(path, stage, fields, vendor)

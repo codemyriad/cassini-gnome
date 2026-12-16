@@ -7,7 +7,7 @@ import os
 from concurrent.futures import CancelledError
 from pathlib import Path
 
-from .model_download import model_root
+from .model_download import model_directory
 from .received import regular_input
 
 MODEL_ID = "parakeet-ultra-0.6b-int8-v2"
@@ -24,7 +24,7 @@ INSTALLED_BYTES = sum(value[0] for value in FILES.values())
 
 
 def model_path(root=None):
-    return Path(root or model_root()) / MODEL_ID / REVISION
+    return model_directory(MODEL_ID, REVISION, root)
 
 
 def check_manifest(model):

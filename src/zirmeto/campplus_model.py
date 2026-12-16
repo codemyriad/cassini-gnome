@@ -7,7 +7,7 @@ import os
 from concurrent.futures import CancelledError
 from pathlib import Path
 
-from .model_download import model_root
+from .model_download import model_directory
 from .received import regular_input
 
 MODEL_ID = "campplus-voxceleb-16k"
@@ -20,7 +20,7 @@ INSTALLED_BYTES = sum(p[0] for p in FILES.values())
 
 
 def model_path(root=None):
-    return Path(root or model_root()) / MODEL_ID / REVISION
+    return model_directory(MODEL_ID, REVISION, root)
 
 
 def check_manifest(model):

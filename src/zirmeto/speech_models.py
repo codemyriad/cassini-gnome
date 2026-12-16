@@ -7,7 +7,7 @@ from concurrent.futures import CancelledError
 
 from . import cohere_model, parakeet_model
 from .cohere_client import CohereClient
-from .model_download import IntegrityError, _write
+from .model_download import IntegrityError, _write, metadata_path
 from .model_manifest import NOTICE
 from .parakeet_client import ParakeetClient
 from .received import regular_input
@@ -223,7 +223,8 @@ class SpeechModels:
         # About uses the local root notice. Restore it from the verified
         # revision before enabling the model, including after manual damage.
         self.store._check_directories(self.store.root)
-        with regular_input(directory / NOTICE) as source:
+        self.store.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with regular_input(metadata_path(directory, NOTICE)) as source:
             _write(self.store.root / "NOTICE.txt", source.read())
         return directory
 
@@ -241,7 +242,8 @@ class SpeechModels:
             raise ValueError("Installed Cohere Transcribe 2 Nano revision is damaged")
         directory = self.store._directory(cohere_model.MODEL_ID, cohere_model.REVISION)
         self.store._check_directories(self.store.root)
-        with regular_input(directory / NOTICE) as source:
+        self.store.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with regular_input(metadata_path(directory, NOTICE)) as source:
             _write(self.store.root / "NOTICE.txt", source.read())
         return directory
 

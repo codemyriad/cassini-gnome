@@ -12,6 +12,9 @@ DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
 RECEIPT = ".zirmeto-model.json"
 NOTICE = ".zirmeto-NOTICE.txt"
+OLD_RECEIPT = ".cassini-model.json"
+OLD_NOTICE = ".cassini-NOTICE.txt"
+RESERVED = (RECEIPT, NOTICE, OLD_RECEIPT, OLD_NOTICE)
 
 
 def digest(value):
@@ -34,8 +37,8 @@ def relative_path(value):
         path.is_absolute()
         or str(path) != value
         or any(part in (".", "..") for part in path.parts)
-        or value in (".", "..", RECEIPT, NOTICE)
-        or (path.parts and path.parts[0] in (RECEIPT, NOTICE))
+        or value in (".", "..", *RESERVED)
+        or (path.parts and path.parts[0] in RESERVED)
     ):
         raise ValueError("Invalid model file path")
     return value

@@ -11,7 +11,7 @@ from . import companion, companion_bundle
 from .browser_connection import add_text, classify, state_text
 from .browser_health import older, setup_complete
 from .cairo_shadows import CairoShadows
-from .library_location import display_folder
+from .library_location import folder_text
 from .strings import text
 
 LOG = logging.getLogger(__name__)
@@ -250,7 +250,7 @@ class CompanionSetup(Adw.Dialog):
         return False
 
     def render(self):
-        self.privacy_label.set_label(text("companion.privacy.folder", folder=display_folder()))
+        self.privacy_label.set_label(folder_text("companion.privacy.folder"))
         controller = self.app.browser_connection
         state = (
             controller.snapshot()

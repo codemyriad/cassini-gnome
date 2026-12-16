@@ -198,7 +198,10 @@ class BrowserService:
         )
         self.auto_record = False
         with contextlib.suppress(OSError, ValueError, AttributeError):
-            self.auto_record = json.loads(self.config.read_text()).get("autoRecord") is True
+            source = self.config
+            if not config and not os.path.lexists(source):
+                source = source.parent.parent / "cassini/browser.json"
+            self.auto_record = json.loads(source.read_text()).get("autoRecord") is True
         self.auto_record_revision = time.monotonic_ns()
         self.clock = clock
         self.command_timeout = command_timeout

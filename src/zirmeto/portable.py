@@ -471,16 +471,20 @@ def _summary_markdown(manifest: dict[str, Any]) -> str | None:
 
 
 def interpret(head, comments, vendor=None, *, stream=None):
-    """Select one generation before decoding. Normalize only validated references for v1 edits."""
+    """Only arbitrate competing families. Keep single-family diagnostics and defer audio verification."""
     comments = [(key.upper(), value) for key, value in comments]
     if not any(key.startswith(READ_PREFIXES[0]) for key, _ in comments):
         return _interpret(head, comments, vendor)
     common = [(key, value) for key, value in comments if not key.startswith(READ_PREFIXES)]
+    mixed = any(key.startswith(WRITE_PREFIX) for key, _ in comments)
+    preferred = None
     for prefix in READ_PREFIXES:
         family = [(WRITE_PREFIX + key[len(prefix) :], value) for key, value in comments if key.startswith(prefix)]
-        if not family:
-            continue
-        result = _interpret(head, common + family, vendor)
+        result = _interpret(head, common + family, vendor, generation=prefix, mixed=mixed)
+        if not mixed:
+            return result
+        if preferred is None:
+            preferred = result
         if not result.is_readable:
             continue
         try:
@@ -488,13 +492,12 @@ def interpret(head, comments, vendor=None, *, stream=None):
                 raise ValueError("Invalid transcript entry")
             for entry in result.transcripts:
                 ref = entry.payload_ref
-                name = ref.get("prefix")
-                if not isinstance(name, str) or not name.startswith(prefix + "TX_"):
-                    raise ValueError("Mismatched transcript generation")
-                ref["prefix"] = WRITE_PREFIX + name[len(prefix) :]
                 if not all(type(ref.get(k)) is int for k in ("rawBytes", "gzipBytes")):
                     raise ValueError("Missing transcript sizes")
-                load_words(result, entry.id)
+                if entry.format == WORDS_FORMAT:
+                    load_words(result, entry.id)
+                elif not complete_chunks(result.tags, ref):
+                    raise ValueError("Incomplete transcript")
             if stream is not None:
                 actual = compute_audio_digest(stream)
                 integrity = result.manifest["integrity"]
@@ -505,13 +508,29 @@ def interpret(head, comments, vendor=None, *, stream=None):
                     or any(actual[k] != integrity[k] for k in ("channels", "sampleCount", "durationMs"))
                 ):
                     raise ValueError("Mismatched audio")
-        except (ValueError, struct.error):
+        except (ValueError, struct.error) as error:
+            if result is preferred and any(not complete_chunks(result.tags, e.payload_ref) for e in result.transcripts):
+                result.state = State.INVALID
+                result.reason = str(error)
             continue
         return result
-    return Meeting(state=State.INVALID, tags=dict(common), vendor=vendor, reason="No complete valid metadata family")
+    return preferred
 
 
-def _interpret(head: bytes, comments: list[tuple[str, str]], vendor: str | None = None) -> Meeting:
+def complete_chunks(tags, ref):
+    prefix, count = ref.get("prefix"), ref.get("chunkCount")
+    return (
+        isinstance(prefix, str)
+        and prefix.startswith(WRITE_PREFIX + "TX_")
+        and type(count) is int
+        and 0 < count <= MAX_CHUNKS
+        and all(prefix + f"{i:03d}" in tags for i in range(count))
+    )
+
+
+def _interpret(
+    head: bytes, comments: list[tuple[str, str]], vendor: str | None = None, *, generation=WRITE_PREFIX, mixed=False
+) -> Meeting:
     """Classify a parsed header and, when possible, decode its manifest."""
     tags: dict[str, str] = {}
     duplicates: list[str] = []
@@ -561,6 +580,17 @@ def _interpret(head: bytes, comments: list[tuple[str, str]], vendor: str | None 
             encoding=encoding,
         )
         _check_manifest(manifest, format_tag)
+        for group in ("transcripts", "readableTranscripts"):
+            entries = manifest.get(group)
+            if not isinstance(entries, list):
+                continue
+            for item in entries:
+                ref = item.get("payloadRef") if isinstance(item, dict) else None
+                name = ref.get("prefix") if isinstance(ref, dict) else None
+                if isinstance(name, str) and name.startswith(generation + "TX_"):
+                    ref["prefix"] = WRITE_PREFIX + name[len(generation) :]
+                elif mixed and group == "transcripts":
+                    raise ZirmetoError("Mismatched transcript generation", "manifest-invalid")
     except ZirmetoError as exc:
         meeting.state = State.INVALID
         meeting.reason = str(exc)
@@ -590,6 +620,11 @@ def _compare_copies(meeting: Meeting) -> None:
     """Note where tags disagree with the manifest. The manifest wins."""
     tags, manifest = meeting.tags, meeting.manifest
     assert manifest is not None
+    audio_tag = WRITE_PREFIX + "AUDIO_OPUS_SHA256"
+    if audio_tag in tags and tags[audio_tag].lower() != manifest["integrity"]["opusAudioSha256"].lower():
+        meeting.warnings.append(
+            Notice("tag-manifest-disagreement", f"{audio_tag} disagrees with the manifest", audio_tag)
+        )
     ids_tag = tags.get("CASSINI_TRANSCRIPT_IDS")
     if ids_tag is not None:
         tagged = {i for i in ids_tag.split(",") if i}

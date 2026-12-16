@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <schemalist gettext-domain="zirmeto">
-  <schema id="io.codemyriad.Zirmeto" path="/io/codemyriad/Zirmeto/">
+  <schema id="io.codemyriad.Zirmeto.Preferences">
     <key name="summary-tier" type="s">
       <default>'auto'</default>
       <choices>
@@ -126,6 +126,11 @@
       <default>true</default>
       <summary>Follow along</summary>
       <description>Keep the word being spoken in view while playing.</description>
+    </key>
+  </schema>
+  <schema id="io.codemyriad.Zirmeto" path="/io/codemyriad/Zirmeto/" extends="io.codemyriad.Zirmeto.Preferences">
+    <key name="profile-imported" type="b">
+      <default>false</default>
     </key>
   </schema>
 </schemalist>

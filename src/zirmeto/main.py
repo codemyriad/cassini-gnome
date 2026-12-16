@@ -2362,7 +2362,7 @@ class ZirmetoApplication(Adw.Application):
 
     def on_about(self, *_args):
         from .brand_mark import ensure_about_mark_icon
-        from .model_download import has_downloaded_models, model_root
+        from .model_download import has_downloaded_models, legacy_model_root, model_root
         from .strings import text
 
         about = Adw.AboutDialog(
@@ -2383,6 +2383,8 @@ class ZirmetoApplication(Adw.Application):
         about.add_link(text("about.help"), "https://zirmeto.talk/help")
 
         notice = model_root() / "NOTICE.txt"
+        if not notice.is_file():
+            notice = legacy_model_root() / "NOTICE.txt"
         if notice.is_file() and has_downloaded_models():
             uri = notice.as_uri()
             about.add_link(text("about.modelNotices"), uri)

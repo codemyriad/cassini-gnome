@@ -12,8 +12,10 @@ The table indexes each matching source line, including repeated occurrences on t
 | Models | D54 distribution, User-Agent and frozen Sherpa source artifacts. Chris must verify mirror, notices, redirect policy and digests before client switch. Replace fork filenames only with a new approved pin. |
 | Pins | Byte-exact upstream schemas, catalog keys, tools and fixtures. Refresh together at a replacement upstream revision. Retain archived recording vectors. |
 | Upgrade | Package relationships and obsolete-file assertions. Retire when these installations leave upgrade support. |
-| Storage | Old default, journal, saved voices and hidden Library layout, including recovery tests. Keep until a separately verified storage migration. |
+| Storage | Literal and localized Library roots, journals, hidden layout, saved voices, browser preferences, settings and model receipts, including recovery tests. Keep until a separately verified storage migration. |
 | Format | Published wire identifiers, extensions, catalog compatibility and validation tests. Keep while v1 and shared vectors are supported. Switch new Opus writes only after D-1326 reader approval. |
+
+D124 keeps literal defaults. On upgrade, check the legacy folder in XDG Music after the literal legacy folder and before the new default. Stop on inaccessible roots, including dangling links.
 
 ## Verification
 
@@ -120,7 +122,7 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Browser | `tests/test_browser_profile.py` | 17–18 |
 | Browser | `tests/test_companion.py` | 145–146 |
 | Format | `CONTRIBUTING.md` | 298 |
-| Format | `README.md` | 213 |
+| Format | `README.md` | 215 |
 | Format | `data/zirmeto.1` | 19 |
 | Format | `docs/d95-meeting-time.md` | 24 |
 | Format | `docs/import-export.md` | 76, 120 |
@@ -130,7 +132,7 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Format | `src/zirmeto/library_v2/xschema.py` | 20, 22, 133 |
 | Format | `src/zirmeto/live_speakers.py` | 58 |
 | Format | `src/zirmeto/meeting_time.py` | 74 |
-| Format | `src/zirmeto/portable.py` | 20, 24, 43–44, 46, 49, 68, 215, 423–424, 429, 526, 550–553, 558, 593, 600–601, 604, 609–610, 748, 832 |
+| Format | `src/zirmeto/portable.py` | 20, 24, 43–44, 46, 49, 68, 215, 423–424, 429, 545, 569–572, 577, 628, 635–636, 639, 644–645, 783, 867 |
 | Format | `src/zirmeto/portable_context.py` | 31 |
 | Format | `src/zirmeto/portable_writer.py` | 18–20, 22–23, 115, 134, 179, 192, 194, 206, 209–223, 230 |
 | Format | `src/zirmeto/recognition_cache.py` | 6, 27 |
@@ -153,7 +155,7 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Format | `tests/test_draft_titles.py` | 68, 569, 595 |
 | Format | `tests/test_export.py` | 138, 149, 318, 341, 347–348, 419, 443, 472–473 |
 | Format | `tests/test_export_failures.py` | 111 |
-| Format | `tests/test_identity.py` | 53, 60, 77 |
+| Format | `tests/test_identity.py` | 53, 59, 76 |
 | Format | `tests/test_imported_l57.py` | 136 |
 | Format | `tests/test_library.py` | 124, 244, 311, 334, 372, 409 |
 | Format | `tests/test_library_edits.py` | 177, 186, 438, 554, 748, 755–756 |
@@ -193,8 +195,8 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Format | `tests/voices/backfill_probe.py` | 126 |
 | Format | `tests/voices/pipeline_probe.py` | 78 |
 | Models | `build-aux/arch/PKGBUILD` | 64 |
-| Models | `build-aux/flatpak/io.codemyriad.Zirmeto.Devel.json` | 194 |
-| Models | `build-aux/flatpak/io.codemyriad.Zirmeto.json` | 194 |
+| Models | `build-aux/flatpak/io.codemyriad.Zirmeto.Devel.json` | 195 |
+| Models | `build-aux/flatpak/io.codemyriad.Zirmeto.json` | 195 |
 | Models | `build-aux/rpm/zirmeto.spec` | 48, 183 |
 | Models | `docs/models.md` | 5, 31, 44 |
 | Models | `docs/parakeet.md` | 17, 40 |
@@ -202,10 +204,10 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Models | `sherpa/NOTICE.md` | 2 |
 | Models | `sherpa/fetch.py` | 88, 96 |
 | Models | `src/zirmeto/diarization_abi.py` | 2 |
-| Models | `src/zirmeto/model_download.py` | 188, 195, 202 |
+| Models | `src/zirmeto/model_download.py` | 224, 231, 238 |
 | Models | `src/zirmeto/model_manifest.py` | 10 |
 | Models | `src/zirmeto/models.json` | 2, 91, 104, 111, 118, 131 |
-| Models | `src/zirmeto/passage_index.py` | 93 |
+| Models | `src/zirmeto/passage_index.py` | 94 |
 | Models | `tests/diarization/prepare_model.py` | 16 |
 | Models | `tests/diarization/queue_probe.py` | 40, 75 |
 | Models | `tests/parakeet/prepare_model.py` | 30 |
@@ -467,7 +469,7 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Repository | `.github/workflows/ci-images.yml` | 4 |
 | Repository | `.github/workflows/screenshot-refresh.yml` | 1–2 |
 | Repository | `CONTRIBUTING.md` | 4, 12, 303 |
-| Repository | `README.md` | 24, 217 |
+| Repository | `README.md` | 24, 219 |
 | Repository | `SECURITY.md` | 8 |
 | Repository | `browser-extension/README.md` | 7 |
 | Repository | `build-aux/arch/PKGBUILD` | 10, 21 |
@@ -521,14 +523,18 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Repository | `tests/test_ux_refresh.py` | 76 |
 | Repository | `tests/ui/library.py` | 455 |
 | Storage | `.github/workflows/recording.yml` | 111, 177 |
-| Storage | `README.md` | 209 |
-| Storage | `build-aux/flatpak/io.codemyriad.Zirmeto.Devel.json` | 16 |
-| Storage | `build-aux/flatpak/io.codemyriad.Zirmeto.json` | 16 |
+| Storage | `README.md` | 211 |
+| Storage | `build-aux/flatpak/io.codemyriad.Zirmeto.Devel.json` | 16–17 |
+| Storage | `build-aux/flatpak/io.codemyriad.Zirmeto.json` | 16–17 |
+| Storage | `src/zirmeto/browser_service.py` | 203 |
+| Storage | `src/zirmeto/identity.py` | 14 |
 | Storage | `src/zirmeto/library_v2/finalize.py` | 7 |
 | Storage | `src/zirmeto/library_v2/journal.py` | 4–5, 70, 108, 344 |
 | Storage | `src/zirmeto/library_v2/publish.py` | 288, 311 |
 | Storage | `src/zirmeto/library_v2/trash.py` | 2, 10, 13, 47–48, 199 |
 | Storage | `src/zirmeto/meeting_trash.py` | 5 |
+| Storage | `src/zirmeto/model_download.py` | 79 |
+| Storage | `src/zirmeto/model_manifest.py` | 15–16 |
 | Storage | `src/zirmeto/settings_map.py` | 20, 22–24, 28 |
 | Storage | `src/zirmeto/stars.py` | 5, 11 |
 | Storage | `src/zirmeto/storage_compat.py` | 4–10 |
@@ -541,8 +547,8 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Storage | `tests/recording/live-folder.mjs` | 166 |
 | Storage | `tests/test_ci_hygiene.py` | 135 |
 | Storage | `tests/test_diarization_prestage.py` | 1032 |
-| Storage | `tests/test_flatpak_bridge.py` | 257 |
-| Storage | `tests/test_identity.py` | 20, 29 |
+| Storage | `tests/test_flatpak_bridge.py` | 257–258 |
+| Storage | `tests/test_identity.py` | 20, 29, 88, 110 |
 | Storage | `tests/test_library_location.py` | 41, 155, 187, 340, 344, 346–347, 392 |
 | Storage | `tests/test_library_move.py` | 81, 99, 153 |
 | Storage | `tests/test_library_publication.py` | 55, 127 |
@@ -556,6 +562,7 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Storage | `tests/test_library_v2_review.py` | 146, 161, 197, 472, 506 |
 | Storage | `tests/test_library_v2_trash_vectors.py` | 28, 66, 198, 262, 283, 333, 350, 367, 375, 383, 397 |
 | Storage | `tests/test_meeting_trash.py` | 4, 75, 83, 92, 154 |
+| Storage | `tests/test_model_download.py` | 795, 808, 817–818 |
 | Storage | `tests/test_publication_state.py` | 16, 67 |
 | Storage | `tests/test_recording_details.py` | 176 |
 | Storage | `tests/test_recording_teardown.py` | 38 |

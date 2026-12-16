@@ -255,6 +255,7 @@ def test_flatpak_permissions_include_only_the_current_bridge():
             "--socket=pulseaudio",
             "--filesystem=~/Music/Zirmeto:create",
             "--filesystem=~/Music/Cassini",
+            "--filesystem=xdg-music/Cassini",
             "--talk-name=org.freedesktop.Flatpak",
             "--talk-name=org.kde.StatusNotifierWatcher",
         ]

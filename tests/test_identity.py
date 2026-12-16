@@ -52,8 +52,7 @@ def test_identity_rewrite(tmp_path, generation):
         vendor, fields = edit.comment_fields(stream)
     fields += [b"cAsSiNi_unknown=stale", b"ZiRmEtO_future=stale"]
     live.manifest["meeting"]["title"] = "Revised schedule"
-    tags, _ = chunk_set(edit.MANIFEST_PREFIX, live.manifest, MANIFEST_MIME)
-    result = edit.rewrite_fields(fields, live, dict(tags, TITLE="Revised schedule"))
+    result = edit.rewrite_fields(fields, live, {"TITLE": "Revised schedule"})
     stage = tmp_path / "edit.opus"
     edit.rewrite(original, stage, result, vendor)
     assert edit.verify(stage) == digest.sha256
@@ -75,3 +74,97 @@ def test_prefer_complete_generation_and_never_borrow_chunks():
     partial = [(k, v) for k, v in new if not (k.startswith("ZIRMETO_TX_") and k.endswith("_000"))]
     assert portable.interpret(head, partial + old).title == "Revised schedule"
     assert not portable.interpret(head, partial + [(k, v) for k, v in old if k != "CASSINI_PAYLOAD_000"]).is_readable
+
+
+def test_localized_upgrade(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    pytest.importorskip("gi.repository.GLib")
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.delenv("ZIRMETO_LIBRARY_DIR", raising=False)
+    old = tmp_path / "Musica/Cassini"
+    old.mkdir(parents=True)
+    new = tmp_path / "Music/Zirmeto"
+    new.mkdir(parents=True)
+    (tmp_path / "user-dirs.dirs").write_text(f'XDG_MUSIC_DIR="{old.parent}"\n')
+    # GLib caches the XDG directories process-wide. Use a fresh profile.
+    probe = """
+from zirmeto import library_location as location
+print(location.primary())
+for path in location.existing_defaults():
+    print(path)
+"""
+    paths = subprocess.check_output([sys.executable, "-c", probe], cwd=Path(location.__file__).parents[1], text=True)
+    assert list(map(Path, paths.splitlines())) == [old, old, new]
+
+
+def test_dangling_library(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.delenv("ZIRMETO_LIBRARY_DIR", raising=False)
+    new = tmp_path / "Music/Zirmeto"
+    new.mkdir(parents=True)
+    link = new.parent / "Cassini"
+    link.symlink_to(tmp_path / "offline")
+    with pytest.raises(OSError, match="unavailable"):
+        location.primary()
+    assert location.folder_text("companion.privacy.folder")
+
+
+def retag(path, generation="ZIRMETO_", *, extra=False, disagree=False):
+    live = portable.read_meeting(path)
+    tags = live.tags.copy()
+    if live.manifest:
+        if disagree:
+            tags[live.transcripts[0].payload_ref["prefix"] + "RAW_BYTES"] = "0"
+        if extra:
+            live.manifest["transcripts"][1]["format"] = "future.format"
+        for group in ("transcripts", "readableTranscripts"):
+            for entry in live.manifest.get(group, []):
+                ref = entry["payloadRef"]
+                ref["prefix"] = ref["prefix"].replace(portable.WRITE_PREFIX, generation)
+        tags.update(chunk_set(edit.MANIFEST_PREFIX, live.manifest, MANIFEST_MIME)[0])
+    comments = [(k.replace(portable.WRITE_PREFIX, generation), v) for k, v in tags.items()]
+    with path.open("rb") as stream:
+        head, _, _ = portable.read_header(stream)
+        return portable.interpret(head, comments, stream=stream)
+
+
+OPUS = Path(__file__).parent / "conformance/opus"
+
+
+@pytest.mark.parametrize("number", ["009", "010", "011", "015"])
+def test_new_family_diagnostics(number):
+    path = next(OPUS.glob(number + "-*.opus"))
+    old = portable.read_meeting(path)
+    live = retag(path)
+    assert (live.state, live.reason) == (old.state, old.reason)
+    assert portable.verify_audio(path, live).state == portable.verify_audio(path, old).state
+    if number == "011":
+        assert live.warnings[0].code == "tag-manifest-disagreement"
+
+
+@pytest.mark.parametrize("generation", portable.READ_PREFIXES)
+def test_preserve_display_and_unsupported_variant(generation):
+    path = next(OPUS.glob("026-*.opus"))
+    live = retag(path, generation, extra=True)
+    assert live.is_readable
+    fields = edit.rewrite_fields([], live, {})
+    tags = dict(field.decode().split("=", 1) for field in fields)
+    edited = portable.interpret(b"", list(tags.items()))
+    (display,) = edited.manifest["readableTranscripts"]
+    assert display["id"] == "display"
+    assert edited.transcripts[1].format == "future.format"
+    for ref in (display["payloadRef"], edited.transcripts[1].payload_ref):
+        prefix = ref["prefix"]
+        assert prefix.startswith(portable.WRITE_PREFIX)
+        copied = {k: v for k, v in live.tags.items() if k.startswith(prefix)}
+        assert len(copied) == 7 and copied.items() <= tags.items()
+
+
+def test_new_family_transcript_warning():
+    live = retag(next(OPUS.glob("026-*.opus")), disagree=True)
+    assert any(w.code == "tag-manifest-disagreement" and w.tag.endswith("_RAW_BYTES") for w in live.warnings)

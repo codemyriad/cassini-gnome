@@ -59,6 +59,8 @@ Native packages need GTK 4.14 and libadwaita 1.5 or newer. CI builds and tests `
 
 Quit the old app and finish any recording before installing. The native packages replace `cassini-talk`. Start `zirmeto` and check **Preferences → Library** before recording. Reapprove microphone and shortcut permissions for the new app ID. The browser extension keeps its key. Open browser setup again if your browser needs to reconnect.
 
+Native upgrades reuse automatic recording, voice preferences, speech model choices and verified downloads. If the Library is on a disconnected drive, reconnect it before recording.
+
 Flatpak treats the new ID as a separate installation. Back up any private Library and saved voices first. Keep the old app data, verify the recordings in Zirmeto, then uninstall the old ID without `--delete-data`. For a private Library, copy the complete folder including hidden entries into an empty new default before first launch. Never merge two Libraries.
 
 ### Supported Linux distributions
@@ -206,7 +208,7 @@ For local builds, whole-tab audio capture, and troubleshooting, see the [browser
 
 ## Your meetings stay on this computer
 
-New installations use `~/Music/Zirmeto`. A saved location takes priority, even when offline. An existing `~/Music/Cassini` takes priority over the new default. Preferences shows other existing folders without moving any recordings. In **Preferences** (`Ctrl+,`) > **Library**, press **Show in Files** to open the folder in your file manager, or **Move…** (in the native packages) to move your Library to another folder.
+New installations use `~/Music/Zirmeto`. A saved location takes priority, even when offline. Before using the new default, Zirmeto checks `~/Music/Cassini` and then the same legacy folder under your localized Music directory, such as `~/Musica/Cassini`. Preferences shows other existing folders without moving any recordings. In **Preferences** (`Ctrl+,`) > **Library**, press **Show in Files** to open the folder in your file manager, or **Move…** (in the native packages) to move your Library to another folder.
 
 Everything happens on this computer: recording, writing meetings down offline, telling speakers apart, recognising saved voices, and searching across your Library. Zirmeto only uses the network when you ask it to download an optional speech or speaker model in **Preferences** > **Transcription**. There is no account, no cloud service, and nothing is uploaded. **Export** is the only way a meeting leaves this computer, and only when you choose. Voiceprints stay on this computer, in Zirmeto's own private data folder, not in the Library. They are never uploaded and never written into exported files; only the names you choose are.
 

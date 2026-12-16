@@ -9,7 +9,15 @@ from threading import Lock
 from urllib.parse import urlsplit
 
 from . import local_llm
-from .model_download import ModelStore, installed_packaging, recording_reserve, user_agent
+from .model_download import (
+    ModelStore,
+    installed_packaging,
+    legacy_model_root,
+    model_directory,
+    model_root,
+    recording_reserve,
+    user_agent,
+)
 from .model_manifest import Artifact, Model, ModelFile
 
 _title_lock = Lock()
@@ -57,9 +65,12 @@ def download(directory, version, identifier, cancelled):
 
 
 def inspect_models(directory, tier, version, cancelled):
-    if not directory.is_dir():
+    probe_root = directory
+    if directory == model_root() and not directory.is_dir():
+        probe_root = legacy_model_root()
+    if not probe_root.is_dir():
         return None, "missing", None
-    hardware = local_llm.probe(directory)
+    hardware = local_llm.probe(probe_root)
     target = None
     reason = "insufficientRam"
     for entry in TIERS:
@@ -84,7 +95,7 @@ def inspect_models(directory, tier, version, cancelled):
                 identifier, revision, expected_files={name: (file["size"], file["sha256"])}, cancelled=cancelled
             ):
                 continue
-            path = directory / identifier / revision / name
+            path = model_directory(identifier, revision, directory) / name
         elif not path.is_file():
             # Trusted loose weights are for the explicit developer preview only.
             continue
@@ -142,7 +153,9 @@ def title_plan(storage, cancelled):
 def title_resources(storage, installed, cancelled=None):
     if installed:
         # Only recheck the recording reserve here. title_status verifies the receipt and hashes once.
-        usage = storage.disk_usage(storage.root)
+        usage = storage.disk_usage(
+            legacy_model_root() if storage.root == model_root() and not storage.root.exists() else storage.root
+        )
         if usage.free < recording_reserve(usage.total):
             return "titles.disk"
     else:
@@ -169,7 +182,7 @@ def _title_status(directory, version, cancelled):
     revision = pin["source_sha256"]
     name = TITLE["filename"]
     file = pin["files"][name]
-    final = directory / TITLE_ID / revision
+    final = model_directory(TITLE_ID, revision, directory)
     present = final.is_dir()
     reason = title_resources(storage, present, cancelled)
     if not reason and not local_llm.supports_titles():

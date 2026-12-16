@@ -21,7 +21,18 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from . import zstd_stream
-from .model_manifest import NOTICE, ORIGIN, RECEIPT, Manifest, digest, identifier, origin_url, relative_path
+from .model_manifest import (
+    NOTICE,
+    OLD_NOTICE,
+    OLD_RECEIPT,
+    ORIGIN,
+    RECEIPT,
+    Manifest,
+    digest,
+    identifier,
+    origin_url,
+    relative_path,
+)
 
 BLOCK = 128 * 1024
 SMALL_LIMIT = 4 * 1024 * 1024
@@ -64,9 +75,34 @@ def model_root():
     return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "zirmeto/models"
 
 
+def legacy_model_root():
+    return model_root().parent.parent / "cassini/models"
+
+
+def model_directory(model_id, revision, root=None):
+    root = Path(root or model_root())
+    path = root / identifier(model_id) / digest(revision)
+    if root == model_root() and not os.path.lexists(path):
+        old = legacy_model_root() / model_id / revision
+        if os.path.lexists(old):
+            return old
+    return path
+
+
+def metadata_path(directory, name):
+    current = directory / name
+    if not os.path.lexists(current):
+        old = directory / {NOTICE: OLD_NOTICE, RECEIPT: OLD_RECEIPT}[name]
+        if os.path.lexists(old):
+            return old
+    return current
+
+
 def has_downloaded_models(root=None):
     """Receipt presence signals an atomic completed download; never hash weights on GTK."""
-    root = Path(root or model_root())
+    if root is None:
+        return has_downloaded_models(model_root()) or has_downloaded_models(legacy_model_root())
+    root = Path(root)
     if not root.exists():
         return False
     for model in root.iterdir():
@@ -76,7 +112,7 @@ def has_downloaded_models(root=None):
             if revision.is_symlink() or not revision.is_dir():
                 continue
             try:
-                receipt = _read_json(revision / RECEIPT)
+                receipt = _read_json(metadata_path(revision, RECEIPT))
                 if (receipt["id"], receipt["source_sha256"]) == (model.name, revision.name) and any(
                     (revision / relative_path(file["path"])).is_file() and not (revision / file["path"]).is_symlink()
                     for file in receipt["files"]
@@ -209,7 +245,10 @@ class ModelStore:
     def _check_directories(self, path):
         # root was canonicalized at construction, but a previously missing
         # component (or root itself) can subsequently become a symlink.
-        path.relative_to(self.root)
+        if not path.is_relative_to(self.root):
+            if self.root != model_root():
+                raise ValueError("Unexpected model root")
+            path.relative_to(legacy_model_root())
         for directory in (*reversed(path.parents), path):
             if directory.is_symlink():
                 raise ValueError("Model storage directories must not be symbolic links")
@@ -227,7 +266,7 @@ class ModelStore:
             current.mkdir(exist_ok=True, mode=0o700)
 
     def _directory(self, model_id, revision):
-        path = self.root / identifier(model_id) / digest(revision)
+        path = model_directory(model_id, revision, self.root)
         self._check_directories(path)
         return path
 
@@ -337,12 +376,14 @@ class ModelStore:
     def installed(self, model_id, revision, *, model=None, expected_files=None, cancelled=None):
         final = self._directory(model_id, revision)
         try:
-            receipt = _read_json(final / RECEIPT)
+            receipt_path = metadata_path(final, RECEIPT)
+            notice_path = metadata_path(final, NOTICE)
+            receipt = _read_json(receipt_path)
             if (receipt["id"], receipt["source_sha256"]) != (model_id, revision) or not receipt["files"]:
                 return False
             records = receipt["files"]
             paths = {relative_path(file["path"]) for file in records}
-            if len(paths) != len(records) or self._tree_paths(final) != paths | {NOTICE, RECEIPT}:
+            if len(paths) != len(records) or self._tree_paths(final) != paths | {notice_path.name, receipt_path.name}:
                 return False
             if model is not None and sorted(records, key=lambda f: f["path"]) != sorted(
                 [
@@ -366,7 +407,7 @@ class ModelStore:
                 ):
                     return False
                 _verify(final / path, file["size"], digest(file["sha256"]), cancelled)
-            _verify(final / NOTICE, receipt["notice_size"], digest(receipt["notice_sha256"]), cancelled)
+            _verify(notice_path, receipt["notice_size"], digest(receipt["notice_sha256"]), cancelled)
             return True
         except (OSError, ValueError, KeyError, TypeError):
             return False

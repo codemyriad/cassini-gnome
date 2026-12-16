@@ -12,7 +12,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 from . import browser_service
 from .cairo_shadows import CairoShadows
 from .library import library_root
-from .library_location import display_folder
+from .library_location import folder_text
 from .settings_map import library_usage, on_with_size
 from .strings import plural, text
 
@@ -84,7 +84,7 @@ def set_dot(dot, connected):
     dot.set_css_classes(["status-dot", "status-dot-connected" if connected else "status-dot-off"])
 
 
-def footnote(key, **values):
+def footnote(message):
     """D107 §1: a privacy footnote, one centred line with the accent lock at the foot of the page,
     as on Saved voices (D106 §5)."""
     from .first_run_hero import LineGlyph
@@ -93,7 +93,7 @@ def footnote(key, **values):
     line = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
     line.append(LineGlyph("shield", 14, valign=Gtk.Align.CENTER, css_classes=["saved-voices-shield"]))
     label = Gtk.Label(
-        label=text(key, **values),
+        label=message,
         wrap=True,
         justify=Gtk.Justification.CENTER,
         css_classes=["dim-label", "saved-voices-footnote"],
@@ -410,7 +410,7 @@ class SettingsDialog(Adw.PreferencesDialog):
             page.add(title_group(service, self._ask_remove) if service.titles_only else model_group(service))
         if getattr(self.app, "embedding_models", None) is not None:
             self._embedding_row(page)
-        self.transcription_footnote = footnote("settings.transcription.footnote")
+        self.transcription_footnote = footnote(text("settings.transcription.footnote"))
         page.add(self.transcription_footnote)
         # Source/unsupported-architecture builds never claim an absent bundle.
         self.whistle.set_visible(self.app.writing_available)
@@ -1010,7 +1010,11 @@ class SettingsDialog(Adw.PreferencesDialog):
         # Re-size only when the listing changes (bug class #3): a new, deleted or moved meeting, a
         # moved Library, or a v2 meeting whose root .opus was published, rewritten or removed while
         # its working folder and lifecycle stayed the same.
-        root = library_root()
+        try:
+            root = library_root()
+        except OSError:
+            self.render_folder()
+            return
         key = (root, tuple(sorted(map(self._stats_fingerprint, snapshot.meetings), key=repr)))
         if key == self._stats_key or self._stats_future is not None:
             return
@@ -1095,7 +1099,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self.remove_help.append(self.remove_paste)
         group.add(self.remove_help)
         self._removing = False
-        self.companion_privacy = footnote("companion.privacy.folder", folder=display_folder())
+        self.companion_privacy = footnote(folder_text("companion.privacy.folder"))
         page.add(self.companion_privacy)
         self.render_browser()
 
@@ -1239,7 +1243,11 @@ class SettingsDialog(Adw.PreferencesDialog):
         return GLib.SOURCE_REMOVE
 
     def _show_folder(self):
-        root = library_root()
+        try:
+            root = library_root()
+        except OSError:
+            self.render_folder()
+            return
         future = self.executor.submit(root.mkdir, parents=True, exist_ok=True)
 
         def ready(result):
@@ -1365,13 +1373,14 @@ class SettingsDialog(Adw.PreferencesDialog):
         # D107 §1: the card is the folder ("Music › Zirmeto") over its meetings and size.
         from .library_location import existing_defaults
 
-        active = library_root()
-        self.folder.set_title(path_caption(active))
         if hasattr(self, "companion_privacy"):
-            self.companion_privacy.label.set_label(text("companion.privacy.folder", folder=display_folder()))
+            self.companion_privacy.label.set_label(folder_text("companion.privacy.folder"))
         try:
+            active = library_root()
+            self.folder.set_title(path_caption(active))
             others = [path for path in existing_defaults() if path != active]
         except OSError as error:
+            self.folder.set_title(text("errors.libraryOffline.line"))
             self.folder.set_subtitle(str(error))
             return
         if list(self.other_folders) != others:

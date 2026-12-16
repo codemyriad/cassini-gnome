@@ -38,12 +38,27 @@ def music_directory():
     return Path.home() / "Music"
 
 
+def _default_paths():
+    music = music_directory()
+    yield music / OLD_LIBRARY
+    try:
+        from gi.repository import GLib
+    except ImportError:  # Headless readers can run without PyGObject.
+        localized = None
+    else:
+        localized = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_MUSIC)
+    if localized and Path(localized) != music:
+        yield Path(localized) / OLD_LIBRARY
+    yield music / "Zirmeto"
+
+
 def existing_defaults():
-    for name in (OLD_LIBRARY, "Zirmeto"):
-        path = music_directory() / name
+    for path in _default_paths():
         try:
             mode = path.stat().st_mode
-        except FileNotFoundError:
+        except FileNotFoundError as error:
+            if path.is_symlink():
+                raise OSError(f"Library unavailable: {path}") from error
             continue
         if not stat.S_ISDIR(mode):
             raise NotADirectoryError(path)
@@ -52,6 +67,15 @@ def existing_defaults():
 
 def display_folder():
     return folder_caption(primary())
+
+
+def folder_text(key):
+    from .strings import text
+
+    try:
+        return text(key, folder=display_folder())
+    except OSError:
+        return text("errors.libraryOffline.line")
 
 
 @cache

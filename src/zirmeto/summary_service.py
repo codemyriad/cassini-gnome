@@ -107,7 +107,10 @@ def generate(directory, weights, tier, automatic, cancelled, busy, changed, vers
             raise BlockingIOError
 
     standalone = tier == summary_models.TITLE_ID
-    if standalone and not (weights / tier / summary_models.PINS[tier]["source_sha256"]).is_dir():
+    if (
+        standalone
+        and not summary_models.model_directory(tier, summary_models.PINS[tier]["source_sha256"], weights).is_dir()
+    ):
         return ""
     check()
     if title_cancel is None:

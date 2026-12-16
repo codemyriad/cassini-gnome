@@ -7,7 +7,7 @@ network: every word comes from the bundled string catalog.
 
 from gi.repository import Adw, Gtk
 
-from .library_location import display_folder
+from .library_location import folder_text
 from .strings import text
 
 TOPICS = ("record", "library", "trash", "voices")
@@ -23,7 +23,7 @@ def topic_body(app, topic):
     if topic == "record":
         return text("help.record.body", shortcut=record_shortcut(app))
     if topic == "library":
-        return text("help.library.body.folder", folder=display_folder())
+        return folder_text("help.library.body.folder")
     return text(f"help.{topic}.body")
 
 

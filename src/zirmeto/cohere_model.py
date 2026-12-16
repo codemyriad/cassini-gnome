@@ -7,7 +7,7 @@ import os
 from concurrent.futures import CancelledError
 from pathlib import Path
 
-from .model_download import model_root
+from .model_download import model_directory
 from .received import regular_input
 
 MODEL_ID = "cohere-transcribe-2-nano-q4km-v1"
@@ -29,7 +29,7 @@ SUPPORTED_LANGUAGES = frozenset({"ar", "de", "el", "en", "es", "fr", "it", "ja",
 
 
 def model_path(root=None):
-    return Path(root or model_root()) / MODEL_ID / REVISION
+    return model_directory(MODEL_ID, REVISION, root)
 
 
 def local_override_path():
