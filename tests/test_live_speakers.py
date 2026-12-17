@@ -751,6 +751,8 @@ def test_follow_loop_runs_live_speakers_after_recognition_and_obeys_follow_live(
     class FakeEngine:
         def __init__(self, emit, directory, **kwargs):
             self.kwargs = kwargs
+            self.diarize = kwargs["diarize"]
+            self.unavailable = False
             self.steps = []
             self.allowed = []
             self.closed = False
@@ -761,6 +763,7 @@ def test_follow_loop_runs_live_speakers_after_recognition_and_obeys_follow_live(
             return False
 
         def set_allowed(self, diarize, voiceprints):
+            self.diarize = diarize
             self.allowed.append((diarize, voiceprints))
 
         def report(self):
@@ -807,6 +810,150 @@ def test_follow_loop_runs_live_speakers_after_recognition_and_obeys_follow_live(
     assert engine.closed
     stopped = emitted[-1]
     assert stopped[0] == "follow-stopped" and stopped[1]["liveSpeakers"]["state"]["windowed"] is True
+
+
+@pytest.mark.parametrize(
+    "enabled, eligible, script, expected",
+    [
+        (False, True, [None, "abort"], ["step", "abort"]),
+        (True, True, ["shed", "abort"], ["shed", "step", "abort"]),
+        (
+            False,
+            True,
+            [None, "restore", None, None, None, "abort"],
+            ["step", "restore", "step", "warm", "step", "abort"],
+        ),
+        (True, True, ["pause", None, None, "resume", None, "abort"], ["pause", "resume", "step", "warm", "abort"]),
+        (True, False, [None, "stop"], ["step", "stop"]),
+        (True, True, ["speech", None, "abort"], ["step", "follow-cache", "step", "warm", "abort"]),
+        (False, True, ["speech", None, "stop"], ["step", "follow-cache", "step", "stop", "warm"]),
+        (True, True, ["abort"], ["abort"]),
+        (False, True, ["due", "restore", None, "stop"], ["step", "restore", "step", "warm", "stop"]),
+        (
+            True,
+            True,
+            ["shed", "due", "restore-success", None, None, None, "stop"],
+            ["shed", "step", "step", "restore-success", "step", "warm", "step", "infer", "step", "stop"],
+        ),
+        (True, True, [None, "due", None, "stop"], ["step", "warm", "step", "stop"]),
+        (False, True, ["drained", "stop"], ["step", "warm", "follow-idle", "stop"]),
+        (False, True, ["late-stop"], ["late-stop", "step"]),
+    ],
+    ids=[
+        "withheld",
+        "shed",
+        "recover-once",
+        "hard-pause",
+        "ineligible",
+        "speech-first",
+        "stop-drain",
+        "stop-first",
+        "due-failure",
+        "due-success",
+        "early-failure",
+        "publication",
+        "late-drain",
+    ],
+)
+def test_follow_loop_diarizer_warm_priority(monkeypatch, enabled, eligible, script, expected):
+    np = pytest.importorskip("numpy")
+    import time
+    from unittest.mock import Mock
+
+    from zirmeto import session_follower
+    from zirmeto.live_diarizer import LiveWindow
+
+    window = LiveWindow("mic", lambda sample: sample // 16)
+    window.feed(0, np.zeros(3200, dtype="<f4"))
+    clock = Mock(return_value=0.0)
+    monkeypatch.setattr(time, "monotonic", clock)
+    events = []
+    commands = {
+        "shed": dict(type="follow-live", diarize=False, voiceprints=False),
+        "restore": dict(type="follow-live", diarize=True, voiceprints=False),
+        "pause": dict(type="follow-pause"),
+        "resume": dict(type="follow-resume"),
+        "abort": dict(type="follow-stop", drain=False),
+        "stop": dict(type="follow-stop", drain=True),
+    }
+
+    def send(name):
+        def command(_box):
+            if name == "due":
+                window.feed(window.end, np.zeros(window.hop - window.end, dtype="<f4"))
+                assert window.due()
+                return None
+            if name == "drained":
+                follower.all_drained.return_value = True
+                return None
+            if name == "late-stop":
+                follower.tracks["mic"] = Mock()
+                events.append(name)
+                return commands["stop"]
+            if name == "restore-success":
+                events.append(name)
+                return commands["restore"]
+            if name == "speech":
+                follower.pending = True
+                return None
+            events.append(name)
+            return commands[name]
+
+        return command
+
+    follower = Mock(spec=session_follower.SessionFollower, tracks={}, segments_decoded=0, pending=False)
+    follower.live_window.return_value = window if eligible else None
+    follower.all_drained.return_value = False
+    follower.ready_for_diarizer_warm.return_value = eligible
+    follower.export_prefixes.return_value = {"mic": object()}
+
+    def step():
+        events.append("step")
+        if follower.tracks:
+            clock.return_value = 1.9
+            follower.tracks["mic"].has_ready_segment.return_value = False
+            return True
+        if follower.pending:
+            follower.pending = False
+            follower.segments_decoded += 1
+            factory.call_args.kwargs["on_cache_entry"]({"key": "speech"})
+            return True
+        return False
+
+    follower.step.side_effect = step
+    factory = Mock(return_value=follower)
+    monkeypatch.setattr(session_follower, "SessionFollower", factory)
+    warm = Mock(model=None)
+
+    def load(options):
+        events.append("warm")
+        if "restore-success" in script:
+            warm.model = Mock()
+            warm.model.infer.side_effect = lambda samples: events.append("infer") or {}
+            return True
+        return False
+
+    warm.warm.side_effect = load
+    prefixes = {}
+    session_follower.run_follow_loop(
+        object(),
+        Path("/nonexistent"),
+        dict(
+            directory="/tmp/x",
+            model="whistle@" + "a" * 64,
+            diarization=dict(modelPath="m", runtimePath="r"),
+            liveSpeakers=dict(diarize=enabled, voiceprints=False),
+        ),
+        lambda kind, **payload: events.append(kind),
+        reader=ScriptedReader({}, [send(name) if name else None for name in script]),
+        detector=object(),
+        prefix_store=prefixes,
+        warm_diarizer=warm,
+    )
+    assert events == [*expected, "follow-stopped"]
+    if script[-1] in ("stop", "late-stop"):
+        assert prefixes == follower.export_prefixes.return_value
+        warm.close.assert_not_called()
 
 
 def test_follow_loop_has_no_live_speakers_without_d24(monkeypatch):

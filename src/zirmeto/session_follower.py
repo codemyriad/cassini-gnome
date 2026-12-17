@@ -1646,17 +1646,24 @@ def run_follow_loop(
         if warm_diarizer is not None:
             warm_diarizer.close()
 
-    def maybe_prewarm_diarizer():
+    def maybe_prewarm_diarizer() -> bool:
+        """Return True after a cold load so controls and speech precede inference."""
         nonlocal warm_attempted
         if (
             warm_attempted
             or warm_diarizer is None
             or diarization_options is None
+            or (engine is not None and engine.unavailable)
             or not follower.ready_for_diarizer_warm()
         ):
-            return
+            return False
         warm_attempted = True
-        warm_diarizer.warm(diarization_options)
+        if warm_diarizer.model is not None:
+            return False
+        loaded = warm_diarizer.warm(diarization_options)
+        if not loaded and engine is not None:
+            engine.unavailable = True
+        return loaded
 
     def finish_follow_stop(cmd):
         drain = cmd.get("drain", True) is not False
@@ -1673,7 +1680,11 @@ def run_follow_loop(
                         break
             except (OSError, ValueError):
                 pass
-            maybe_prewarm_diarizer()
+            # Leave at least a second of the drain budget for a cold load,
+            # plus the client's extra second for handoff. Otherwise D24 loads
+            # in the pipeline, safely outside the three-second Stop timeout.
+            if deadline - time.monotonic() >= 1.0:
+                maybe_prewarm_diarizer()
             report = live_report()
             close_engine()
             exported = follower.export_prefixes()
@@ -1752,10 +1763,16 @@ def run_follow_loop(
                 continue
 
             # D118 Tier 2: live speakers run only when recognition has caught up.
+            # Check for pressure updates or Stop queued behind the command we just handled.
+            if engine is not None and line is not None:
+                continue
+
+            # Share one attempt with due windows. After capture and ASR drain,
+            # prepare final D24 during publication even if speakers stayed off.
+            drained = follower.all_drained()
+            if (engine is None or engine.diarize or drained) and maybe_prewarm_diarizer():
+                continue
             if engine is not None:
-                # Check for pressure updates or Stop queued behind the command we just handled.
-                if line is not None:
-                    continue
                 try:
                     if engine.step(follower.live_window()):
                         continue
@@ -1763,10 +1780,7 @@ def run_follow_loop(
                     LOG.warning("Live speakers stopped", exc_info=True)
                     engine.unavailable = True
 
-            # When caught up with ASR work, pre-verify/pre-warm Nemotron once at background priority.
-            maybe_prewarm_diarizer()
-
-            if follower.all_drained() and not idle_notified:
+            if drained and not idle_notified:
                 exported = follower.export_prefixes()
                 prefix_store.clear()
                 prefix_store.update(exported)
