@@ -1,22 +1,31 @@
 """D-1557: pin the approved 16 December GNOME Pinecone artwork."""
 
 import hashlib
+import shutil
+import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ICONS = ROOT / "data" / "icons" / "hicolor"
 APP_ICON = ICONS / "scalable" / "apps" / "io.codemyriad.Zirmeto.svg"
 SYMBOLIC = ICONS / "symbolic" / "apps" / "io.codemyriad.Zirmeto-symbolic.svg"
+ABOUT = ROOT / "src/brand/mark/pinecone-symbolic.svg"
 SVG = "{http://www.w3.org/2000/svg}"
 
 
-def test_gnome_icons_match_approved_zip():
+def test_approved_app_icon_and_gtk_outlines():
     assert hashlib.sha256(APP_ICON.read_bytes()).hexdigest() == (
         "26ab9a94e2f0155ca6f4e9c3ec00939b7e5140ed4017695d8e4e99485438ada3"
     )
+    # D-1576: equivalent filled outlines of the approved round strokes.
+    assert hashlib.sha256(ABOUT.read_bytes()).hexdigest() == (
+        "8bb827b7a9ec6bce333519d71f4d7bb715d092a2814c6f9bec0f2a37bb62fb3e"
+    )
     assert hashlib.sha256(SYMBOLIC.read_bytes()).hexdigest() == (
-        "90e7f3d08e2f9a8a68f987965cd648219ace05b4980456d675570827ce797a85"
+        "4b32524a039cfbb857670a77f65b6068ae8ba909b818b7020999ef5749cb17a0"
     )
 
 
@@ -35,11 +44,29 @@ def test_app_icon_tile_on_the_gnome_grid():
     assert len(mark.findall(f"{SVG}path")) == 7  # Six arcs and a stem.
 
 
-def test_symbolic_icon_is_four_arcs_and_stem_with_recolourable_stroke():
-    root = ET.parse(SYMBOLIC).getroot()
-    assert root.get("viewBox") == "0 0 16 16"
-    assert root.get("fill") == "none"
-    assert root.get("stroke") == "#2e3436"
-    assert root.get("stroke-width") == "1.5"
-    assert root.get("stroke-linecap") == "round"
-    assert len(root.findall(f"{SVG}path")) == 5
+@pytest.mark.parametrize(("icon", "arcs", "size"), [(ABOUT, 6, 64), (SYMBOLIC, 4, 16)])
+def test_symbolic_outlines(icon, arcs, size):
+    root = ET.parse(icon).getroot()
+    assert root.get("width") == root.get("height") == str(size)
+    if icon == SYMBOLIC:
+        assert root.get("viewBox") == "0 0 16 16"
+    paths = root.findall(f"{SVG}path")
+    assert len(paths) == arcs + 1
+    assert all(path.get("d").endswith("Z") for path in paths)
+
+
+@pytest.mark.parametrize(("icon", "arcs"), [(ABOUT, 6), (SYMBOLIC, 4)])
+def test_gtk_symbolic_mask_has_separate_arcs_and_stem(icon, arcs, tmp_path):
+    encoder = shutil.which("gtk4-encode-symbolic-svg")
+    if not encoder:
+        pytest.skip("GTK symbolic encoder unavailable")
+    image = pytest.importorskip("PIL.Image")
+    subprocess.run([encoder, icon, "128x128"], cwd=tmp_path, check=True)
+    with image.open(tmp_path / f"{icon.stem}.symbolic.png") as rendered:
+        alpha = rendered.getchannel("A")
+        # The centre line crosses each arc once. The stem joins the top arc
+        # and extends above its shoulders.
+        column = [alpha.getpixel((64, y)) >= 128 for y in range(128)]
+        assert sum(not a and b for a, b in zip(column, column[1:], strict=False)) == arcs
+        assert alpha.getpixel((64, 12)) >= 128
+        assert alpha.getpixel((48, 12)) == 0

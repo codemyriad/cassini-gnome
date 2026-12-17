@@ -271,14 +271,9 @@ def test_every_applied_w1_role_resolves_to_its_token_and_unapplied_set_is_exact(
 def test_about_dialog_uses_approved_pinecone_geometry():
     import xml.etree.ElementTree as ET
 
-    icon = ET.parse(ROOT / "data/icons/hicolor/scalable/apps/io.codemyriad.Zirmeto.svg")
     mark = ET.parse(ROOT / "src/brand/mark/pinecone-symbolic.svg")
     assert mark.getroot().get("viewBox") == "18 26.13 64 64"
-    for tree in (mark, icon):
-        group = tree.find("{*}g")
-        assert group.get("stroke-width") == "5.4"
-        assert group.get("stroke-linecap") == "round"
-    assert [p.get("d") for p in mark.findall("{*}g/{*}path")] == [p.get("d") for p in icon.findall("{*}g/{*}path")]
+    assert len(mark.findall("{*}path")) == 7  # Six outlined arcs and a stem.
 
     main_py = (ROOT / "src/zirmeto/main.py").read_text(encoding="utf-8")
     on_about_block = main_py.split("def on_about(", 1)[1].split("\ndef ", 1)[0]
