@@ -23,7 +23,7 @@ def hero():
 
 
 def test_wave_is_the_drawn_conversation(hero):
-    # D105 §5: 3 px bars as tall as the 40 px mark, the bars drawn on P2FirstRun-Desktop.
+    # D105 §5: 3 px bars in a 40 px waveform, the bars drawn on P2FirstRun-Desktop.
     assert hero.BAR_WIDTH_PX == 3 and hero.BAR_GAP_PX == 3 and hero.WAVE_HEIGHT_PX == 40
     assert hero.WAVE_BARS == 84 == len(hero.DRAWN_HEIGHTS) == len(hero.DRAWN_ALPHAS)
     assert hero.WAVE_WIDTH_PX == 84 * 3 + 83 * 3
@@ -118,11 +118,11 @@ def test_first_run_view_follows_harmony_section_10():
     ):
         assert f'"{key}"' in block, key
     assert "AccessibleRole.HEADING" in block
-    assert "BrandMark(HERO_MARK_HEIGHT_PX)" in block
+    assert "BrandMark" not in block
     # The column is capped at 860 px (as drawn) by a clamp, never forced as a minimum width.
     assert "Adw.Clamp(maximum_size=860" in block and "width_request=" not in block
-    # One edge: the mark then the wave on one row; Record then its shortcut on another.
-    assert block.index("mark_row.append(mark)") < block.index("mark_row.append(self.hero_wave)")
+    # One edge: the wave above the titles; Record then its shortcut on another.
+    assert block.index("hero.append(self.hero_wave)") < block.index("hero.append(titles)")
     assert block.index("record_row.append(record)") < block.index("record_row.append(self.hero_shortcut)")
     # The shield is a drawn glyph, not the old padlock; the pencil reuses Preferences' Move… flow.
     assert "changes-prevent-symbolic" not in block and 'LineGlyph("shield"' in block

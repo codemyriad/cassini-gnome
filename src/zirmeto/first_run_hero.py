@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """D105 (L-71) first-run waveform and line glyphs (COMPONENTS.md section 8, HARMONY section 10).
 
-The waveform sits beside the Zirmeto mark and is as tall as it (40 px). It is the
+The 40 px waveform starts at the heading’s left edge (D126.1). It is the
 hero's second-line grey, never red (red means recording), with rounded 3 px bars,
 and reads as a stretch of conversation: four phrases, three pauses that drop to
 short bars (one a sharp cut, two easing in and out), fading out at the end. The
@@ -21,7 +21,7 @@ from gi.repository import Graphene, Gsk, Gtk  # noqa: E402
 
 BAR_WIDTH_PX = 3
 BAR_GAP_PX = 3
-WAVE_HEIGHT_PX = 40  # as tall as the mark (HERO_MARK_HEIGHT_PX)
+WAVE_HEIGHT_PX = 40
 # Heights (px) and opacities, bar by bar, as drawn on P2FirstRun-Desktop (GNOME and Mac).
 DRAWN_HEIGHTS = (
     7, 22, 12, 23, 22, 25, 30, 19, 30, 24, 14, 15, 22, 8, 10, 15, 25, 19, 23, 18,
@@ -66,7 +66,7 @@ def bars(count: int = WAVE_BARS) -> list[tuple[int, float]]:
 
 
 class HeroWave(Gtk.Widget):
-    """Decorative grey waveform on the mark's row. Static: no animation, no timers."""
+    """Decorative grey waveform above the heading. Static: no animation, no timers."""
 
     def __init__(self):
         super().__init__(

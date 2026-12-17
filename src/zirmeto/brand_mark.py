@@ -16,11 +16,10 @@ WORDMARK_TEXT = "zirmeto.talk"
 WORDMARK_FONT_PX = 18
 WORDMARK_FONT_WEIGHT = 500
 NAV_MARK_HEIGHT_PX = 26
-HERO_MARK_HEIGHT_PX = 40
 
 
 def ensure_about_mark_icon(display: Gdk.Display | None = None) -> str:
-    """Register the shared symbolic Pinecone for the hero and About dialog."""
+    """Register the shared symbolic Pinecone for the About dialog."""
     target = display if display is not None else Gdk.Display.get_default()
     if target is not None:
         theme = Gtk.IconTheme.get_for_display(target)
