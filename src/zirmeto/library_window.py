@@ -1265,7 +1265,6 @@ class LibraryWindow(Adw.ApplicationWindow):
 
     def _build_empty(self):
         """D105 (L-70, L-71) first run, left-aligned on one edge (HARMONY section 10, COMPONENTS.md section 8)."""
-        from .brand_mark import HERO_MARK_HEIGHT_PX, BrandMark
         from .first_run_hero import HeroWave, LineGlyph
 
         view = Adw.ToolbarView()
@@ -1289,15 +1288,8 @@ class LibraryWindow(Adw.ApplicationWindow):
         # the width without making it the window's minimum (the header must stay on screen).
         hero = vertical(spacing=24, hexpand=True, css_classes=["first-run-hero"])
         clamp = Adw.Clamp(maximum_size=860, tightening_threshold=860, hexpand=True, child=hero)
-        # Top row: the mark, then the grey conversation waveform as tall as the mark.
-        mark_row = Gtk.Box(spacing=32, halign=Gtk.Align.START, css_classes=["hero-mark-row"])
-        mark = BrandMark(HERO_MARK_HEIGHT_PX)
-        mark.set_valign(Gtk.Align.CENTER)
-        mark.add_css_class("hero-mark")
-        mark_row.append(mark)
         self.hero_wave = HeroWave()
-        mark_row.append(self.hero_wave)
-        hero.append(mark_row)
+        hero.append(self.hero_wave)
         # L-70: one sentence per line, 64 px bold platform font; the second line in grey.
         titles = vertical(spacing=2, css_classes=["hero-titles"])
         for key, classes in (

@@ -403,17 +403,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert empty.first_run_heading.get_label() == text("library.title")
     assert empty.first_run_heading.get_accessible_role() == Gtk.AccessibleRole.HEADING
     assert empty.first_run_heading.get_visible() and empty.first_run_heading.get_opacity() == 0.0
-    # D105 §4: the mark and the grey waveform on one row; the big Record pill on its own row.
-    from zirmeto.brand_mark import ABOUT_MARK_ICON_NAME, BrandMark
-    from zirmeto.first_run_hero import HeroWave
+    # D126.1: the waveform stands alone above the heading.
+    from zirmeto.brand_mark import BrandMark
+    from zirmeto.first_run_hero import WAVE_HEIGHT_PX, WAVE_WIDTH_PX, HeroWave
 
-    mark_row = empty.hero_wave.get_parent()
-    assert isinstance(mark_row.get_first_child(), BrandMark) and isinstance(empty.hero_wave, HeroWave)
-    assert mark_row.get_first_child().get_next_sibling() is empty.hero_wave
+    assert isinstance(empty.hero_wave, HeroWave)
+    assert not any(isinstance(w, BrandMark) for w in walk(empty_view))
     record = empty.hero_record
     assert record.get_action_name() == "app.record" and "big-record" in record.get_css_classes()
-    marks = [w for w in walk(empty_view) if isinstance(w, BrandMark)]
-    assert len(marks) == 1 and marks[0].get_icon_name() == ABOUT_MARK_ICON_NAME and marks[0].get_pixel_size() == 40
     assert empty.hero_title.get_label() == text("firstRun.hero.title")
     assert "hero-subtitle" in empty.hero_subtitle.get_css_classes()
     # D-972: the 720 px column is a cap, not a minimum. A 640 px window stays 640 px wide
@@ -434,9 +431,10 @@ with tempfile.TemporaryDirectory() as tmp:
     until(lambda: empty.get_width() > 1000)
     clamp = next(w for w in walk(empty_view) if isinstance(w, Adw.Clamp))
     until(lambda: clamp.get_child().get_width() == 860)  # wide windows keep the 860 px column (as drawn)
-    # One left edge (D105 §4): mark, hero, Record and the privacy line all start at the column's x.
+    assert (empty.hero_wave.get_width(), empty.hero_wave.get_height()) == (WAVE_WIDTH_PX, WAVE_HEIGHT_PX)
+    # One left edge (D126.1): wave, hero, Record and the privacy line all start at the column's x.
     column = clamp.get_child().compute_bounds(empty)[1].get_x()
-    for widget in (marks[0], empty.hero_title, empty.hero_subtitle, record, empty.privacy_footer):
+    for widget in (empty.hero_wave, empty.hero_title, empty.hero_subtitle, record, empty.privacy_footer):
         ok, bounds = widget.compute_bounds(empty)
         assert ok and round(bounds.get_x()) == round(column), (widget, bounds.get_x(), column)
     # A sandbox fallback is the initial Library too: the line names that folder,

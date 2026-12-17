@@ -279,12 +279,11 @@ button.plain-action { background: transparent; color: var(--app-accent-ink); }
 /* D105 (L-70, L-71, P2FirstRun-Desktop): one left edge; the group sits 20 px above centre, as drawn. */
 .library-window .first-run { padding: 24px 48px 64px; }
 .library-window .first-run-heading { font-size: 1px; min-height: 0; min-width: 0; }
-.library-window .hero-mark-row { margin-bottom: 4px; }
 /* 64 px bold platform font, one sentence per line; the second sentence in grey. */
 .library-window .hero-title { font-size: 48pt; font-weight: 700; line-height: 1.08; letter-spacing: -0.03em; color: var(--cx-ink); }
 .library-window .hero-subtitle { color: var(--cx-ink-3); }
 /* The waveform is the hero's second-line grey, never red: red means recording (D105 §5). */
-.library-window .hero-wave { color: var(--cx-ink-3); }
+.library-window .hero-wave { color: var(--cx-ink-3); margin-bottom: 4px; }
 .library-window .big-record.hero-record { min-height: 46px; padding: 0 24px 0 20px; font-size: 11.25pt; font-weight: 600; }
 .library-window .hero-record .record-button-dot { min-width: 10px; min-height: 10px; }
 .library-window .hero-shortcut { font-size: 11.25pt; color: var(--cx-ink-2); }
