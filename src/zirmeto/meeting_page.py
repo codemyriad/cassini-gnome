@@ -57,7 +57,8 @@ class _ScrollFade(Gtk.Widget):
         if w <= 0 or h <= 0:
             return
         top = Gdk.RGBA()
-        top.parse(token("surface", dark=Adw.StyleManager.get_default().get_dark()))
+        dark = Adw.StyleManager.get_default().get_dark()
+        top.parse(token("ground" if dark else "surface", dark=dark))
         bottom = Gdk.RGBA()
         bottom.red, bottom.green, bottom.blue, bottom.alpha = top.red, top.green, top.blue, 0.0
         s0 = Gsk.ColorStop()
