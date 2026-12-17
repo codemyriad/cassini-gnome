@@ -125,9 +125,13 @@ class WindowStitcher:
     """
 
     def __init__(self):
+        self.speakers = 0
+        self.reset_window()
+
+    def reset_window(self) -> None:
+        """Forget overlap at a source discontinuity. Already published speaker IDs stay reserved."""
         self.turns: list[tuple[int, int, int]] = []  # (start_ms, end_ms, live id), by start
         self.committed_ms = 0
-        self.speakers = 0
         self.mapping: dict[int, int] = {}  # The last window's local speaker -> live id
 
     def stitch(self, window_turns, window_start_ms: int, window_end_ms: int) -> list[tuple[int, int, int]]:

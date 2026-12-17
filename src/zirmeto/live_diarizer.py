@@ -141,9 +141,14 @@ class LiveSpeakerEngine:
 
     def step(self, window: LiveWindow | None) -> bool:
         """Return to the follower for controls and recognition after each model load or call."""
-        if window is None or window.generation is not self._generation:
+        generation = window.generation if window is not None else None
+        if generation is not self._generation:
+            # A different track or a rewind can cover the same session times
+            # with different speakers. Never link it to the previous audio.
             self._pending.clear()
-            self._generation = window.generation if window is not None else None
+            self.printed.clear()
+            self.stitcher.reset_window()
+            self._generation = generation
         if window is None or not self.diarize or self.unavailable:
             return False
         if not window.due():

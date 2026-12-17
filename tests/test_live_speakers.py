@@ -658,6 +658,33 @@ def test_restart_or_shedding_cancels_pending_prints_without_marking_success():
     assert len(extractor.calls) == 1
 
 
+@pytest.mark.parametrize("restart", ["replacement", "gap", "rewind"])
+def test_new_window_generation_does_not_inherit_committed_turns_or_prints(restart):
+    from zirmeto.live_diarizer import LiveWindow
+
+    engine, events, model, diarizer, extractor = engine_for([[turn(0, 28000, 0)]] * 2)
+    window = LiveWindow("sys", lambda sample: sample // 16)
+    feed(window, 28)
+    drain_engine(engine, window)
+    if restart == "rewind":
+        feed(window, 28, start=0)
+    else:
+        if restart == "gap":
+            assert not engine.step(None)
+        window = LiveWindow("tab", lambda sample: sample // 16)
+        feed(window, 28)
+    drain_engine(engine, window)
+
+    assert [p["track"] for kind, p in events if kind == "follow-speakers"] == ["sys", window.track_id]
+    assert [p["turns"] for kind, p in events if kind == "follow-speakers"] == [[[0, 28000, 0]], [[0, 28000, 1]]]
+    assert [(p["track"], p["speaker"]) for kind, p in events if kind == "follow-voiceprint"] == [
+        ("sys", 0),
+        (window.track_id, 1),
+    ]
+    assert diarizer.warmed == 1 and len(model.calls) == len(extractor.calls) == 2
+    assert engine.turn_count == 2
+
+
 def test_continuous_speaker_gets_one_print_as_full_window_rolls():
     from zirmeto.live_diarizer import LiveWindow
 
@@ -838,6 +865,7 @@ def test_follow_loop_runs_live_speakers_after_recognition_and_obeys_follow_live(
         (True, True, [None, "due", None, "stop"], ["step", "warm", "step", "stop"]),
         (False, True, ["drained", "stop"], ["step", "warm", "follow-idle", "stop"]),
         (False, True, ["late-stop"], ["late-stop", "step"]),
+        (True, True, ["carried", None, "abort"], ["step", "warm", "abort"]),
     ],
     ids=[
         "withheld",
@@ -853,6 +881,7 @@ def test_follow_loop_runs_live_speakers_after_recognition_and_obeys_follow_live(
         "early-failure",
         "publication",
         "late-drain",
+        "recheck-carried-model",
     ],
 )
 def test_follow_loop_diarizer_warm_priority(monkeypatch, enabled, eligible, script, expected):
@@ -879,7 +908,12 @@ def test_follow_loop_diarizer_warm_priority(monkeypatch, enabled, eligible, scri
 
     def send(name):
         def command(_box):
-            if name == "due":
+            if name == "carried":
+                # The worker retained a handle from a previous recording. The new
+                # recording's resource and signature checks must run before inference.
+                warm.model = Mock()
+                warm.model.infer.side_effect = lambda samples: events.append("stale-infer") or {}
+            if name in ("due", "carried"):
                 window.feed(window.end, np.zeros(window.hop - window.end, dtype="<f4"))
                 assert window.due()
                 return None

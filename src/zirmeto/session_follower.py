@@ -1647,7 +1647,7 @@ def run_follow_loop(
             warm_diarizer.close()
 
     def maybe_prewarm_diarizer() -> bool:
-        """Return True after a cold load so controls and speech precede inference."""
+        """Yield to controls and speech after loading or validating the model."""
         nonlocal warm_attempted
         if (
             warm_attempted
@@ -1658,8 +1658,8 @@ def run_follow_loop(
         ):
             return False
         warm_attempted = True
-        if warm_diarizer.model is not None:
-            return False
+        # A handle retained by the worker must still pass this recording's
+        # memory, scratch and file checks. warm() reuses a matching handle.
         loaded = warm_diarizer.warm(diarization_options)
         if not loaded and engine is not None:
             engine.unavailable = True
