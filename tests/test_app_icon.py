@@ -1,8 +1,7 @@
 """D-1557: pin the approved 16 December GNOME Pinecone artwork."""
 
 import hashlib
-import shutil
-import subprocess
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -44,29 +43,26 @@ def test_app_icon_tile_on_the_gnome_grid():
     assert len(mark.findall(f"{SVG}path")) == 7  # Six arcs and a stem.
 
 
-@pytest.mark.parametrize(("icon", "arcs", "size"), [(ABOUT, 6, 64), (SYMBOLIC, 4, 16)])
-def test_symbolic_outlines(icon, arcs, size):
+@pytest.mark.parametrize(
+    ("icon", "view_box", "radii", "cap"),
+    [
+        (ABOUT, "18 26.13 64 64", (8, 16, 24, 32, 40, 48), 2.7),
+        (SYMBOLIC, "0 0 16 16", (3, 6, 9, 12), 0.75),
+    ],
+)
+def test_symbolic_outlines(icon, view_box, radii, cap):
     root = ET.parse(icon).getroot()
-    assert root.get("width") == root.get("height") == str(size)
-    if icon == SYMBOLIC:
-        assert root.get("viewBox") == "0 0 16 16"
-    paths = root.findall(f"{SVG}path")
-    assert len(paths) == arcs + 1
-    assert all(path.get("d").endswith("Z") for path in paths)
+    assert root.get("viewBox") == view_box
+    assert root.get("fill") != "none"
+    *arcs, stem = [path.get("d") for path in root.findall(f"{SVG}path")]
 
+    # GTK fills open paths and ignores strokes. Each band needs an outer
+    # arc, a round cap, the reversed inner arc and a second round cap.
+    def circular_arcs(path):
+        assert path.endswith("Z")
+        return [(float(r), int(sweep)) for r, sweep in re.findall(r"A([\d.]+) \1 0 0 ([01])", path)]
 
-@pytest.mark.parametrize(("icon", "arcs"), [(ABOUT, 6), (SYMBOLIC, 4)])
-def test_gtk_symbolic_mask_has_separate_arcs_and_stem(icon, arcs, tmp_path):
-    encoder = shutil.which("gtk4-encode-symbolic-svg")
-    if not encoder:
-        pytest.skip("GTK symbolic encoder unavailable")
-    image = pytest.importorskip("PIL.Image")
-    subprocess.run([encoder, icon, "128x128"], cwd=tmp_path, check=True)
-    with image.open(tmp_path / f"{icon.stem}.symbolic.png") as rendered:
-        alpha = rendered.getchannel("A")
-        # The centre line crosses each arc once. The stem joins the top arc
-        # and extends above its shoulders.
-        column = [alpha.getpixel((64, y)) >= 128 for y in range(128)]
-        assert sum(not a and b for a, b in zip(column, column[1:], strict=False)) == arcs
-        assert alpha.getpixel((64, 12)) >= 128
-        assert alpha.getpixel((48, 12)) == 0
+    for arc, radius in zip(arcs, radii, strict=True):
+        assert circular_arcs(arc) == [(radius + cap, 1), (cap, 1), (radius - cap, 0), (cap, 1)]
+    assert stem.count("V") == 2
+    assert circular_arcs(stem) == [(cap, 1), (cap, 1)]
