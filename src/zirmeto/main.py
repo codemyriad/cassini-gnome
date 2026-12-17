@@ -1514,6 +1514,8 @@ class ZirmetoApplication(Adw.Application):
         from . import library_publication
         from .transcription import TranscriptionQueue
 
+        if self.speech_models and self.recording_settings.get_boolean("transcript-style-upgrade"):
+            self._style_notice(self.speech_models.snapshot()["selected"], background=True)
         if self.transcriber is None:
             generation = self._transcription_generation
             progress_lock = threading.Lock()
@@ -1868,6 +1870,29 @@ class ZirmetoApplication(Adw.Application):
             self._model_notices()
         return False
 
+    def _style_notice(self, selected, *, background=False):
+        from . import cohere_model
+        from .strings import text
+
+        settings = self.recording_settings
+        if (
+            selected != cohere_model.MODEL_ID
+            or not settings.get_boolean("transcript-style-upgrade")
+            or settings.get_user_value("transcript-style") is not None
+        ):
+            return
+        window = self.get_active_window()
+        message = text("settings.transcriptStyle.upgrade")
+        if window and window.get_visible() and hasattr(window, "toasts"):
+            window.toasts.add_toast(Adw.Toast(title=message, timeout=12))
+        elif background:
+            notice = Gio.Notification.new(text("settings.transcriptStyle"))
+            notice.set_body(message)
+            self.send_notification("transcript-style", notice)
+        else:
+            return
+        settings.set_boolean("transcript-style-upgrade", False)
+
     def _model_notices(self):
         from .parakeet_model import MODEL_ID
         from .parakeet_suggestion import offer
@@ -1881,15 +1906,7 @@ class ZirmetoApplication(Adw.Application):
         window = self.get_active_window()
         if window is None or not window.get_visible() or not hasattr(window, "parakeet_suggestion"):
             return
-        from . import cohere_model
-
-        if (
-            state["selected"] == cohere_model.MODEL_ID
-            and settings.get_boolean("transcript-style-upgrade")
-            and settings.get_user_value("transcript-style") is None
-        ):
-            window.toasts.add_toast(Adw.Toast(title=text("settings.transcriptStyle.upgrade"), timeout=12))
-            settings.set_boolean("transcript-style-upgrade", False)
+        self._style_notice(state["selected"])
         if (
             state.get("downloaded")
             and state["selected"] == MODEL_ID

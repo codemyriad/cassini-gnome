@@ -19,7 +19,7 @@ np = pytest.importorskip("numpy")
 
 from fake_follow_worker import DeterministicDetector, DeterministicRecognizer  # noqa: E402
 
-from zirmeto import portable, recognition_cache  # noqa: E402
+from zirmeto import cohere_model, portable, recognition_cache  # noqa: E402
 from zirmeto import speech_pipeline as pipeline  # noqa: E402
 from zirmeto.library import LibraryScanner  # noqa: E402
 from zirmeto.library_publication import (  # noqa: E402
@@ -54,8 +54,12 @@ def wait_on_queue(queue, predicate, *, timeout=15.0, message="Condition not met"
     assert ok, message
 
 
+def engine_id(engine):
+    return {"parakeet": PARAKEET_MODEL_ID, "cohere": cohere_model.MODEL_ID}.get(engine, "whistle")
+
+
 def cached_segment_count(directory: Path, engine: str, bundle: Path) -> int:
-    model_id = recognition_cache_model(PARAKEET_MODEL_ID if engine == "parakeet" else "whistle", bundle)
+    model_id = recognition_cache_model(engine_id(engine), bundle)
     return len(recognition_cache.read(directory / RECOGNITION_CACHE_FILE, model_id))
 
 
@@ -153,6 +157,12 @@ class FakeSpeechModels:
     def select_for_test(self, value: str):
         self._selected = value
 
+    def start_cohere(self, bundle, *, register):
+        client = SubprocessTestClient(bundle, engine="cohere", tracker=self._tracker)
+        register(client)
+        client.start()
+        return client
+
     def start_parakeet(self, bundle, *, register):
         if self._selected != PARAKEET_MODEL_ID:
             return None
@@ -188,8 +198,7 @@ def _run_paired_lane(
     lib = root / ("live" if live else "batch")
     lib.mkdir()
     tracker = dict(pids=[], clients=[], planned=[], completes=[])
-    selected = PARAKEET_MODEL_ID if engine == "parakeet" else "whistle"
-    models = FakeSpeechModels(selected, tracker)
+    models = FakeSpeechModels(engine_id(engine), tracker)
     finished = Finished()
 
     def whistle_factory(b, *, timeout=120):
@@ -205,6 +214,7 @@ def _run_paired_lane(
         client_factory=whistle_factory,
         diarization_models=FakeDiarizationModels() if diarize else None,
         mode=mode,
+        style_preference=lambda: "verbatim",
         follow_stop_timeout=follow_stop_timeout,
         follow_poll_interval_ms=15,
     )
@@ -312,8 +322,7 @@ def test_record_only_and_after_stop_spawn_zero_workers_during_capture(tmp_path, 
     lib.mkdir()
     bundle = FakeBundle.create(tmp_path)
     tracker = dict(pids=[], clients=[], planned=[], completes=[])
-    selected = PARAKEET_MODEL_ID if engine == "parakeet" else "whistle"
-    models = FakeSpeechModels(selected, tracker)
+    models = FakeSpeechModels(engine_id(engine), tracker)
     queue = TranscriptionQueue(
         lambda _: None,
         lambda _: None,
@@ -460,7 +469,7 @@ def test_v2_pure_cache_finalization_and_rejection(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("engine", ["whistle", "parakeet"])
+@pytest.mark.parametrize("engine", ["whistle", "parakeet", "cohere"])
 @pytest.mark.parametrize("two_tracks", [False, True], ids=["single-track", "two-track"])
 def test_paired_replay_single_and_two_track_warm_handoff(tmp_path, engine, two_tracks):
     bundle = FakeBundle.create(tmp_path)
@@ -495,10 +504,16 @@ def test_paired_replay_single_and_two_track_warm_handoff(tmp_path, engine, two_t
                 lambda: cached_segment_count(session.directory, engine, bundle) >= (3 if two_tracks else 2),
                 message="Follower did not precompute closed segments before Stop",
             )
+            if engine == "cohere":
+                queue.style_preference = lambda: "clean"
 
     batch = _run_paired_lane(tmp_path, bundle, engine, False, record)
     live = _run_paired_lane(tmp_path, bundle, engine, True, record)
     _assert_lanes_byte_identical(batch, live)
+
+    if engine == "cohere":
+        assert live["meta"]["recordingDetails"]["writingDown"]["transcriptStyle"] == "verbatim"
+        assert live["tracker"]["completes"][0]["decoderStyle"] == "verbatim"
 
     # Warm handoff: exact same child PID served follow AND post-Stop pipeline!
     assert len(live["tracker"]["pids"]) == 1, f"Expected 1 warm worker PID, got {live['tracker']['pids']}"
@@ -4588,3 +4603,41 @@ def test_progress_for_canonical_path_does_not_call_path_resolve_on_gtk_thread(tm
         queue.executor.shutdown(wait=True)
         if getattr(queue, "_close_thread", None) is not None:
             queue._close_thread.join(timeout=5.0)
+
+
+def test_cohere_queued_styles_share_one_worker(tmp_path):
+    bundle = FakeBundle.create(tmp_path)
+    root = tmp_path / "library"
+    root.mkdir()
+    tracker = dict(pids=[], clients=[], planned=[], completes=[])
+    models = FakeSpeechModels(cohere_model.MODEL_ID, tracker)
+    finished = Finished()
+    style = "clean"
+    queue = TranscriptionQueue(
+        lambda _: None, finished, bundle=bundle, models=models, root=root, style_preference=lambda: style
+    )
+    release = threading.Event()
+    queue.executor.submit(release.wait)
+    directories = []
+    try:
+        for style in ("clean", "verbatim"):
+            session = RecordingSession(root, style, source="gnome")
+            session.add_track("microphone", None, "microphone", 16000, 1, filename="track-microphone.wav")
+            session.append("microphone", make_speech_pcm16(16000, 1, [(1.0, 440.0, 0.3)]), 0.0)
+            session.finish()
+            directories.append(session.directory)
+            assert queue.enqueue(session.directory)
+        queue.preparer.submit(lambda: None).result(timeout=15)
+        assert [read_metadata(d)["transcript"]["jobStyle"] for d in directories] == ["clean", "verbatim"]
+        release.set()
+        finished.wait(2)
+        assert len(tracker["pids"]) == 1
+        assert [msg["decoderStyle"] for msg in tracker["completes"]] == ["clean", "verbatim"]
+        assert [read_metadata(d)["recordingDetails"]["writingDown"]["transcriptStyle"] for d in directories] == [
+            "clean",
+            "verbatim",
+        ]
+    finally:
+        release.set()
+        queue.close()
+        queue.executor.shutdown(wait=True)

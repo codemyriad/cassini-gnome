@@ -37,8 +37,9 @@ def frozen_style(transcript, preference):
         if transcript.get("jobStyle") in ("clean", "verbatim"):
             return transcript["jobStyle"]
         if (
-            transcript.get("status") in ("queued", "running")
-            and transcript.get("model", cohere_model.MODEL_TAG) == cohere_model.MODEL_TAG
+            transcript.get("model") == cohere_model.MODEL_TAG
+            or transcript.get("status") in ("queued", "running")
+            and not transcript.get("model")
         ):
             return "verbatim"
     return preference
@@ -713,6 +714,10 @@ class TranscriptionQueue:
             and all(hasattr(candidate, name) for name in ("start_follow", "poll_follow_event", "stop_follow"))
         )
 
+    def _cohere_selected(self):
+        # The offline single-engine adapters have no selection UI or snapshot.
+        return hasattr(self.models, "start_cohere") and self.models.snapshot()["selected"] == cohere_model.MODEL_ID
+
     def follow_recording(self, directory) -> bool:
         """Start or attach the read-only session follower in transcribe_while_recording mode."""
         target = Path(directory).absolute()
@@ -1134,7 +1139,7 @@ class TranscriptionQueue:
             with self.lock:
                 if self._follow_generation == generation:
                     self._follow_aliases = aliases
-            if self.models and self.models.snapshot().get("selected") == cohere_model.MODEL_ID:
+            if self._cohere_selected():
                 with transaction(canonical):
                     tx = read_metadata(canonical)["transcript"]
                     style = frozen_style(tx, style)
@@ -1519,7 +1524,11 @@ class TranscriptionQueue:
         from .library_publication import root_for
 
         tx = metadata["transcript"]
-        if self.models and self.models.snapshot().get("selected") == cohere_model.MODEL_ID:
+        if tx.get("status") == "done" and meeting.published_file is not None:
+            # Until the journal commits, the published default remains authoritative.
+            tx = dict(tx, replacingDefault=True)
+            metadata = dict(metadata, transcript=tx)
+        if self._cohere_selected():
             preference = self._queued_styles.get(raw_directory) or self.style_preference()
             tx = dict(tx, jobStyle=frozen_style(tx, preference))
             metadata = dict(metadata, transcript=tx)
@@ -1647,6 +1656,19 @@ class TranscriptionQueue:
         if retired:
             self.finished(directory)
 
+    def _restore_default(self, directory, tx, check):
+        if tx.get("replacingDefault") is not True:
+            return False
+        from .meeting_store import published_metadata
+
+        prior = published_metadata(directory)
+        if prior is None or prior["transcript"].get("status") != "done":
+            return False
+        update_metadata(
+            directory, transcript=prior["transcript"], etaMinutes=None, error=None, transient=True, before_commit=check
+        )
+        return True
+
     def _failed(self, directory, error):
         if self.closed or directory in self._cancelled_meetings:
             return
@@ -1660,13 +1682,15 @@ class TranscriptionQueue:
                 # which references it again when it queues (_mark_queued). No body
                 # goes to a published Zirmeto file either: its default transcript
                 # keeps what it held, so no reader sees the partial words.
-                update_metadata(
-                    directory,
-                    transcript=dict(read_metadata(directory)["transcript"], status="failed", reference=None),
-                    etaMinutes=None,
-                    error=dict(id="transcribe-failed", action="Try again"),
-                    before_commit=self._check_open,
-                )
+                tx = read_metadata(directory)["transcript"]
+                if not self._restore_default(directory, tx, self._check_open):
+                    update_metadata(
+                        directory,
+                        transcript=dict(tx, status="failed", reference=None),
+                        etaMinutes=None,
+                        error=dict(id="transcribe-failed", action="Try again"),
+                        before_commit=self._check_open,
+                    )
             self.changed(directory)
         except CancelledError:
             return
@@ -1744,6 +1768,8 @@ class TranscriptionQueue:
             else "whistle"
         )
         job = {}
+        if metadata["transcript"].get("replacingDefault") is True:
+            job["replacingDefault"] = True
         if selected == cohere_model.MODEL_ID:
             job["jobStyle"] = metadata["transcript"].get("jobStyle") or self.style_preference()
         update_metadata(
@@ -1770,7 +1796,9 @@ class TranscriptionQueue:
         else:
             if self.client and (
                 self.client_model != selected
-                or selected in (MODEL_ID, cohere_model.MODEL_ID)
+                or selected == MODEL_ID
+                or selected == cohere_model.MODEL_ID
+                and not self.client.is_alive()
                 or not self._identity_matches_expected(self.client, recognition_cache_model(selected, self.bundle))
             ):
                 self.client.close()
@@ -1778,7 +1806,7 @@ class TranscriptionQueue:
             if selected == MODEL_ID:
                 self.client = self.models.start_parakeet(self.bundle, register=self._register_client)
                 self.client_model = MODEL_ID if self.client else None
-            elif selected == cohere_model.MODEL_ID:
+            elif selected == cohere_model.MODEL_ID and self.client is None:
                 self.client = self.models.start_cohere(self.bundle, register=self._register_client)
                 self.client_model = cohere_model.MODEL_ID if self.client else None
             if self.client is None:
@@ -2338,10 +2366,23 @@ class TranscriptionQueue:
             self.transcribed(directory)
         except Exception:
             LOG.exception("Could not schedule local summary")
-        if self.client_model == MODEL_ID:
+        if self.client_model == cohere_model.MODEL_ID and voices_options is None:
+            # Already queued jobs can reuse this session. Release the worker's speech
+            # priority lock as soon as the owner executor drains, even on cancellation.
+            with self.lock:
+                if not self.closed:
+                    self.executor.submit(self._release_cohere, self.client)
+        elif self.client_model in (MODEL_ID, cohere_model.MODEL_ID):
             self.client.close()
             self.client = None
             self.client_model = None
+
+    def _release_cohere(self, client):
+        with self.lock:
+            if self.client is not client:
+                return
+            self.client = self.client_model = None
+        client.close()
 
     def _draft_title(self, directory):
         """D-1532: name an untitled meeting before any optional summary work. Never fails the transcript."""
@@ -2768,6 +2809,9 @@ class TranscriptionQueue:
                 current = read_metadata(target)
                 tx = dict(current.get("transcript") or {})
                 if tx.get("status") in ("queued", "running"):
+                    if self._restore_default(target, tx, lambda: self._abort_if_trashed(dir_aliases)):
+                        changed = True
+                        return
                     prev_ref = tx.get("reference")
                     snapshot = _retained_snapshot(target)
                     if snapshot is not None:
