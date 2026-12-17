@@ -1764,7 +1764,7 @@ def test_pr_diagnostic_evidence_artifacts_upload_only_on_failure():
             "always": lambda: True,
             "startsWith": lambda s, prefix: s.startswith(prefix),
         }
-        return bool(eval(py_expr, {"__builtins__": {}}, ns))  # noqa: S307
+        return bool(eval(py_expr, {"__builtins__": {}}, ns))
 
     for cond in (pr_failure_if, ubuntu_pr_failure_if):
         assert eval_upload_if(cond, event_name="pull_request", failed=False) is False

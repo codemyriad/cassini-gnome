@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 
 pytest.importorskip("gi")
-import gi  # noqa: E402
+import gi
 
 gi.require_version("Gst", "1.0")
 from gi.repository import Gst  # noqa: E402

@@ -19,10 +19,10 @@ from pathlib import Path
 
 # -I omits the script directory; import only this checkout's trusted CI helpers.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import green_main  # noqa: E402
-import release_metadata  # noqa: E402
-import release_notes  # noqa: E402
-import release_sums  # noqa: E402
+import green_main
+import release_metadata
+import release_notes
+import release_sums
 
 ENVIRONMENT = "gnome-daily-test-release"
 REPO_RE = re.compile(r"[\w.-]+/[\w.-]+")

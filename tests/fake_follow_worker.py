@@ -23,14 +23,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from zirmeto import scratch_budget  # noqa: E402
-from zirmeto.diarization import normalize_turns  # noqa: E402
-from zirmeto.diarization_audio import close_diarization_store, discard_staged_for_track  # noqa: E402
-from zirmeto.session_follower import StdinLineReader, run_follow_loop  # noqa: E402
-from zirmeto.speech_pipeline import process_tracks  # noqa: E402
-from zirmeto.speech_threads import background_worker_priority  # noqa: E402
-from zirmeto.whistle_worker import emit  # noqa: E402
-from zirmeto.worker_diarization import WarmDiarizer, complete, estimate  # noqa: E402
+from zirmeto import scratch_budget
+from zirmeto.diarization import normalize_turns
+from zirmeto.diarization_audio import close_diarization_store, discard_staged_for_track
+from zirmeto.session_follower import StdinLineReader, run_follow_loop
+from zirmeto.speech_pipeline import process_tracks
+from zirmeto.speech_threads import background_worker_priority
+from zirmeto.whistle_worker import emit
+from zirmeto.worker_diarization import WarmDiarizer, complete, estimate
 
 
 def _configure_fake_statvfs() -> None:

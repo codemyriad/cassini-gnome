@@ -6,10 +6,10 @@ import pytest
 from durable import DURABLE_BOUND
 
 pytest.importorskip("gi")
-from gi.repository import GLib  # noqa: E402
+from gi.repository import GLib
 
-from zirmeto.native_recorder import space_left  # noqa: E402
-from zirmeto.recording_session import ProtocolError, RecordingSession  # noqa: E402
+from zirmeto.native_recorder import space_left
+from zirmeto.recording_session import ProtocolError, RecordingSession
 
 
 def wait_for_completion(predicate, message="Native preparation did not emit finished"):

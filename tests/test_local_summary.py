@@ -37,6 +37,8 @@ def test_catalog_pin():
         (14.5, 12, 0, "quality", "q8_0"),
         (32, 5, 20, "low-ram", "q8_0"),
         (32, 3, 20, None, None),
+        (64, 3.49, 24, None, None),
+        (64, 0, 24, None, None),
     ],
 )
 def test_select(ram, disk, vram, tier, kv):
@@ -103,6 +105,39 @@ def test_cpu_only_server_uses_ram_gate(monkeypatch, tmp_path, listing):
     monkeypatch.setattr(llm.subprocess, "check_output", output)
     model = llm.select(llm.probe(tmp_path))
     assert model["tier"] == "balanced" and not model["gpu"]
+
+
+@pytest.mark.parametrize(
+    "result,vram",
+    [
+        ("  CUDA0: A (8192 MiB, 9000 MiB free)\n", 0),
+        ("  CUDA0: A (8192 MiB, 4096 MiB free)\n  ROCm1: B (16384 MiB, 6144 MiB free)\n", 6),
+        ("  Metal0: Apple (16384 MiB, 16384 MiB free)\n  CPU: host (32768 MiB, 32768 MiB free)\n", 0),
+        ("  Vulkan0: A (8192 MiB, 0 MiB free)\n", 0),
+        (FileNotFoundError("llama-server"), 0),
+        (subprocess.TimeoutExpired("llama-server", 5), 0),
+        (subprocess.CalledProcessError(1, "llama-server"), 0),
+        (UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid"), 0),
+    ],
+)
+def test_free_vram(monkeypatch, result, vram):
+    devices = Mock(side_effect=result) if isinstance(result, BaseException) else Mock(return_value=result)
+    monkeypatch.setattr(llm.subprocess, "check_output", devices)
+    assert llm.free_vram() == vram
+
+
+@pytest.mark.parametrize("meminfo", [OSError("no /proc"), "MemTotal: 1 kB\n", "MemAvailable: lots kB\n"])
+def test_probe_without_available_ram(monkeypatch, tmp_path, meminfo):
+    def read_text(self):
+        if isinstance(meminfo, BaseException):
+            raise meminfo
+        return meminfo
+
+    monkeypatch.setattr(llm.Path, "read_text", read_text)
+    monkeypatch.setattr(llm, "free_vram", lambda: 0)
+    monkeypatch.setattr(llm.os, "statvfs", lambda path: Mock(f_bavail=2**22, f_frsize=4096))
+    hw = llm.probe(tmp_path)
+    assert hw == llm.Hardware(0, 16, 0) and llm.select(hw) is None
 
 
 def test_server_dies_with_parent(tmp_path):
@@ -227,6 +262,153 @@ def test_two_stages(monkeypatch, tmp_path, capsys):
     assert schema["properties"]["best_title"] == {"type": "string"}
 
 
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ('"Atlas Friday launch plan"', ["Atlas Friday launch plan"]),
+        ("42", []),
+        ("null", []),
+        ('{"candidates": "Atlas launch"}', []),
+        ('{"titles": ["Atlas launch on Friday"]}', []),
+        ('{"candidates": ["Atlas launch on Friday"', []),
+        ('["Atlas launch on Friday", ', []),
+        ('{"candidates": ["a", "b", "c", "d"]}', ["a", "b", "c"]),
+        ('```json\n{"candidates": ["Atlas launch on Friday"]}\n```', ["Atlas launch on Friday"]),
+        ('<think>{"candidates": ["x"]}</think>Atlas launch on Friday', ["Atlas launch on Friday"]),
+        ("- One\n* Two\n• Three\n4) Four", ["One", "Two", "Three"]),
+        ("", []),
+    ],
+)
+def test_title_choices(raw, expected):
+    assert summary.title_choices(raw)[1] == expected
+
+
+def test_pick_skips_non_strings():
+    assert summary.pick('[1, null, "Atlas launch on Friday"]', (), "en") == "Atlas launch on Friday"
+
+
+def test_quoted_draft_title():
+    fake = Fake('"Atlas Friday launch plan"')
+    assert summary.title(fake, TRANSCRIPT, (), "en", False) == "Atlas Friday launch plan"
+
+
+@pytest.mark.parametrize(
+    "raw,roster,lang,expected",
+    [
+        ('{"candidates": ["会议纪要", "阿特拉斯", "发布计划调整"]}', (), "zh", "发布计划调整"),
+        ("아틀라스 출시 일정 확정", (), "ko", "아틀라스 출시 일정 확정"),
+        ("金曜日の アトラス 発売", (), "ja", "金曜日の アトラス 発売"),
+        ("定例会議\nミーティング", (), "ja", ""),
+        ("会议", (), "zh", ""),
+        ("発" * 29, (), "ja", ""),
+        ("Atlas launch on Friday", (), "ja", ""),
+        ("金曜日のアトラス発売", (), "en", ""),
+        ("金曜日のアトラス発売", (), "it", ""),
+        # Undetected languages accept either script.
+        ("金曜日のアトラス発売", (), "the primary language of the transcript", "金曜日のアトラス発売"),
+        ("Ada and Bob sync\nAtlas Friday launch", ("Ada", "Bob"), "en", "Atlas Friday launch"),
+        ("Atlas\tFriday\x07launch", (), "en", ""),
+        (("Atlas " * 20).strip(), (), "en", ""),
+        ("**“Lancio di Atlas venerdì”**", (), "it", "Lancio di Atlas venerdì"),
+    ],
+)
+def test_pick_titles(raw, roster, lang, expected):
+    assert summary.pick(raw, roster, lang) == expected
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [OSError("socket"), RuntimeError("llama-server HTTP 500"), ValueError("json"), summary.HTTPException()],
+)
+def test_title_failures_are_optional(failure):
+    fake = Fake()
+    fake.complete = Mock(side_effect=failure)
+    assert summary.title(fake, VALID, (), "en", True) == ""
+
+
+def test_truncated_title_is_dropped():
+    fake = Fake()
+    fake.complete = Mock(return_value=('{"candidates": ["Atlas Friday launch schedule"', "length"))
+    assert summary.title(fake, VALID, (), "en", True) == ""
+
+
+class Labels:
+    def __init__(self, *codes):
+        self.codes = iter(codes)
+
+    def label(self, block):
+        return next(self.codes)
+
+
+@pytest.mark.parametrize(
+    "codes,text,expected",
+    [
+        (("it",), "Buongiorno a tutti, oggi decidiamo il lancio di Atlas", "it"),
+        (("it", "it"), "parola " * 40, "it"),
+        (("it", "en"), "parola " * 40, "the primary language of the transcript"),
+        # CJK runs without spaces form too few tokens for the classifier.
+        ((), "今日はアトラスの発売日について話し合います。", "the primary language of the transcript"),
+        ((), "", "the primary language of the transcript"),
+    ],
+)
+def test_language(monkeypatch, codes, text, expected):
+    labels = Labels(*codes)
+    monkeypatch.setattr(summary.cohere_language, "classifier", lambda: labels)
+    assert summary.language(text) == expected
+
+
+def test_language_without_classifier(monkeypatch):
+    def missing():
+        raise ImportError("fasttext")
+
+    monkeypatch.setattr(summary.cohere_language, "classifier", missing)
+    assert summary.language("Buongiorno a tutti, oggi decidiamo") == "the primary language of the transcript"
+
+
+ITALIAN = "Ada: Buongiorno, oggi decidiamo il lancio di Atlas.\nBruno: Venerdì va bene.\nAda: Allora è deciso."
+ITALIAN_SUMMARY = VALID.replace("Atlas launches Friday.", "Atlas parte venerdì.")
+
+
+def test_transcript_language_reaches_every_prompt(monkeypatch):
+    labels = Labels("it")
+    monkeypatch.setattr(summary.cohere_language, "classifier", lambda: labels)
+    fake = Fake(
+        "Riunione settimanale",
+        ITALIAN_SUMMARY,
+        '{"candidates": ["Riunione di aggiornamento", "金曜日のアトラス発売", "Lancio di Atlas venerdì"]}',
+    )
+    events = []
+    result = summary.generate(fake, ITALIAN, events.append)
+    assert result == {"summary": ITALIAN_SUMMARY.strip(), "title": "Lancio di Atlas venerdì", "tier": "low-ram"}
+    # A generic draft is dropped rather than shown.
+    assert events == []
+    draft, (system, _, _), final = fake.calls
+    assert "titles in it" in draft[0] and "titles in it" in final[0]
+    assert "primary language of the transcript (it)" in system and "Ada, Bruno." in system
+
+
+def test_translated_headings_fail_verification():
+    translated = ITALIAN_SUMMARY.replace("## Overview", "## Panoramica")
+    assert summary.verify(translated, "stop")[1]
+    assert summary.verify(ITALIAN_SUMMARY, "stop") == (ITALIAN_SUMMARY.strip(), [])
+
+
+def test_fit_boundaries():
+    with pytest.raises(ValueError, match="No context"):
+        summary.fit(Fake(), "Ada: hi", 0)
+    assert summary.fit(Fake(), "Ada: hi", 7) == "Ada: hi"
+    with pytest.raises(ValueError, match="cannot fit"):
+        summary.fit(Fake(), "Ada: " + "word " * 100, 12)
+
+
+def test_summary_without_context_left():
+    fake = Fake(VALID)
+    fake.model = dict(Fake.model, ctx_size=Fake.model["thinking_budget"] + summary.OUTPUT + 128)
+    with pytest.raises(ValueError, match="No context"):
+        summary.summarize(fake, TRANSCRIPT, (), "en")
+    assert fake.calls == []
+
+
 def test_prefer_sanitized_best_title():
     raw = json.dumps(
         {
@@ -305,6 +487,28 @@ def test_exit_codes(monkeypatch, tmp_path, capsys, transcript, installed, failur
     monkeypatch.setattr(llm, "server", server)
     assert summary.main([str(tmp_path)]) == code
     assert capsys.readouterr().out == ""
+
+
+def test_zero_disk_without_installed_weights(monkeypatch, tmp_path):
+    monkeypatch.setattr(summary.sys, "stdin", io.StringIO(TRANSCRIPT))
+    monkeypatch.setattr(summary.inference_gate, "embedding_slot", nullcontext)
+    monkeypatch.setattr(llm, "probe", lambda path: llm.Hardware(64, 0, 24))
+    server = Mock(side_effect=AssertionError("server started"))
+    monkeypatch.setattr(llm, "server", server)
+    assert summary.main([str(tmp_path)]) == 69
+    server.assert_not_called()
+
+
+def test_failed_repair_only_emits_draft(monkeypatch, tmp_path, capsys):
+    fake = Fake("Atlas Friday launch", "not a summary", "not a summary")
+    (tmp_path / (fake.model["id"] + ".gguf")).touch()
+    monkeypatch.setattr(summary.sys, "stdin", io.StringIO(TRANSCRIPT))
+    monkeypatch.setattr(summary.inference_gate, "embedding_slot", nullcontext)
+    monkeypatch.setattr(llm, "probe", lambda path: llm.Hardware(4, 8))
+    monkeypatch.setattr(llm, "server", lambda model: nullcontext(fake))
+    monkeypatch.setattr(summary, "language", lambda text: "en")
+    assert summary.main([str(tmp_path)]) == 1
+    assert json.loads(capsys.readouterr().out) == {"draft": "Atlas Friday launch"}
 
 
 def test_repair():
