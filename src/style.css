@@ -303,6 +303,9 @@ button.plain-action { background: transparent; color: var(--app-accent-ink); }
 .library-window .zirmeto-record:disabled .record-button-dot { background: currentColor; }
 .library-window .big-record { min-width: 74px; border-radius: 999px; min-height: 44px; padding: 0 22px; font-size: 11.25pt; }
 .library-window .record-dot { font-size: 9pt; }
+@media (prefers-color-scheme: dark) {
+  .library-window .first-run-page { background: var(--meeting-page-bg); }
+}
 /* D105 (L-70, L-71, P2FirstRun-Desktop): one left edge; the group sits 20 px above centre, as drawn. */
 .library-window .first-run { padding: 24px 48px 64px; }
 .library-window .first-run-heading { font-size: 1px; min-height: 0; min-width: 0; }
