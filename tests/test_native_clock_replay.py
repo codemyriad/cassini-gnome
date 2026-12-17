@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """D-1581. All times are simulated input milliseconds."""
 
-import native_clock_replay as clock
 import pytest
+
+pytest.importorskip("numpy")
+
+import native_clock_replay as clock
 
 
 def test_first_minute(tmp_path):
