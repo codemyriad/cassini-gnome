@@ -214,11 +214,12 @@ class LiveSpeakerEngine:
     def _step_print(self, window: LiveWindow) -> bool:
         if not self.voiceprints or self.voices is None or not self._pending:
             return False
-        # Audio may have advanced during recognition. Drop prints whose clean speech rolled out.
+        # Recheck the buffered speech after recognition or extractor loading.
         oldest = max(window.start, window.end - window.window)
         while self._pending:
             live, ranges = self._pending[0]
-            if ranges[0][0] >= oldest:
+            ranges = [(max(start, oldest), end) for start, end in ranges if end > oldest]
+            if sum(end - start for start, end in ranges) >= MIN_PRINT_MS * RATE // 1000:
                 break
             self._pending.popleft()
         if not self._pending:

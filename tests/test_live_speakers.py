@@ -658,7 +658,31 @@ def test_restart_or_shedding_cancels_pending_prints_without_marking_success():
     assert len(extractor.calls) == 1
 
 
-def test_pending_prints_are_bounded_by_one_window():
+def test_continuous_speaker_gets_one_print_as_full_window_rolls():
+    from zirmeto.live_diarizer import LiveWindow
+
+    engine, events, model, _, extractor = engine_for([[turn(0, 28000, 0)]] * 20)
+    window = LiveWindow("sys", lambda sample: sample // 16)
+    feed(window, 28)
+    assert engine.step(window)  # warm
+    assert engine.step(window)  # inference
+    feed(window, 1)
+    assert engine.step(window)  # load extractor
+    feed(window, 1)
+    assert engine.step(window)  # embed
+    feed(window, 12)  # complete the first 14 s hop
+    for _ in range(19):
+        assert engine.step(window)  # next hop
+        feed(window, 1)
+        assert not engine.step(window)
+        feed(window, 13)
+    assert len(model.calls) == 20
+    assert extractor.calls == [25800 * 16]  # 2 s rolled out, 200 ms trimmed at the end
+    assert [p["speaker"] for k, p in events if k == "follow-voiceprint"] == [0]
+
+
+@pytest.mark.parametrize(("advance", "expected_ms"), [(1, [12800, 13600]), (10, [13600])])
+def test_pending_prints_are_bounded_by_one_window(advance, expected_ms):
     from zirmeto.live_diarizer import LiveWindow
 
     turns = [turn(0, 14000, 0), turn(14000, 28000, 1)]
@@ -675,10 +699,11 @@ def test_pending_prints_are_bounded_by_one_window():
         for _, ranges in engine._pending:
             assert all(window.end - window.window <= start < end <= window.end for start, end in ranges)
     assert peak == 2 and not extractor.calls and not engine.printed
-    feed(window, 1)  # the first speaker's clean speech has rolled out
-    assert drain_engine(engine, window) == 2
-    assert len(extractor.calls) == 1
-    assert len([p for k, p in events if k == "follow-voiceprint"]) == 1
+    # The first speaker retains 12.8 s after one second, only 3.8 s after ten.
+    feed(window, advance)
+    assert drain_engine(engine, window) == 1 + len(expected_ms)
+    assert extractor.calls == [ms * 16 for ms in expected_ms]
+    assert len([p for k, p in events if k == "follow-voiceprint"]) == len(expected_ms)
 
 
 def test_follow_loop_runs_live_speakers_after_recognition_and_obeys_follow_live(monkeypatch):
