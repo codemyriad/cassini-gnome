@@ -28,6 +28,7 @@
   --card-bg-color: var(--cx-surface);
   --card-fg-color: var(--cx-ink);
   --dialog-bg-color: var(--cx-raised);
+  --dialog-row-bg: var(--cx-field);
   --dialog-fg-color: var(--cx-ink);
   --popover-bg-color: var(--cx-raised);
   --popover-fg-color: var(--cx-ink);
@@ -115,6 +116,8 @@
   :root {
     --meeting-page-bg: var(--cx-ground);
     --meeting-card-bg: var(--cx-raised);
+    --dialog-bg-color: var(--cx-sidebar-gnome);
+    --dialog-row-bg: var(--cx-raised);
   }
 }
 
@@ -124,22 +127,37 @@ floating-sheet > sheet {
 }
 
 dialog {
-  --window-bg-color: var(--cx-raised);
+  --window-bg-color: var(--dialog-bg-color);
 }
 
 dialog sheet {
-  background-color: var(--cx-raised);
+  background-color: var(--dialog-bg-color);
 }
 
 @media (prefers-color-scheme: dark) {
   dialog {
-    --card-bg-color: var(--cx-field);
-    --view-bg-color: var(--cx-field);
+    --card-bg-color: var(--dialog-row-bg);
+    --view-bg-color: var(--dialog-row-bg);
     --border-color: var(--cx-line);
   }
 
   dialog entry:not(.flat), dialog spinbutton, dialog .card, dialog .boxed-list,
-  dialog .speaker-duplicate, dialog .suggestion-card, dialog .info-line,
+  dialog .speaker-duplicate, dialog .suggestion-card, dialog .info-line {
+    background-color: var(--dialog-row-bg);
+    box-shadow: inset 0 0 0 1px var(--cx-line);
+  }
+
+  /* Keep the neutral 10% ink overlay on its original base for resting controls. */
+  dialog.zirmeto-preferences viewswitcher.wide > button:checked:not(:hover):not(:active) {
+    background-color: var(--cx-raised);
+    background-image: linear-gradient(var(--app-secondary-btn-bg), var(--app-secondary-btn-bg));
+  }
+
+  dialog .boxed-list .suffixes > button.text-button:not(.flat):not(.suggested-action):not(.destructive-action):not(:hover):not(:active) {
+    background-color: var(--cx-field);
+    background-image: linear-gradient(var(--app-secondary-btn-bg), var(--app-secondary-btn-bg));
+  }
+
   dialog.zirmeto-preferences viewswitcher.preferences-inline-tabs > button:checked {
     background-color: var(--cx-field);
     box-shadow: inset 0 0 0 1px var(--cx-line);
@@ -545,12 +563,12 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
 .imported-toast button.flat { color: var(--cx-on-inverse); min-width: 24px; min-height: 24px; padding: 0; }
 .export-dialog { font-size: 11.25pt; }
 .export-heading { font-size: 12.75pt; font-weight: 700; }
-.export-choices { background: var(--cx-field); border: 1px solid var(--app-export-border); border-radius: 10px; }
+.export-choices { background: var(--dialog-row-bg); border: 1px solid var(--app-export-border); border-radius: 10px; }
 .export-choice { padding: 14px; min-height: 48px; }
 .export-choice + .export-choice { border-top: 1px solid var(--app-hairline); }
 .export-choice.selected { background: var(--app-accent-tint); border-radius: 9px; }
 .export-ext { font-size: 9.75pt; font-weight: 400; color: var(--cx-ink-2); }
-.export-destination { background: var(--cx-field); border: 1px solid var(--app-export-border); border-radius: 10px; padding: 12px; }
+.export-destination { background: var(--dialog-row-bg); border: 1px solid var(--app-export-border); border-radius: 10px; padding: 12px; }
 .export-dialog .small { font-size: 9.75pt; }
 .export-choice:last-child { min-height: 32px; }
 /* L-11 (D99): More formats disclosure below Markdown, inside the same bordered group. */
@@ -651,7 +669,7 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
   min-height: 36px;
   padding: 0 12px;
   border-radius: 12px;
-  background: var(--cx-field);
+  background: var(--dialog-row-bg);
   color: var(--cx-ink);
   border: 1px solid var(--cx-line);
   box-shadow: none;
@@ -693,7 +711,7 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
 .speakers-dialog .speaker-voices-scroll {
   border: 1px solid var(--cx-line-soft);
   border-radius: 12px;
-  background: var(--cx-field);
+  background: var(--dialog-row-bg);
 }
 .speakers-dialog list.speaker-voices-list {
   background: transparent;
@@ -765,7 +783,7 @@ button.saved-voices-forget-all:disabled { opacity: 0.5; }
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--cx-line-soft);
-  background: var(--cx-field);
+  background: var(--dialog-row-bg);
 }
 .speakers-dialog .speaker-remember-title {
   font-size: 11.25pt;
