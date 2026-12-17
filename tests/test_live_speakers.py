@@ -417,6 +417,14 @@ def test_live_window_keeps_only_the_newest_window_and_is_due_every_hop():
     assert window.start == window.end - 5 * 16000
 
 
+def drain_engine(engine, window):
+    # At most two loads, one inference and one embedding per model speaker.
+    for count in range(4 + live_speakers.MAX_SPEAKERS):
+        if not engine.step(window):
+            return count
+    pytest.fail("live speaker work did not settle")
+
+
 def test_engine_emits_stable_live_turns_and_one_print_per_speaker():
     pytest.importorskip("numpy")
     from zirmeto.live_diarizer import LiveWindow
@@ -430,11 +438,11 @@ def test_engine_emits_stable_live_turns_and_one_print_per_speaker():
     window = LiveWindow("sys", lambda sample: 60000 + sample * 1000 // 16000)
     assert not engine.step(window)  # nothing buffered yet
     feed(window, 28)
-    assert engine.step(window)
+    assert drain_engine(engine, window)
     assert diarizer.warmed == 1 and model.calls == [28 * 16000]
     assert not engine.step(window)  # not due again until a hop of new audio
     feed(window, 14)
-    assert engine.step(window)
+    assert drain_engine(engine, window)
     speakers = [p for k, p in events if k == "follow-speakers"]
     assert speakers[0]["turns"] == [[60000, 70000, 0], [70000, 80000, 1], [80000, 88000, 0]]
     # Window 2 starts at 74 s and numbers the voices the other way round: its speaker 0 is live 0.
@@ -458,7 +466,7 @@ def test_engine_prints_a_long_unbroken_turn_in_chunks_the_extractor_accepts():
     engine, events, _model, _diarizer, extractor = engine_for([[turn(0, 14000, 0), turn(14000, 28000, 1)]])
     window = LiveWindow("sys", lambda sample: sample * 1000 // 16000)
     feed(window, 28)
-    assert engine.step(window)
+    assert drain_engine(engine, window)
     prints = [p for k, p in events if k == "follow-voiceprint"]
     assert sorted(p["speaker"] for p in prints) == [0, 1]
     assert not engine._extractor_failed and not extractor.closed
@@ -474,11 +482,11 @@ def test_engine_sheds_prints_then_speakers_and_frees_the_print_model():
     window = LiveWindow("sys", lambda sample: sample * 1000 // 16000)
     feed(window, 28)
     engine.set_allowed(True, False)
-    assert engine.step(window)
+    assert drain_engine(engine, window)
     assert [k for k, _ in events] == ["follow-speakers"]  # no print while prints are shed
     engine.set_allowed(True, True)
     feed(window, 14)
-    assert engine.step(window)
+    assert drain_engine(engine, window)
     assert [k for k, _ in events][-1] == "follow-voiceprint"
     engine.set_allowed(False, True)  # shedding speakers sheds prints too
     assert extractor.closed and not engine.voiceprints
@@ -494,7 +502,7 @@ def test_engine_gives_up_quietly_when_a_model_is_missing_or_fails():
     engine, events, _model, _diarizer, _extractor = engine_for([], loads=False)
     window = LiveWindow("sys", lambda sample: sample * 1000 // 16000)
     feed(window, 28)
-    assert not engine.step(window) and engine.unavailable and events == []
+    assert drain_engine(engine, window) == 1 and engine.unavailable and events == []
 
     class Broken:
         def infer(self, _samples):
@@ -502,7 +510,7 @@ def test_engine_gives_up_quietly_when_a_model_is_missing_or_fails():
 
     engine, events, _model, diarizer, _extractor = engine_for([])
     diarizer._model = Broken()
-    assert engine.step(window) and engine.unavailable and events == []
+    assert drain_engine(engine, window) == 2 and engine.unavailable and events == []
 
     class BadExtractor(FakeExtractor):
         def embed(self, chunks):
@@ -512,7 +520,7 @@ def test_engine_gives_up_quietly_when_a_model_is_missing_or_fails():
     engine, events, _model, _diarizer, _extractor = engine_for([[turn(0, 28000, 0)]], extractor=bad)
     window = LiveWindow("sys", lambda sample: sample * 1000 // 16000)
     feed(window, 28)
-    assert engine.step(window)
+    assert drain_engine(engine, window)
     assert [k for k, _ in events] == ["follow-speakers"] and bad.closed
 
 
@@ -531,6 +539,171 @@ class ScriptedReader:
         if callable(command):
             command = command(self.box)
         return None if command is None else (json.dumps(command) + "\n").encode()
+
+
+@pytest.mark.parametrize("interrupt", ["speech", "pressure", "stop", "replace"])
+def test_follow_loop_yields_between_live_calls(monkeypatch, interrupt):
+    from zirmeto import live_diarizer, session_follower
+
+    order = []
+    window = live_diarizer.LiveWindow("sys", lambda sample: sample // 16)
+    feed(window, 28)
+    model = FakeModel([[turn(0, 14000, 0), turn(14000, 28000, 1)]])
+    warm = FakeDiarizer(model)
+    warm.model = model
+    stop = {"type": "follow-stop"}
+
+    class Follower:
+        tracks = {}
+        segments_decoded = 0
+        ready = False
+        current = window
+
+        def refresh(self):
+            if order == ["infer", "embed", "speech"]:
+                self.ready = True
+            if order == ["infer", "embed", "replace"]:
+                self.current = live_diarizer.LiveWindow("sys", lambda sample: sample // 16)
+
+        def step(self):
+            if not self.ready:
+                return False
+            self.ready = False
+            self.segments_decoded += 1
+            order.append("decode")
+            return True
+
+        def live_window(self):
+            return self.current
+
+        def all_drained(self):
+            return False
+
+        def ready_for_diarizer_warm(self):
+            return False
+
+        def export_prefixes(self):
+            return {}
+
+        def close_diarization_staging(self):
+            pass
+
+    class Extractor(FakeExtractor):
+        def embed(self, chunks):
+            order.append("embed")
+            return super().embed(chunks)
+
+    follower = Follower()
+    extractor = Extractor()
+    monkeypatch.setattr(session_follower, "SessionFollower", lambda *args, **kwargs: follower)
+    monkeypatch.setattr(live_diarizer, "_speaker_extractor", lambda voices: extractor)
+    prints = []
+
+    def emit(kind, **payload):
+        if kind == "follow-speakers":
+            order.append("infer")
+        elif kind == "follow-voiceprint":
+            prints.append(payload["speaker"])
+        elif kind == "follow-stopped":
+            order.append("stopped")
+
+    def inject(_box):
+        assert order == ["infer", "embed"]
+        order.append(interrupt)
+        if interrupt == "pressure":
+            return {"type": "follow-live", "diarize": True, "voiceprints": False}
+        if interrupt == "stop":
+            return stop
+        return None
+
+    # One poll each before inference, extractor load and the first embedding.
+    script = [None, None, None, inject, None, stop]
+    if interrupt == "pressure":
+        # Both levels are queued. The older permission must not start another embedding.
+        script.insert(3, {"type": "follow-live", "diarize": True, "voiceprints": True})
+    session_follower.run_follow_loop(
+        object(),
+        Path("/nonexistent"),
+        dict(directory="/rec", model="whistle@" + "a" * 64, diarization={}, liveSpeakers=dict(voices={})),
+        emit,
+        reader=ScriptedReader({}, script),
+        detector=object(),
+        prefix_store={},
+        warm_diarizer=warm,
+    )
+    resumed = interrupt == "speech"
+    assert order == ["infer", "embed", interrupt, *(["decode", "embed"] if resumed else []), "stopped"]
+    assert follower.segments_decoded == int(resumed)
+    assert prints == ([0, 1] if resumed else [0])
+    assert extractor.closed
+
+
+def test_restart_or_shedding_cancels_pending_prints_without_marking_success():
+    from zirmeto.live_diarizer import LiveWindow
+
+    engine, _, _, _, extractor = engine_for([[turn(0, 28000, 0)]] * 3)
+    window = LiveWindow("sys", lambda sample: sample // 16)
+    feed(window, 28)
+    assert engine.step(window) and engine.step(window)
+    engine.set_allowed(True, False)
+    engine.set_allowed(True, True)
+    assert not engine.step(window)
+    feed(window, 14)
+    assert engine.step(window)
+    feed(window, 4, start=0)
+    assert not engine.step(window)
+    assert not engine.printed and not extractor.calls and not engine._pending
+    feed(window, 24)
+    assert drain_engine(engine, window) == 3
+    assert len(extractor.calls) == 1
+
+
+def test_continuous_speaker_gets_one_print_as_full_window_rolls():
+    from zirmeto.live_diarizer import LiveWindow
+
+    engine, events, model, _, extractor = engine_for([[turn(0, 28000, 0)]] * 20)
+    window = LiveWindow("sys", lambda sample: sample // 16)
+    feed(window, 28)
+    assert engine.step(window)  # warm
+    assert engine.step(window)  # inference
+    feed(window, 1)
+    assert engine.step(window)  # load extractor
+    feed(window, 1)
+    assert engine.step(window)  # embed
+    feed(window, 12)  # complete the first 14 s hop
+    for _ in range(19):
+        assert engine.step(window)  # next hop
+        feed(window, 1)
+        assert not engine.step(window)
+        feed(window, 13)
+    assert len(model.calls) == 20
+    assert extractor.calls == [25800 * 16]  # 2 s rolled out, 200 ms trimmed at the end
+    assert [p["speaker"] for k, p in events if k == "follow-voiceprint"] == [0]
+
+
+@pytest.mark.parametrize(("advance", "expected_ms"), [(1, [12800, 13600]), (10, [13600])])
+def test_pending_prints_are_bounded_by_one_window(advance, expected_ms):
+    from zirmeto.live_diarizer import LiveWindow
+
+    turns = [turn(0, 14000, 0), turn(14000, 28000, 1)]
+    engine, events, _, _, extractor = engine_for([turns] * 100)
+    window = LiveWindow("sys", lambda sample: sample // 16)
+    feed(window, 28)
+    assert engine.step(window)  # warm
+    peak = 0
+    for hop in range(100):
+        if hop:
+            feed(window, 14)
+        assert engine.step(window)
+        peak = max(peak, len(engine._pending))
+        for _, ranges in engine._pending:
+            assert all(window.end - window.window <= start < end <= window.end for start, end in ranges)
+    assert peak == 2 and not extractor.calls and not engine.printed
+    # The first speaker retains 12.8 s after one second, only 3.8 s after ten.
+    feed(window, advance)
+    assert drain_engine(engine, window) == 1 + len(expected_ms)
+    assert extractor.calls == [ms * 16 for ms in expected_ms]
+    assert len([p for k, p in events if k == "follow-voiceprint"]) == len(expected_ms)
 
 
 def test_follow_loop_runs_live_speakers_after_recognition_and_obeys_follow_live(monkeypatch):
