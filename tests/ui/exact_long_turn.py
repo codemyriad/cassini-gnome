@@ -103,7 +103,7 @@ def check_long_turn(window, model, frames_type, paint, until, flicks):
     assert label.emit("activate-link", "aside:0:0")
     until(lambda: page.player.position == word.start_ms and page.player.seek_origin is not None)
     assert page._reading_index == target.index
-    assert 'background="#BDDCE4"' in label.get_label()
+    assert 'background="#E0DDD9"' in label.get_label()
     report["deepChipSeek"] = True
     window.back_to_library()
     paint(window)

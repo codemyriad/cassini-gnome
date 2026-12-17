@@ -75,7 +75,7 @@ CSS_ROLE_TOKENS: dict[str, str] = {
     "primary-fg": "on-accent",
     "accent-ink": "accent-ink",
     "accent-tint": "accent-tint",
-    "accent-wash": "accent-tint",
+    "accent-wash": "highlight",
     "avatar-wash": "avatar-0",
     "model-selected-bg": "accent-tint",
     "record-bg": "record",

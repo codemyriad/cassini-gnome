@@ -28,7 +28,7 @@ from uuid import uuid4
 import gi
 
 from .adw_compat import install_dialog_close_fix
-from .css_compat import LEGACY_BASE_SUFFIX, LegacyStyle, is_legacy
+from .css_compat import LEGACY_BASE_SUFFIX, LegacyStyle
 from .i18n import gettext as _
 from .storage_compat import META
 
@@ -41,7 +41,7 @@ from gi.repository import Adw, Gio, GLib, Gst, Gtk  # noqa: E402
 LOG = logging.getLogger(__name__)
 
 RESOURCE = "/io/codemyriad/Zirmeto"
-LEGACY_CSS = is_legacy((Gtk.get_major_version(), Gtk.get_minor_version()))
+LEGACY_CSS = (Gtk.get_major_version(), Gtk.get_minor_version()) < (4, 20)
 install_dialog_close_fix()
 
 
@@ -221,7 +221,7 @@ class ZirmetoApplication(Adw.Application):
             self,
         )
         if LEGACY_CSS:
-            # D-1140: GTK 4.14 (Ubuntu 24.04) cannot parse style.css.
+            # GTK through 4.18 cannot select the dark @media rules.
             self._legacy_style = LegacyStyle(RESOURCE)
         if self.build_refresh:
             self.build_refresh.installed.announce()

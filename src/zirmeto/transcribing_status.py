@@ -272,11 +272,11 @@ def snapshot_progress_bar(
     rounded = Gsk.RoundedRect()
     rounded.init_from_rect(rect, float(radius_px))
     snapshot.push_rounded_clip(rounded)
-    snapshot.append_color(_rgba("ink", dark=dark, alpha=0.10), rect)
+    snapshot.append_color(_rgba("line", dark=dark), rect)
     clamped = min(1.0, max(0.0, float(fraction)))
     if clamped > 0.0:
         fill_w = min(float(width), max(float(height), float(width) * clamped))
-        snapshot.append_color(_rgba("accent", dark=dark), Graphene.Rect().init(0.0, 0.0, fill_w, float(height)))
+        snapshot.append_color(_rgba("progress", dark=dark), Graphene.Rect().init(0.0, 0.0, fill_w, float(height)))
     snapshot.pop()
 
 
@@ -416,7 +416,7 @@ class ChevronGlyph(_GtkWidgetBase):
 
 
 class ThinProgressBar(_GtkWidgetBase):
-    """Thin rounded progress bar painted in 10%-alpha ink track and --cx-accent fill."""
+    """Thin rounded progress bar painted with a line track and progress fill."""
 
     def __init__(self, *, width_px: int = -1, height_px: int = 4, radius_px: float = 2.0, hexpand: bool = False):
         super().__init__(

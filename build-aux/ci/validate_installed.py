@@ -25,8 +25,8 @@ def only_an_old_spdx_list(metainfo, *, run=subprocess.run):
 def validate(prefix, app_id, version, *, run=subprocess.run):
     extension = prefix / "share/zirmeto/browser-extension/manifest.json"
     extension_version = json.loads(extension.read_text()).get("version")
-    if extension_version != "0.2.51":
-        raise ValueError("Installed browser companion version must be 0.2.51")
+    if extension_version != "0.2.52":
+        raise ValueError("Installed browser companion version must be 0.2.52")
     launcher = (prefix / "bin/zirmeto").read_text()
     match = re.search(r'^VERSION = "([^"]+)"$', launcher, re.MULTILINE)
     if match is None or match[1] != version:

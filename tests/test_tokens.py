@@ -111,11 +111,11 @@ def test_vendored_tokens_sha256_generated_files_and_literal_scan_pass():
     assert '@import url("tokens.css");' in STYLE_CSS.read_text(encoding="utf-8")
 
 
-def test_generated_tokens_match_all_53_decided_tokens_and_derived():
+def test_generated_tokens_match_all_54_decided_tokens_and_derived():
     payload = json.loads(VENDORED.read_text(encoding="utf-8"))
     assert payload["schema"] == "cassini-ux/brand-tokens@1"
     assert payload["modes"] == ["light", "dark"]
-    assert len(payload["tokens"]) == 53
+    assert len(payload["tokens"]) == 54
     assert all(spec["status"] == "decided" for spec in payload["tokens"].values())
     assert all("check" not in spec for spec in payload["tokens"].values())
     assert all("check" not in spec for spec in payload["derived"].values())
@@ -159,7 +159,7 @@ def test_generator_check_fails_on_sha256_drift_generated_drift_or_source_literal
 
     # 1. Drift in generated CSS fails.
     (tmp_path / "src/tokens.css").write_text(
-        (tmp_path / "src/tokens.css").read_text(encoding="utf-8").replace("#F4F5F7", "#F4F5F6", 1),
+        (tmp_path / "src/tokens.css").read_text(encoding="utf-8").replace("#F7F4F0", "#F4F5F6", 1),
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="src/tokens.css differs"):

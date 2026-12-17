@@ -103,3 +103,12 @@ def test_shortcut_rows_come_from_the_dialog_ui():
         assert tuple(name for name, _accel in items) == shortcuts_table.GROUPS[section][1]
         assert all(accelerator for _name, accelerator in items)
     assert dict(found[1][1])["listen_turns"] == "<Alt>Down <Alt>Up"
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_pre_media_gtk_keeps_scoped_variables_and_selects_the_palette(dark):
+    css = css_compat.scheme_stylesheet(app_css(), dark)
+    assert "@media" not in css
+    assert "--accent-bg-color: var(--cx-accent-strong)" in css
+    assert ("--card-bg-color: var(--cx-field)" in css) == dark
+    assert css.rsplit("--cx-ink: ", 1)[1].split(";")[0] == tokens(dark)["--cx-ink"]

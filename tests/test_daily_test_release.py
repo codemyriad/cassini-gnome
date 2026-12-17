@@ -222,7 +222,7 @@ def write_candidate_tree(root: Path, version: str = "0.4.2") -> Path:
         "build-aux/rpm/zirmeto.spec": f"Name:           zirmeto\nVersion:        {version}\nRelease:        1%{{?dist}}\n",
         "build-aux/arch/PKGBUILD": f"pkgname=zirmeto\npkgver={version}\npkgrel=1\n",
         "NEWS": f"Version {version}\n~~~~~~~~~~~~~\nReleased: 2026-11-08\n\n- Stable notes.\n",
-        "browser-extension/manifest.json": '{"version":"0.2.51"}\n',
+        "browser-extension/manifest.json": '{"version":"0.2.52"}\n',
         "data/zirmeto.1": f'.TH ZIRMETO 1 "November 2026" "zirmeto {version}" "User Commands"\n',
         "data/io.codemyriad.Zirmeto.metainfo.xml.in": (
             '<?xml version="1.0" encoding="UTF-8"?>\n'

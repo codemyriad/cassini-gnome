@@ -6,6 +6,7 @@
    so at the default size every label renders exactly as drawn (15 px = 11.25 pt). */
 
 :root {
+  --field-focus: color-mix(in srgb, var(--cx-ink) 40%, transparent);
   /* Libadwaita 1.8 palette overrides for decided brand roles (HARMONY §10.1–10.15). */
   --window-bg-color: var(--cx-ground);
   --window-fg-color: var(--cx-ink);
@@ -72,7 +73,7 @@
   --app-primary-fg: var(--cx-on-accent);
   --app-accent-ink: var(--cx-accent-ink);
   --app-accent-tint: var(--cx-accent-tint);
-  --app-accent-wash: var(--cx-accent-tint);
+  --app-accent-wash: var(--cx-highlight);
   --app-avatar-wash: var(--cx-avatar-0);
   --app-model-selected-bg: var(--cx-accent-tint);
   --app-record-bg: var(--cx-record);
@@ -108,6 +109,44 @@
   --app-success-fg: var(--cx-on-record);
 }
 
+floating-sheet > sheet {
+  outline: 1px solid color-mix(in srgb, var(--cx-ink) 14%, transparent);
+  outline-offset: -1px;
+}
+
+dialog {
+  --window-bg-color: var(--cx-raised);
+}
+
+dialog sheet {
+  background-color: var(--cx-raised);
+}
+
+@media (prefers-color-scheme: dark) {
+  dialog {
+    --card-bg-color: var(--cx-field);
+    --view-bg-color: var(--cx-field);
+    --border-color: var(--cx-line);
+  }
+
+  dialog entry:not(.flat), dialog spinbutton, dialog .card, dialog .boxed-list,
+  dialog .speaker-duplicate, dialog .suggestion-card, dialog .info-line,
+  dialog.zirmeto-preferences viewswitcher.preferences-inline-tabs > button:checked {
+    background-color: var(--cx-field);
+    box-shadow: inset 0 0 0 1px var(--cx-line);
+  }
+
+  dialog separator { background-color: var(--cx-line); }
+}
+
+entry:focus-within, spinbutton:focus-within, row.entry:focus-within {
+  outline-color: var(--field-focus);
+}
+
+progressbar trough { background: var(--cx-line); }
+progressbar progress { background: var(--cx-progress); }
+spinner { color: var(--cx-ink); }
+
 floating-sheet > dimming,
 bottom-sheet > dimming {
   background-color: var(--cx-scrim);
@@ -141,11 +180,11 @@ text > placeholder {
 .library-window .import-audio-btn { min-width: 34px; min-height: 34px; padding: 0; border-radius: 999px; color: var(--cx-ink); }
 .library-window .sidebar-search-box { padding: 0 10px 8px; background: transparent; }
 .library-window .sidebar-search-entry { min-height: 34px; border-radius: 6px; padding: 0 9px; background-color: var(--cx-field); color: var(--cx-ink); border: 1px solid var(--cx-field-line); font-size: 10.5pt; }
-.library-window .sidebar-search-entry:focus-within { border-color: var(--cx-accent); outline: 2px solid var(--cx-accent); outline-offset: -1px; }
+.library-window .sidebar-search-entry:focus-within { border-color: transparent; outline: 2px solid var(--field-focus); outline-offset: -1px; }
 .library-window .library-rows { background: transparent; padding: 0 10px 10px; }
 .library-window .library-filter-row { padding: 0 10px 8px; }
 .library-window button.library-filter { min-height: 28px; padding: 0 14px; font-size: 9.75pt; }
-.library-window button.library-filter:checked { background: var(--app-primary-bg); color: var(--app-primary-fg); font-weight: 600; }
+.library-window button.library-filter:checked { background: var(--cx-highlight); color: var(--cx-ink); box-shadow: inset 0 0 0 1px var(--cx-ink); font-weight: 600; }
 .library-window .row-star { color: var(--cx-ink-2); }
 .library-window .library-starred-empty { color: var(--cx-ink-2); }
 .library-window .day-heading { padding: 10px 12px 4px; background: transparent; }
@@ -217,7 +256,7 @@ levelbar.test-level block.filled { background: var(--cx-accent); }
 .library-window .speaker-chip .speaker-name { color: inherit; font-weight: 400; }
 .library-window .auto-tag { font-size: 8.25pt; font-weight: 500; color: inherit; opacity: 0.72; border: 1px solid var(--app-auto-tag-border); border-radius: 5px; padding: 0 3px; }
 .library-window button { border-radius: 6px; }
-.library-window button.suggested-action,
+button.suggested-action,
 button.primary-action { background: var(--app-primary-bg); color: var(--app-primary-fg); }
 .library-window button.destructive-action:not(.flat),
 button.destructive-fill { background: var(--destructive-bg-color); color: var(--destructive-fg-color); }
@@ -380,7 +419,7 @@ popover.transcribing-popover button.transcribing-popover-stop:not(:disabled):act
 .meeting-reading-surface { background: var(--cx-surface); color: var(--cx-ink); }
 .meeting-find-row { padding: 16px 48px 8px; background: var(--cx-surface); }
 .meeting-find-bar { min-height: 32px; border-radius: 6px; background: var(--cx-neutral-tint); padding: 0 6px 0 9px; color: var(--cx-ink-2); font-size: 10.5pt; }
-.meeting-find-bar.focused { box-shadow: 0 0 0 2px var(--cx-accent); }
+.meeting-find-bar.focused { box-shadow: 0 0 0 2px var(--field-focus); }
 .meeting-find-icon { color: var(--cx-ink-3); }
 .meeting-find-bar.focused .meeting-find-icon { color: var(--cx-ink-2); }
 .meeting-find-input { color: var(--cx-ink); font-size: 10.5pt; }
@@ -391,8 +430,17 @@ popover.transcribing-popover button.transcribing-popover-stop:not(:disabled):act
 .meeting-transcript { background: var(--app-view-bg); color: var(--app-view-fg); padding: 22px 48px; }
 .transcript-word-action { min-width: 0; min-height: 0; padding: 0; border: 0; }
 .meeting-transcript row { padding: 0; background: transparent; }
-.companion-card, .suggestion-card { background: var(--app-accent-tint); border-radius: 10px; padding: 16px; }
+.companion-card, .suggestion-card, .info-line {
+  background: var(--cx-surface);
+  box-shadow: inset 0 0 0 1px var(--cx-line);
+}
+.companion-card, .suggestion-card { border-radius: 10px; padding: 16px; }
 .companion-card { margin-bottom: 12px; }
+.companion-card button.suggested-action, .suggestion-card button.suggested-action {
+  background: transparent;
+  color: var(--cx-ink);
+  box-shadow: inset 0 0 0 1px var(--cx-ink);
+}
 .companion-card > box > label, .companion-card > image, .companion-card button.flat { color: var(--app-accent-ink); }
 /* D78 Parakeet suggestion (D-1060): a card inside content, never a bar above the header bars. */
 .suggestion-card > label, .suggestion-card button.flat { color: var(--app-accent-ink); }
@@ -423,7 +471,6 @@ row.error-line { background-color: var(--app-error-line-bg); color: var(--app-er
 row.error-line .title { color: var(--app-error-line-fg); }
 .warn-line { background: var(--app-warn-line-bg); }
 label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-line-fg); }
-.info-line { background: var(--app-accent-tint); }
 .info-line > label, .info-line > image, .info-line > spinner { color: var(--app-accent-ink); }
 .meeting-transcript .words { font-size: 11.25pt; line-height: 1.5; }
 
@@ -490,12 +537,12 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
 .imported-toast button.flat { color: var(--cx-on-inverse); min-width: 24px; min-height: 24px; padding: 0; }
 .export-dialog { font-size: 11.25pt; }
 .export-heading { font-size: 12.75pt; font-weight: 700; }
-.export-choices { background: var(--cx-surface); border: 1px solid var(--app-export-border); border-radius: 10px; }
+.export-choices { background: var(--cx-field); border: 1px solid var(--app-export-border); border-radius: 10px; }
 .export-choice { padding: 14px; min-height: 48px; }
 .export-choice + .export-choice { border-top: 1px solid var(--app-hairline); }
 .export-choice.selected { background: var(--app-accent-tint); border-radius: 9px; }
 .export-ext { font-size: 9.75pt; font-weight: 400; color: var(--cx-ink-2); }
-.export-destination { background: var(--cx-surface); border: 1px solid var(--app-export-border); border-radius: 10px; padding: 12px; }
+.export-destination { background: var(--cx-field); border: 1px solid var(--app-export-border); border-radius: 10px; padding: 12px; }
 .export-dialog .small { font-size: 9.75pt; }
 .export-choice:last-child { min-height: 32px; }
 /* L-11 (D99): More formats disclosure below Markdown, inside the same bordered group. */
@@ -541,8 +588,9 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
   color: var(--cx-ink);
 }
 .library-window .search-chip.suggested-action > button, .library-window button.search-chip:checked {
-  background: var(--app-primary-bg);
-  color: var(--app-primary-fg);
+  background: var(--cx-highlight);
+  color: var(--cx-ink);
+  box-shadow: inset 0 0 0 1px var(--cx-ink);
   font-weight: 600;
 }
 .search-filters flowboxchild, .search-actions flowboxchild { padding: 0; }
@@ -595,15 +643,15 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
   min-height: 36px;
   padding: 0 12px;
   border-radius: 12px;
-  background: var(--cx-surface);
+  background: var(--cx-field);
   color: var(--cx-ink);
   border: 1px solid var(--cx-line);
   box-shadow: none;
   outline: none;
 }
 .speakers-dialog entry.speaker-name-entry:focus-within {
-  border-color: var(--cx-accent);
-  box-shadow: inset 0 0 0 1px var(--cx-accent);
+  border-color: var(--field-focus);
+  box-shadow: inset 0 0 0 1px var(--field-focus);
   outline: none;
 }
 .speaker-avatar { min-width: 40px; min-height: 40px; border-radius: 50%; background: var(--app-avatar-wash); font-weight: 700; }
@@ -637,7 +685,7 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
 .speakers-dialog .speaker-voices-scroll {
   border: 1px solid var(--cx-line-soft);
   border-radius: 12px;
-  background: var(--cx-surface);
+  background: var(--cx-field);
 }
 .speakers-dialog list.speaker-voices-list {
   background: transparent;
@@ -709,7 +757,7 @@ button.saved-voices-forget-all:disabled { opacity: 0.5; }
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--cx-line-soft);
-  background: var(--cx-surface);
+  background: var(--cx-field);
 }
 .speakers-dialog .speaker-remember-title {
   font-size: 11.25pt;
@@ -732,10 +780,10 @@ button.saved-voices-forget-all:disabled { opacity: 0.5; }
 .speakers-dialog .speaker-chip-name.speaker-unnamed { text-decoration-line: underline; text-decoration-color: color-mix(in srgb, var(--cx-ink-2) 55%, transparent); }
 .speakers-dialog .speaker-chip-name.speaker-chip-background { color: var(--cx-ink-3); }
 .speaker-dot.speaker-dot-hollow { background: transparent; min-width: 4px; min-height: 4px; border: 1.5px solid var(--cx-ink-3); }
-.speakers-dialog switch.speaker-remember-switch:checked {
+switch:checked {
   background: var(--app-primary-bg);
 }
-.speakers-dialog switch.speaker-remember-switch:checked > slider {
+switch:checked > slider {
   background: var(--app-primary-fg);
 }
 .speakers-dialog button.speaker-btn-secondary,
@@ -757,6 +805,11 @@ button.saved-voices-forget-all:disabled { opacity: 0.5; }
 .speakers-dialog button.speaker-btn-secondary:not(:disabled):active,
 .speakers-dialog menubutton.speaker-btn-secondary > button:not(:disabled):active {
   background: color-mix(in srgb, var(--cx-ink) 20%, transparent);
+}
+button.speaker-btn-outline,
+.speakers-dialog button.speaker-btn-outline {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--cx-ink);
 }
 .speakers-dialog button.speaker-btn-primary {
   min-height: 34px;

@@ -34,7 +34,7 @@ after their destinations work. No shared action or package URL here needs a move
 | Paths and lines | Current reference and destination |
 | --- | --- |
 | `SPEC.md` 34, `TESTING.md` 38 and Git origin | `https://github.com/codemyriad/cassini-browser-protocol.git` → `https://github.com/codemyriad/zirmeto-browser-protocol.git` including the canonical link without .git. |
-| `AGENTS.md` 6, `ux/UPSTREAM.json` 2, `tests/test_brand_alignment.py` 88 | `https://github.com/codemyriad/cassini-ux` → `https://github.com/codemyriad/zirmeto-ux` including the owner/repository fields. Verify commit `aa6a1aa4d63e3b8b57ec3a4fe08fdee4a312c5e7` and file digests. |
+| `AGENTS.md` 6, `ux/UPSTREAM.json` 2, `tests/test_brand_alignment.py` 88 | `https://github.com/codemyriad/cassini-ux` → `https://github.com/codemyriad/zirmeto-ux` including the owner/repository fields. Verify commit `ccae1d24579680fada07497f77f8017c1a8d01f0` and file digests. |
 | `README.md` 10–11 | `https://github.com/codemyriad/cassini-gnome` → `https://github.com/codemyriad/zirmeto-gnome` and `https://github.com/codemyriad/cassini-mac` → `https://github.com/codemyriad/zirmeto-mac`. |
 | `proofs/native-relay-events/README.md` 4 | Same Mac base change. Preserve `/actions/runs/43074974020/job/130719040723` for the source receipt. |
 | `.github/workflows/ci.yml` 126, 134, 142–143, 189, 195, 197, 199, 227 and `tests/nextcloud-app-cache.patch` 30 | Marco’s separate `codemyriad/gocassini@1111155cb0017b47c072a8662c54f28ad7c44223` checkout requires `CASSINI_COMPAT_FIXTURE`, `talk-harness/cassini-go-recorder/go.mod` and `go.sum`, `talk-harness/bin/cassini`, `--cassini none` and exact patch context `cassini-compat-app-`. Switch only together on a verified successor pin with the locked Nextcloud job passing. No automatic substitution on native repo rename. |
@@ -45,7 +45,7 @@ UX maintainers must update these upstream and repin. None are extension display 
 
 | Path and lines | Reason and removal trigger |
 | --- | --- |
-| `ux/brand/tokens.json` 2, 4 | Versioned schema and source canvas receipt. Retain until upstream replaces the schema or provenance. |
+| `ux/brand/tokens.json` 2 | Versioned schema. Retain until upstream replaces it. |
 | `ux/strings/strings.json` 2514, 2528, 2549, 4482, 4707, 22628, 22671, 35013, 35759, 35773 | Catalog v5 export, menu, import and backup IDs and cross-references. Retain until all consumers migrate lookup keys. |
 | Same catalog 4197, 19883, 29001, 29035 | Model origin, historical recorder comparison and hidden trash locations. Replace upstream after the distribution cutover, recorder documentation revision or Library migration respectively. |
 | Same catalog 35571 | Upstream repository example `github.com/codemyriad/cassini-ios` → `github.com/codemyriad/zirmeto-ios` after the manual move. |

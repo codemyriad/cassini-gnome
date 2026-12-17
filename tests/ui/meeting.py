@@ -728,11 +728,11 @@ with tempfile.TemporaryDirectory() as temporary:
         assert 'href="aside:0:0"' in inline.get_label()
         inline.emit("activate-link", "aside:0:0")
         until(lambda: window.player.position == 900)
-        assert 'background="#BDDCE4" foreground="#191B1F">Yes &lt;&amp;&gt;.' in inline.get_label()
+        assert 'background="#E0DDD9" foreground="#231C15">Yes &lt;&amp;&gt;.' in inline.get_label()
         background = tuple(replace(s, background=s.id == second) for s in meeting.speakers)
         show_synthetic(interrupted, speakers=background)
         until(lambda: 'href="aside:0:0"' not in inline.get_label())
-        assert 'background="#BDDCE4" foreground="#191B1F">We should</span>' in inline.get_label()
+        assert 'background="#E0DDD9" foreground="#231C15">We should</span>' in inline.get_label()
 
         from zirmeto.meeting_text import LayoutRow
 

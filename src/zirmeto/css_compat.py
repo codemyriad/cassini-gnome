@@ -3,7 +3,7 @@
 
 src/style.css (and the generated src/tokens.css it imports) use CSS custom
 properties, ``var()``, ``color-mix()`` and ``@media (prefers-color-scheme)``,
-which GTK only parses since 4.16. GTK 4.14 with libadwaita 1.5 drops every
+which GTK fully parses since 4.20. GTK 4.14 with libadwaita 1.5 drops every
 declaration that uses them, with a parser warning each, so the app would lose
 its brand colours. :func:`legacy_stylesheet` resolves that stylesheet for one
 colour scheme into CSS GTK 4.14 understands:
@@ -279,13 +279,21 @@ def legacy_stylesheet(css, dark=False):
     return "\n".join(lines) + "\n"
 
 
-# libadwaita loads <resource base path>/style.css by itself; on GTK < 4.16 the
+def scheme_stylesheet(css, dark):
+    """GTK 4.16 and 4.18 support custom properties but reject @media."""
+    return "\n".join(
+        selector + " { " + " ".join(f"{name}: {value};" for name, value in declarations) + " }"
+        for selector, declarations in _rules(_strip_comments(css), dark)
+    )
+
+
+# libadwaita loads <resource base path>/style.css by itself; on GTK < 4.20 the
 # application uses this base path, which holds no stylesheet, instead.
 LEGACY_BASE_SUFFIX = "/gtk-4.14"
 
 
 class LegacyStyle:
-    """Loads :func:`legacy_stylesheet` for the current colour scheme on GTK < 4.16.
+    """Loads the current colour scheme on GTK versions without @media.
 
     *resource* is the application's real resource prefix (style.css, tokens.css
     and icons/ under it); the application itself uses
@@ -305,6 +313,9 @@ class LegacyStyle:
             return data.get_data().decode("utf-8")
 
         self._css = inline_imports(read("style.css"), read)
+        self._render = (
+            legacy_stylesheet if is_legacy((Gtk.get_major_version(), Gtk.get_minor_version())) else scheme_stylesheet
+        )
         self._sheets = {}
         self.provider = Gtk.CssProvider()
         display = Gdk.Display.get_default()
@@ -319,5 +330,5 @@ class LegacyStyle:
     def load(self):
         dark = bool(self.style_manager.get_dark())
         if dark not in self._sheets:
-            self._sheets[dark] = legacy_stylesheet(self._css, dark)
+            self._sheets[dark] = self._render(self._css, dark)
         self.provider.load_from_string(self._sheets[dark])

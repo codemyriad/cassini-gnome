@@ -233,7 +233,7 @@ and request handling.
 
 ### brand and shared copy (D-976)
 
-The popup header is the `Zirmeto` Saturn (`saturn-nav`, 26 px) beside the
+The popup header shows the D-1559 Pinecone (`icons/icon-32.svg`, 26 px) beside the
 Zirmeto wordmark (shared UX L-04, L-15). Every colour is a shared UX brand
 role: `extension/brand-tokens.css` is generated from the vendored
 `ux/brand/tokens.json` by `python3 tools/brand-tokens.py --write`, light on
@@ -250,7 +250,7 @@ English strings verbatim from the shared catalog.
 | Detect calls on this site | `companion.detectCallsOnSite` |
 | Recordings are still saved on this computer, in your Zirmeto Library. Nothing is uploaded. | `companion.privacy.folder` with a generic Library label (the extension cannot know the selected path) |
 
-The catalog is pinned at `692d5b6`. The alignment tests also check that each entry has translations for Italian,
+The catalog shares the UX pin below. The alignment tests also check that each entry has translations for Italian,
 French, Spanish, Brazilian Portuguese and European Portuguese in the catalog.
 
 `ux/UPSTREAM.json` pins the vendored shared UX files (tokens, `saturn-nav.svg`,

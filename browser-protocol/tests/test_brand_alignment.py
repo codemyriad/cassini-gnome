@@ -4,7 +4,7 @@
 - extension/brand-tokens.css is generated from the vendored tokens and has not drifted.
 - The popup draws colours only through --cx-* roles that exist in the file (no literals), and every
   text/background pairing it draws reaches 4.5:1 in light and dark.
-- The header is the Zirmeto Saturn (saturn-nav) with the Zirmeto wordmark (L-04, L-15).
+- The header is the Zirmeto Pinecone with the Zirmeto wordmark (L-04, L-15).
 - Copy shared with the apps is the catalog's text, verbatim.
 """
 import hashlib
@@ -95,10 +95,17 @@ class VendoredPin(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(data).hexdigest(), entry['sha256'],
                                  f'{entry["path"]} differs from shared UX {upstream}: change shared UX, then bump the pin')
 
-    def test_the_mark_is_the_header_size_saturn(self):
-        self.assertIn('brand/mark/saturn-nav.svg', PIN['files'])
-        svg = (ROOT / PIN['files']['brand/mark/saturn-nav.svg']['path']).read_text()
-        self.assertIn('viewBox="0 0 184 120"', svg)
+    def test_pinecone_assets_match_d1559_archive(self):
+        digests = {
+            'icon-128.png': '24aa39edd14a0043cc3ace06b6d0bb4a141b13d4768616d7f74b44cc76fc2005',
+            'icon-16.png': '0a78ef09c74b9f4d79364a51c2d5f9fbb7856f3eef37bd39fcbecd417772cfb7',
+            'icon-32.png': 'a7c68bacfe09c38dd7d58d29c3e97b54c1734096940a9ad57e95943801ca91ee',
+            'icon-32.svg': 'b32202654fd8b096c210b42d04057823f81e6d0c252dc32d0126c92735c1e311',
+            'icon-48.png': 'c2313e803e0ef9626e192883a7254e6f928ea5db7f25d40f4a6bba1e6ec9b98e',
+        }
+        for name, digest in digests.items():
+            with self.subTest(name=name):
+                self.assertEqual(hashlib.sha256((EXTENSION / 'icons' / name).read_bytes()).hexdigest(), digest)
 
 
 class Tokens(unittest.TestCase):
@@ -185,11 +192,11 @@ class Wordmark(unittest.TestCase):
         self.header = Header()
         self.header.feed(POPUP_HTML)
 
-    def test_header_is_the_saturn_and_product_wordmark(self):
+    def test_header_is_the_pinecone_and_product_wordmark(self):
         self.assertEqual(self.header.h1, 'Zirmeto')
         self.assertEqual(len(self.header.images), 1)
         mark = self.header.images[0]
-        self.assertEqual(mark['src'], 'brand/saturn-nav.svg')
+        self.assertEqual(mark['src'], 'icons/icon-32.svg')
         self.assertEqual(mark['alt'], '', 'the wordmark names the product; the mark is decorative')
         self.assertTrue((EXTENSION / mark['src']).is_file())
 
