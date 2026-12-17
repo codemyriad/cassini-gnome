@@ -53,6 +53,10 @@ def test_palette_overrides_become_libadwaita_1_5_named_colours(dark):
     out = css_compat.legacy_stylesheet(app_css(), dark)
     cx = tokens(dark)
     assert f"@define-color window_bg_color {cx['--cx-ground']};" in out
+    dialog = cx["--cx-sidebar-gnome" if dark else "--cx-raised"]
+    row = cx["--cx-raised" if dark else "--cx-field"]
+    assert f"dialog sheet {{\n  background-color: {dialog};" in out
+    assert f".export-choices {{\n  background: {row};" in out
     assert f"@define-color view_bg_color {cx['--cx-surface']};" in out
     assert f"@define-color accent_bg_color {cx['--cx-accent-strong']};" in out
     assert f"@define-color destructive_bg_color {cx['--cx-error-fill']};" in out
@@ -110,5 +114,5 @@ def test_pre_media_gtk_keeps_scoped_variables_and_selects_the_palette(dark):
     css = css_compat.scheme_stylesheet(app_css(), dark)
     assert "@media" not in css
     assert "--accent-bg-color: var(--cx-accent-strong)" in css
-    assert ("--card-bg-color: var(--cx-field)" in css) == dark
+    assert ("--card-bg-color: var(--dialog-row-bg)" in css) == dark
     assert css.rsplit("--cx-ink: ", 1)[1].split(";")[0] == tokens(dark)["--cx-ink"]

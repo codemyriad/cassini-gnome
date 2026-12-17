@@ -40,9 +40,16 @@ for name, region, role, minimum in (
     assert pixels.get(colour, 0) > minimum, f"{name}: missing {role} background"
 
 # Check the rendered dialog and its controls independently of the dimmed window.
-for name in ("speakers", "export", "settings-recording"):
+for name in (
+    "speakers",
+    "export",
+    "settings-recording",
+    "settings-transcription",
+    "settings-library",
+    "settings-companion",
+):
     image = Image.open(root / (name + ".png")).convert("RGB")
     pixels = {rgb: count for count, rgb in image.getcolors(image.width * image.height)}
-    for role in ("raised", "field"):
+    for role in ("sidebar-gnome", "raised"):
         colour = tuple(bytes.fromhex(palette[role]["dark"].lstrip("#")))
         assert pixels.get(colour, 0) > 10000, f"{name}: missing {role} background"
