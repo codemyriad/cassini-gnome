@@ -296,6 +296,9 @@ def title_choices(raw):
     if isinstance(items, dict):
         preferred = items.get("best_title")
         items = items.get("candidates")
+    elif isinstance(items, str):
+        # A plain-text title in quotes is also valid JSON.
+        items = [items]
     return preferred, items[:3] if isinstance(items, list) else []
 
 

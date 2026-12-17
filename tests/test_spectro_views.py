@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 pytest.importorskip("gi")
-from zirmeto.spectro_source import SpectroSource  # noqa: E402
-from zirmeto.spectro_views import BrokerFeed, NativeFeed, WindowSpectrograms  # noqa: E402
+from zirmeto.spectro_source import SpectroSource
+from zirmeto.spectro_views import BrokerFeed, NativeFeed, WindowSpectrograms
 
 
 class Signals:

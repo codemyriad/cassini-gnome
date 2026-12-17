@@ -1309,7 +1309,7 @@ class MeetingPage(Adw.NavigationPage):
     def _moments_written(self, future, key, marked_at):
         try:
             result = future.result()
-        except Exception:  # noqa: BLE001 - a failed edit keeps the stored moments; never raise in idle.
+        except Exception:  # a failed edit keeps the stored moments; never raise in idle.
             LOG.warning("Could not change marked moments", exc_info=True)
             return GLib.SOURCE_REMOVE
         if self._closed or self.meeting.key != key:

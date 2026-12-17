@@ -108,7 +108,7 @@ def _decoded_rows_pil(data: bytes, width: int, bpp: int, targets: set[int]) -> d
                 return None
             image.load()
             rows = {y: image.crop((0, y, width, y + 1)).tobytes() for y in targets}
-    except Exception:  # noqa: BLE001 - fall back to the pure decoder
+    except Exception:  # fall back to the pure decoder
         return None
     return rows if all(len(row) == width * bpp for row in rows.values()) else None
 

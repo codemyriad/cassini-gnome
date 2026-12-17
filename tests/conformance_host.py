@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from zirmeto.recording_session import BrowserHost, ProtocolError, read_message, write_message  # noqa: E402
+from zirmeto.recording_session import BrowserHost, ProtocolError, read_message, write_message
 
 
 def main(directory, incoming=None, outgoing=None):

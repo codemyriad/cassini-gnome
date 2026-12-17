@@ -24,9 +24,9 @@ import pytest
 
 pytest.importorskip("numpy")  # Core/Whistle-light profiles need no PCM worker dependencies.
 
-from test_voice_application import application_class  # noqa: E402, F401
+from test_voice_application import application_class  # noqa: F401
 
-from zirmeto import diarization_audio, scratch_budget, worker_diarization, worker_voices  # noqa: E402
+from zirmeto import diarization_audio, scratch_budget, worker_diarization, worker_voices
 
 RATE = 16000
 MEETING_S = 1800

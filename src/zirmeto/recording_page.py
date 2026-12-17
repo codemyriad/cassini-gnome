@@ -411,7 +411,7 @@ class RecordingPage(Adw.NavigationPage):
         self._marking -= 1
         try:
             added, _moments = future.result()
-        except Exception:  # noqa: BLE001 - the recording goes on; the mark is simply not kept.
+        except Exception:  # the recording goes on; the mark is simply not kept.
             LOG.warning("Could not mark a moment", exc_info=True)
             return False
         if added and not self._closed:

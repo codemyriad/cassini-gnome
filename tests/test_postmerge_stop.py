@@ -7,7 +7,7 @@ import threading
 import pytest
 
 pytest.importorskip("gi")
-from test_tap_stall import (  # noqa: E402
+from test_tap_stall import (
     BOUND,
     DrainingTaps,
     drain_across_stop,
@@ -17,8 +17,8 @@ from test_tap_stall import (  # noqa: E402
     start_capture,
 )
 
-from zirmeto import native_recorder  # noqa: E402
-from zirmeto.recording_session import ProtocolError, RecordingSession  # noqa: E402
+from zirmeto import native_recorder
+from zirmeto.recording_session import ProtocolError, RecordingSession
 
 
 def test_invalid_stop_problem_is_refused_before_sealing_or_stopping_devices(tmp_path):

@@ -7,10 +7,10 @@ import pytest
 
 pytest.importorskip("gi")
 
-from browser_fixture import Tap, wait_for  # noqa: E402
+from browser_fixture import Tap, wait_for
 
-from zirmeto.browser_service import BrowserService, request  # noqa: E402
-from zirmeto.call_history import CallHistory  # noqa: E402
+from zirmeto.browser_service import BrowserService, request
+from zirmeto.call_history import CallHistory
 
 
 def pump(condition, label, bound_ms=10000):
