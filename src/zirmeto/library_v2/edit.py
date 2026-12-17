@@ -245,6 +245,9 @@ def edit_meeting(root, origin, session_id, changes, *, untitled=None):
             displayed = old_display  # §11 Q6b/Q10: other edits never rename or re-localize
         extension = manifest["x"]
         extension[xschema.DOMAIN] = xschema.private_data(updated, origin=origin, automatic_title=automatic, base=x_old)
+        xschema.sync_styles(
+            extension[xschema.DOMAIN], [entry.id for entry in live.transcripts], live.default_transcript_id
+        )
         notes = xschema.notes_domain(extension.get(xschema.NOTES_DOMAIN), updated.get("notes"))
         if notes:
             extension[xschema.NOTES_DOMAIN] = notes

@@ -377,3 +377,82 @@ def test_d47_quote_normalization_and_turn_vectors(case):
         dict(speaker=t.speaker, startMs=t.start_ms, endMs=t.end_ms, wordCount=len(t.words), text=t.text) for t in turns
     ]
     assert summary == case["expectedTurns"]
+
+
+@by_id(COHERE["styleCases"])
+def test_cohere_style(case, tmp_path, monkeypatch):
+    np = pytest.importorskip("numpy")
+    from test_cohere import FakeTranscribeAPI
+
+    from zirmeto import cohere, cohere_abi, cohere_model
+    from zirmeto.capture_facts import writing_details
+    from zirmeto.cohere_worker import configure_job
+    from zirmeto.speech_pipeline import transcribe_raw
+    from zirmeto.transcription import frozen_style
+
+    monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
+    pcm = np.fromfile(UX.parent / "whistle/pipeline/pipeline-resampled-16k.f32", dtype="<f4", count=160000)
+    api = FakeTranscribeAPI()
+    expected = case["expected"]
+    preference = case["preference"]
+    job = {}
+    prefixes = {}
+    model = cohere.CohereTranscribe(tmp_path / "fake.gguf", verify=False, api=api)
+    try:
+        for event in case["events"]:
+            if event == "choose-clean":
+                preference = "clean"
+            elif event in ("live", "batch"):
+                job = dict(status="running", jobStyle=frozen_style({}, preference or "clean"))
+            elif event == "resume":
+                model.close()
+                model = cohere.CohereTranscribe(tmp_path / "fake.gguf", verify=False, api=api)
+                job = json.loads(json.dumps(job))
+            if not job or event in ("choose-clean", "pause"):
+                continue
+            style = frozen_style(job, preference or "clean")
+            configure_job(model, dict(transcriptStyle=style), prefixes)
+            raw = transcribe_raw(model, pcm)
+            assert all(0 <= w["startMs"] <= w["endMs"] <= 10000 for w in raw["relativeWords"])
+            assert api.run_calls[-1] == (
+                160000,
+                cohere_abi.TRANSCRIBE_TIMESTAMPS_WORD,
+                None,
+                getattr(cohere_abi, expected["decoderStyle"]),
+            )
+            key = recognition_cache.samples_key(COHERE["model"], pcm, style)
+            assert key == expected["cacheKey"]
+            recognition_cache.append_journal_entry(tmp_path, COHERE["model"], key, raw)
+            entries = recognition_cache.read(tmp_path / recognition_cache.FILE, COHERE["model"])
+            assert recognition_cache.lookup(entries, key, len(pcm)) == raw
+            facts = dict(transcriptStyle=style, recognitionProfile=cohere_model.FINAL_PROFILE, speakerSeparation={})
+            assert writing_details({}, facts)["writingDown"] == dict(expected["writingDown"], speakerSeparation={})
+        prefixes["track"] = object()
+        other = "clean" if style == "verbatim" else "verbatim"
+        configure_job(model, dict(transcriptStyle=other), prefixes)
+        assert not prefixes and recognition_cache.samples_key(COHERE["model"], pcm, other) not in entries
+        transcribe_raw(model, pcm)
+        assert api.run_calls[-1][-1] != api.run_calls[-2][-1]
+        assert frozen_style(dict(status="running", model=cohere_model.MODEL_TAG), "clean") == "verbatim"
+    finally:
+        model.close()
+
+
+@by_id(COHERE["portableCases"])
+def test_portable_styles(case):
+    from zirmeto.library_v2 import xschema
+
+    default = case["defaultId"]
+    ids = list(case["expected"])
+    x = dict(
+        meeting=dict(recordingDetails=dict(writingDown=case["writingDown"].copy())),
+        transcriptStyles=case.get("transcriptStyles", {}).copy(),
+    )
+    for selected in [default, *ids, default]:
+        xschema.sync_styles(x, ids, default, new_default=selected)
+        default = selected
+        x = json.loads(json.dumps(x))
+        assert {key: xschema.transcript_style(x, default, key) for key in ids} == case["expected"]
+        expected = {key: style for key, style in case["expected"].items() if style}
+        assert x.get("transcriptStyles") == (expected if len(ids) > 1 and expected else None)
+        assert ("transcriptStyle" in x["meeting"]["recordingDetails"]["writingDown"]) == (default in expected)

@@ -1196,6 +1196,9 @@ def test_cohere_queue_saves_final_label_and_revision_without_new_words(tmp_path,
             pass
 
     class Models:
+        def snapshot(self):
+            return dict(selected=MODEL_ID)
+
         def choice_for_job(self):
             return MODEL_ID
 
@@ -1213,6 +1216,7 @@ def test_cohere_queue_saves_final_label_and_revision_without_new_words(tmp_path,
         metadata = read_metadata(session.directory)
         assert metadata["transcript"]["status"] == "done"
         assert metadata["recordingDetails"]["writingDown"]["recognitionProfile"] == profile
+        assert metadata["recordingDetails"]["writingDown"]["transcriptStyle"] == "clean"
         assert json.loads((session.directory / "transcript.json").read_bytes())["language"] == "it"
     finally:
         queue.close()

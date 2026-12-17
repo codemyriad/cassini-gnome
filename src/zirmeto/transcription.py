@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 
-from . import recognition_cache, voices_logic
+from . import cohere_model, recognition_cache, voices_logic
 from .library import LibraryScanner, library_root, meeting_id, track_identity, track_rows
 from .library_edits import mutation, transaction
 from .live_transcript import LiveSegment, LiveTranscripts, segment_text
@@ -29,6 +29,19 @@ from .whistle_worker import onnxruntime_dir
 LOG = logging.getLogger(__name__)
 REFERENCE = dict(kind="sidecar", file="transcript.json", format="cassini.words.v1")
 RECOGNITION_CACHE_FILE = recognition_cache.FILE
+
+
+def frozen_style(transcript, preference):
+    """Only unfinished jobs predate the switch from implicit Verbatim."""
+    if transcript.get("status") != "done":
+        if transcript.get("jobStyle") in ("clean", "verbatim"):
+            return transcript["jobStyle"]
+        if (
+            transcript.get("status") in ("queued", "running")
+            and transcript.get("model", cohere_model.MODEL_TAG) == cohere_model.MODEL_TAG
+        ):
+            return "verbatim"
+    return preference
 
 
 class TranscriptionMode(StrEnum):
@@ -60,7 +73,6 @@ class TranscriptionMode(StrEnum):
 
 def recognition_cache_model(selected, bundle):
     """The cache header identity: the verified checkpoint plus runtime, or bundle; never just a name."""
-    from . import cohere_model
     from .parakeet_model import MODEL_ID, MODEL_TAG
     from .transcribe_runtime import runtime_identity as transcribe_runtime_identity
 
@@ -591,6 +603,7 @@ class TranscriptionQueue:
         completed=lambda _model: None,
         transcribed=lambda _directory: None,
         progress_changed=lambda _directory: None,
+        style_preference=lambda: "clean",
         mode=TranscriptionMode.TRANSCRIBE_WHILE_RECORDING,
         follow_stop_timeout=3.0,
         follow_poll_interval_ms=50,
@@ -623,6 +636,8 @@ class TranscriptionQueue:
         self.preparer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-queue-meta")
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-transcr")
         self._stopper = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ct-tr-stop")
+        self.style_preference = style_preference
+        self._queued_styles = {}
         self.pending = set()
         self._resume_pending = set()
         self._voice_reruns = {}
@@ -736,7 +751,7 @@ class TranscriptionQueue:
             self._follow_drained = threading.Event()
             thread = threading.Thread(
                 target=self._follow_worker,
-                args=(target, stop_event, generation, previous_thread, stale_warm),
+                args=(target, stop_event, generation, previous_thread, stale_warm, self.style_preference()),
                 name="ct-follow",
                 daemon=True,
             )
@@ -938,6 +953,7 @@ class TranscriptionQueue:
         generation: int,
         previous_thread: threading.Thread | None = None,
         stale_warm=None,
+        style="clean",
     ) -> None:
         from .parakeet_model import MODEL_ID
 
@@ -1118,6 +1134,12 @@ class TranscriptionQueue:
             with self.lock:
                 if self._follow_generation == generation:
                     self._follow_aliases = aliases
+            if self.models and self.models.snapshot().get("selected") == cohere_model.MODEL_ID:
+                with transaction(canonical):
+                    tx = read_metadata(canonical)["transcript"]
+                    style = frozen_style(tx, style)
+                    if tx.get("jobStyle") != style:
+                        update_metadata(canonical, transcript=dict(tx, jobStyle=style), transient=True)
             gate = self.resource_gate
             if gate is not None:
                 # D-1283: start the model only when the computer has room; capture never waits.
@@ -1162,7 +1184,6 @@ class TranscriptionQueue:
             if client is None:
                 if not self._follow_still_valid(directory, stop_event, generation):
                     return
-                from . import cohere_model
 
                 with self.lock:
                     if not self._follow_still_valid(directory, stop_event, generation):
@@ -1199,6 +1220,8 @@ class TranscriptionQueue:
                 return
             if not all(hasattr(client, name) for name in ("start_follow", "poll_follow_event", "stop_follow")):
                 return
+            if client_model == cohere_model.MODEL_ID:
+                client.transcript_style = style
             cache_model = _worker_reported_identity(client) or recognition_cache_model(client_model, self.bundle)
             if not cache_model:
                 return
@@ -1423,6 +1446,7 @@ class TranscriptionQueue:
                 if resume and directory not in self._job_futures:
                     self._resume_pending.add(directory)
                 return False
+            self._queued_styles[directory] = self.style_preference()
             self.pending.add(directory)
             self._set_progress(
                 directory, TranscriptionProgress(step="reading"), key=directory, notify=False, reset=True
@@ -1494,6 +1518,11 @@ class TranscriptionQueue:
             return None
         from .library_publication import root_for
 
+        tx = metadata["transcript"]
+        if self.models and self.models.snapshot().get("selected") == cohere_model.MODEL_ID:
+            preference = self._queued_styles.get(raw_directory) or self.style_preference()
+            tx = dict(tx, jobStyle=frozen_style(tx, preference))
+            metadata = dict(metadata, transcript=tx)
         if root_for(directory) is not None and meeting.published_file is None:
             if meeting.capture_state in ("completed", "interrupted"):
                 update_metadata(
@@ -1601,6 +1630,7 @@ class TranscriptionQueue:
         if job_future is not None and self._job_futures.get(directory) is not job_future:
             return False
         self.pending.remove(directory)
+        self._queued_styles.pop(directory, None)
         self._resume_pending.discard(directory)
         self._prepare_futures.pop(directory, None)
         self._job_futures.pop(directory, None)
@@ -1703,7 +1733,6 @@ class TranscriptionQueue:
         # Drain/handoff a matching session follower cleanly, or preempt any other follower.
         self._wait_follower_stopped(drain_for=directory)
         # Select on this owner thread when the job starts, never at enqueue.
-        from . import cohere_model
         from .parakeet_model import MODEL_ID, MODEL_TAG
 
         selected = self.models.choice_for_job() if self.models else "whistle"
@@ -1714,9 +1743,12 @@ class TranscriptionQueue:
             if selected == cohere_model.MODEL_ID
             else "whistle"
         )
+        job = {}
+        if selected == cohere_model.MODEL_ID:
+            job["jobStyle"] = metadata["transcript"].get("jobStyle") or self.style_preference()
         update_metadata(
             directory,
-            transcript=dict(status="running", reference=REFERENCE, model=tag),
+            transcript=dict(status="running", reference=REFERENCE, model=tag, **job),
             transient=True,
             etaMinutes=None,
             error=None,
@@ -1758,11 +1790,13 @@ class TranscriptionQueue:
             tag = "whistle"
             update_metadata(
                 directory,
-                transcript=dict(status="running", reference=REFERENCE, model=tag),
+                transcript=dict(status="running", reference=REFERENCE, model=tag, **job),
                 transient=True,
                 before_commit=self._check_open,
             )
             self.changed(directory)
+        if tag == cohere_model.MODEL_TAG:
+            self.client.transcript_style = job["jobStyle"]
         source_diagnostics = []
         if meeting.origin == "received" or meeting.audio_file is not None and not meeting.tracks:
             tracks = [
@@ -2241,6 +2275,8 @@ class TranscriptionQueue:
                 resumed=(metadata.get("transcript") or {}).get("status") in ("queued", "running"),
                 speakerSeparation=separation,
             )
+            if tag == cohere_model.MODEL_TAG:
+                facts["transcriptStyle"] = job["jobStyle"]
             if is_cohere_final:
                 facts["recognitionProfile"] = final_info["profile"]
             segments = complete.get("segments")

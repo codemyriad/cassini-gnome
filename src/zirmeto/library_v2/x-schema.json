@@ -41,6 +41,13 @@
    "maximum": 9007199254740991,
    "description": "meeting.json revision. Bumped together with meeting.json by every journaled operation; the higher revision wins in reconciliation (S-12 §3, §7)."
   },
+  "transcriptStyles": {
+   "type": "object",
+   "description": "D127. Known decoder styles by exact manifest transcript id, including the default when known. For the default, meeting.recordingDetails.writingDown.transcriptStyle takes precedence even when absent. Other ids without entries have unspecified style.",
+   "additionalProperties": {
+    "$ref": "../meeting.schema.json#/properties/recordingDetails/properties/writingDown/properties/transcriptStyle"
+   }
+  },
   "meeting": {
    "type": "object",
    "description": "meeting.json members that meeting.schema.json v1 defines, other than id, revision, notes, namePrefix, namePrefixSource and published (which live at the x top level or nowhere), each verbatim (unknown members nested inside them stay in place). A schema-1 writer puts exactly these keys here and every other top-level meeting.json member in passthrough. Members absent from meeting.json are absent here (speakerMerges, recordingDetails, startedAt, startedAtSource, moments, titleGeneration and summary are optional): absence is preserved, never normalised to [] or {}.",

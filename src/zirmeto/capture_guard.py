@@ -128,7 +128,7 @@ def refresh_capture_background(app):
 
     def save():
         if _auto_write(app):
-            return [path for path in paths if queue_saved_for_later(path)]
+            return [path for path in paths if _queue_saved(app, path)]
         return []
 
     def saved(future):
@@ -333,7 +333,7 @@ def confirm_capture_close(app, window, *, quitting=False, force_stop=False):
             def finish_saved():
                 if exiting and _auto_write(app):
                     for path in paths:
-                        queue_saved_for_later(path)
+                        _queue_saved(app, path)
 
             future = executor.submit(finish_saved)
 
@@ -510,7 +510,16 @@ def _auto_write(app):
     return auto_write_enabled(app)
 
 
-def queue_saved_for_later(path):
+def _queue_saved(app, path):
+    from . import cohere_model
+
+    models = getattr(app, "speech_models", None)
+    if models and models.snapshot()["selected"] == cohere_model.MODEL_ID:
+        return queue_saved_for_later(path, style=app.recording_settings.get_string("transcript-style"))
+    return queue_saved_for_later(path)
+
+
+def queue_saved_for_later(path, *, style=None):
     """On explicit exit, publish resumable intent without starting inference."""
     from pathlib import Path
 
@@ -542,7 +551,11 @@ def queue_saved_for_later(path):
             if meeting and meeting.has_audio and (meeting.origin != "own" or any(t.frames for t in meeting.tracks)):
                 update_metadata(
                     directory,
-                    transcript=dict(status="queued", reference=value["transcript"]["reference"]),
+                    transcript=dict(
+                        status="queued",
+                        reference=value["transcript"]["reference"],
+                        **({"jobStyle": value["transcript"].get("jobStyle") or style} if style else {}),
+                    ),
                     etaMinutes=None,
                     error=None,
                 )

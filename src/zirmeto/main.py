@@ -263,6 +263,10 @@ class ZirmetoApplication(Adw.Application):
         if self.writing_available and (has_parakeet or has_cohere):
             from .speech_models import SpeechModels
 
+            # Remember upgrade eligibility before automatic model selection changes any keys.
+            settings = self.recording_settings
+            if settings.get_user_value("transcript-style-upgrade") is None:
+                settings.set_boolean("transcript-style-upgrade", settings.get_user_value("speech-model") is not None)
             self.speech_models = SpeechModels(
                 self.recording_settings.get_string("speech-model"),
                 lambda value: self.recording_settings.set_string("speech-model", value),
@@ -1557,6 +1561,7 @@ class ZirmetoApplication(Adw.Application):
                 changed,
                 finished,
                 models=self.speech_models,
+                style_preference=lambda: self.recording_settings.get_string("transcript-style"),
                 diarization_models=self.diarization_models,
                 voice_models=self.voice_models,
                 voice_store=self.voice_store,
@@ -1876,6 +1881,15 @@ class ZirmetoApplication(Adw.Application):
         window = self.get_active_window()
         if window is None or not window.get_visible() or not hasattr(window, "parakeet_suggestion"):
             return
+        from . import cohere_model
+
+        if (
+            state["selected"] == cohere_model.MODEL_ID
+            and settings.get_boolean("transcript-style-upgrade")
+            and settings.get_user_value("transcript-style") is None
+        ):
+            window.toasts.add_toast(Adw.Toast(title=text("settings.transcriptStyle.upgrade"), timeout=12))
+            settings.set_boolean("transcript-style-upgrade", False)
         if (
             state.get("downloaded")
             and state["selected"] == MODEL_ID

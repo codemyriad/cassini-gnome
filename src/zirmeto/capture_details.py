@@ -688,8 +688,16 @@ def read_details(meeting):
     listed = writing_facts.get("silentTracks")
     silent_tracks = frozenset(i for i in listed if isinstance(i, str)) if isinstance(listed, list) else frozenset()
     language = LANGUAGES.get(language.lower().replace("_", "-").split("-", 1)[0], UNKNOWN)
+    style = writing_facts.get("transcriptStyle")
+    if meeting.transcript == "done" and meeting.origin == "received" and not meeting.published_file:
+        if (stored.get("reference") or {}).get("kind") == "embedded" or getattr(meeting, "embedded_transcript", False):
+            style = getattr(meeting, "embedded_style", None)
+    style_rows = ()
+    if style in ("clean", "verbatim"):
+        style_rows = ((text("settings.transcriptStyle"), text(f"settings.transcriptStyle.{style}")),)
     writing = (
         (text("details.writing.model"), model),
+        *style_rows,
         (text("details.writing.language"), language),
         (text("details.writing.timeTaken"), wall_time),
         (text("details.writing.speechSegments"), segments),

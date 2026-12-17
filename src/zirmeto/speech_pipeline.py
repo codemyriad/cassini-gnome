@@ -811,7 +811,11 @@ def process_tracks(
         samples = np.asarray(samples, dtype="<f4")
         input_hash = hashlib.sha256(samples.tobytes()).hexdigest()
         presence = track.get("sessionPresence")
-        cache_key = cache.segment_key(cache_model, input_hash, len(samples)) if cache_enabled else None
+        cache_key = (
+            cache.segment_key(cache_model, input_hash, len(samples), getattr(model, "transcript_style", None))
+            if cache_enabled
+            else None
+        )
         seconds = (segment["endSample"] - segment["startSample"]) / RATE
         fresh = []
         started = time.monotonic()

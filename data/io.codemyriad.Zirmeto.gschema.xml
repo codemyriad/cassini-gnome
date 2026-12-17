@@ -14,6 +14,16 @@
       </aliases>
       <summary>Local summary model preference</summary>
     </key>
+    <key name="transcript-style" type="s">
+      <default>'clean'</default>
+      <choices>
+        <choice value="clean" />
+        <choice value="verbatim" />
+      </choices>
+    </key>
+    <key name="transcript-style-upgrade" type="b">
+      <default>false</default>
+    </key>
     <key name="speech-model" type="s">
       <default>'whistle'</default>
       <choices>

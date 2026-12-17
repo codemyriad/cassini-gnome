@@ -227,6 +227,7 @@ class Meeting(MeetingState):
     # L-57: the shown words are the file's own validated embedded transcript
     # (published or externally opened files, which have no legacy sidecar path).
     embedded_transcript: bool = False
+    embedded_style: str | None = None
     # L-11 (D99 §2): an imported file that is plain audio, not a Zirmeto file yet.
     plain_audio: bool = False
     has_audio: bool = False
@@ -861,6 +862,11 @@ class LibraryScanner:
         ]
         title = next((t.strip() for t in title_values if isinstance(t, str) and t.strip()), None)
         reference = (metadata.get("transcript") or {}).get("reference") or {}
+        style = None
+        if embedded and trusted and reference.get("kind") == "embedded" and transcript == "done":
+            from .library_v2.xschema import embedded_style
+
+            style = embedded_style(embedded, reference.get("transcriptId", embedded.default_transcript_id))
         legacy_transcript_file = (
             audio_file
             if (
@@ -953,6 +959,7 @@ class LibraryScanner:
             audio_size_bytes=audio_size,
             plain_audio=origin == "received" and embedded is not None and embedded.state == portable.State.PLAIN_AUDIO,
             legacy_transcript_file=legacy_transcript_file,
+            embedded_style=style,
             has_audio=bool(tracks) if origin == "own" else duration is not None,
             metadata_editable=not unsupported,
             diagnostics=tuple(diagnostics),

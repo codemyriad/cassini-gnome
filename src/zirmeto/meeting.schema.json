@@ -528,6 +528,11 @@
        "maxItems": 1001,
        "uniqueItems": true
       },
+      "transcriptStyle": {
+       "type": "string",
+       "enum": ["clean", "verbatim"],
+       "description": "D127. Actual decoder style for the saved transcript, including default Clean. Absent for unsupported engines. Missing means unspecified."
+      },
       "recognitionProfile": {
        "type": "string",
        "minLength": 1,

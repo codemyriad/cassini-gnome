@@ -57,6 +57,9 @@ def load_open_meeting(path, root=None, *, scanner=None, capture_activity=None):
             pass
     extensions = embedded.manifest.get("x") if embedded.manifest else None
     extensions = extensions if isinstance(extensions, dict) else {}
+    from .library_v2.xschema import embedded_style
+
+    style = embedded_style(embedded, embedded.default_transcript_id) if state == "done" else None
     gaps = turn_gaps((), {}, extensions)
     return Meeting(
         id=str(uuid5(NAMESPACE_URL, path.as_uri())),
@@ -80,5 +83,6 @@ def load_open_meeting(path, root=None, *, scanner=None, capture_activity=None):
         speakers=_speakers(words, [], embedded, stored_labels=True),
         metadata_editable=False,
         notes=embedded_notes(embedded),
+        embedded_style=style,
         extensions=extensions,
     )

@@ -59,6 +59,11 @@ def valid(value, schema=SCHEMA):
     if "$ref" in schema and not library_schema.valid(value, _pointer(schema["$ref"])):
         return False
     if isinstance(value, dict):
+        extra = schema.get("additionalProperties")
+        if isinstance(extra, dict) and any(
+            not valid(item, extra) for key, item in value.items() if key not in schema.get("properties", {})
+        ):
+            return False
         names = schema.get("propertyNames")
         if names is not None and not all(valid(key, names) for key in value):
             return False
@@ -92,6 +97,39 @@ def valid(value, schema=SCHEMA):
         if branch in plain and not valid(value, plain[branch]):
             return False
     return True
+
+
+def transcript_style(x, default_id, selected_id):
+    """D127: a stale map must never supply a missing default style."""
+    if selected_id == default_id:
+        value = x.get("meeting", {}).get("recordingDetails", {}).get("writingDown", {}).get("transcriptStyle")
+    else:
+        value = x.get("transcriptStyles", {}).get(selected_id)
+    return value if value in ("clean", "verbatim") else None
+
+
+def embedded_style(embedded, selected_id):
+    extension = (embedded.manifest or {}).get("x")
+    x = extension.get(DOMAIN) if isinstance(extension, dict) else None
+    if isinstance(x, dict) and valid(x):
+        return transcript_style(x, embedded.default_transcript_id, selected_id)
+    return None
+
+
+def sync_styles(x, ids, default_id, *, new_default=None):
+    """Reconcile the default and prune deleted versions before staging the manifest."""
+    styles = {key: style for key in ids if (style := transcript_style(x, default_id, key))}
+    if new_default is not None and new_default != default_id:
+        meeting = x["meeting"]
+        if new_default in styles:
+            writing = meeting.setdefault("recordingDetails", {}).setdefault("writingDown", {})
+            writing["transcriptStyle"] = styles[new_default]
+        else:
+            meeting.get("recordingDetails", {}).get("writingDown", {}).pop("transcriptStyle", None)
+    if len(ids) > 1 and styles:
+        x["transcriptStyles"] = styles
+    else:
+        x.pop("transcriptStyles", None)
 
 
 def private_data(meeting, *, origin, automatic_title, tracks=None, base=None):

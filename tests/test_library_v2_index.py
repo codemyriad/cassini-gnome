@@ -3,7 +3,9 @@
 """S-12 app scanner: one row across capture/publish/recovery, without writes."""
 
 import hashlib
+import json
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -200,3 +202,59 @@ def test_published_preview_uses_current_chip_speaker_names(tmp_path):
     (meeting,) = scanner.scan().meetings
     assert meeting.preview_turns[0].text == "Before (Bea: Reply) after"
     assert "(Bea: Reply)" in meeting.quote_line
+
+
+@pytest.mark.parametrize(
+    "case",
+    json.loads((Path(__file__).parent / "ux/transcription-parity/cohere-policy-vectors.json").read_bytes())[
+        "retryCases"
+    ],
+    ids=lambda case: case["outcome"],
+)
+def test_style_replacement_is_atomic(tmp_path, case):
+    from concurrent.futures import CancelledError
+
+    from zirmeto import cohere_model, portable
+    from zirmeto.meeting_store import update_metadata
+
+    sid, directory = simple_session(tmp_path, 0.1)
+    result = finalize.finalize(tmp_path, sid, zone="Europe/Rome")
+
+    def commit(word, style, check=None):
+        update_metadata(
+            directory,
+            speakers=[dict(id="a", name=None, provenance="unnamed", colourIndex=0)],
+            transcript=dict(status="done", reference=None, model=cohere_model.MODEL_TAG),
+            transcript_body=dict(
+                format=portable.WORDS_FORMAT, items=[dict(speaker="a", startMs=0, endMs=90, text=word)]
+            ),
+            recordingDetails=dict(
+                writingDown=dict(
+                    transcriptStyle=style,
+                    recognitionProfile=cohere_model.FINAL_PROFILE,
+                    wallDurationMs=200,
+                    resumed=False,
+                    speakerSeparation=dict(status="skipped", reason="modelsNotInstalled"),
+                )
+            ),
+            before_commit=check,
+        )
+
+    commit("prior", case["prior"])
+    if case["outcome"] == "success":
+        commit("new", case["requested"])
+    else:
+        error = CancelledError if case["outcome"] == "cancel" else OSError
+
+        def interrupt():
+            raise error()
+
+        with pytest.raises(error):
+            commit("new", case["requested"], interrupt)
+    sync = tmp_path / "sync"
+    sync.mkdir()
+    shutil.copy2(tmp_path / result.name, sync)
+    for root in (tmp_path, sync):
+        meeting = LibraryScanner(root).scan().meetings[0]
+        assert [word.text for word in meeting.words] == [case["expectedWords"]]
+        assert meeting.metadata["recordingDetails"]["writingDown"]["transcriptStyle"] == case["expectedStyle"]

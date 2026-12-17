@@ -279,6 +279,34 @@ try:
             assert not dialog.parakeet_suggestion.get_visible()
             assert notices.count("New meetings now use Parakeet Ultra.") == 1
             dialog.force_close()
+            until(lambda: dialog.closed)
+            from zirmeto import cohere_model
+            from zirmeto.strings import text
+
+            state = app.speech_models.snapshot()
+            state.update(available=False, selected=cohere_model.MODEL_ID, notice=None)
+            state["cohere"].update(available=True, downloaded=True, busy=False)
+            with patch.object(app.speech_models, "snapshot", return_value=state):
+                dialog = app.settings_dialog = SettingsDialog(app)
+                dialog.present(window)
+                dialog.set_visible_page_name("transcription")
+                capture(window, "-cohere")
+                assert dialog.style_row.get_visible() and dialog.style_row.get_selected() == 0
+                app.recording_settings.set_boolean("transcript-style-upgrade", True)
+                app._model_notices()
+                app._model_notices()
+                assert notices.count(text("settings.transcriptStyle.upgrade")) == 1
+                dialog.style_row.set_selected(1)
+                assert app.recording_settings.get_string("transcript-style") == "verbatim"
+                assert dialog.cohere_radio.get_active()
+                state["selected"] = "whistle"
+                dialog.render_models()
+                assert not dialog.style_row.get_visible()
+                state["selected"] = cohere_model.MODEL_ID
+                dialog.render_models()
+                assert dialog.style_row.get_selected() == 1
+                dialog.force_close()
+                until(lambda: dialog.closed)
             app.begin_exit()
             window.close()
             app.do_shutdown()
