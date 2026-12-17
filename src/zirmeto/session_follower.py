@@ -1753,6 +1753,9 @@ def run_follow_loop(
 
             # D118 Tier 2: live speakers run only when recognition has caught up.
             if engine is not None:
+                # Check for pressure updates or Stop queued behind the command we just handled.
+                if line is not None:
+                    continue
                 try:
                     if engine.step(follower.live_window()):
                         continue
