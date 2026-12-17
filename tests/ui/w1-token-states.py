@@ -30,8 +30,6 @@ from painted import painted_node  # noqa: E402
 Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
 from zirmeto.brand_mark import (  # noqa: E402
     ABOUT_MARK_ICON_NAME,
-    MID_MARK_RESOURCE,
-    NAV_MARK_RESOURCE,
     BrandLockup,
     BrandMark,
 )
@@ -219,7 +217,7 @@ with tempfile.TemporaryDirectory() as temporary:
     until(lambda: not search_page.entry.has_focus() and not search_page.pending)
     save_shot(window, out_dir, "sidebar-search")
 
-    # 6. Saturn mark + lowercase zirmeto.talk wordmark (L-04, L-15) and button roles on raised dialog (L-37, L-46).
+    # 6. Pinecone mark + lowercase zirmeto.talk wordmark (L-04, L-15) and button roles on raised dialog (L-37, L-46).
     brand_dialog = Adw.Dialog(title="Foundations", content_width=460)
     card_box = Gtk.Box(
         orientation=Gtk.Orientation.VERTICAL,
@@ -231,8 +229,8 @@ with tempfile.TemporaryDirectory() as temporary:
     )
     lockup = BrandLockup(26)
     hero_mark = BrandMark(56)
-    assert lockup.mark.resource_path == NAV_MARK_RESOURCE
-    assert hero_mark.resource_path == MID_MARK_RESOURCE
+    assert lockup.mark.get_pixel_size() == 26
+    assert hero_mark.get_pixel_size() == 56
     assert lockup.wordmark.get_label() == "zirmeto.talk"
     marks_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20, valign=Gtk.Align.CENTER)
     marks_row.append(lockup)
@@ -257,16 +255,14 @@ with tempfile.TemporaryDirectory() as temporary:
     until(
         lambda: (
             brand_dialog.get_mapped()
-            and (lockup.mark.get_width(), lockup.mark.get_height()) == (40, 26)
-            and (hero_mark.get_width(), hero_mark.get_height()) == (86, 56)
+            and (lockup.mark.get_width(), lockup.mark.get_height()) == (26, 26)
+            and (hero_mark.get_width(), hero_mark.get_height()) == (56, 56)
         )
     )
     save_shot(window, out_dir, "brand-and-buttons")
     brand_dialog.force_close()
 
-    # 7. About dialog shows the Saturn mark (saturn-mid, L-04, COMPONENTS.md §9, D-1021) in light and dark.
-    import hashlib
-    import json
+    # 7. About dialog shows the Pinecone mark in light and dark.
 
     window._close_search()
 
@@ -291,17 +287,15 @@ with tempfile.TemporaryDirectory() as temporary:
             and img.get_width() >= 64
             and img.get_height() >= 64
         ),
-        "About dialog Saturn mark did not map",
+        "About dialog Pinecone mark did not map",
     )
     icon_theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
     assert icon_theme.has_icon(ABOUT_MARK_ICON_NAME)
     icon_paintable = icon_theme.lookup_icon(ABOUT_MARK_ICON_NAME, None, 128, 1, Gtk.TextDirection.NONE, 0)
     icon_file = icon_paintable.get_file()
     assert icon_file is not None and icon_file.get_uri().startswith("resource:///io/codemyriad/Zirmeto/")
-    expected_mid_sha = json.loads((ROOT / "ux/brand/UPSTREAM.json").read_text(encoding="utf-8"))["sha256"][
-        "mark/saturn-mid.svg"
-    ]
-    assert hashlib.sha256(icon_file.load_contents(None)[1]).hexdigest() == expected_mid_sha
+    assert icon_paintable.is_symbolic()
+    assert icon_file.load_contents(None)[1] == (ROOT / "src/brand/mark/pinecone-symbolic.svg").read_bytes()
     save_shot(window, out_dir, "about")
     about_dialog.force_close()
 

@@ -48,6 +48,7 @@ from painted import painted_node  # noqa: E402
 Gio.resources_register(Gio.Resource.load(str(Path(os.environ["ZIRMETO_TEST_BUILD"]) / "src/zirmeto.gresource")))
 from zirmeto import companion, companion_bundle  # noqa: E402
 from zirmeto.browser_service import BrowserService, connect, request, send_packet  # noqa: E402
+from zirmeto.companion_local_instructions import LocalCompanionInstructions  # noqa: E402
 from zirmeto.companion_setup import CompanionSetup  # noqa: E402
 from zirmeto.main import ZirmetoApplication  # noqa: E402
 
@@ -99,15 +100,29 @@ def shot(window, suffix):
 
 with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as cleanup:
     tmp = Path(temporary)
+    # Keep writes and clipboard checks on the real isolated path. Only shorten the guide label.
+    expected_folder = Path(os.environ["XDG_DATA_HOME"]) / "zirmeto/browser-companion"
+    sample_folder = "~/.local/share/zirmeto/browser-companion"
+    set_folder = LocalCompanionInstructions.set_folder
+
+    def show_sample_folder(instructions, folder):
+        set_folder(instructions, folder)
+        if folder == expected_folder:
+            instructions.path.set_label(sample_folder)
+
+    cleanup.enter_context(patch.object(LocalCompanionInstructions, "set_folder", show_sample_folder))
     schemas = tmp / "schemas"
     schemas.mkdir()
     shutil.copyfile(ROOT / "data/io.codemyriad.Zirmeto.gschema.xml", schemas / "io.codemyriad.Zirmeto.gschema.xml")
     subprocess.run(["glib-compile-schemas", str(schemas)], check=True)
     fixtures = tmp / "fixtures"
     subprocess.run([sys.executable, str(ROOT / "ux/library-vectors/make.py"), str(fixtures)], check=True)
+    library = Path.home() / "Music/Zirmeto"
+    library.parent.mkdir(exist_ok=True)
+    library.symlink_to(fixtures / "main/root")
     os.environ.update(
         GSETTINGS_SCHEMA_DIR=str(schemas),
-        ZIRMETO_LIBRARY_DIR=str(fixtures / "main/root"),
+        ZIRMETO_LIBRARY_DIR=str(library),
         ZIRMETO_SCREENSHOT_ACTIVITY=str(fixtures / "main/activity.json"),
         ZIRMETO_SCREENSHOT_NOW="1793107080000",
     )
@@ -185,8 +200,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     dialog.present(window)
     until(lambda: dialog.future is None)
     assert not dialog.done.get_sensitive() and not dialog.connect_button.get_visible()
-    expected_folder = Path(os.environ["XDG_DATA_HOME"]) / "zirmeto/browser-companion"
-    assert str(expected_folder) in visible_labels(dialog), "Waiting setup must show the actual extension folder"
+    assert sample_folder in visible_labels(dialog)
     assert dialog.local_instructions.copy_button.get_sensitive()
     assert (expected_folder / "manifest.json").is_file()
     assert not launches, "Showing waiting help must never launch a browser"
@@ -228,7 +242,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     assert local.get_child().get_width() <= 540, "The folder path must wrap instead of widening the guide"
     assert not local.done.get_sensitive() and not dialog.done.get_sensitive()
     assert (local.folder / "manifest.json").is_file()
-    assert str(local.folder) in visible_labels(local)
+    assert sample_folder in visible_labels(local)
     assert "Remove any older Zirmeto Recorder first." in visible_labels(local)
     assert "Restart the browser." in visible_labels(local)
     copy_values = []
@@ -363,6 +377,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
         until(lambda: dialog.local_dialog is not None and not dialog.local_dialog.closed)
         assert dialog.local_dialog.done.get_sensitive(), "Only the real existing connection enables Done"
         dialog.local_dialog.force_close()
+        assert sample_folder in visible_labels(dialog)
         shot(window, "-connected")
     until(lambda: not dialog.done.get_sensitive())
     assert not dialog.connect_button.get_visible()
@@ -391,7 +406,7 @@ with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as clean
     reopened.poll()
     until(lambda: reopened.future is None)
     assert reopened.connect_caption.get_label() == "Waiting for the browser companion"
-    assert str(expected_folder) in visible_labels(reopened), "Step 2 waiting must keep the folder instructions visible"
+    assert sample_folder in visible_labels(reopened), "Step 2 waiting must keep the folder instructions visible"
     assert reopened.local_instructions.copy_button.get_sensitive()
     assert not reopened.done.get_sensitive()
     shot(window, "-waiting-help")

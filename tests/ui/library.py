@@ -404,7 +404,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert empty.first_run_heading.get_accessible_role() == Gtk.AccessibleRole.HEADING
     assert empty.first_run_heading.get_visible() and empty.first_run_heading.get_opacity() == 0.0
     # D105 §4: the mark and the grey waveform on one row; the big Record pill on its own row.
-    from zirmeto.brand_mark import NAV_MARK_RESOURCE, BrandMark
+    from zirmeto.brand_mark import ABOUT_MARK_ICON_NAME, BrandMark
     from zirmeto.first_run_hero import HeroWave
 
     mark_row = empty.hero_wave.get_parent()
@@ -413,7 +413,7 @@ with tempfile.TemporaryDirectory() as tmp:
     record = empty.hero_record
     assert record.get_action_name() == "app.record" and "big-record" in record.get_css_classes()
     marks = [w for w in walk(empty_view) if isinstance(w, BrandMark)]
-    assert len(marks) == 1 and marks[0].resource_path == NAV_MARK_RESOURCE and marks[0].height_px == 40
+    assert len(marks) == 1 and marks[0].get_icon_name() == ABOUT_MARK_ICON_NAME and marks[0].get_pixel_size() == 40
     assert empty.hero_title.get_label() == text("firstRun.hero.title")
     assert "hero-subtitle" in empty.hero_subtitle.get_css_classes()
     # D-972: the 720 px column is a cap, not a minimum. A 640 px window stays 640 px wide
@@ -458,7 +458,7 @@ with tempfile.TemporaryDirectory() as tmp:
     until(lambda: isinstance(empty.get_visible_dialog(), Adw.AboutDialog))
     about = empty.get_visible_dialog()
     assert about.get_application_name() == "Zirmeto"
-    assert about.get_application_icon() == "saturn-mid"
+    assert about.get_application_icon() == "pinecone-symbolic"
     # L-65 (D103 §6): one line saying what the app does, zirmeto.talk, and no format link.
     assert about.get_comments() == text("about.tagline.computer")
     assert about.get_website() == "https://zirmeto.talk" and not about.get_support_url()
