@@ -1652,11 +1652,16 @@ def run_follow_loop(
             warm_attempted
             or warm_diarizer is None
             or diarization_options is None
+            or (engine is not None and engine.unavailable)
             or not follower.ready_for_diarizer_warm()
         ):
             return
         warm_attempted = True
-        warm_diarizer.warm(diarization_options)
+        if warm_diarizer.model is not None:
+            return
+        loaded = warm_diarizer.warm(diarization_options)
+        if not loaded and engine is not None:
+            engine.unavailable = True
 
     def finish_follow_stop(cmd):
         drain = cmd.get("drain", True) is not False
@@ -1673,7 +1678,11 @@ def run_follow_loop(
                         break
             except (OSError, ValueError):
                 pass
-            maybe_prewarm_diarizer()
+            # Leave at least a second of the drain budget for a cold load,
+            # plus the client's extra second for handoff. Otherwise D24 loads
+            # in the pipeline, safely outside the three-second Stop timeout.
+            if deadline - time.monotonic() >= 1.0:
+                maybe_prewarm_diarizer()
             report = live_report()
             close_engine()
             exported = follower.export_prefixes()
@@ -1752,6 +1761,12 @@ def run_follow_loop(
                 continue
 
             # D118 Tier 2: live speakers run only when recognition has caught up.
+            # Warm before a due window so both paths share a single attempt.
+            # Once capture and recognition have ended, prepare final D24 during
+            # publication even if live speakers were shed for the whole call.
+            drained = follower.all_drained()
+            if engine is None or engine.diarize or drained:
+                maybe_prewarm_diarizer()
             if engine is not None:
                 try:
                     if engine.step(follower.live_window()):
@@ -1760,12 +1775,7 @@ def run_follow_loop(
                     LOG.warning("Live speakers stopped", exc_info=True)
                     engine.unavailable = True
 
-            # Defer the idle attempt while live speakers are shed. A draining Stop
-            # still prepares the final D24 pass regardless of the live limit.
-            if engine is None or engine.diarize:
-                maybe_prewarm_diarizer()
-
-            if follower.all_drained() and not idle_notified:
+            if drained and not idle_notified:
                 exported = follower.export_prefixes()
                 prefix_store.clear()
                 prefix_store.update(exported)
