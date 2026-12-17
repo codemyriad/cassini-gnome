@@ -407,20 +407,20 @@ Until an app's slice merges, that app keeps D29 (system Trash) unchanged. After 
 | Shortcut glyphs | Ctrl+R, Ctrl+Alt+R | ⌘R, ⌥⌘R |
 | Body / small text size | 15 / 13 px | 13 / 11.5 px |
 | Fonts | system UI font | system UI font |
-| Accent, amber on tint | `accent`, `warn-ink` on `warn-tint` (`brand/tokens.json`, L-06, L-17, L-39) | the same Zirmeto `accent` and `warn-ink` on `warn-tint` from `brand/tokens.json`; ignores macOS system accent colour (L-06, L-17, L-39) |
+| Neutral controls, amber on tint | `accent`, `warn-ink` on `warn-tint` (`brand/tokens.json`, D125, L-17) | the same Zirmeto `accent` and `warn-ink` on `warn-tint` from `brand/tokens.json`; ignores macOS system accent colour (D125, L-17) |
 | Sidebar background | Adwaita sidebar colour mapped to `sidebar` (L-42, 10.14) | native macOS sidebar material (`sidebar-mac` reference in `brand/tokens.json`, L-42, 10.14) |
 | Radius: row / card / dialog / window | 10 / 12 / 14 / 14 | 7 / 10 / 12 / 10 |
 | Deleted meetings (Phase 2, `D100`, 7.1) | "Trash": AdwDialog from `☰ › Trash`; header `Empty Trash…`; GNOME-only `trash.restoredToast` after Restore | "Recently Deleted": a single window from `File › Recently Deleted`; toolbar `Delete All…`; no toast |
 | Help (Phase 2, `D100`) | `☰ › Help` (F1) opens an AdwDialog titled `Help`: four topics (`help.record.*`, `help.library.*`, `help.trash.title` with `help.trash.systemBody`, or `help.trash.body` if the app kept the in-app Trash (`D101`, §12), `help.voices.*`) and a `Keyboard shortcuts` button (`menu.keyboardShortcuts`) opening the shortcuts dialog | `Help › Zirmeto Help` (`⌘?`) opens a window titled `Zirmeto Help` with the same four topics (Mac text of the same ids); no shortcuts button, the menus show them |
 
-- Colours come from `brand/tokens.json` (10.1), not from the system accent, destructive or warning colours (L-06,
+- Colours come from `brand/tokens.json` (10.1), not from the system accent, destructive or warning colours (D125,
   L-16).
 - The no-sleep tooltip on the Recording page pill is "Your computer will not sleep while Zirmeto records." on both
   platforms (as drawn). The Mac menu-bar line says "Your Mac…" (as drawn).
 
 ### Colours: the same on both apps (rows 10.1–10.15)
 
-Alex decided the colours on 12 November (L-07, L-14, L-17, L-24, L-36 to L-42, C18). They live in one file,
+D125 updates the native palette to warm neutrals. Only progress bar fills use `progress` on a `line` track. The original colours date from 12 November (L-07, L-14, L-17, L-24, L-36 to L-42, C18). They live in one file,
 `brand/tokens.json`. These rows say which role each part of the window reads; they name roles, never values, so a
 value change is a pin bump and never a contract change. Role names are the file's names: CSS `--cx-<name>`, Swift
 camelCase with the digits kept (`ink3`, `errorFill`). "White text" means `on-record`, the white the file pairs with

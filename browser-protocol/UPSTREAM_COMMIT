@@ -1,29 +1,6 @@
-tree 5b16568e138fadf7998e8d5e22bc23597ed91ec2
-parent db439d9d4c406315ce7caca3525c4b97a959ae88
-author Silvio Tomatis <silviot@gmail.com> 1797458536 +0100
-committer GitHub <noreply@github.com> 1797458536 +0100
-gpgsig -----BEGIN PGP SIGNATURE-----
- 
- wsFcBAABCAAQBQJrIwpoCRC1aQ7uu5UhlAAAn6MQAIV8nWrU/QqgNwAk4uI5gQ3N
- JhLOb+RTc8tJHdVv5jKSJsgOmLiEt8oQUmZ3b+rE+Jo/GjoMrBdFYbf4wtHR8TiM
- X2z0MiacgkY9IY1SBGnGmeidkfoYMuUyv23aiv8Yn5OSHak7ts+09OBB6KqXBaNT
- 1bm0FQ37qiN/OmFt3wFD0QUbTNFvUoTcfy91gObYSSkGUAUN9dm7lysh8DtN40UW
- eincphsuwE5ZrtH7kydowiNw270CxKgNnoPfd8y3FOcy7IkId5NsrfJtWSUn3Wgs
- 9WN0TsX25JwGJdzYlWzg8AECBbszN+aajqPI1I8HFD7cB8k7j49eQ1ai58XsA1Q1
- U3SXJuLwS0Vk8Ukm+5BDQ5Rlph6lCII1+iH+Xx3fAYZLQ7WkCOgVT4lBSFRI6ZVq
- 2d71BYB7QMiCWHW8kcY5hwMCsqr3HgfkWcNbSWFh1F3sw3wExKwI4R55x3lajyJj
- e6ZApqn74H2laPgMA+7JdB5FCrUHTFnWSLK//oHfwUG7wZfBwU7mXrvlp2a66ySf
- DwNRMs3Z8WRJxBSytWRdEMH3UNkMutOPLKpZfundfkHdiKrjU2ETV1sTPLoiRnUF
- yu2M0NSXGXSyIG/BZXq8FxSlrg36aOcVG56uR+uhkm2HVuuPhq1EMDmmo6HnAXzp
- R5bGJIUKD+JpijEfXdF1
- =iDsE
- -----END PGP SIGNATURE-----
- 
+tree 2e1112e329b968f7db4e117d216811ff11b0c6b8
+parent b65b2a12e53fcd535ef04e2b6c56a6c1e000292f
+author Silvio Tomatis <silviot@gmail.com> 1797485507 +0100
+committer Silvio Tomatis <silviot@gmail.com> 1797485507 +0100
 
-Publish shared D124 Zirmeto extension pin for GNOME and Mac (0.2.51) (#140)
-
-* Publish D124 Zirmeto companion (0.2.51) with compatible native host discovery
-
-* D-1541 Preserve revision-5 page hooks across the 0.2.51 update
-
-Keep the private hook, relay and event names stable for open tabs. Pin the 0.2.50 boundary in Chromium and check live call evidence and wrapper identity after reload. Document the compatibility names and their consumers.
+D-1559 Use approved Pinecone icons and shared popup colours (0.2.52)

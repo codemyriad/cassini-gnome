@@ -80,7 +80,7 @@ class VoiceEnrollDialog(Adw.Dialog):
             label=text("speakers.duplicate.samePerson"),
             can_shrink=True,
             valign=Gtk.Align.CENTER,
-            css_classes=["suggested-action", "speaker-btn-primary", "speaker-btn-small"],
+            css_classes=["speaker-btn-secondary", "speaker-btn-outline", "speaker-btn-small"],
         )
         self.someone_else.connect("clicked", lambda *_: self._answer_duplicate(False))
         self.same_person.connect("clicked", lambda *_: self._answer_duplicate(True))
