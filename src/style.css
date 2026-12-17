@@ -131,7 +131,7 @@ dialog sheet {
 
   dialog entry:not(.flat), dialog spinbutton, dialog .card, dialog .boxed-list,
   dialog .speaker-duplicate, dialog .suggestion-card, dialog .info-line,
-  dialog viewswitcher.preferences-inline-tabs > button:checked {
+  dialog.zirmeto-preferences viewswitcher.preferences-inline-tabs > button:checked {
     background-color: var(--cx-field);
     box-shadow: inset 0 0 0 1px var(--cx-line);
   }

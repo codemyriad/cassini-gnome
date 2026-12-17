@@ -326,7 +326,7 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Pins | `tests/whistle/whistle-text-exceptions.json` | 48 |
 | Pins | `ux/brand/UPSTREAM.json` | 2 |
 | Pins | `ux/brand/mark/UPSTREAM.json` | 2 |
-| Pins | `ux/brand/tokens.json` | 2, 4 |
+| Pins | `ux/brand/tokens.json` | 2 |
 | Pins | `ux/library-vectors/README.md` | 43 |
 | Pins | `ux/library-vectors/assets/SHA256.json` | 5, 10, 15, 20, 25 |
 | Pins | `ux/library-vectors/assets/build.py` | 44, 53, 61, 64–66, 71, 73–85, 87 |
@@ -376,7 +376,7 @@ After Silvio moves the repositories, change codemyriad/cassini-gnome to codemyri
 | Protocol | `browser-protocol/tests/test_brand_alignment.py` | 88 |
 | Protocol | `browser-protocol/tests/webaudio-capture.mjs` | 111, 133 |
 | Protocol | `browser-protocol/ux/UPSTREAM.json` | 2 |
-| Protocol | `browser-protocol/ux/brand/tokens.json` | 2, 4 |
+| Protocol | `browser-protocol/ux/brand/tokens.json` | 2 |
 | Protocol | `browser-protocol/ux/strings/strings.json` | 2514, 2528, 2549, 4197, 4482, 4707, 19883, 22628, 22671, 29001, 29035, 35013, 35571, 35759, 35773 |
 | Repository | `.github/ISSUE_TEMPLATE/config.yml` | 4 |
 | Repository | `.github/workflows/ci-images.yml` | 4 |

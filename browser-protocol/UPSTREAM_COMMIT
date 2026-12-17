@@ -1,6 +1,27 @@
-tree 2e1112e329b968f7db4e117d216811ff11b0c6b8
+tree 7974112b6b3531e46ca6219271e87dff25cfef28
 parent b65b2a12e53fcd535ef04e2b6c56a6c1e000292f
-author Silvio Tomatis <silviot@gmail.com> 1797485507 +0100
-committer Silvio Tomatis <silviot@gmail.com> 1797485507 +0100
+author Silvio Tomatis <silviot@gmail.com> 1797487307 +0100
+committer GitHub <noreply@github.com> 1797487307 +0100
+gpgsig -----BEGIN PGP SIGNATURE-----
+ 
+ wsFcBAABCAAQBQJrI3rLCRC1aQ7uu5UhlAAAc2MQAKrpuARPAZeyllukV1u88QrC
+ KucHw3z8/TwaYUc/KkoU+9+nbiiSvBF1Y5C6gh2XulK8yjpMQO8wV9yeYuw8mZiN
+ T8QDwtTjDuCsPda/nqXli+2P3+g8Z2kEOq1vxCtIIrvw7oBitHxrIive+QX2Yy2S
+ unHSh5JvB3ZGqcLbKFFcHzgFz9BkjvXIRc8/d7MuGWpr0Is5NxBuIys59kTOQ/v6
+ 25xTD9OQBFzbIPrDr0QI1uAMh0kbW0dcHmWd/ehCUoRosihc6o6R0+7esa4wy2va
+ m5Fbbewo8sHlMXbkOjTycJm92RTdv3GWpVUbO98g+f7LQ1hLMIy+roiGZgMLb+Iv
+ x9ZbqlUx71+srnpZEa6wEamDHnckCvCpD3ezSofYn5Nx4k9YERN9nltJxlz8vu/U
+ GgTs1skxEZzZ+9YYr2wEcB1uBMXNCxrFm9KWwi7Y9U2CzzTclyFD2UncsUtA1Wpg
+ X4MRraMMVxyQ9b1QDX72tipexIfwR5rzrw5ku9G8cEV20Ff6pp3mNgQ35K2iogw1
+ 0lzKvfex7Y2p3cZ60CEWwuzFGQqvt+6oD05t/6BYyUR4Rbeb9oveohn6ykMyim8W
+ vUF8pDJk0OQJnBNHS0QyKOd6gCUIo3AKYGX/TXLuBEJ2diB7OSqbGCcS4LzIzXxU
+ Gddp3IogTSnHKv/phIXH
+ =Pq9+
+ -----END PGP SIGNATURE-----
+ 
 
-D-1559 Use approved Pinecone icons and shared popup colours (0.2.52)
+D-1559 Use Pinecone icons and shared popup colours (0.2.52) (#141)
+
+* D-1559 Use approved Pinecone icons and shared popup colours (0.2.52)
+
+* D-1559 Align the 26px Pinecone with the popup content
