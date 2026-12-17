@@ -1271,6 +1271,7 @@ class SessionFollower:
         # D118 Tier 2: the mixed track whose audio feeds live speakers, if any.
         self.live_speakers = bool(live_speakers)
         self._live_track_id: str | None = None
+        self._retiring_live_id: str | None = None
         self._record_trace = bool(record_trace)
         self.schedule_trace: list[tuple[str, str, int]] = []  # Opt-in diagnostics/tests trace
         from . import recognition_cache
@@ -1340,27 +1341,48 @@ class SessionFollower:
             return
         from .live_diarizer import LiveWindow
 
-        valid_rows, eligible, is_single_source_eligible = self._mixed_rows(manifest_tracks)
-        current = self.tracks.get(self._live_track_id) if self._live_track_id is not None else None
-        if current is not None and current.live_window is not None:
-            meta = next((item for item in valid_rows if item[0] == self._live_track_id), None)
-            if eligible and meta is not None and is_single_source_eligible(*meta):
-                return
-            current.live_window = None
+        rows, _, eligible = self._mixed_rows(manifest_tracks)
+        candidates = {
+            tid: self.tracks[tid]
+            for tid, speaker in rows
+            if eligible(tid, speaker) and not self.tracks[tid].participant_name
+        }
+        for tid in (self._live_track_id, self._retiring_live_id):
+            if tid in self.tracks and tid not in candidates:
+                self.tracks[tid].live_window = None
+        if self._retiring_live_id not in candidates:
+            self._retiring_live_id = None
+        current = candidates.get(self._live_track_id)
+        if current is not None and not current._track_ended and not current.done:
+            return
+        # During a handoff both tracks can have unread committed audio. Keep at most one
+        # retiring tap for its last inference while buffering the replacement from frame zero.
+        if current is not None:
+            retiring = candidates.get(self._retiring_live_id)
+            if retiring is not None:
+                retiring.live_window = None
+            self._retiring_live_id = self._live_track_id
         self._live_track_id = None
-        if not eligible:
-            return
-        for tid, speaker in valid_rows:
-            track = self.tracks[tid]
-            if track.participant_name or not is_single_source_eligible(tid, speaker):
-                continue
-            track.live_window = LiveWindow(
-                tid, lambda sample, track=track: placement.word_ms(track.placed_offset, sample)
+        active = next((tr for tr in candidates.values() if not tr._track_ended and not tr.done), None)
+        if active is None and self.session_ended and self._retiring_live_id is None:
+            # A follower first opened after Stop can still have an entire sealed source to read.
+            active = next((tr for tr in candidates.values() if not tr.done), None)
+        if active is not None:
+            active.live_window = LiveWindow(
+                active.track_id, lambda sample: placement.word_ms(active.placed_offset, sample)
             )
-            self._live_track_id = tid
-            return
+            self._live_track_id = active.track_id
 
     def live_window(self):
+        retiring = self.tracks.get(self._retiring_live_id)
+        if retiring is not None and retiring.live_window is not None:
+            window = retiring.live_window
+            invalid = retiring.prefix_invalidated or retiring.unsupported
+            if not invalid and (self._live_track_id is None or (window.ended and window.due())):
+                return window
+            if window.ended or invalid:
+                retiring.live_window = None
+                self._retiring_live_id = None
         track = self.tracks.get(self._live_track_id) if self._live_track_id is not None else None
         return track.live_window if track is not None else None
 
@@ -1593,6 +1615,9 @@ def run_follow_loop(
     diarization_options = message.get("diarization") if isinstance(message.get("diarization"), dict) else None
     if diarization_options is None and warm_diarizer is not None:
         warm_diarizer.close()
+    retained = bool(
+        warm_diarizer is not None and warm_diarizer.model is not None and warm_diarizer.revalidate(diarization_options)
+    )
 
     def on_cache(entry):
         emit("follow-cache", directory=directory, cacheEntry=entry)
@@ -1615,6 +1640,7 @@ def run_follow_loop(
             diarize=live_options.get("diarize", True) is not False,
             voiceprints=live_options.get("voiceprints", True) is not False,
         )
+        engine.diarizer_checked = retained
 
     follower = SessionFollower(
         directory,
@@ -1627,7 +1653,7 @@ def run_follow_loop(
         live_speakers=engine is not None,
     )
     idle_notified = False
-    warm_attempted = False
+    warm_attempted = retained
     # D-1283: the app pauses recognition while the computer is busy. Paused, the loop reads no
     # audio and runs no model; the capture files keep growing and resume (or Stop) catches up.
     paused = False
@@ -1658,11 +1684,13 @@ def run_follow_loop(
         ):
             return False
         warm_attempted = True
-        # A handle retained by the worker must still pass this recording's
-        # memory, scratch and file checks. warm() reuses a matching handle.
+        if engine is not None and engine.diarizer_checked:
+            return False
         loaded = warm_diarizer.warm(diarization_options)
-        if not loaded and engine is not None:
-            engine.unavailable = True
+        if engine is not None:
+            engine.diarizer_checked = loaded
+            if not loaded:
+                engine.unavailable = True
         return loaded
 
     def finish_follow_stop(cmd):

@@ -115,29 +115,29 @@ class LiveTranscripts:
         self._trim_locked()
         return transcript
 
-    def add_speaker_turns(self, aliases, track: str, turns) -> bool:
+    def add_speaker_turns(self, aliases, track: str, turns, *, generation=None, start=0) -> bool:
         """D118 Tier 2: live speaker turns ([start_ms, end_ms, live id]) of *track*; True when any is new."""
         keys = [self._key(alias) for alias in aliases]
         if not keys or not isinstance(track, str) or not isinstance(turns, list):
             return False
         with self._lock:
-            return self._transcript_locked(keys).speakers.add_turns(track, turns)
+            return self._transcript_locked(keys).speakers.add_turns(track, turns, generation=generation, start=start)
 
-    def add_voice_print(self, aliases, track: str, live: int, embedding) -> dict | None:
-        """D118: keep a live CAM++ print; every print of the recording, for one joint match."""
+    def add_voice_print(self, aliases, track: str, live: int, embedding, *, generation=None) -> dict | None:
+        """D118: keep a live CAM++ print for a joint match within its source."""
         keys = [self._key(alias) for alias in aliases]
         if not keys:
             return None
         with self._lock:
-            return self._transcript_locked(keys).speakers.add_print(track, live, embedding)
+            return self._transcript_locked(keys).speakers.add_print(track, live, embedding, generation=generation)
 
-    def name_speakers(self, aliases, assigned) -> bool:
+    def name_speakers(self, aliases, assigned, *, generation=None) -> bool:
         """D118: the automatic saved-voice matches of the recording's prints; lines read them in place."""
         keys = [self._key(alias) for alias in aliases]
         if not keys:
             return False
         with self._lock:
-            return self._transcript_locked(keys).speakers.set_voice_names(assigned)
+            return self._transcript_locked(keys).speakers.set_voice_names(assigned, generation=generation)
 
     def speakers(self, directory, revision=None):
         """A snapshot of the live speakers of *directory*, or None when *revision* is still current."""

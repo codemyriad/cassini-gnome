@@ -220,11 +220,33 @@ class LiveSpeakers:
         self.names: dict[tuple[str, int], str] = {}
         self.voices: dict[tuple[str, int], str] = {}
         self.prints: dict[tuple[str, int], tuple[float, ...]] = {}
+        self._generation = None
 
-    def add_turns(self, track: str, turns) -> bool:
+    def _begin_window(self, generation, track, start):
+        # A saved voice may recur after a source switch. Keep names on earlier lines,
+        # but compare only speakers from the same continuous audio when matching.
+        self._generation = generation
+        self.voices.clear()
+        self.prints.clear()
+        rows = self._turns.get(track)
+        if not rows:
+            return False
+        # A rewind replaces this track from the start of the new input, including silence.
+        kept = [(left, min(right, start), live) for left, right, live in rows if left < start]
+        self._turns[track] = kept
+        self._starts[track] = [left for left, _, _ in kept]
+        retained = {live for _, _, live in kept}
+        for key in list(self.names):
+            if key[0] == track and key[1] not in retained:
+                del self.names[key]
+        return kept != rows
+
+    def add_turns(self, track: str, turns, *, generation=None, start=0) -> bool:
+        added = False
+        if generation != self._generation:
+            added = self._begin_window(generation, track, start)
         rows = self._turns.setdefault(track, [])
         starts = self._starts.setdefault(track, [])
-        added = False
         for turn in turns:
             if not isinstance(turn, (list, tuple)) or len(turn) != 3:
                 continue
@@ -245,20 +267,23 @@ class LiveSpeakers:
             self.revision += 1
         return added
 
-    def add_print(self, track: str, live: int, embedding) -> dict | None:
-        """Keep live speaker *live*'s print; all prints of the recording, or None when it is not kept."""
+    def add_print(self, track: str, live: int, embedding, *, generation=None) -> dict | None:
+        """Return the competing prints in the current window generation."""
+        if generation != self._generation:
+            return None
         key = (track, live)
         if key not in self.prints and len(self.prints) >= MAX_PRINTS:
             return None
         self.prints[key] = tuple(embedding)
         return dict(self.prints)
 
-    def set_voice_names(self, assigned) -> bool:
+    def set_voice_names(self, assigned, *, generation=None) -> bool:
         """Name live speakers from one joint saved-voice match: {(track, live): (name, voice id)}.
 
-        The match covers every print of the recording, so it is the whole truth: a speaker
-        it no longer names loses its name, and one saved voice names at most one speaker.
+        Within the current continuous source, remove stale matches and use a voice at most once.
         """
+        if generation != self._generation:
+            return False
         wanted, used = {}, set()
         for key, (name, voice_id) in sorted(assigned.items()):
             name = _clean_label(name) if isinstance(name, str) else ""

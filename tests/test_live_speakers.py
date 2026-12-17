@@ -342,6 +342,9 @@ class FakeDiarizer:
         self.loads = loads
         self.warmed = 0
 
+    def revalidate(self, _options):
+        return self.model is self._model and self.loads
+
     def warm(self, _options):
         self.warmed += 1
         if self.loads:
@@ -684,6 +687,88 @@ def test_new_window_generation_does_not_inherit_committed_turns_or_prints(restar
     assert diarizer.warmed == 1 and len(model.calls) == len(extractor.calls) == 2
     assert engine.turn_count == 2
 
+    # Replay the worker events through the live store and the actual saved-voice matcher.
+    from zirmeto.live_transcript import LiveTranscripts
+    from zirmeto.transcription import matched_live_names
+
+    live = LiveTranscripts()
+    folder = Path("/rec")
+    voices = [dict(id="voice_a", name="Alex", model=voices_logic.REVISION, mean=[1.0] + [0.0] * 511)]
+    for kind, event in events:
+        track, generation = event["track"], event["generation"]
+        if kind == "follow-speakers":
+            live.add_speaker_turns([folder], track, event["turns"], generation=generation, start=event["fromMs"])
+        elif kind == "follow-voiceprint":
+            prints = live.add_voice_print([folder], track, event["speaker"], event["embedding"], generation=generation)
+            assert len(prints) == 1
+            live.name_speakers([folder], matched_live_names(prints, voices), generation=generation)
+    _, snapshot = live.speakers(folder)
+    assert snapshot.speaker_at(window.track_id, 200, 2000) == 1
+    assert snapshot.names[(window.track_id, 1)] == "Alex"
+    if restart == "rewind":
+        assert ("sys", 0) not in snapshot.names
+    else:
+        assert snapshot.names[("sys", 0)] == "Alex"
+
+
+def test_rewind_clips_replaced_turns_and_ignores_stale_voiceprints():
+    store = live_speakers.LiveSpeakers()
+    store.add_turns("sys", [[0, 4000, 0], [4000, 5000, 1]], generation=1, start=0)
+    store.set_voice_names({("sys", 0): ("Alex", "a"), ("sys", 1): ("Sam", "s")}, generation=1)
+    store.add_turns("sys", [[3000, 5000, 2]], generation=2, start=2000)
+    assert store.add_print("sys", 0, [1.0], generation=1) is None
+    assert not store.set_voice_names({}, generation=1)
+    snapshot = store.snapshot()
+    assert snapshot.speaker_at("sys", 100, 1900) == 0
+    assert snapshot.speaker_at("sys", 2100, 2900) is None
+    assert snapshot.speaker_at("sys", 3500, 4500) == 2
+    assert snapshot.names == {("sys", 0): "Alex"}
+
+
+def test_engine_never_infers_with_unchecked_retained_model():
+    from zirmeto.live_diarizer import LiveWindow
+
+    engine, _, model, diarizer, _ = engine_for([[turn(0, 28000, 0)]], loads=False)
+    diarizer.model = model
+    window = LiveWindow("sys", lambda sample: sample // 16)
+    feed(window, 28)
+    drain_engine(engine, window)
+    assert diarizer.warmed == 1 and not model.calls and engine.unavailable
+
+
+def test_silent_rewind_still_retires_stale_labels():
+    from zirmeto.live_diarizer import LiveWindow
+
+    engine, events, *_ = engine_for([[turn(0, 28000, 0)], []], voices=False)
+    window = LiveWindow("sys", lambda sample: sample // 16)
+    feed(window, 28)
+    drain_engine(engine, window)
+    feed(window, 28, start=0)
+    drain_engine(engine, window)
+    assert [event["turns"] for _, event in events] == [[[0, 28000, 0]], []]
+    assert events[-1][1]["fromMs"] == 0
+
+
+@pytest.mark.parametrize("reason", ["memory", "scratch", "signature", "path", "valid"])
+def test_revalidate_never_cold_loads_a_diarizer(monkeypatch, reason):
+    from unittest.mock import Mock
+
+    from zirmeto import scratch_budget, worker_diarization
+
+    warm = worker_diarization.WarmDiarizer()
+    instance = warm.model = Mock()
+    warm.model_path, warm.runtime_path = "m", "r"
+    monkeypatch.setattr(warm, "_signatures_match", lambda *_args: reason != "signature")
+    monkeypatch.setattr(scratch_budget, "shortfall", lambda *_a, **_kw: reason == "scratch")
+    options = dict(modelPath="m", runtimePath="other" if reason == "path" else "r")
+    assert warm.revalidate(options, mem_available=lambda: 0 if reason == "memory" else 10**10) == (reason == "valid")
+    if reason == "valid":
+        assert warm.model is instance
+        instance.close.assert_not_called()
+    else:
+        assert warm.model is None
+        instance.close.assert_called_once_with()
+
 
 def test_continuous_speaker_gets_one_print_as_full_window_rolls():
     from zirmeto.live_diarizer import LiveWindow
@@ -866,6 +951,9 @@ def test_follow_loop_runs_live_speakers_after_recognition_and_obeys_follow_live(
         (False, True, ["drained", "stop"], ["step", "warm", "follow-idle", "stop"]),
         (False, True, ["late-stop"], ["late-stop", "step"]),
         (True, True, ["carried", None, "abort"], ["step", "warm", "abort"]),
+        (False, True, ["retained", None, "abort"], ["checked", "step", "abort"]),
+        (True, False, ["retained", None, "stop"], ["checked", "step", "stop"]),
+        (False, True, ["retained", "late-stop"], ["checked", "late-stop", "step"]),
     ],
     ids=[
         "withheld",
@@ -882,6 +970,9 @@ def test_follow_loop_runs_live_speakers_after_recognition_and_obeys_follow_live(
         "publication",
         "late-drain",
         "recheck-carried-model",
+        "retained-while-shed",
+        "retained-ineligible",
+        "retained-slow-drain",
     ],
 )
 def test_follow_loop_diarizer_warm_priority(monkeypatch, enabled, eligible, script, expected):
@@ -968,6 +1059,23 @@ def test_follow_loop_diarizer_warm_priority(monkeypatch, enabled, eligible, scri
         return False
 
     warm.warm.side_effect = load
+    if script[0] == "retained":
+        script = script[1:]
+        warm.model = Mock()
+
+        def revalidate(options):
+            assert options == {"modelPath": "m", "runtimePath": "r"}
+            events.append("checked")
+            warm.model = None
+            return False
+
+        warm.revalidate.side_effect = revalidate
+
+    def capture(kind, **payload):
+        events.append(kind)
+        if "checked" in events and kind in ("follow-idle", "follow-stopped"):
+            assert not payload["diarizerWarmed"]
+
     prefixes = {}
     session_follower.run_follow_loop(
         object(),
@@ -978,7 +1086,7 @@ def test_follow_loop_diarizer_warm_priority(monkeypatch, enabled, eligible, scri
             diarization=dict(modelPath="m", runtimePath="r"),
             liveSpeakers=dict(diarize=enabled, voiceprints=False),
         ),
-        lambda kind, **payload: events.append(kind),
+        capture,
         reader=ScriptedReader({}, [send(name) if name else None for name in script]),
         detector=object(),
         prefix_store=prefixes,
@@ -1065,6 +1173,58 @@ def test_whistle_client_sends_follow_live_and_live_speaker_options():
     first, second = client.process.stdin.lines
     assert first["liveSpeakers"] == dict(diarize=True, voiceprints=False)
     assert "liveSpeakers" not in second
+
+
+@pytest.mark.parametrize(("first", "second"), [("tab", "system"), ("system", "tab"), ("tab", "tab")])
+def test_mixed_source_handoff_buffers_replacement_while_previous_track_drains(tmp_path, first, second):
+    np = pytest.importorskip("numpy")
+    from fake_follow_worker import DeterministicDetector, DeterministicRecognizer
+
+    from zirmeto.recording_session import RecordingSession
+    from zirmeto.session_follower import SessionFollower
+
+    session = RecordingSession(tmp_path, "Live source switch", source="chromium")
+    follower = SessionFollower(
+        session.directory,
+        DeterministicRecognizer("whistle"),
+        "whistle@" + "a" * 64,
+        DeterministicDetector(),
+        on_cache_entry=lambda _entry: None,
+        on_segment=lambda _segment: None,
+        live_speakers=True,
+    )
+    pcm = (9000 * np.sin(np.arange(48000) * (2 * np.pi * 440 / 48000))).astype("<i2").tobytes()
+
+    def append(track, kind, start):
+        session.add_track(track, None, kind, 48000, 1)
+        for i in range(6):
+            session.append(track, pcm, start + i * 1000)
+        session.checkpoint()
+
+    append("first", first, 0)
+    follower.refresh()
+    old = follower.live_window()
+    assert old is not None
+    assert follower.step()
+    session.end_track("first")
+    append("second", second, 5000)
+    follower.refresh()
+    new = follower.tracks["second"].live_window
+    assert new is not None
+    while follower.step():
+        pass
+    assert old.ended and new.end > 0
+    assert follower.live_window() is old
+    engine, events, model, _, _ = engine_for([[turn(0, 5000, 0)]] * 2, voices=False)
+    drain_engine(engine, old)
+    assert follower.live_window() is new
+    session.finish()
+    follower.refresh()
+    while follower.step():
+        pass
+    drain_engine(engine, follower.live_window())
+    assert len(model.calls) == 2
+    assert [p["track"] for kind, p in events if kind == "follow-speakers"] == ["first", "second"]
 
 
 def test_session_follower_taps_the_mixed_track_and_labels_segments(tmp_path):
