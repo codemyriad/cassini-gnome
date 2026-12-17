@@ -20,8 +20,22 @@ for name, region in [("library", (440, 60, 900, 95)), ("first-run", (330, 270, 7
     assert bright > 100, f"{name}: primary text has insufficient contrast"
 print("Dark Library and first-run have a dark background and legible primary text")
 
-# Check the rendered dialog and its controls independently of the dimmed window.
 palette = json.loads((Path(__file__).resolve().parents[2] / "ux/brand/tokens.json").read_text())["tokens"]
+# HARMONY 10.9 and 10.14. Sample broad areas so text and badge positions can vary.
+library = Image.open(root / "library.png").convert("RGB")
+sidebar = library.crop((10, 50, 390, 650))
+page = library.crop((410, 10, 1110, 650))
+for region, role, minimum in (
+    (page, "ground", 250000),
+    (sidebar, "sidebar-gnome", 40000),
+    (sidebar, "raised", 70000),
+    (sidebar, "line", 10000),  # Selected card fill, beyond just the borders.
+):
+    colour = tuple(bytes.fromhex(palette[role]["dark"].lstrip("#")))
+    pixels = {rgb: count for count, rgb in region.getcolors(region.width * region.height)}
+    assert pixels.get(colour, 0) > minimum, f"library: missing {role} background"
+
+# Check the rendered dialog and its controls independently of the dimmed window.
 for name in ("speakers", "export", "settings-recording"):
     image = Image.open(root / (name + ".png")).convert("RGB")
     pixels = {rgb: count for count, rgb in image.getcolors(image.width * image.height)}

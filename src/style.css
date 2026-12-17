@@ -15,14 +15,14 @@
   --headerbar-bg-color: var(--cx-ground);
   --headerbar-fg-color: var(--cx-ink);
   --headerbar-backdrop-color: var(--cx-ground);
-  --sidebar-bg-color: var(--cx-sidebar);
+  --sidebar-bg-color: var(--cx-sidebar-gnome);
   --sidebar-fg-color: var(--cx-ink);
-  --sidebar-backdrop-color: var(--cx-sidebar);
+  --sidebar-backdrop-color: var(--cx-sidebar-gnome);
   --sidebar-border-color: var(--cx-line);
   --sidebar-shade-color: var(--cx-shadow);
-  --secondary-sidebar-bg-color: var(--cx-sidebar);
+  --secondary-sidebar-bg-color: var(--cx-sidebar-gnome);
   --secondary-sidebar-fg-color: var(--cx-ink);
-  --secondary-sidebar-backdrop-color: var(--cx-sidebar);
+  --secondary-sidebar-backdrop-color: var(--cx-sidebar-gnome);
   --secondary-sidebar-border-color: var(--cx-line);
   --secondary-sidebar-shade-color: var(--cx-shadow);
   --card-bg-color: var(--cx-surface);
@@ -52,11 +52,13 @@
 
   /* App semantic colour roles backed by --cx-* tokens (HARMONY §10). */
   --app-window-fg: var(--cx-ink);
+  --meeting-page-bg: var(--cx-surface);
+  --meeting-card-bg: var(--cx-card-rest);
   --app-view-bg: var(--cx-surface);
   --app-view-fg: var(--cx-ink);
   --app-dim-fg: var(--cx-ink-2);
   --app-placeholder-fg: var(--cx-ink-3);
-  --app-sidebar-bg: var(--cx-sidebar);
+  --app-sidebar-bg: var(--cx-sidebar-gnome);
   --app-sidebar-fg: var(--cx-ink);
   --app-field-bg: var(--cx-field);
   --app-field-border: var(--cx-field-line);
@@ -107,6 +109,13 @@
   --app-likely-tag-bg: color-mix(in srgb, var(--cx-ink) 10%, transparent);
   --app-success-bg: var(--cx-success-fill);
   --app-success-fg: var(--cx-on-record);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --meeting-page-bg: var(--cx-ground);
+    --meeting-card-bg: var(--cx-raised);
+  }
 }
 
 floating-sheet > sheet {
@@ -189,9 +198,9 @@ text > placeholder {
 .library-window .library-starred-empty { color: var(--cx-ink-2); }
 .library-window .day-heading { padding: 10px 12px 4px; background: transparent; }
 .library-window .day-heading-label { font-size: 9.75pt; font-weight: 700; color: var(--cx-ink-2); }
-.library-window .meeting-row { padding: 0; border-radius: 10px; margin: 3px 0; color: var(--cx-ink); background: var(--cx-card-rest); border: 1px solid var(--cx-line); box-shadow: none; }
-.library-window .meeting-row:not(:selected):hover { background: color-mix(in srgb, var(--cx-ink) 4%, var(--cx-card-rest)); }
-.library-window .meeting-row:not(:selected):active { background: color-mix(in srgb, var(--cx-ink) 8%, var(--cx-card-rest)); }
+.library-window .meeting-row { padding: 0; border-radius: 10px; margin: 3px 0; color: var(--cx-ink); background: var(--meeting-card-bg); border: 1px solid var(--cx-line); box-shadow: none; }
+.library-window .meeting-row:not(:selected):hover { background: color-mix(in srgb, var(--cx-ink) 4%, var(--meeting-card-bg)); }
+.library-window .meeting-row:not(:selected):active { background: color-mix(in srgb, var(--cx-ink) 8%, var(--meeting-card-bg)); }
 .library-window .meeting-row:selected {
   background: var(--app-row-selected-bg);
   color: var(--cx-ink);
@@ -304,17 +313,17 @@ button.plain-action { background: transparent; color: var(--app-accent-ink); }
 .library-window .static-stop:disabled { background: var(--app-record-bg); background-image: none; color: var(--app-record-fg); filter: none; opacity: 1; min-width: 56px; min-height: 26px; padding: 0 10px; border-radius: 999px; }
 
 /* UX3 / WP3 (L-22, L-24, L-43, L-44): right-pane Meeting view, inline speakers, Find bar, and floating player. */
-.meeting-pane { background: var(--cx-surface); color: var(--cx-ink); }
+.meeting-pane { background: var(--meeting-page-bg); color: var(--cx-ink); }
 /* L-32: GNOME draws the header line only once content is scrolled under the bar; no permanent hairline. */
-.meeting-topbar { min-height: 47px; padding: 0 8px 0 14px; background: var(--cx-surface); color: var(--cx-ink); box-shadow: none; border-bottom: 1px solid transparent; }
+.meeting-topbar { min-height: 47px; padding: 0 8px 0 14px; background: var(--meeting-page-bg); color: var(--cx-ink); box-shadow: none; border-bottom: 1px solid transparent; }
 .meeting-topbar.scrolled { border-bottom-color: var(--cx-line-soft); }
 .meeting-compact-title { font-size: 11.25pt; font-weight: 700; color: var(--cx-ink); }
 .meeting-compact-subtitle { font-size: 10.125pt; font-weight: 400; color: var(--cx-ink-2); font-variant-numeric: tabular-nums; }
 .meeting-export-btn { min-height: 34px; padding: 0 8px 0 10px; font-size: 10.5pt; font-weight: 600; color: var(--cx-ink); }
 .meeting-icon-btn { min-width: 34px; min-height: 34px; padding: 0; color: var(--cx-ink); }
-.meeting-empty-pane { background: var(--cx-surface); color: var(--cx-ink-3); }
+.meeting-empty-pane { background: var(--meeting-page-bg); color: var(--cx-ink-3); }
 .meeting-empty-selection { font-size: 11.25pt; color: var(--cx-ink-2); }
-.meeting-full-header { background: var(--cx-surface); color: var(--cx-ink); padding: 8px 48px 18px; }
+.meeting-full-header { background: var(--meeting-page-bg); color: var(--cx-ink); padding: 8px 48px 18px; }
 .recording-page .meeting-full-header { border-bottom: 1px solid transparent; }
 .recording-page .meeting-full-header.scrolled { border-bottom-color: var(--cx-line-soft); }
 .meeting-title { font-size: 18pt; font-weight: 700; color: var(--cx-ink); }
@@ -415,8 +424,8 @@ popover.transcribing-popover button.transcribing-popover-stop:not(:disabled):act
 .speaker-dot-4 { background: var(--cx-speaker-4); }
 .speaker-dot-5 { background: var(--cx-speaker-5); }
 .speaker-dot-6 { background: var(--cx-speaker-6); }
-.meeting-reading-surface { background: var(--cx-surface); color: var(--cx-ink); }
-.meeting-find-row { padding: 16px 48px 8px; background: var(--cx-surface); }
+.meeting-reading-surface { background: var(--meeting-page-bg); color: var(--cx-ink); }
+.meeting-find-row { padding: 16px 48px 8px; background: var(--meeting-page-bg); }
 .meeting-find-bar { min-height: 32px; border-radius: 6px; background: var(--cx-neutral-tint); padding: 0 6px 0 9px; color: var(--cx-ink-2); font-size: 10.5pt; }
 .meeting-find-bar.focused { box-shadow: 0 0 0 2px var(--field-focus); }
 .meeting-find-icon { color: var(--cx-ink-3); }
@@ -426,7 +435,7 @@ popover.transcribing-popover button.transcribing-popover-stop:not(:disabled):act
 .meeting-find-count { font-size: 9.75pt; color: var(--cx-ink-2); font-variant-numeric: tabular-nums; }
 .meeting-find-step { min-width: 22px; min-height: 22px; padding: 0; color: var(--cx-ink); }
 .meeting-scroll-fade { min-height: 40px; }
-.meeting-transcript { background: var(--app-view-bg); color: var(--app-view-fg); padding: 22px 48px; }
+.meeting-transcript { background: var(--meeting-page-bg); color: var(--app-view-fg); padding: 22px 48px; }
 .transcript-word-action { min-width: 0; min-height: 0; padding: 0; border: 0; }
 .meeting-transcript row { padding: 0; background: transparent; }
 .companion-card, .suggestion-card, .info-line {
@@ -558,12 +567,12 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
   padding: 0;
   margin: 3px 0;
   color: var(--cx-ink);
-  background: var(--cx-card-rest);
+  background: var(--meeting-card-bg);
   border: 1px solid var(--cx-line);
   box-shadow: none;
 }
-.search-results > row:not(:selected):hover { background: color-mix(in srgb, var(--cx-ink) 4%, var(--cx-card-rest)); }
-.search-results > row:not(:selected):active { background: color-mix(in srgb, var(--cx-ink) 8%, var(--cx-card-rest)); }
+.search-results > row:not(:selected):hover { background: color-mix(in srgb, var(--cx-ink) 4%, var(--meeting-card-bg)); }
+.search-results > row:not(:selected):active { background: color-mix(in srgb, var(--cx-ink) 8%, var(--meeting-card-bg)); }
 .search-results > row:selected {
   background: var(--app-search-selected-bg);
   color: var(--cx-ink);
@@ -597,7 +606,7 @@ label.warn-line, .warn-line > label, .warn-line > image { color: var(--app-warn-
 @media (prefers-color-scheme: dark) {
   .library-window .meeting-row:selected,
   .search-results > row:selected {
-    background: color-mix(in srgb, var(--cx-ink) 7%, var(--cx-raised));
+    background: var(--cx-line);
     border-color: color-mix(in srgb, var(--cx-ink) 50%, var(--cx-surface));
     box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--cx-ink) 50%, var(--cx-surface)), 0 2px 8px var(--cx-shadow);
   }
