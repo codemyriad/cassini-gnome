@@ -1267,7 +1267,7 @@ class LibraryWindow(Adw.ApplicationWindow):
         """D105 (L-70, L-71) first run, left-aligned on one edge (HARMONY section 10, COMPONENTS.md section 8)."""
         from .first_run_hero import HeroWave, LineGlyph
 
-        view = Adw.ToolbarView()
+        view = Adw.ToolbarView(css_classes=["first-run-page"])
         view.add_top_bar(self._first_run_header())
         overlay = Gtk.Overlay()
         outer = vertical(vexpand=True)
