@@ -1760,8 +1760,10 @@ def run_follow_loop(
                     LOG.warning("Live speakers stopped", exc_info=True)
                     engine.unavailable = True
 
-            # When caught up with ASR work, pre-verify/pre-warm Nemotron once at background priority.
-            maybe_prewarm_diarizer()
+            # Defer the idle attempt while live speakers are shed. A draining Stop
+            # still prepares the final D24 pass regardless of the live limit.
+            if engine is None or engine.diarize:
+                maybe_prewarm_diarizer()
 
             if follower.all_drained() and not idle_notified:
                 exported = follower.export_prefixes()
