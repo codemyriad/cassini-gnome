@@ -25,15 +25,19 @@ palette = json.loads((Path(__file__).resolve().parents[2] / "ux/brand/tokens.jso
 library = Image.open(root / "library.png").convert("RGB")
 sidebar = library.crop((10, 50, 390, 650))
 page = library.crop((410, 10, 1110, 650))
-for region, role, minimum in (
-    (page, "ground", 250000),
-    (sidebar, "sidebar-gnome", 40000),
-    (sidebar, "raised", 70000),
-    (sidebar, "line", 10000),  # Selected card fill, beyond just the borders.
+recording = Image.open(root / "recording.png").convert("RGB")
+# Sample below the sources card, away from the shared Meeting header.
+body = recording.crop((410, 400, 1110, 700))
+for name, region, role, minimum in (
+    ("recording", body, "ground", 150000),
+    ("library", page, "ground", 250000),
+    ("library", sidebar, "sidebar-gnome", 40000),
+    ("library", sidebar, "raised", 70000),
+    ("library", sidebar, "line", 10000),  # Selected card fill, beyond just the borders.
 ):
     colour = tuple(bytes.fromhex(palette[role]["dark"].lstrip("#")))
     pixels = {rgb: count for count, rgb in region.getcolors(region.width * region.height)}
-    assert pixels.get(colour, 0) > minimum, f"library: missing {role} background"
+    assert pixels.get(colour, 0) > minimum, f"{name}: missing {role} background"
 
 # Check the rendered dialog and its controls independently of the dimmed window.
 for name in ("speakers", "export", "settings-recording"):
