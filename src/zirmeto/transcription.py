@@ -144,6 +144,17 @@ def unavailable_reason(bundle=None):
     return None
 
 
+def matched_live_names(prints, voices):
+    """Only automatic matches can label live lines. Compare rivals on one continuous input."""
+    by_id = {voice.get("id"): voice for voice in voices if isinstance(voice, dict)}
+    assigned = {}
+    for key, found in voices_logic.match(prints, voices).items():
+        voice = by_id.get(found["voiceId"])
+        if found["state"] == "auto" and voice is not None and isinstance(voice.get("name"), str):
+            assigned[key] = (voice["name"], voice["id"])
+    return assigned
+
+
 def track_speaker(track):
     """Speaker id, name and provenance of one capture track.
 
@@ -1043,16 +1054,22 @@ class TranscriptionQueue:
             track, turns = event.get("track"), event.get("turns")
             if not isinstance(track, str) or not isinstance(turns, list) or len(turns) > 4096:
                 return
-            if live_is_current() and self.live.add_speaker_turns(aliases, track, turns):
+            sequence, start = event.get("generation", 0), event.get("fromMs", 0)
+            if type(sequence) is not int or type(start) is not int or sequence < 0:
+                return
+            if live_is_current() and self.live.add_speaker_turns(
+                aliases, track, turns, generation=(generation, sequence), start=max(0, start)
+            ):
                 self.live_changed(directory)
 
         def match_live_voice(event):
-            # D118: live CAM++ prints name speakers only on an automatic saved-voice match. All
-            # prints of the recording are matched together, so voices_logic.match weighs rival
-            # speakers and a weaker later print cannot take a name from a better-matched one.
+            # A second source can hear the same person. Only its own speakers are rivals.
             track, speaker, embedding = event.get("track"), event.get("speaker"), event.get("embedding")
+            sequence = event.get("generation", 0)
             if (
                 self.voice_store is None
+                or type(sequence) is not int
+                or sequence < 0
                 or not isinstance(track, str)
                 or type(speaker) is not int
                 or not isinstance(embedding, list)
@@ -1062,17 +1079,13 @@ class TranscriptionQueue:
                 return
             if not live_is_current():
                 return
-            prints = self.live.add_voice_print(aliases, track, speaker, embedding)
+            stream = (generation, sequence)
+            prints = self.live.add_voice_print(aliases, track, speaker, embedding, generation=stream)
             if not prints:
                 return
             voices = self.voice_store.snapshot().get("voices") or []
-            by_id = {voice.get("id"): voice for voice in voices if isinstance(voice, dict)}
-            assigned = {}
-            for key, found in voices_logic.match(prints, voices).items():
-                voice = by_id.get(found["voiceId"])
-                if found["state"] == "auto" and voice is not None and isinstance(voice.get("name"), str):
-                    assigned[key] = (voice["name"], voice["id"])
-            if live_is_current() and self.live.name_speakers(aliases, assigned):
+            assigned = matched_live_names(prints, voices)
+            if live_is_current() and self.live.name_speakers(aliases, assigned, generation=stream):
                 self.live_changed(directory)
 
         def live_speaker_options(diarization):

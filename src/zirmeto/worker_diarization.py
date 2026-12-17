@@ -52,7 +52,13 @@ class WarmDiarizer:
             return False
         return runtime_sig is None or runtime_signature_matches(runtime_path, runtime_sig)
 
-    def warm(self, options, *, statvfs=None, mem_available=None) -> bool:
+    def revalidate(self, options, *, statvfs=None, mem_available=None) -> bool:
+        """Check a carried handle even when live work is disabled. Never load a model here."""
+        return self.model is not None and self.warm(
+            options, statvfs=statvfs, mem_available=mem_available, allow_load=False
+        )
+
+    def warm(self, options, *, statvfs=None, mem_available=None, allow_load=True) -> bool:
         from .scratch_budget import live_recordings, shortfall
 
         if not isinstance(options, dict):
@@ -77,6 +83,8 @@ class WarmDiarizer:
         ):
             return True
         self.close()
+        if not allow_load:
+            return False
         try:
             from .nemotron import Nemotron
 

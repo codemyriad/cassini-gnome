@@ -51,6 +51,7 @@ class LiveWindow:
         self.window = int(window)
         self.hop = int(hop)
         self.generation = object()
+        self.generation_start = 0
         self._blocks: deque = deque()
         self._length = 0
         self.start = 0  # Track sample of the first buffered sample.
@@ -71,6 +72,7 @@ class LiveWindow:
             self._length = 0
         if not self._length:
             self.start = start
+            self.generation_start = start
         self._blocks.append(block)
         self._length += len(block)
         self.end = start + len(block)
@@ -124,6 +126,9 @@ class LiveSpeakerEngine:
         self.turn_count = 0
         # Only absolute track sample ranges from the latest inference, never PCM or a track reference.
         self._generation = None
+        self._sequence = 0
+        self._announced = False
+        self.diarizer_checked = False
         self._pending: deque[tuple[int, list[tuple[int, int]]]] = deque()
         self.printed: set[int] = set()
         self.unavailable = False
@@ -141,9 +146,17 @@ class LiveSpeakerEngine:
 
     def step(self, window: LiveWindow | None) -> bool:
         """Return to the follower for controls and recognition after each model load or call."""
-        if window is None or window.generation is not self._generation:
+        generation = window.generation if window is not None else None
+        if generation is not self._generation:
+            # A different track or a rewind can cover the same session times
+            # with different speakers. Never link it to the previous audio.
             self._pending.clear()
-            self._generation = window.generation if window is not None else None
+            self.printed.clear()
+            self.stitcher.reset_window()
+            self._generation = generation
+            if generation is not None:
+                self._sequence += 1
+                self._announced = False
         if window is None or not self.diarize or self.unavailable:
             return False
         if not window.due():
@@ -155,10 +168,12 @@ class LiveSpeakerEngine:
             self.unavailable = True
             return False
         model = self.diarizer.model
-        if model is None:
+        if not self.diarizer_checked or model is None:
             if not self.diarizer.warm(self.diarization_options) or self.diarizer.model is None:
                 self.unavailable = True
                 LOG.info("Live speakers unavailable: the diarization model could not be loaded")
+            else:
+                self.diarizer_checked = True
             return True
         first, samples = window.samples()
         window.ran_to = window.end
@@ -183,12 +198,19 @@ class LiveSpeakerEngine:
             if isinstance(turn, dict)
         ]
         fresh = self.stitcher.stitch(local, window_start, window_end)
-        if fresh:
+        # A silent replacement also invalidates labels on a rewound part of a track.
+        if fresh or (self._sequence > 1 and not self._announced):
+            self._announced = True
             for start, end, live in fresh:
                 self._turns_digest.update(struct.pack("<qqq", start, end, live))
             self.turn_count += len(fresh)
             self.emit(
-                "follow-speakers", directory=self.directory, track=window.track_id, turns=[list(turn) for turn in fresh]
+                "follow-speakers",
+                directory=self.directory,
+                track=window.track_id,
+                turns=[list(turn) for turn in fresh],
+                generation=self._sequence,
+                fromMs=window.to_session_ms(window.generation_start),
             )
         if self.voiceprints and self.voices is not None and not self._extractor_failed:
             self._queue_prints(first, window.end, window_start, local)
@@ -249,6 +271,7 @@ class LiveSpeakerEngine:
                 "follow-voiceprint",
                 directory=self.directory,
                 track=window.track_id,
+                generation=self._sequence,
                 speaker=live,
                 embedding=list(found["embedding"]),
                 seconds=float(found.get("seconds", 0.0)),
