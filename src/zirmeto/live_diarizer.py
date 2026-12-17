@@ -50,6 +50,7 @@ class LiveWindow:
         self.to_session_ms = to_session_ms
         self.window = int(window)
         self.hop = int(hop)
+        self.generation = object()
         self._blocks: deque = deque()
         self._length = 0
         self.start = 0  # Track sample of the first buffered sample.
@@ -63,6 +64,9 @@ class LiveWindow:
             return
         if self._length and start != self.end:
             # A jump (the follower restarted the track): start a fresh window.
+            self.generation = object()
+            self.ran_to = start
+            self.flushed = False
             self._blocks.clear()
             self._length = 0
         if not self._length:
@@ -118,6 +122,9 @@ class LiveSpeakerEngine:
         # Digest and count of the committed turns (session ms) for the Stop report.
         self._turns_digest = hashlib.sha256()
         self.turn_count = 0
+        # Only absolute track sample ranges from the latest inference, never PCM or a track reference.
+        self._generation = None
+        self._pending: deque[tuple[int, list[tuple[int, int]]]] = deque()
         self.printed: set[int] = set()
         self.unavailable = False
         self._extractor = None
@@ -129,24 +136,30 @@ class LiveSpeakerEngine:
         self.voiceprints = bool(voiceprints) and self.diarize
         if not self.voiceprints:
             # Shed prints first and give their memory back (HARMONY §3.1).
+            self._pending.clear()
             self._close_extractor()
 
-    def _model(self):
-        if self.diarizer is None or self.diarization_options is None:
-            return None
-        if self.diarizer.model is None and not self.diarizer.warm(self.diarization_options):
-            return None
-        return self.diarizer.model
-
     def step(self, window: LiveWindow | None) -> bool:
-        """Run one window when due; True when it did model work."""
-        if window is None or not self.diarize or self.unavailable or not window.due():
+        """Return to the follower for controls and recognition after each model load or call."""
+        if window is None or window.generation is not self._generation:
+            self._pending.clear()
+            self._generation = window.generation if window is not None else None
+        if window is None or not self.diarize or self.unavailable:
             return False
-        model = self._model()
-        if model is None:
+        if not window.due():
+            return self._step_print(window)
+
+        # A newer window supersedes any unfinished opportunities from the previous hop.
+        self._pending.clear()
+        if self.diarizer is None or self.diarization_options is None:
             self.unavailable = True
-            LOG.info("Live speakers unavailable: the diarization model could not be loaded")
             return False
+        model = self.diarizer.model
+        if model is None:
+            if not self.diarizer.warm(self.diarization_options) or self.diarizer.model is None:
+                self.unavailable = True
+                LOG.info("Live speakers unavailable: the diarization model could not be loaded")
+            return True
         first, samples = window.samples()
         window.ran_to = window.end
         if window.ended:
@@ -177,11 +190,11 @@ class LiveSpeakerEngine:
             self.emit(
                 "follow-speakers", directory=self.directory, track=window.track_id, turns=[list(turn) for turn in fresh]
             )
-        if self.voiceprints:
-            self._prints(window, first, samples, window_start, local)
+        if self.voiceprints and self.voices is not None and not self._extractor_failed:
+            self._queue_prints(first, window.end, window_start, local)
         return True
 
-    def _prints(self, window, first, samples, window_start, local) -> None:
+    def _queue_prints(self, first, last, window_start, local) -> None:
         # Window turns under their live ids, so prints use the whole window's speech.
         live_rows = []
         for turn in local:
@@ -189,36 +202,58 @@ class LiveSpeakerEngine:
             if live is not None:
                 live_rows.append((turn["startMs"], turn["endMs"], live))
         for live in sorted({row[2] for row in live_rows} - self.printed):
-            pieces = print_pieces(live_rows, live)
-            if sum(end - start for start, end in pieces) < MIN_PRINT_MS:
-                continue
-            extractor = self._get_extractor()
-            if extractor is None:
-                return
-            chunks = []
-            for start, end in pieces:
-                left = max(0, (start - window_start) * RATE // 1000)
-                right = min(len(samples), (end - window_start) * RATE // 1000)
-                # One long clean turn is fed as consecutive chunks the extractor accepts.
-                for cut in range(left, right, MAX_CHUNK_SAMPLES):
-                    chunks.append(samples[cut : min(right, cut + MAX_CHUNK_SAMPLES)])
-            try:
-                found = extractor.embed(chunks)
-            except Exception:
-                LOG.warning("Live voice prints stopped: the speaker model failed", exc_info=True)
-                self._extractor_failed = True
-                self._close_extractor()
-                return
+            ranges = []
+            for start, end in print_pieces(live_rows, live):
+                left = first + max(0, (start - window_start) * RATE // 1000)
+                right = min(last, first + (end - window_start) * RATE // 1000)
+                if right > left:
+                    ranges.append((left, right))
+            if sum(end - start for start, end in ranges) >= MIN_PRINT_MS * RATE // 1000:
+                self._pending.append((live, ranges))
+
+    def _step_print(self, window: LiveWindow) -> bool:
+        if not self.voiceprints or self.voices is None or not self._pending:
+            return False
+        # Recheck the buffered speech after recognition or extractor loading.
+        oldest = max(window.start, window.end - window.window)
+        while self._pending:
+            live, ranges = self._pending[0]
+            ranges = [(max(start, oldest), end) for start, end in ranges if end > oldest]
+            if sum(end - start for start, end in ranges) >= MIN_PRINT_MS * RATE // 1000:
+                break
+            self._pending.popleft()
+        if not self._pending:
+            return False
+        if self._extractor is None:
+            if self._get_extractor() is None:
+                self._pending.clear()
+            return True
+
+        self._pending.popleft()
+        first, samples = window.samples()
+        chunks = []
+        for start, end in ranges:
+            for cut in range(start, end, MAX_CHUNK_SAMPLES):
+                chunks.append(samples[cut - first : min(end, cut + MAX_CHUNK_SAMPLES) - first])
+        try:
+            found = self._extractor.embed(chunks)
+        except Exception:
+            LOG.warning("Live voice prints stopped: the speaker model failed", exc_info=True)
+            self._extractor_failed = True
+            self._pending.clear()
+            self._close_extractor()
+            return True
+        if found and found.get("embedding"):
             self.printed.add(live)
-            if found and found.get("embedding"):
-                self.emit(
-                    "follow-voiceprint",
-                    directory=self.directory,
-                    track=window.track_id,
-                    speaker=live,
-                    embedding=list(found["embedding"]),
-                    seconds=float(found.get("seconds", 0.0)),
-                )
+            self.emit(
+                "follow-voiceprint",
+                directory=self.directory,
+                track=window.track_id,
+                speaker=live,
+                embedding=list(found["embedding"]),
+                seconds=float(found.get("seconds", 0.0)),
+            )
+        return True
 
     def _get_extractor(self):
         if self._extractor is None and not self._extractor_failed and self.voices is not None:
@@ -251,6 +286,7 @@ class LiveSpeakerEngine:
         )
 
     def close(self) -> None:
+        self._pending.clear()
         self._close_extractor()
 
 

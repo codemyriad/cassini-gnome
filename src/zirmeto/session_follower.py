@@ -1646,7 +1646,8 @@ def run_follow_loop(
         if warm_diarizer is not None:
             warm_diarizer.close()
 
-    def maybe_prewarm_diarizer():
+    def maybe_prewarm_diarizer() -> bool:
+        """Return True after a cold load so controls and speech precede inference."""
         nonlocal warm_attempted
         if (
             warm_attempted
@@ -1655,13 +1656,14 @@ def run_follow_loop(
             or (engine is not None and engine.unavailable)
             or not follower.ready_for_diarizer_warm()
         ):
-            return
+            return False
         warm_attempted = True
         if warm_diarizer.model is not None:
-            return
+            return False
         loaded = warm_diarizer.warm(diarization_options)
         if not loaded and engine is not None:
             engine.unavailable = True
+        return loaded
 
     def finish_follow_stop(cmd):
         drain = cmd.get("drain", True) is not False
@@ -1761,12 +1763,15 @@ def run_follow_loop(
                 continue
 
             # D118 Tier 2: live speakers run only when recognition has caught up.
-            # Warm before a due window so both paths share a single attempt.
-            # Once capture and recognition have ended, prepare final D24 during
-            # publication even if live speakers were shed for the whole call.
+            # Check for pressure updates or Stop queued behind the command we just handled.
+            if engine is not None and line is not None:
+                continue
+
+            # Share one attempt with due windows. After capture and ASR drain,
+            # prepare final D24 during publication even if speakers stayed off.
             drained = follower.all_drained()
-            if engine is None or engine.diarize or drained:
-                maybe_prewarm_diarizer()
+            if (engine is None or engine.diarize or drained) and maybe_prewarm_diarizer():
+                continue
             if engine is not None:
                 try:
                     if engine.step(follower.live_window()):
