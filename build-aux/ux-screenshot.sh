@@ -26,6 +26,16 @@ cleanup() {
 trap cleanup EXIT
 mkdir -m 700 "$runtime/run" "$runtime/home"
 export HOME="$runtime/home" XDG_RUNTIME_DIR="$runtime/run"
+# Give the isolated Library fixture its normal user-facing caption on the hero.
+case ${ZIRMETO_SCREENSHOT_BOARD:-} in
+  first-run|record-first)
+    if [ -n "${ZIRMETO_LIBRARY_DIR:-}" ]; then
+      mkdir -p "$HOME/Music"
+      ln -s "$(realpath "$ZIRMETO_LIBRARY_DIR")" "$HOME/Music/Zirmeto"
+      export ZIRMETO_LIBRARY_DIR="$HOME/Music/Zirmeto"
+    fi
+    ;;
+esac
 export XDG_CONFIG_HOME="$runtime/config" XDG_CACHE_HOME="$runtime/cache" XDG_DATA_HOME="$runtime/data"
 export GSK_RENDERER=cairo GDK_BACKEND=x11 GSETTINGS_BACKEND=memory
 export ADW_DISABLE_PORTAL=1
