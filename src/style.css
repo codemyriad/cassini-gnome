@@ -114,7 +114,11 @@ floating-sheet > sheet {
   outline-offset: -1px;
 }
 
-dialog-host > dialog.background sheet {
+dialog {
+  --window-bg-color: var(--cx-raised);
+}
+
+dialog sheet {
   background-color: var(--cx-raised);
 }
 

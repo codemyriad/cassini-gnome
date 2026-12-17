@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Check actual rendered pixels, so hardcoded backgrounds cannot fool theme checks."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -18,3 +19,12 @@ for name, region in [("library", (440, 60, 900, 95)), ("first-run", (330, 270, 7
     bright = sum(min(pixel) > 160 for pixel in image.crop(region).getdata())
     assert bright > 100, f"{name}: primary text has insufficient contrast"
 print("Dark Library and first-run have a dark background and legible primary text")
+
+# Check the rendered dialog and its controls independently of the dimmed window.
+palette = json.loads((Path(__file__).resolve().parents[2] / "ux/brand/tokens.json").read_text())["tokens"]
+for name in ("speakers", "export", "settings-recording"):
+    image = Image.open(root / (name + ".png")).convert("RGB")
+    pixels = {rgb: count for count, rgb in image.getcolors(image.width * image.height)}
+    for role in ("raised", "field"):
+        colour = tuple(bytes.fromhex(palette[role]["dark"].lstrip("#")))
+        assert pixels.get(colour, 0) > 10000, f"{name}: missing {role} background"
