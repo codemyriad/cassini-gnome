@@ -1,0 +1,71 @@
+diff --git a/src/arch/cohere_v2/model.cpp b/src/arch/cohere_v2/model.cpp
+index c4386b3b..4978d8e8 100644
+--- a/src/arch/cohere_v2/model.cpp
++++ b/src/arch/cohere_v2/model.cpp
+@@ -12,6 +12,7 @@
+ #include "encoder.h"
+ #include "ggml-alloc.h"
+ #include "ggml-backend.h"
++#include "ggml-cpu.h"
+ #include "ggml.h"
+ #include "gguf.h"
+ #include "longform.h"
+@@ -844,6 +845,48 @@ KvCache * ensure_cache(CohereV2Session * s, CohereV2Model * m, size_t idx, int n
+     return c.get();
+ }
+
++// Reuse ggml CPU workers across the per-token graphs. The backend belongs
++// to the model, so detach on every exit (including cancellation) and never
++// leave workers spinning between utterances.
++class DecodePool {
++    ggml_backend_t    cpu_ = nullptr;
++    ggml_threadpool_t pool_ = nullptr;
++    decltype(&ggml_backend_cpu_set_threadpool) attach_ = nullptr;
++    decltype(&ggml_threadpool_free) release_ = nullptr;
++public:
++    DecodePool(const CohereV2Model * m, int requested) {
++        if (!primary_is_cpu(m) || requested == 1) {
++            return;
++        }
++        cpu_ = m->plan.primary;
++        const auto device = ggml_backend_get_device(cpu_);
++        const auto reg = device ? ggml_backend_dev_backend_reg(device) : nullptr;
++        if (!reg) {
++            return;
++        }
++        auto proc = [&](const char * name) { return ggml_backend_reg_get_proc_address(reg, name); };
++        const auto create = reinterpret_cast<decltype(&ggml_threadpool_new)>(proc("ggml_threadpool_new"));
++        attach_ = reinterpret_cast<decltype(attach_)>(proc("ggml_backend_cpu_set_threadpool"));
++        release_ = reinterpret_cast<decltype(release_)>(proc("ggml_threadpool_free"));
++        if (create && attach_ && release_) {
++            auto params = ggml_threadpool_params_default(requested > 0 ? requested : transcribe::default_n_threads());
++            pool_ = create(&params);
++            if (pool_) {
++                attach_(cpu_, pool_);
++            }
++        }
++    }
++
++    ~DecodePool() {
++        if (pool_) {
++            attach_(cpu_, nullptr);
++            release_(pool_);
++        }
++    }
++    DecodePool(const DecodePool &) = delete;
++    DecodePool & operator=(const DecodePool &) = delete;
++};
++
+ // Runs the prompt prefill and greedy steps for every stream (encs[i] ->
+ // cache i). Stops a stream at eos or when its sequence reaches req.cap
+ // (truncated). Polls cancellation between steps; on abort returns
+@@ -868,6 +911,9 @@ transcribe_status decode_streams(CohereV2Session *                    s,
+     if (const auto st = ensure_sched(s, m); st != TRANSCRIBE_OK) {
+         return st;
+     }
++#ifndef ZI_PORTABLE_REFERENCE
++    DecodePool decode_pool(m, s->n_threads);
++#endif
+     std::vector<DecStream> streams(B);
+     for (int b = 0; b < B; ++b) {
+         KvCache * c = ensure_cache(s, m, static_cast<size_t>(b), req.cap, encs[b]->T_valid, req.kv_type);
