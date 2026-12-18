@@ -15,8 +15,8 @@
 # only network interface is loopback, so run it in a container started with
 # --network none (or flatpak run --unshare=network).
 #
-# --engines checks both engines' installed payloads the same way (the Whistle
-# bundle's hashes, the private ONNX Runtime, the pinned Parakeet runtime, no
+# --engines checks the installed engines' payloads the same way (the Whistle
+# bundle's hashes, private ONNX Runtime, pinned Parakeet and Cohere runtimes, no
 # network) without decoding the goldens, and imports, uses and checks the
 # bundle's NumPy wheel against its RECORD (the devel bundle's NumPy stage comes
 # from the flatpak-builder cache, the stable bundle's is built fresh). CI's Flatpak job uses it for the devel
@@ -94,12 +94,47 @@ def verify_numpy():
     return numpy.__version__
 
 
+def verify_cohere(datadir, identity):
+    """Load the installed ABI and CPU backend in an isolated child without model weights."""
+    from zirmeto.transcribe_runtime import INFERENCE_LIBRARY_NAME
+
+    entries = [p for p in identity.get("nativeFiles", {}) if Path(p).name == INFERENCE_LIBRARY_NAME]
+    if len(entries) != 1:
+        sys.exit("installed build identity is missing the private Cohere inference library")
+    entry = datadir.parents[1] / entries[0]
+    env = dict(os.environ, ORT_DISABLE_TELEMETRY="1")
+    for key in (
+        "ZIRMETO_TRANSCRIBE_LIB", "ZIRMETO_TRANSCRIBE_BUNDLE", "GGML_BACKEND_PATH", "LD_PRELOAD", "LD_LIBRARY_PATH"
+    ):
+        env.pop(key, None)
+    # As in the native smoke test, the missing model must fail *after* CPU
+    # discovery. A load failure, ABI mismatch or missing backend is a bug.
+    probe = """
+import ctypes
+import os
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from zirmeto import cohere, cohere_abi, transcribe_runtime
+entry = transcribe_runtime.library_path()
+if entry != Path(sys.argv[2]) or not transcribe_runtime.available():
+    sys.exit(f"unexpected installed Cohere library: {entry}, expected {sys.argv[2]}")
+native = cohere._load_native(None)
+session = ctypes.c_void_p()
+status = native.open(os.fsencode(Path(sys.argv[1]) / "missing.gguf"), 1, ctypes.byref(session))
+if session.value or status not in (cohere_abi.TRANSCRIBE_ERR_FILE_NOT_FOUND, cohere_abi.TRANSCRIBE_ERR_GGUF):
+    sys.exit(f"installed Cohere CPU backend failed: {native.message(status)}")
+"""
+    subprocess.run([sys.executable, "-I", "-B", "-c", probe, datadir, entry], env=env, check=True, timeout=30)
+    print(f"Cohere inference ABI and CPU backend verified in {entry.parent}")
+
+
 parser = argparse.ArgumentParser()
 parser.add_argument("datadir", nargs="?", default="/usr/share/zirmeto", type=Path)
 parser.add_argument("--whistle", type=Path, metavar="GOLDENS", help="also run the offline D11 goldens")
 parser.add_argument("--parakeet", type=Path, metavar="MODEL", help="also run D16 using cached fixture weights")
 parser.add_argument("--parakeet-tests", type=Path, metavar="TESTS", help="path to tests/parakeet")
-parser.add_argument("--engines", action="store_true", help="verify both engines' payloads offline, no goldens")
+parser.add_argument("--engines", action="store_true", help="verify the installed engines offline, no goldens")
 args = parser.parse_args()
 if args.engines and (args.whistle or args.parakeet):
     parser.error("--engines verifies the payloads only; --whistle and --parakeet already do that and more")
@@ -120,7 +155,8 @@ if any(not path.is_file() for path in required) or any(path.exists() or path.is_
 print("clean Zirmeto command, Python package, resource and schema verified")
 
 sys.path.insert(0, str(args.datadir))
-from zirmeto.spectro_native import helper
+from zirmeto.spectro_native import helper  # noqa: E402
+
 assert helper() is not None, "Recording indicator native helper missing"
 print("recording indicator C helper ABI verified")
 
@@ -137,7 +173,8 @@ print("installed build identity verified: " + identity["buildId"])
 # Single-file Flatpak bundles must carry these too: a separate .Locale ref
 # is not part of the bundle. Exercise real installed MO lookup in every
 # package, including a worker that never ran the GUI launcher's setup.
-from zirmeto.i18n import gettext as ui_text, using_language  # noqa: E402
+from zirmeto.i18n import gettext as ui_text  # noqa: E402
+from zirmeto.i18n import using_language  # noqa: E402
 from zirmeto.strings import text as catalog_text  # noqa: E402
 
 for tag, ui_language, expected in [
@@ -188,10 +225,10 @@ finally:
 print("model unpack runtime smoke test passed: libzstd")
 
 if args.whistle or args.engines:
-    import importlib.util  # noqa: E402
+    import importlib.util
 
-    from zirmeto.transcription import unavailable_reason  # noqa: E402
-    from zirmeto.whistle_worker import onnxruntime_dir, verify_bundle, verify_onnxruntime  # noqa: E402
+    from zirmeto.transcription import unavailable_reason
+    from zirmeto.whistle_worker import onnxruntime_dir, verify_bundle, verify_onnxruntime
 
     bundle = args.datadir / "whistle"
     verify_bundle(bundle)  # every hash in manifest.json: nothing stripped or moved
@@ -207,6 +244,7 @@ if args.whistle or args.engines:
     interfaces = {name for _, name in socket.if_nameindex()}
     if interfaces != {"lo"}:
         sys.exit(f"writing-down smoke test must run without a network, but this has {sorted(interfaces)}")
+    verify_cohere(args.datadir, identity)
     if args.whistle:
         env = dict(os.environ, ZIRMETO_WHISTLE_NETWORK_NONE="1", PYTHONDONTWRITEBYTECODE="1")
         with tempfile.TemporaryDirectory() as temporary:
@@ -258,4 +296,4 @@ if args.parakeet:
     print("Parakeet package smoke passed offline: two goldens and two real FIFO jobs")
 if args.engines:
     print(f"NumPy {verify_numpy()} imported, computed with and checked against its RECORD")
-    print("both engines' installed payloads verified offline; goldens not requested")
+    print("installed engine payloads verified offline; goldens not requested")

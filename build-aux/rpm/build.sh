@@ -28,6 +28,7 @@ fi
 # never downloads them.
 build-aux/whistle-cache.sh
 build-aux/sherpa-cache.sh
+build-aux/transcribe-cache.sh
 mkdir -p dist
 # Per base image, so parallel builds (make -j packages) do not swap names.
 name_file=.rpm-name-$(image_slug "$BASE")
@@ -95,11 +96,11 @@ for info in pins[\"onnxruntime\"][\"wheels\"].values():
     name = info[\"url\"].rsplit(\"/\", 1)[1]
     shutil.copyfile(\"/in/.whistle-cache/\" + name, \"$top/SOURCES/\" + name)
 "
-  install -m 644 /in/.sherpa-cache/* "$top/SOURCES/"
+  install -m 644 /in/.sherpa-cache/* /in/.transcribe-cache/transcribe.cpp.tar.gz "$top/SOURCES/"
   cp -a /in/. "$src"
   cd "$src"
-  rm -rf .whistle-cache .sherpa-cache .git _build* _install _flatpak build builddir dist repo .flatpak-builder .venv obj-* \
-    .pytest_cache .ruff_cache debian/.debhelper debian/zirmeto debian/tmp \
+  rm -rf .whistle-cache .sherpa-cache .transcribe-cache .git _build* _install _flatpak build builddir dist repo .flatpak-builder .venv obj-* \
+    .pytest_cache .ruff_cache transcribe/bundle debian/.debhelper debian/zirmeto debian/tmp \
     tests/recording/node_modules tests/recording/artifacts *.flatpak
   find . -name __pycache__ -prune -exec rm -rf {} +
   cd /build

@@ -7,8 +7,9 @@ import os
 import unicodedata
 from pathlib import Path
 
+from . import parakeet_model
+from .model_download import verify_recognizer_model
 from .parakeet_abi import SherpaOnnxOfflineRecognizerConfig, SherpaOnnxOfflineRecognizerResult
-from .parakeet_model import verify_model
 from .sherpa_runtime import PINS, verify_runtime
 from .speech_threads import recognition_threads
 
@@ -70,7 +71,7 @@ class Parakeet:
     def __init__(self, model, runtime):
         if os.environ.get("ORT_DISABLE_TELEMETRY") != "1":
             raise RuntimeError("ORT_DISABLE_TELEMETRY must be 1 before loading Parakeet")
-        verify_model(model)
+        verify_recognizer_model(parakeet_model, model)
         runtime = verify_runtime(runtime)
         self.ort = C.CDLL(str(runtime / "libonnxruntime.so"), mode=C.RTLD_LOCAL)
         self.api = api = C.CDLL(str(runtime / "libsherpa-onnx-c-api.so"), mode=C.RTLD_LOCAL)

@@ -32,6 +32,8 @@ class CohereClient(WhistleClient):
         # Whistle's CPU shim belongs only to its own child.
         env.pop("LD_PRELOAD", None)
         env.pop("NEEDLE3_LIB_PATH", None)
+        # Do not let an inherited ggml override load an extra backend.
+        env.pop("GGML_BACKEND_PATH", None)
         # Ensure libtranscribe.so finds companion libggml*.so in the private bundle directory.
         runtime_dir = str(self.runtime if self.runtime.is_dir() else self.runtime.parent)
         existing = env.get("LD_LIBRARY_PATH")

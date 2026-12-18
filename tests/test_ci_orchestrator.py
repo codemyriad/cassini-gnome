@@ -39,6 +39,8 @@ from test_ci_release import module
         ("tests/recording/run.sh", set()),
         ("tests/ux/states-vectors.json", {"boards", "library"}),
         ("whistle/pins.json", {"boards", "offline"}),
+        ("third_party/zirmeto-inference/inference.c", {"boards", "offline"}),
+        ("transcribe/check.sh", {"boards", "offline"}),
         ("browser-extension/manifest.json", {"boards"}),
         ("build-aux/bounded-run.sh", {"boards", "library", "offline"}),
         ("data/io.codemyriad.Zirmeto.gschema.xml", {"boards", "library", "offline"}),
@@ -290,6 +292,9 @@ ALL_PACKAGE_LEGS = {"deb_testing", "rpm_opensuse", "arch", "flatpak", "extra_dis
         ("build-aux/install-deps.sh", {"extra_distros"}),
         # Shared packaging inputs enable every affected package recipe:
         ("whistle/pins.json", {"deb_testing", "rpm_opensuse", "arch", "flatpak"}),
+        ("third_party/zirmeto-inference/cpu/x86_64/conv0.cpp", {"deb_testing", "rpm_opensuse", "arch", "flatpak"}),
+        ("build-aux/transcribe-cache.sh", {"deb_testing", "rpm_opensuse", "arch", "flatpak"}),
+        ("transcribe/meson.build", {"deb_testing", "rpm_opensuse", "arch", "flatpak"}),
         ("src/zirmeto/sherpa-pins.json", {"deb_testing", "rpm_opensuse", "arch", "flatpak"}),
         ("build-aux/smoke-installed.py", {"deb_testing", "rpm_opensuse", "arch", "flatpak"}),
         ("meson.build", ALL_PACKAGE_LEGS),
@@ -305,7 +310,7 @@ ALL_PACKAGE_LEGS = {"deb_testing", "rpm_opensuse", "arch", "flatpak", "extra_dis
 )
 def test_unlabeled_packaging_pr_enables_affected_package_legs_per_recipe(tmp_path, changed_path, expected_legs):
     # Package builds run without git installed (check_pytest_ran.py SKIPS); use a
-    # PATH git diff stub here so every package build runs all 26 contract cases.
+    # PATH git diff stub here so every package build runs all contract cases.
     base, head = "a" * 40, "b" * 40
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

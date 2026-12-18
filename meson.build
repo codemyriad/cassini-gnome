@@ -34,12 +34,20 @@ if get_option('sherpa').enabled()
   sherpa_dir = get_option('prefix') / get_option('libdir') / 'zirmeto' / 'sherpa'
 endif
 
+transcribe_dir = ''
+if get_option('transcribe').enabled()
+  transcribe_dir = get_option('prefix') / get_option('libdir') / 'zirmeto' / 'transcribe'
+endif
+
 # Runtime requirements, checked by gi.require_version() at startup:
 # GTK >= 4.14, libadwaita >= 1.5, GStreamer >= 1.20 with the Opus plugin
 # (Ubuntu 24.04 LTS; src/zirmeto/css_compat.py and adw_compat.py).
 
 subdir('data')
 subdir('po')
+if get_option('transcribe').enabled()
+  subdir('transcribe')
+endif
 subdir('src')
 if get_option('whistle').enabled()
   subdir('whistle')
@@ -47,7 +55,6 @@ endif
 if get_option('sherpa').enabled()
   subdir('sherpa')
 endif
-
 # Distribution packages refresh these caches with triggers, so the tools are
 # often absent from build environments; skip a cache whose tool is missing
 # instead of failing a plain "meson install".

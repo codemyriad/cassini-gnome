@@ -10,9 +10,10 @@ import pytest
 import test_model_download
 from durable import DURABLE_BOUND, Changes, idle
 
-from zirmeto import diarization_models, nemotron_model
+from zirmeto import cohere_model, diarization_models, nemotron_model, speech_models
 from zirmeto.diarization_models import DiarizationModels
 from zirmeto.model_download import ModelStore
+from zirmeto.voice_models import VoiceModels
 
 
 class Probe:
@@ -64,6 +65,24 @@ def download(models):
     idle(models)  # The download installs the model durably (14 fsyncs).
 
 
+@pytest.mark.parametrize("controller", [DiarizationModels, VoiceModels])
+def test_speaker_inspection_does_not_reverify_cohere(controller, tmp_path, monkeypatch):
+    checked = []
+    monkeypatch.setattr(speech_models, "default_cohere_available", lambda: True)
+    monkeypatch.setenv("ZIRMETO_COHERE_MODEL", str(tmp_path / "weights.gguf"))
+    monkeypatch.setattr(cohere_model, "verify_model", lambda path, **_kwargs: checked.append(path))
+    store = ModelStore(tmp_path / "models", user_agent="CassiniTalk/test")
+    models = controller(tmp_path / "bundle", lambda: None, store=store)
+    try:
+        idle(models)
+        assert models.retry()
+        idle(models)
+        assert not checked
+        assert not models.snapshot()["cohere"]["available"]
+    finally:
+        models.close()
+
+
 def test_explicit_pinned_download_runtime_gate_remove_and_notice(fixture):
     models, store, remote = fixture
     assert not remote.requests and not models.snapshot()["ready"]
@@ -109,11 +128,12 @@ def test_runtime_failure_keeps_verified_weights_and_retry_recovers(fixture, fail
 
 
 def test_damaged_weights_never_reach_worker_and_invalidate_without_nested_lock(fixture):
-    models, store, _remote = fixture
+    models, store, remote = fixture
     download(models)
     count = len(Probe.calls)
     model = store.root / nemotron_model.MODEL_ID / nemotron_model.REVISION
-    (model / "weights.onnx").write_bytes(b"damaged")
+    # Speaker models still check the digest, including same-size corruption.
+    (model / "weights.onnx").write_bytes(b"X" * len(remote.data))
     assert models.request(store.root, origin="own") is None
     assert len(Probe.calls) == count and not model.exists()
     assert not models.snapshot()["downloaded"] and not models.snapshot()["ready"]

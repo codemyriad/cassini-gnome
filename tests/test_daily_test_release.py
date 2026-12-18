@@ -1484,7 +1484,7 @@ def test_daily_test_release_nocheck_only_for_ubuntu_deb_and_fedora_rpm_and_keeps
         dst = repo / rel
         shutil.copyfile(ROOT / rel, dst)
         dst.chmod((ROOT / rel).stat().st_mode)
-    for stub in ("build-aux/whistle-cache.sh", "build-aux/sherpa-cache.sh"):
+    for stub in ("build-aux/whistle-cache.sh", "build-aux/sherpa-cache.sh", "build-aux/transcribe-cache.sh"):
         p = repo / stub
         p.write_text("#!/bin/sh\nexit 0\n")
         p.chmod(0o755)

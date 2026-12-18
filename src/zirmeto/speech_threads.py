@@ -38,19 +38,24 @@ def _cgroup_cpu_limit(cgroup_root=Path("/sys/fs/cgroup"), proc_cgroup=Path("/pro
     return min(limits) if limits else None
 
 
+def _affinity():
+    get_affinity = getattr(os, "sched_getaffinity", None)
+    if get_affinity is not None:
+        try:
+            return get_affinity(0) or None
+        except OSError:
+            pass
+    return None
+
+
 def available_cpus():
     counts = []
     total = os.cpu_count()
     if total and total > 0:
         counts.append(total)
-    affinity = getattr(os, "sched_getaffinity", None)
+    affinity = _affinity()
     if affinity is not None:
-        try:
-            count = len(affinity(0))
-            if count > 0:
-                counts.append(count)
-        except OSError:
-            pass
+        counts.append(len(affinity))
     quota = _cgroup_cpu_limit()
     if quota is not None:
         counts.append(quota)
@@ -64,11 +69,15 @@ def recognition_threads():
 def physical_cores(cpu_root=Path("/sys/devices/system/cpu")):
     """Distinct physical CPU cores visible to this process, bounded by available_cpus()."""
     limit = available_cpus()
+    affinity = _affinity()
     pairs = set()
     try:
         for entry in cpu_root.iterdir():
             name = entry.name
             if not name.startswith("cpu") or not name[3:].isdigit():
+                continue
+            # A cpuset can expose both SMT siblings of just a few cores.
+            if affinity is not None and int(name[3:]) not in affinity:
                 continue
             topo = entry / "topology"
             try:
@@ -82,12 +91,18 @@ def physical_cores(cpu_root=Path("/sys/devices/system/cpu")):
         pass
     if pairs:
         return max(1, min(len(pairs), limit))
-    return max(1, min(limit, max(1, limit // 2)))
+    # Keep the original ceiling if topology is unavailable.
+    return min(4, max(1, limit // 2))
 
 
 def cohere_threads():
-    """D-1287: cap ggml spin-wait barriers at min(4, physical_cores) to avoid 4.5x regression."""
-    return max(1, min(4, physical_cores()))
+    """Keep ggml's spin barriers within the worker's physical cores."""
+    cores = physical_cores()
+    if cores <= 4:
+        return cores
+    # Grow past the original four workers only within D92's logical CPU
+    # budget. Never count an SMT sibling as another physical core.
+    return min(cores, max(4, recognition_threads()))
 
 
 def background_worker_priority():

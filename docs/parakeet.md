@@ -2,9 +2,10 @@
 
 The optional Linux glibc x86_64 engine uses the pinned Zirmeto sherpa C API in a
 fresh speech child for each job. GTK never loads sherpa. Whistle stays bundled
-and remains the default. Both engines use the same FIR, Silero model and
-SpeechGate segmentation; Parakeet starts ETA estimation at 0.3 times audio time.
-Model acquisition and model selection are separate operations.
+for immediate use. Both engines use the same FIR, Silero model and SpeechGate
+segmentation. Parakeet starts ETA estimation at 0.3 times audio time. The child
+loads sherpa-onnx while its main thread prepares Silero. It signals readiness
+only once both are available.
 
 ## Packaging handoff
 
@@ -61,16 +62,19 @@ exact text and zero word-boundary difference.
 ## Settings and queue policy
 
 When the installed runtime is present, Preferences offers Download, retry,
-Cancel and Remove, plus the Whistle / Parakeet radio group. It checks existing
-weights in the background without requesting the manifest. Only Download makes
-network requests; cancelling retains verified resumable bytes. Download completion
-does not select Parakeet. The setting is read when each FIFO job starts, and
+Cancel and Remove. It checks the
+[installed receipt and file sizes](models.md#reusing-installed-speech-models)
+in the background. Only Download makes network requests. Cancelling retains
+verified resumable bytes. Without a saved preference, new jobs use installed
+and usable Cohere Nano first, then Parakeet Ultra, then Whistle. Existing
+preferences take precedence. Each FIFO job reads the selection when it starts.
 `transcript.model` records the actual engine, including after a failed/retried job.
 
-Remove persists Whistle immediately, then waits off the UI thread for any model
-load to finish before deleting weights. The loaded job completes in its child;
-waiting jobs use Whistle. A failed raw-weight check deletes the bad revision and
-uses the published fallback line. Missing runtime libraries do not delete valid
+Remove waits off the UI thread for any model load to finish before deleting
+weights. The loaded job completes in its child. If Parakeet is removed or
+fails its installation checks, automatic selection uses an available Cohere
+installation. An explicit Parakeet preference falls back to Whistle until
+Parakeet is available again. Missing runtime libraries do not delete valid
 weights. App exit signals cancellation without joining network threads. A future
 launch safely removes only recognized regular decode/metadata temporaries in the
 staging tree before calculating download space; partial transfers still resume.

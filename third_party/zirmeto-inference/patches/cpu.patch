@@ -1,0 +1,76 @@
+diff --git a/ggml/src/ggml-cpu/ggml-cpu.cpp b/ggml/src/ggml-cpu/ggml-cpu.cpp
+index b7e35d17..b0d13c20 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu.cpp
++++ b/ggml/src/ggml-cpu/ggml-cpu.cpp
+@@ -657,7 +657,16 @@ static ggml_backend_feature * ggml_backend_cpu_get_features(ggml_backend_reg_t r
+     GGML_UNUSED(reg);
+ }
+
++#ifdef ZI_CONV0
++extern "C" void zi_conv0(ggml_tensor *, int, int, void *);
++#endif
++
+ static void * ggml_backend_cpu_get_proc_address(ggml_backend_reg_t reg, const char * name) {
++#ifdef ZI_CONV0
++    if (strcmp(name, "zirmeto_conv0") == 0) {
++        return (void *) zi_conv0;
++    }
++#endif
+     if (strcmp(name, "ggml_backend_set_n_threads") == 0) {
+         ggml_backend_set_n_threads_t fct = ggml_backend_cpu_set_n_threads;
+         return (void *)fct;
+diff --git a/ggml/src/ggml-quants.c b/ggml/src/ggml-quants.c
+index 40ffe1e6..10f0e56e 100644
+--- a/ggml/src/ggml-quants.c
++++ b/ggml/src/ggml-quants.c
+@@ -2798,6 +2798,8 @@ void quantize_row_q8_K_ref(const float * GGML_RESTRICT x, block_q8_K * GGML_REST
+         if (!amax) {
+             y[i].d = 0;
+             memset(y[i].qs, 0, QK_K);
++            // The dot products also read these sums for zero-valued blocks.
++            memset(y[i].bsums, 0, sizeof(y[i].bsums));
+             x += QK_K;
+             continue;
+         }
+diff --git a/src/arch/cohere_v2/encoder.cpp b/src/arch/cohere_v2/encoder.cpp
+index d5db1f3b..4351c3ff 100644
+--- a/src/arch/cohere_v2/encoder.cpp
++++ b/src/arch/cohere_v2/encoder.cpp
+@@ -229,12 +229,32 @@ EncoderGraph build_encoder_graph(ggml_context * ctx, const Weights & w, const HP
+     int t_valid = L;
+     // conv0 -> mask -> act. Every Conv2d output is masked in time to the
+     // valid length (pointwise convs keep the length), before the activation.
+-    x           = conv2d_n1(ctx, w.pre_encode.conv0_w, x, s, pad);
+-    x           = conf::add_conv_bias(ctx, x, w.pre_encode.conv0_b);
+-    t_full      = subsample_stage(t_full, hp);
+-    t_valid     = subsample_stage(t_valid, hp);
++    t_full  = subsample_stage(t_full, hp);
++    t_valid = subsample_stage(t_valid, hp);
+     bd.new_sub_mask(0, t_full, t_valid);
+-    x = bd.time_mask(x, 0);
++
++    ggml_tensor * weight = w.pre_encode.conv0_w;
++    ggml_tensor * bias   = w.pre_encode.conv0_b;
++    ggml_custom_op_t conv0 = nullptr;
++    if (!cfg.gpu && cfg.dw_direct && hp.n_mels == 128 && s == 2 && pad == 1 &&
++        weight->ne[0] == 3 && weight->ne[1] == 3 && weight->ne[2] == 1 && weight->ne[3] % 4 == 0 &&
++        weight->type == GGML_TYPE_F32 && bias && bias->type == GGML_TYPE_F32 && bias->ne[0] == weight->ne[3] &&
++        ggml_is_contiguous(weight) && ggml_is_contiguous(bias)) {
++        if (auto reg = ggml_backend_reg_by_name("CPU")) {
++            conv0 = reinterpret_cast<ggml_custom_op_t>(ggml_backend_reg_get_proc_address(reg, "zirmeto_conv0"));
++        }
++    }
++    if (conv0) {
++        ggml_tensor * im = ggml_im2col(ctx, weight, x, s, s, pad, pad, 1, 1, true, GGML_TYPE_F32);
++        ggml_tensor * col = ggml_cont(ctx, ggml_transpose(ctx, ggml_reshape_2d(ctx, im, 9, im->ne[1] * im->ne[2])));
++        ggml_tensor * args[] = { col, weight, bias, eg.sub_masks[0] };
++        x = ggml_custom_4d(ctx, GGML_TYPE_F32, im->ne[1], im->ne[2], weight->ne[3], 1, args,
++                           args[3] ? 4 : 3, conv0, GGML_N_TASKS_MAX, nullptr);
++    } else {
++        x = conv2d_n1(ctx, weight, x, s, pad);
++        x = conf::add_conv_bias(ctx, x, bias);
++        x = bd.time_mask(x, 0);
++    }
+     x = ggml_silu(ctx, x);
+     for (int st = 0; st + 1 < hp.sub_n_stages; ++st) {
+         // Direct depthwise op (one pass over all channels) on GPUs and, on the

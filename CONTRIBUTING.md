@@ -162,6 +162,14 @@ Alpine). `-Dwhistle=enabled` installs the pinned ONNX Runtime wheel for that
 Python privately (see below); a run from the source tree uses the Python's
 own onnxruntime, if it has one.
 
+For Cohere Transcribe 2 Nano, also install CMake, Ninja, a C++17 compiler and
+patch. Run `build-aux/transcribe-cache.sh` before configuring with both
+`-Dwhistle=enabled` and `-Dtranscribe=enabled`. The latter reads the source
+archive from `.transcribe-cache/` (`-Dtranscribe_cache=DIR`). The Debian, RPM
+and Arch wrappers populate that directory and the x86-64 Flatpak manifest
+pins the same file. See [Cohere final transcription](docs/cohere-final.md)
+for the offline build and benchmark commands.
+
 ### Packages
 
 All of these write to `dist/`. The deb, rpm and arch targets build the

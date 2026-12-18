@@ -7,7 +7,7 @@ from concurrent.futures import CancelledError
 
 from . import cohere_model, parakeet_model
 from .cohere_client import CohereClient
-from .model_download import IntegrityError, _write, metadata_path
+from .model_download import SMALL_LIMIT, IntegrityError, _write, metadata_path
 from .model_manifest import NOTICE
 from .parakeet_client import ParakeetClient
 from .received import regular_input
@@ -16,6 +16,10 @@ from .transcribe_runtime import available as default_cohere_available
 from .transcribe_runtime import runtime_path as transcribe_runtime_path
 
 LOG = logging.getLogger(__name__)
+
+
+class _NoticeUnavailable(RuntimeError):
+    """The About copy could not be restored. Keep the verified revision."""
 
 
 class SpeechModels:
@@ -56,7 +60,11 @@ class SpeechModels:
         self.client_factory = client_factory
         self.cohere_client_factory = cohere_client_factory
         self.lock = threading.RLock()
+        # Serialize store operations, but let a verified model start while a
+        # different one downloads. Removal still waits for its own native load.
+        self._operations = threading.Lock()
         self.loading = threading.Lock()
+        self._cohere_loading = threading.Lock()
         self.cancelled = threading.Event()
         self.download_cancelled = threading.Event()
         self.cohere_download_cancelled = threading.Event()
@@ -174,7 +182,8 @@ class SpeechModels:
 
     def _operate(self, operation, target="parakeet"):
         try:
-            with self.loading:
+            loading = self._cohere_loading if target == "cohere" else self.loading
+            with self._operations, loading:
                 operation()
         except CancelledError:
             pass
@@ -194,38 +203,68 @@ class SpeechModels:
                     self._change_cohere(busy=False, downloading=False)
             self._inspected.set()
 
-    def _invalid(self):
+    def _unavailable(self, model_id, *, removing=False):
+        """Publish availability, the resolved choice and its notice together."""
         with self.lock:
-            if self._selected != cohere_model.MODEL_ID:
-                self._choice("whistle")
-        self._change(downloaded=False, notice=self.invalid_notice)
-        self.store.remove(self.pin.MODEL_ID, self.pin.REVISION, cancelled=self.cancelled)
+            state = self._cohere if model_id == cohere_model.MODEL_ID else self._state
+            state.update(downloaded=False, notice=None)
+            if state is self._cohere:
+                state["local_override"] = False
+            if removing:
+                state.update(busy=True, error=False)
+            elif not self._inspected.is_set():
+                # Cohere is inspected first. Wait for Parakeet and any legacy
+                # preference before persisting a fallback or announcing it.
+                return
+            self._resolve_choice_locked(removed=removing)
+        if not self.cancelled.is_set():
+            self.changed()
+
+    def _invalid(self):
+        self._unavailable(self.pin.MODEL_ID)
+        self._discard_invalid(self.pin)
 
     def _invalid_cohere(self, *, remove_store=True):
-        with self.lock:
-            if self._selected == cohere_model.MODEL_ID:
-                self._choice("whistle")
-        self._change_cohere(downloaded=False, local_override=False, notice="models.cohereNano.invalidFallback")
+        self._unavailable(cohere_model.MODEL_ID)
         if remove_store:
-            self.store.remove(cohere_model.MODEL_ID, cohere_model.REVISION, cancelled=self.cancelled)
+            self._discard_invalid(cohere_model)
+
+    def _discard_invalid(self, pin):
+        try:
+            self.store.remove(pin.MODEL_ID, pin.REVISION, cancelled=self.cancelled)
+        except (OSError, ValueError):
+            if self.pin is not parakeet_model:
+                raise
+            # A rejected path can also be unsafe to remove. Keep it disabled
+            # and continue inspecting or starting the other recognizer.
+            LOG.warning("Could not remove damaged weights for %s", pin.MODEL_ID, exc_info=True)
 
     def _verified(self):
-        # Receipt, notice, complete tree and pinned model files form one
-        # installed revision. Check each weight once, against the D16 pins.
-        if not self.store.installed(
-            self.pin.MODEL_ID,
-            self.pin.REVISION,
-            expected_files={name: (size, sha) for name, (size, sha, _compressed) in self.pin.FILES.items()},
-            cancelled=self.cancelled,
-        ):
-            raise ValueError("Installed Parakeet revision is damaged")
-        directory = self.store._directory(self.pin.MODEL_ID, self.pin.REVISION)
+        return self._installed_directory(self.pin)
+
+    def _installed_directory(self, pin):
+        directory = self.store.pinned_directory(pin, cancelled=self.cancelled)
         # About uses the local root notice. Restore it from the verified
         # revision before enabling the model, including after manual damage.
         self.store._check_directories(self.store.root)
         self.store.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         with regular_input(metadata_path(directory, NOTICE)) as source:
-            _write(self.store.root / "NOTICE.txt", source.read())
+            notice = source.read(SMALL_LIMIT + 1)
+        if not notice or len(notice) > SMALL_LIMIT:
+            raise IntegrityError("Model notice size differs")
+        # A normal startup or job only reads the notice. Avoid a file and
+        # directory fsync per recognizer unless the About copy needs repair.
+        about = self.store.root / "NOTICE.txt"
+        try:
+            with regular_input(about) as existing:
+                if existing.read(len(notice) + 1) == notice:
+                    return directory
+        except (OSError, ValueError):
+            pass
+        try:
+            _write(about, notice)
+        except OSError as error:
+            raise _NoticeUnavailable("Could not restore the downloaded model notice") from error
         return directory
 
     def _verified_cohere(self):
@@ -233,19 +272,7 @@ class SpeechModels:
         if override is not None:
             cohere_model.verify_model(override, cancelled=self.cancelled)
             return override
-        if not self.store.installed(
-            cohere_model.MODEL_ID,
-            cohere_model.REVISION,
-            expected_files={name: (size, sha) for name, (size, sha, _compressed) in cohere_model.FILES.items()},
-            cancelled=self.cancelled,
-        ):
-            raise ValueError("Installed Cohere Transcribe 2 Nano revision is damaged")
-        directory = self.store._directory(cohere_model.MODEL_ID, cohere_model.REVISION)
-        self.store._check_directories(self.store.root)
-        self.store.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with regular_input(metadata_path(directory, NOTICE)) as source:
-            _write(self.store.root / "NOTICE.txt", source.read())
-        return directory
+        return self._installed_directory(cohere_model)
 
     def _retire_legacy(self):
         """Retire known old-ID installs only after the replacement is verified."""
@@ -279,8 +306,7 @@ class SpeechModels:
             self._invalid_cohere()
             return
         if not directory.exists():
-            if self.snapshot()["selected"] == cohere_model.MODEL_ID:
-                self._invalid_cohere()
+            # An incomplete or in-flight download may be the only copy.
             return
         with self.store._lock(cohere_model.MODEL_ID, cohere_model.REVISION, self.cancelled):
             try:
@@ -294,7 +320,21 @@ class SpeechModels:
             self._invalid_cohere()
 
     def _inspect(self):
-        self._inspect_cohere()
+        # A busy revision lock or an unwritable About copy should not hide
+        # the other model or trigger cleanup of verified weights.
+        for inspect, change in (
+            (self._inspect_cohere, self._change_cohere),
+            (self._inspect_parakeet, self._change),
+        ):
+            try:
+                inspect()
+            except (OSError, ValueError, _NoticeUnavailable):
+                LOG.warning("Optional speech model inspection failed", exc_info=True)
+                change(error=True)
+        # Resolve once both inspections (including legacy choices) have finished.
+        self._promote()
+
+    def _inspect_parakeet(self):
         if not self._state["available"]:
             return
         try:
@@ -303,8 +343,6 @@ class SpeechModels:
             self._invalid()
             return
         if not directory.exists():
-            if self.snapshot()["selected"] == self.pin.MODEL_ID:
-                self._invalid()
             return
         # Serialize inspection with a different process removing the revision.
         with self.store._lock(self.pin.MODEL_ID, self.pin.REVISION, self.cancelled):
@@ -317,12 +355,12 @@ class SpeechModels:
                 # Earlier versions persisted only the resolved choice. A saved
                 # Whistle choice alongside valid Parakeet weights was explicit;
                 # retain it. An absent/damaged revision was a fallback instead.
-                if self.pin is parakeet_model and self.legacy_whistle and self.preference == "auto":
+                if self.pin is parakeet_model and self.legacy_whistle:
                     with self.lock:
-                        self.preference = "whistle"
-                        self.persist_preference("whistle")
+                        if self.preference == "auto":
+                            self.preference = "whistle"
+                            self.persist_preference("whistle")
                 self._change(downloaded=True)
-                self._promote()
         if invalid:
             self._invalid()
         else:
@@ -373,7 +411,6 @@ class SpeechModels:
             raise
         # ModelStore verified the exact manifest and notice before the atomic
         # publish. There is no second cancellable pass after publication.
-        # D78: verified publication makes Parakeet the automatic default.
         self._change(downloaded=True, percent=100)
         self._promote()
         self._retire_legacy()
@@ -403,20 +440,51 @@ class SpeechModels:
             if self.store._directory(cohere_model.MODEL_ID, cohere_model.REVISION).exists():
                 self._invalid_cohere()
             raise
-        # D-1287/D-1288: Cohere Nano is an optional selectable model; Parakeet Ultra remains recommended default.
         self._change_cohere(downloaded=True, local_override=False, percent=100)
+        self._promote()
 
     def _promote(self):
-        if self.pin is parakeet_model:
-            with self.lock:
-                if (
-                    not self.cancelled.is_set()
-                    and self._state["available"]
-                    and self.preference not in ("whistle", cohere_model.MODEL_ID)
-                    and self._selected != self.pin.MODEL_ID
-                ):
-                    self._choice(self.pin.MODEL_ID)
-                    self._change(notice="models.parakeetUltra.nowDefault")
+        with self.lock:
+            changed = self._resolve_choice_locked()
+        if changed and not self.cancelled.is_set():
+            self.changed()
+
+    def _resolve_choice_locked(self, *, removed=False):
+        if self.pin is not parakeet_model or self.cancelled.is_set():
+            return False
+        # Only automatic selection can move between optional recognizers.
+        # Keep an explicit preference for a later verified re-download.
+        if (
+            self.preference in ("auto", cohere_model.MODEL_ID)
+            and self._cohere["available"]
+            and self._cohere["downloaded"]
+        ):
+            choice = cohere_model.MODEL_ID
+        elif (
+            self.preference in ("auto", self.pin.MODEL_ID, self.pin.LEGACY_MODEL_ID)
+            and self._state["available"]
+            and self._state["downloaded"]
+        ):
+            choice = self.pin.MODEL_ID
+        else:
+            choice = "whistle"
+        if self._selected == choice:
+            return False
+        self._state["notice"] = self._cohere["notice"] = None
+        if choice == cohere_model.MODEL_ID:
+            self._cohere["notice"] = "models.cohereNano.nowDefault"
+        elif choice == self.pin.MODEL_ID:
+            self._state["notice"] = "models.parakeetUltra.nowDefault"
+        elif self.preference != "whistle":
+            missing = self._selected if self.preference == "auto" else self.preference
+            if missing == cohere_model.MODEL_ID:
+                self._cohere["notice"] = (
+                    "models.cohereNano.removedFallback" if removed else "models.cohereNano.invalidFallback"
+                )
+            else:
+                self._state["notice"] = self.removed_notice if removed else self.invalid_notice
+        self._choice(choice)
+        return True
 
     def _refresh_eligibility(self):
         if self.pin is not parakeet_model:
@@ -459,12 +527,7 @@ class SpeechModels:
             with self.lock:
                 if self.cancelled.is_set() or self._cohere["busy"] or self._cohere["local_override"]:
                     return False
-                if self._selected == cohere_model.MODEL_ID:
-                    self._choice("whistle")
-                    notice = "models.cohereNano.removedFallback"
-                else:
-                    notice = None
-                self._change_cohere(downloaded=False, busy=True, error=False, notice=notice)
+                self._unavailable(cohere_model.MODEL_ID, removing=True)
                 self._launch(
                     lambda: self.store.remove(cohere_model.MODEL_ID, cohere_model.REVISION, cancelled=self.cancelled),
                     target="cohere",
@@ -473,21 +536,20 @@ class SpeechModels:
         with self.lock:
             if self.cancelled.is_set() or not self._state["available"] or self._state["busy"]:
                 return False
-            if self._selected != cohere_model.MODEL_ID:
-                self._choice("whistle")
-            self._change(downloaded=False, busy=True, error=False, notice=self.removed_notice)
+            self._unavailable(self.pin.MODEL_ID, removing=True)
             self._launch(lambda: self.store.remove(self.pin.MODEL_ID, self.pin.REVISION, cancelled=self.cancelled))
         return True
 
     def start_parakeet(self, bundle, *, register):
-        """Read choice at job start; Remove waits only until weights are loaded.
+        """Start the model the queue chose at job start.
 
-        register makes the child cancellable by the queue before start(). A
-        loaded recognizer owns its weights independently of the cache folder.
+        A new preference or automatic promotion affects the next job. Removal
+        and failed verification still prevent loading missing or bad weights.
+        register makes the child cancellable by the queue before start().
         """
         with self.loading:
             snap = self.snapshot()
-            if not snap.get("available", True) or snap["selected"] != self.pin.MODEL_ID:
+            if not snap["available"] or not snap["downloaded"]:
                 return None
             with self.store._lock(self.pin.MODEL_ID, self.pin.REVISION, self.cancelled):
                 try:
@@ -505,10 +567,10 @@ class SpeechModels:
             return client
 
     def start_cohere(self, bundle, *, register):
-        """Start the isolated Cohere Transcribe 2 Nano worker after verifying the GGUF pin."""
-        with self.loading:
-            snap = self.snapshot()
-            if not snap.get("cohere", {}).get("available") or snap["selected"] != cohere_model.MODEL_ID:
+        """Honor the same job-start choice and recheck the GGUF before loading."""
+        with self._cohere_loading:
+            snap = self.snapshot()["cohere"]
+            if not snap["available"] or not snap["downloaded"]:
                 return None
             override = cohere_model.local_override_path()
             if override is not None:

@@ -569,6 +569,7 @@ def test_every_cache_save_is_main_only_and_saves_what_a_restore_read():
             found.append((workflow.name, restore_id))
     assert sorted(found) == [
         ("background-apps.yml", "harness-cache"),
+        ("build.yml", "transcribe-cache"),
         ("deb.yml", "harness-cache"),
         ("flatpak.yml", "trash-portal"),
         ("whistle.yml", "harness-cache"),

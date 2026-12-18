@@ -13,6 +13,61 @@ ORT_DISABLE_TELEMETRY=1 PYTHONPATH=src python3 tools/cohere-final/preview.py \
   /path/to/audio.wav --vad /path/to/silero_vad.onnx
 ```
 
+## Build and measure offline inference
+
+The x86-64 packages build the pinned [Zirmeto Inference source](../third_party/zirmeto-inference)
+and a private CPU-only transcribe.cpp bundle. The GTK process never loads a native
+speech engine. The Cohere child selects a CPU module at runtime. Parakeet
+Ultra runs through sherpa-onnx. Each child loads its recognizer while the
+main thread prepares Silero. For both recognizers, the parent and worker check the
+[installed revision and weight sizes](models.md#reusing-installed-speech-models)
+without hashing all the weights again.
+
+On machines with more than four physical cores, Cohere can use up to eight
+workers. Each extra worker needs a distinct physical core and room in the
+logical CPU budget after leaving two logical CPUs free. The worker respects
+process affinity and the cgroup CPU quota. If the physical topology is
+unavailable, it keeps the original four-thread ceiling.
+
+Fetch the pinned source once, then build without network access. The build prints
+the path of the retained patched source for the alignment check below.
+
+```sh
+build-aux/transcribe-cache.sh
+TRANSCRIBE_KEEP_BUILD=1 build-aux/build-transcribe-cpp.sh \
+  "$PWD/transcribe/bundle" "$PWD/.transcribe-cache/transcribe.cpp.tar.gz"
+```
+
+For Meson package builds enable both `-Dwhistle=enabled` and
+`-Dtranscribe=enabled`. Only the runtime ships in the package. Obtain model
+weights separately through the normal download flow.
+
+To compare runs use identical 16 kHz mono PCM16 WAVs in the same order. Set
+`MODEL` to the verified GGUF and `WHISTLE` to the installed Whistle bundle.
+For the worker measurement point `PYTHONPATH` at the matching installed
+`share/zirmeto` directory so the worker can locate the private ONNX Runtime.
+
+```sh
+export ZIRMETO_TRANSCRIBE_BUNDLE="$PWD/transcribe/bundle"
+export ORT_DISABLE_TELEMETRY=1
+PYTHONPATH=src python3 tools/cohere-final/benchmark.py \
+  --model "$MODEL" --runs 4 --style clean ./*.wav
+PYTHONPATH=/usr/share/zirmeto python3 tools/cohere-final/benchmark.py \
+  --model "$MODEL" --bundle "$WHISTLE" --runs 4 --style clean ./*.wav
+```
+
+Repeat with `--style verbatim`. Direct runs load once and time each clip with
+a warm model. With `--bundle`, the tool first authenticates the GGUF by SHA-256
+and prepares a temporary model store under `$XDG_CACHE_HOME` (default
+`~/.cache`). It links the weights when possible and copies them otherwise.
+This setup takes place before timing. Each run then starts a fresh child and
+includes the normal installed-model checks, VAD and finalization.
+The report separates initial parent inspection,
+worker readiness and total job time. Compare output digests **within each mode
+and style** before comparing timings. Neither transcripts nor input paths appear
+in the JSON. Alternate builds on an idle machine and report the median, CPU,
+thread count and total audio duration.
+
 ## Automatic mixed-script alignment
 
 Rebuild the private runtime with `build-aux/build-transcribe-cpp.sh`. The patch to
@@ -37,13 +92,12 @@ CI runs `bash build-aux/check-auto-cjk.sh "$src"` on a fresh patched source
 tree with a synthetic GGUF vocabulary and no model weights.
 
 To check the grouping offline with synthetic text, set `MODEL` to the Nano
-Q4_K_M GGUF and `src` to the patched checkout (retain it with
-`TRANSCRIBE_KEEP_BUILD=1 TRANSCRIBE_BUILD_DIR="$PWD/build/native"`, then set
-`src=build/native/src`). From the repository root run
+Q4_K_M GGUF and `src` to the retained patched source directory printed by the
+build above. From the repository root run
 
 ```sh
 c++ -std=c++17 -I"$src/src" -I"$src/include" -I"$src/ggml/include" \
   tests/cohere_auto_cjk.cpp "$src/src/arch/cohere_v2/text.cpp" \
-  -Ltranscribe/bundle -lggml-base -o "$src/check-auto"
+  -Ltranscribe/bundle -l:libggml-base.so.1 -o "$src/check-auto"
 LD_LIBRARY_PATH=transcribe/bundle "$src/check-auto" "$MODEL"
 ```

@@ -30,6 +30,19 @@ therefore cannot pair an old prefix with a new ETag.
 Zirmeto honours the user's system proxy. Request URLs and redirects remain
 restricted to dist.gocassini.com; the explicit loopback origin is test-only.
 
+## Reusing installed speech models
+
+Zirmeto checks the SHA-256 of both the download and the decoded files before
+installing Cohere Nano or Parakeet. On startup and at job start, the app checks
+the installed receipt against the pinned revision, file names, sizes and
+digests. The worker repeats these checks before loading. Both require regular
+files of the expected sizes, reject symbolic links and verify the notice.
+
+These checks avoid reading the entire model again. They catch missing or
+truncated weights but assume that same-size contents are intact. Remove and
+download the model again if you suspect damage. External model directories and
+explicit GGUF overrides still require a matching SHA-256 before use.
+
 ## Optional meeting titles (D-1536)
 
 In Preferences → Transcription, **Refine meeting titles** offers Qwen3.5 0.8B

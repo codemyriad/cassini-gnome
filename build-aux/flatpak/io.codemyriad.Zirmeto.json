@@ -84,7 +84,8 @@
                             "-Dwhistle=enabled",
                             "-Dwhistle_cache=.whistle-cache",
                             "-Dsherpa=enabled",
-                            "-Dsherpa_cache=.sherpa-cache"
+                            "-Dsherpa_cache=.sherpa-cache",
+                            "-Dtranscribe=enabled"
                         ]
                     }
                 },
@@ -117,6 +118,8 @@
                         "tests/recording/artifacts",
                         ".whistle-cache",
                         ".sherpa-cache",
+                        ".transcribe-cache",
+                        "transcribe/bundle",
                         "debian/zirmeto",
                         "debian/tmp"
                     ]
@@ -166,6 +169,16 @@
                     "url": "https://files.pythonhosted.org/packages/0d/ac/67ebbaab4b3083f2a6b27ee6c4aa400c7f8d6c72b5499aac7e4cd6ba74f5/onnxruntime-1.31.0-cp313-cp313-manylinux_2_28_x86_64.whl",
                     "sha256": "37fd78cee5160c7a43a1730ccb3682ffd880af9c9e80385d625c0c2f8b125809",
                     "dest": ".whistle-cache",
+                    "only-arches": [
+                        "x86_64"
+                    ]
+                },
+                {
+                    "type": "file",
+                    "url": "https://github.com/handy-computer/transcribe.cpp/archive/fcdf11ce393741db1bf7a84c9d3b6d74c6684866.tar.gz",
+                    "sha256": "2549f11a50447b95db742844b0c1f7c9eb4a9fa9408aa23ff800e34aa7a1a8a2",
+                    "dest": ".transcribe-cache",
+                    "dest-filename": "transcribe.cpp.tar.gz",
                     "only-arches": [
                         "x86_64"
                     ]

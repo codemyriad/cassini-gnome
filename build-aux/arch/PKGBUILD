@@ -39,7 +39,7 @@ depends=(
   glibc
   gcc-libs
 )
-makedepends=(meson gcc)
+makedepends=(meson gcc cmake patch)
 checkdepends=(python-pytest python-jsonschema python-rfc3339-validator appstream desktop-file-utils)
 # The PulseAudio sink (pulsesink) ships in gst-plugins-good, already a dependency.
 optdepends=('python-sentencepiece: optional local semantic search'
@@ -61,8 +61,9 @@ source=("$pkgname-$pkgver.tar.gz"
         'https://files.pythonhosted.org/packages/30/2e/5c6ec7e26a097e97ee70f2dee68b8ca4d9d26701f2f33c3f8ab585cb89fe/onnxruntime-1.31.0-cp314-cp314-manylinux_2_28_x86_64.whl'
         'libonnxruntime.so::https://raw.githubusercontent.com/codemyriad/sherpa-onnx-go-linux/03a94bc4bfc1e1bd455cd2fa62b93e8d73817a85/lib/x86_64-unknown-linux-gnu/libonnxruntime.so'
         'libsherpa-onnx-c-api.so::https://raw.githubusercontent.com/codemyriad/sherpa-onnx-go-linux/03a94bc4bfc1e1bd455cd2fa62b93e8d73817a85/lib/x86_64-unknown-linux-gnu/libsherpa-onnx-c-api.so'
-        'CASSINI-SHA256SUMS::https://raw.githubusercontent.com/codemyriad/sherpa-onnx-go-linux/03a94bc4bfc1e1bd455cd2fa62b93e8d73817a85/CASSINI-SHA256SUMS')
-noextract=(engine.whl wrapper.whl onnxruntime-1.31.0-cp314-cp314-manylinux_2_28_x86_64.whl)
+        'CASSINI-SHA256SUMS::https://raw.githubusercontent.com/codemyriad/sherpa-onnx-go-linux/03a94bc4bfc1e1bd455cd2fa62b93e8d73817a85/CASSINI-SHA256SUMS'
+        'transcribe.cpp.tar.gz::https://github.com/handy-computer/transcribe.cpp/archive/fcdf11ce393741db1bf7a84c9d3b6d74c6684866.tar.gz')
+noextract=(transcribe.cpp.tar.gz engine.whl wrapper.whl onnxruntime-1.31.0-cp314-cp314-manylinux_2_28_x86_64.whl)
 sha256sums=('SKIP'
             'b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb'
             '33717a889ecc8d8bb59a1ba3982635176a66479cac61297242b86b9a1c94dc5b'
@@ -71,11 +72,13 @@ sha256sums=('SKIP'
             'e4efa4a1a0bb0b5173c6a3292c181d518b8323f9d56e978635d0c09d38c94d1a'
             'c85f471e1bd5059a4556038f7f5288fa41141647613688452ae7de4879150903'
             '9f461c6b5bb2c57567971cde1fc6fd7762a395427f4063d0ee9b8611c3e1fddc'
-            'fa59734ebf92a17c5edc6793b74c8f8e0a184df640597d62f1208ceb0d66ca78')
+            'fa59734ebf92a17c5edc6793b74c8f8e0a184df640597d62f1208ceb0d66ca78'
+            '2549f11a50447b95db742844b0c1f7c9eb4a9fa9408aa23ff800e34aa7a1a8a2')
 _srcdir=$pkgname-$pkgver
 
 build() {
-  arch-meson "$_srcdir" build -Dpackaging=arch -Dpytest_parallel=true -Dwhistle=enabled -Dwhistle_cache="$srcdir" -Dsherpa=enabled -Dsherpa_cache="$srcdir"
+  arch-meson "$_srcdir" build -Dpackaging=arch -Dpytest_parallel=true -Dwhistle=enabled -Dwhistle_cache="$srcdir" -Dsherpa=enabled -Dsherpa_cache="$srcdir" \
+    -Dtranscribe=enabled -Dtranscribe_cache="$srcdir"
   meson compile -C build
 }
 

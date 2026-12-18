@@ -41,6 +41,7 @@ class DiarizationModels(SpeechModels):
             changed,
             store=store,
             client_factory=client_factory,
+            cohere_available=lambda: False,
             defer_inspect=defer_inspect,
         )
 

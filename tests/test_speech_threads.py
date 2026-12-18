@@ -49,7 +49,7 @@ def test_parakeet_passes_policy_count_to_the_native_recognizer(monkeypatch, tmp_
     monkeypatch.setattr(speech_threads, "available_cpus", lambda: 8)
     monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
     monkeypatch.setenv("ZIRMETO_WHISTLE_THREADS", "1")
-    monkeypatch.setattr(parakeet, "verify_model", lambda _: None)
+    monkeypatch.setattr(parakeet.parakeet_model, "verify_model", lambda _: None)
     monkeypatch.setattr(parakeet, "verify_runtime", Path)
     counts = []
     api = SimpleNamespace()
@@ -203,8 +203,8 @@ def test_workers_lower_priority_before_loading_native_pools(monkeypatch, tmp_pat
     for key, value in whistle_worker.PRIVACY.items():
         monkeypatch.setenv(key, value)
     worker = parakeet_worker if kind == "parakeet" else whistle_worker
-    monkeypatch.setattr(worker, "verify_bundle", Path)
-    monkeypatch.setattr(worker, "onnxruntime_dir", lambda: None)
+    monkeypatch.setattr(whistle_worker, "verify_bundle", Path)
+    monkeypatch.setattr(whistle_worker, "onnxruntime_dir", lambda: None)
     monkeypatch.setattr(worker, "emit", lambda *_args, **_kwargs: None)
 
     def load(*_args, **_kwargs):
@@ -215,9 +215,11 @@ def test_workers_lower_priority_before_loading_native_pools(monkeypatch, tmp_pat
         monkeypatch.setattr(worker, "background_worker_priority", priority)
         monkeypatch.setattr(parakeet, "Parakeet", load)
         pipeline = ModuleType("zirmeto.speech_pipeline")
+        pipeline.SpeechDetector = Mock()
         pipeline.process_tracks = Mock()
         monkeypatch.setitem(sys.modules, "zirmeto.speech_pipeline", pipeline)
         assert worker.main(tmp_path, tmp_path, tmp_path) == 0
+        pipeline.SpeechDetector.assert_called_once_with(tmp_path / "silero_vad.onnx")
         pipeline.process_tracks.assert_not_called()
     else:
         monkeypatch.setattr(speech_threads, "background_worker_priority", priority)

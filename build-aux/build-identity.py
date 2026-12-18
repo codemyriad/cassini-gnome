@@ -20,7 +20,7 @@ def extension_files(root):
 
 def generate(source, build, inputs, version, profile, application, native_dir=None):
     source, build = Path(source).resolve(), Path(build).resolve()
-    files, native = {}, {}
+    files, native, variants = {}, {}, {}
     launcher = None
     for path in map(Path, inputs):
         path = path.resolve()
@@ -33,6 +33,15 @@ def generate(source, build, inputs, version, profile, application, native_dir=No
             files[path.name] = digest
         elif path == build / "src/libzirmeto-spectro.so" and native_dir is not None:
             native[(Path(native_dir) / path.name).as_posix()] = digest
+        elif path.parent == build / "transcribe" and native_dir is not None:
+            # Running schema-1 readers reject more than eight nativeFiles.
+            # They verify the complete baseline and hash all manifest fields,
+            # including the additional CPU variants verified by new readers.
+            name = (Path(native_dir) / "transcribe" / path.name).as_posix()
+            if path.name.startswith("libggml-cpu-") and path.name != "libggml-cpu-x64.so":
+                variants[name] = digest
+            else:
+                native[name] = digest
         elif path.is_relative_to(source / "src"):
             files[path.relative_to(source / "src").as_posix()] = digest
         elif path.is_relative_to(source / "browser-extension"):
@@ -45,9 +54,13 @@ def generate(source, build, inputs, version, profile, application, native_dir=No
             raise ValueError(f"Unexpected identity input: {path}")
     if not files or launcher is None:
         raise ValueError("Incomplete application identity inputs")
+    if len(native) > 8 or len(variants) > 8:
+        raise ValueError("Too many native files for the installed identity")
     value = dict(schema=1, version=version, profile=profile, applicationId=application, launcher=launcher, files=files)
     if native:
         value["nativeFiles"] = native
+    if variants:
+        value["nativeCpuModules"] = variants
     value["buildId"] = hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return value
 

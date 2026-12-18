@@ -5,11 +5,9 @@ include /usr/share/dpkg/architecture.mk
 %:
 	dh $@ --buildsystem=meson
 
-# The pinned writing-down artifacts come from .whistle-cache, which
-# build-aux/deb/build.sh fills (build-aux/whistle-cache.sh) before building;
-# the build itself never downloads.
+# build-aux/deb/build.sh populates all three caches before the offline build.
 override_dh_auto_configure:
-	dh_auto_configure -- -Dpackaging=deb -Dpytest_parallel=true -Dwhistle=enabled -Dwhistle_cache=.whistle-cache -Dsherpa=enabled -Dsherpa_cache=.sherpa-cache
+	dh_auto_configure -- -Dpackaging=deb -Dpytest_parallel=true -Dwhistle=enabled -Dwhistle_cache=.whistle-cache -Dsherpa=enabled -Dsherpa_cache=.sherpa-cache -Dtranscribe=enabled
 
 # The app checks every file of the bundle against its pinned sha256 before it
 # loads anything, so nothing may rewrite it: not strip-nondeterminism (which
@@ -19,13 +17,13 @@ override_dh_auto_configure:
 ORT_DIR = debian/zirmeto/usr/lib/$(DEB_HOST_MULTIARCH)/zirmeto/python
 
 override_dh_strip_nondeterminism:
-	dh_strip_nondeterminism -Xwhistle/ -Xzirmeto/python/ -Xzirmeto/sherpa/ -Xlibzirmeto-spectro.so
+	dh_strip_nondeterminism -Xwhistle/ -Xzirmeto/python/ -Xzirmeto/sherpa/ -Xzirmeto/transcribe/ -Xlibzirmeto-spectro.so
 
 override_dh_dwz:
-	dh_dwz -Xwhistle/ -Xzirmeto/python/ -Xzirmeto/sherpa/ -Xlibzirmeto-spectro.so
+	dh_dwz -Xwhistle/ -Xzirmeto/python/ -Xzirmeto/sherpa/ -Xzirmeto/transcribe/ -Xlibzirmeto-spectro.so
 
 override_dh_strip:
-	dh_strip -Xwhistle/ -Xzirmeto/python/ -Xzirmeto/sherpa/ -Xlibzirmeto-spectro.so
+	dh_strip -Xwhistle/ -Xzirmeto/python/ -Xzirmeto/sherpa/ -Xzirmeto/transcribe/ -Xlibzirmeto-spectro.so
 	python3 whistle/verify.py debian/zirmeto/usr/share/zirmeto/whistle
 	python3 whistle/verify.py --onnxruntime $(ORT_DIR)
 	python3 sherpa/fetch.py --cache .sherpa-cache --verify debian/zirmeto/usr/lib/$(DEB_HOST_MULTIARCH)/zirmeto/sherpa

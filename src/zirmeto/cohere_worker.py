@@ -7,9 +7,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from zirmeto.cohere_model import MODEL_TAG
 from zirmeto.speech_threads import background_worker_priority
-from zirmeto.whistle_worker import PRIVACY, emit, onnxruntime_dir, verify_bundle, verify_onnxruntime
+from zirmeto.whistle_worker import PRIVACY, emit, loading_recognizer, speech_detector
 
 
 def block_network(event, _args):
@@ -30,23 +29,22 @@ def main(bundle, model_path, runtime_path):
     if any(os.environ.get(key) != value for key, value in PRIVACY.items()):
         raise RuntimeError("Speech privacy flags must be set before loading Cohere Transcribe")
     background_worker_priority()
-    bundle = verify_bundle(bundle)
-    runtime = onnxruntime_dir()
-    if runtime is not None:
-        sys.path.insert(0, str(verify_onnxruntime(runtime)))
     sys.addaudithook(block_network)
     from zirmeto.cohere import CohereTranscribe
-    from zirmeto.diarization_audio import close_diarization_store, discard_staged_for_track
-    from zirmeto.recognition_cache import cohere_identity
-    from zirmeto.session_follower import StdinLineReader, run_follow_loop
-    from zirmeto.speech_pipeline import process_tracks
-    from zirmeto.transcribe_runtime import runtime_identity
-    from zirmeto.worker_diarization import WarmDiarizer
 
-    model_identity = cohere_identity(MODEL_TAG, runtime_identity(runtime_path))
-    model = CohereTranscribe(model_path, runtime_path)
+    with loading_recognizer(CohereTranscribe, model_path, runtime_path) as pending:
+        bundle, detector = speech_detector(bundle)
+        from zirmeto.cohere_model import MODEL_TAG
+        from zirmeto.diarization_audio import close_diarization_store, discard_staged_for_track
+        from zirmeto.recognition_cache import cohere_identity
+        from zirmeto.session_follower import StdinLineReader, run_follow_loop
+        from zirmeto.speech_pipeline import process_tracks
+        from zirmeto.transcribe_runtime import runtime_identity
+        from zirmeto.worker_diarization import WarmDiarizer
+
+        model_identity = cohere_identity(MODEL_TAG, runtime_identity(runtime_path))
+        model = pending.result()
     reader = StdinLineReader(sys.stdin)
-    detector = None
     prefix_store = {}
     diarization_store = {}
     warm_diarizer = WarmDiarizer()
@@ -96,11 +94,8 @@ def main(bundle, model_path, runtime_path):
                 for t in tracks
             ):
                 raise ValueError("Invalid capture track")
-            from zirmeto.speech_pipeline import SpeechDetector
             from zirmeto.worker_diarization import complete, estimate
 
-            if detector is None:
-                detector = SpeechDetector(bundle / "silero_vad.onnx")
             options = message.get("diarization")
             try:
                 try:

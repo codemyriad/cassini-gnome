@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """D-1287/D-1288 Cohere Transcribe 2 Nano Q4_K_M identity and raw file pin."""
 
-import hashlib
 import json
 import os
-from concurrent.futures import CancelledError
 from pathlib import Path
 
-from .model_download import model_directory
-from .received import regular_input
+from .file_checks import matches_sha256, regular_input
 
 MODEL_ID = "cohere-transcribe-2-nano-q4km-v1"
 FINAL_PROFILE = "cohere-vad-final-v1"
@@ -37,6 +34,8 @@ def show_style_upgrade(selected, pending, explicit):
 
 
 def model_path(root=None):
+    from .model_download import model_directory
+
     return model_directory(MODEL_ID, REVISION, root)
 
 
@@ -80,15 +79,6 @@ def verify_model(path_or_dir, *, cancelled=None):
         before = os.fstat(stream.fileno())
         if before.st_size != expected_size:
             raise ValueError("Cohere Nano model size mismatch: " + GGUF_FILENAME)
-        digest = hashlib.sha256()
-        while block := stream.read(128 * 1024):
-            if cancelled is not None and cancelled.is_set():
-                raise CancelledError()
-            digest.update(block)
-        after = os.fstat(stream.fileno())
-        if (before.st_size, before.st_mtime_ns) != (
-            after.st_size,
-            after.st_mtime_ns,
-        ) or digest.hexdigest() != expected_sha:
+        if not matches_sha256(stream, before, expected_sha, cancelled):
             raise ValueError("Cohere Nano model SHA256 mismatch: " + GGUF_FILENAME)
-        return ((GGUF_FILENAME, after.st_ino, after.st_size, after.st_mtime_ns),)
+        return ((GGUF_FILENAME, before.st_ino, before.st_size, before.st_mtime_ns),)

@@ -1,7 +1,36 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Pinned C ABI layout for handy-computer/transcribe.cpp 0.6.0 (fcdf11ce, include/transcribe.h)."""
+"""zirmeto-inference ABI and compatibility with standalone transcribe.cpp 0.6.0 (fcdf11ce)."""
 
 import ctypes as C
+
+INFERENCE_ABI_VERSION = 1
+
+
+class InferenceWord(C.Structure):
+    _fields_ = [("text", C.c_char_p), ("start_ms", C.c_int64), ("end_ms", C.c_int64)]
+
+
+def configure_inference(api):
+    """Bind the shared C interface. No backend-owned structure crosses this boundary."""
+    signatures = {
+        "zi_abi_version": ([], C.c_int),
+        "zi_backend_version": ([], C.c_char_p),
+        "zi_backend_commit": ([], C.c_char_p),
+        "zi_message": ([C.c_int], C.c_char_p),
+        "zi_open_cohere": ([C.c_char_p, C.c_int, C.POINTER(C.c_void_p)], C.c_int),
+        "zi_close": ([C.c_void_p], None),
+        "zi_run_ex": ([C.c_void_p, C.POINTER(C.c_float), C.c_int, C.c_char_p, C.c_int, C.c_int], C.c_int),
+        "zi_full_text": ([C.c_void_p], C.c_char_p),
+        "zi_detected_language": ([C.c_void_p], C.c_char_p),
+        "zi_word_count": ([C.c_void_p], C.c_int),
+        "zi_get_word": ([C.c_void_p, C.c_int, C.POINTER(InferenceWord)], C.c_int),
+    }
+    for name, (argtypes, restype) in signatures.items():
+        fn = getattr(api, name, None)
+        if fn is None:
+            raise RuntimeError(f"libzirmeto_inference.so is missing required symbol: {name}")
+        fn.argtypes, fn.restype = argtypes, restype
+
 
 # transcribe_status
 TRANSCRIBE_OK = 0

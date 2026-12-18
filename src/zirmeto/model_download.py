@@ -13,7 +13,6 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from concurrent.futures import CancelledError
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,6 +20,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from . import zstd_stream
+from .file_checks import check_cancelled, matches_sha256
 from .model_manifest import (
     NOTICE,
     OLD_NOTICE,
@@ -72,7 +72,9 @@ class InsufficientSpace(OSError):
 
 
 def model_root():
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "zirmeto/models"
+    # The caller can place XDG data on another volume. Use the same base in
+    # the parent and worker, leaving all private path components untrusted.
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")).resolve() / "zirmeto/models"
 
 
 def legacy_model_root():
@@ -123,11 +125,6 @@ def has_downloaded_models(root=None):
     return False
 
 
-def _cancelled(event):
-    if event is not None and event.is_set():
-        raise CancelledError()
-
-
 def _sync_directory(path):
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -165,19 +162,15 @@ def _read_json(path):
     return json.loads(raw)
 
 
-def _verify(path, expected_size, expected_sha, event=None):
+def _verify(path, expected_size, expected_sha, event=None, *, size_only=False):
+    check_cancelled(event)
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_size != expected_size:
             raise IntegrityError("Model file size differs: " + path.name)
-        result = hashlib.sha256()
-        while block := stream.read(BLOCK):
-            _cancelled(event)
-            result.update(block)
-        after = os.fstat(stream.fileno())
-    if (info.st_size, info.st_mtime_ns) != (after.st_size, after.st_mtime_ns) or result.hexdigest() != expected_sha:
-        raise IntegrityError("Model file digest differs: " + path.name)
+        if not size_only and not matches_sha256(stream, info, expected_sha, event):
+            raise IntegrityError("Model file digest differs: " + path.name)
 
 
 def _publish(stage, final):
@@ -224,7 +217,117 @@ def user_agent(version, packaging):
     return f"CassiniTalk/{version} (GNOME; Linux; {packaging})"
 
 
-class ModelStore:
+class _InstalledModels:
+    """Read the local model store without setting up a network client."""
+
+    def __init__(self, root):
+        self.root = root
+
+    def _check_directories(self, path):
+        # A previously missing component (or root itself) can become a
+        # symlink after the store has been opened.
+        if not path.is_relative_to(self.root):
+            if self.root != model_root():
+                raise ValueError("Unexpected model root")
+            path.relative_to(legacy_model_root())
+        for directory in (*reversed(path.parents), path):
+            if directory.is_symlink():
+                raise ValueError("Model storage directories must not be symbolic links")
+            if directory.exists() and not directory.is_dir():
+                raise ValueError("Model storage path is not a directory")
+
+    def _directory(self, model_id, revision):
+        path = model_directory(model_id, revision, self.root)
+        self._check_directories(path)
+        return path
+
+    def _tree_paths(self, root):
+        self._check_directories(root)
+        paths = set()
+        for directory, folders, names in os.walk(root, followlinks=False):
+            for name in folders + names:
+                path = Path(directory) / name
+                mode = path.lstat().st_mode
+                if stat.S_ISLNK(mode) or not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                    raise IntegrityError("Unchecked nonregular path or symbolic link in model")
+            paths.update(str((Path(directory) / name).relative_to(root)) for name in names)
+        return paths
+
+    def pinned_directory(self, pin, *, cancelled=None):
+        """Check the receipt against app pins before using an installed revision."""
+        from . import cohere_model, parakeet_model
+
+        final = self._directory(pin.MODEL_ID, pin.REVISION)
+        expected = {name: (size, sha) for name, (size, sha, _compressed) in pin.FILES.items()}
+        # Download already checked compressed and decoded SHA-256. Only the
+        # managed recognizers opt into trusting the installed weight sizes.
+        if not self._installed(
+            final,
+            pin.MODEL_ID,
+            pin.REVISION,
+            expected_files=expected,
+            size_only=pin is cohere_model or pin is parakeet_model,
+            cancelled=cancelled,
+        ):
+            raise ValueError(f"Installed {pin.MODEL_ID} revision is damaged")
+        return final
+
+    def _installed(
+        self, final, model_id, revision, *, model=None, expected_files=None, cancelled=None, size_only=False
+    ):
+        try:
+            receipt_path = metadata_path(final, RECEIPT)
+            notice_path = metadata_path(final, NOTICE)
+            receipt = _read_json(receipt_path)
+            if (receipt["id"], receipt["source_sha256"]) != (model_id, revision) or not receipt["files"]:
+                return False
+            records = receipt["files"]
+            paths = {relative_path(file["path"]) for file in records}
+            if len(paths) != len(records) or self._tree_paths(final) != paths | {notice_path.name, receipt_path.name}:
+                return False
+            if model is not None and sorted(records, key=lambda f: f["path"]) != sorted(
+                [
+                    dict(path=f.path, size=f.artifact.uncompressed_size, sha256=f.artifact.uncompressed_sha256)
+                    for f in model.files
+                ],
+                key=lambda f: f["path"],
+            ):
+                return False
+            if (
+                expected_files is not None
+                and {file["path"]: (file["size"], file["sha256"]) for file in records} != expected_files
+            ):
+                return False
+            for file in receipt["files"]:
+                path = relative_path(file["path"])
+                if any(
+                    parent.is_symlink()
+                    for parent in (final / path).parents
+                    if parent != final and final in parent.parents
+                ):
+                    return False
+                _verify(final / path, file["size"], digest(file["sha256"]), cancelled, size_only=size_only)
+            if not 0 < receipt["notice_size"] <= SMALL_LIMIT:
+                return False
+            _verify(notice_path, receipt["notice_size"], digest(receipt["notice_sha256"]), cancelled)
+            return True
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+
+
+def verify_recognizer_model(pin, supplied):
+    """Only the exact managed revision directory qualifies for size checks."""
+    path = Path(supplied)
+    if path != pin.model_path():
+        # Includes local GGUF file overrides and arbitrary worker CLI paths,
+        # even directories containing a copy of the receipt.
+        pin.verify_model(path)
+        return
+    if _InstalledModels(model_root()).pinned_directory(pin) != path:
+        raise ValueError("Managed model directory changed while loading")
+
+
+class ModelStore(_InstalledModels):
     def __init__(
         self, root=None, *, user_agent, origin=ORIGIN, fixture=False, disk_usage=shutil.disk_usage, timeout=10
     ):
@@ -236,24 +339,11 @@ class ModelStore:
             parsed = urlsplit(origin)
             if not fixture or parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1") or parsed.path:
                 raise ValueError("Only dist.gocassini.com or an explicit loopback test fixture is allowed")
-        self.root = Path(root or model_root()).resolve()
+        super().__init__(Path(root).resolve() if root else model_root())
         self.origin = origin
         self.disk_usage = disk_usage
         self.timeout = timeout
         self.opener = urllib.request.build_opener(_Redirect(origin))
-
-    def _check_directories(self, path):
-        # root was canonicalized at construction, but a previously missing
-        # component (or root itself) can subsequently become a symlink.
-        if not path.is_relative_to(self.root):
-            if self.root != model_root():
-                raise ValueError("Unexpected model root")
-            path.relative_to(legacy_model_root())
-        for directory in (*reversed(path.parents), path):
-            if directory.is_symlink():
-                raise ValueError("Model storage directories must not be symbolic links")
-            if directory.exists() and not directory.is_dir():
-                raise ValueError("Model storage path is not a directory")
 
     def _mkdir(self, path):
         self._check_directories(path)
@@ -265,11 +355,6 @@ class ModelStore:
                 raise ValueError("Model storage directories must not be symbolic links")
             current.mkdir(exist_ok=True, mode=0o700)
 
-    def _directory(self, model_id, revision):
-        path = model_directory(model_id, revision, self.root)
-        self._check_directories(path)
-        return path
-
     @contextmanager
     def _lock(self, model_id, revision, event):
         locks = self.root / ".locks"
@@ -279,7 +364,7 @@ class ModelStore:
         try:
             deadline = time.monotonic() + 30
             while True:
-                _cancelled(event)
+                check_cancelled(event)
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     break
@@ -303,7 +388,7 @@ class ModelStore:
         return response
 
     def _small(self, name, event):
-        _cancelled(event)
+        check_cancelled(event)
         with self._open(self.origin + "/" + name) as response:
             if response.status != 200:
                 raise ValueError("Unexpected model metadata status")
@@ -313,7 +398,7 @@ class ModelStore:
             result = bytearray()
             expected = int(length) if length is not None else None
             while expected is None or len(result) < expected:
-                _cancelled(event)
+                check_cancelled(event)
                 block = response.read1(BLOCK)
                 if not block:
                     break
@@ -374,43 +459,14 @@ class ModelStore:
         return SpacePlan(model.download_bytes, model.installed_bytes, remaining, needed, reserve, usage.free)
 
     def installed(self, model_id, revision, *, model=None, expected_files=None, cancelled=None):
-        final = self._directory(model_id, revision)
-        try:
-            receipt_path = metadata_path(final, RECEIPT)
-            notice_path = metadata_path(final, NOTICE)
-            receipt = _read_json(receipt_path)
-            if (receipt["id"], receipt["source_sha256"]) != (model_id, revision) or not receipt["files"]:
-                return False
-            records = receipt["files"]
-            paths = {relative_path(file["path"]) for file in records}
-            if len(paths) != len(records) or self._tree_paths(final) != paths | {notice_path.name, receipt_path.name}:
-                return False
-            if model is not None and sorted(records, key=lambda f: f["path"]) != sorted(
-                [
-                    dict(path=f.path, size=f.artifact.uncompressed_size, sha256=f.artifact.uncompressed_sha256)
-                    for f in model.files
-                ],
-                key=lambda f: f["path"],
-            ):
-                return False
-            if (
-                expected_files is not None
-                and {file["path"]: (file["size"], file["sha256"]) for file in records} != expected_files
-            ):
-                return False
-            for file in receipt["files"]:
-                path = relative_path(file["path"])
-                if any(
-                    parent.is_symlink()
-                    for parent in (final / path).parents
-                    if parent != final and final in parent.parents
-                ):
-                    return False
-                _verify(final / path, file["size"], digest(file["sha256"]), cancelled)
-            _verify(notice_path, receipt["notice_size"], digest(receipt["notice_sha256"]), cancelled)
-            return True
-        except (OSError, ValueError, KeyError, TypeError):
-            return False
+        return self._installed(
+            self._directory(model_id, revision),
+            model_id,
+            revision,
+            model=model,
+            expected_files=expected_files,
+            cancelled=cancelled,
+        )
 
     def download(self, model_id, revision, *, manifest=None, cancelled=None, progress=lambda *_: None):
         final = self._directory(model_id, revision)
@@ -440,7 +496,7 @@ class ModelStore:
             self._mkdir(files)
             records = []
             for file in model.files:
-                _cancelled(cancelled)
+                check_cancelled(cancelled)
                 target = files / file.path
                 artifact = file.artifact
                 self._check_directories(target.parent)
@@ -495,7 +551,7 @@ class ModelStore:
                     notice_sha256=hashlib.sha256(notice).hexdigest(),
                 ),
             )
-            _cancelled(cancelled)
+            check_cancelled(cancelled)
             self._mkdir(final.parent)
             expected_paths = {record["path"] for record in records} | {NOTICE, RECEIPT}
             if self._tree_paths(files) != expected_paths:
@@ -503,7 +559,7 @@ class ModelStore:
             # About links to a local copy, never a network request on opening it.
             self._check_directories(self.root)
             _write(self.root / "NOTICE.txt", notice)
-            _cancelled(cancelled)
+            check_cancelled(cancelled)
             _publish(files, final)
             shutil.rmtree(staging)
             progress("installed", model.id, model.download_bytes, model.download_bytes)
@@ -514,18 +570,6 @@ class ModelStore:
             path = staging / relative
             if re.fullmatch(r"(?:\.decoded-[a-f0-9]{32}|\.metadata-[a-z0-9_]{8})", path.name):
                 path.unlink()
-
-    def _tree_paths(self, root):
-        self._check_directories(root)
-        paths = set()
-        for directory, folders, names in os.walk(root, followlinks=False):
-            for name in folders + names:
-                path = Path(directory) / name
-                mode = path.lstat().st_mode
-                if stat.S_ISLNK(mode) or not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
-                    raise IntegrityError("Unchecked nonregular path or symbolic link in model")
-            paths.update(str((Path(directory) / name).relative_to(root)) for name in names)
-        return paths
 
     def _resume(self, artifact, partial):
         self._check_directories(partial.parent)
@@ -551,7 +595,7 @@ class ModelStore:
     def _download_file(self, artifact, partial, event, progress):
         metadata = partial.with_suffix(".json")
         for _attempt in range(2):
-            _cancelled(event)
+            check_cancelled(event)
             offset, etag = self._resume(artifact, partial)
             if offset == artifact.size:
                 return
@@ -607,7 +651,7 @@ class ModelStore:
                     count = offset
                     try:
                         while count < artifact.size:
-                            _cancelled(event)
+                            check_cancelled(event)
                             block = response.read1(BLOCK)
                             if not block:
                                 break
@@ -627,7 +671,7 @@ class ModelStore:
     def remove(self, model_id, revision, *, cancelled=None):
         final = self._directory(model_id, revision)
         with self._lock(model_id, revision, cancelled):
-            _cancelled(cancelled)
+            check_cancelled(cancelled)
             partial = self.root / ".downloads" / model_id / revision
             # Check every cleanup ancestor before removing the installed copy.
             # rmtree refuses a final symlink, but follows symlinked parents.

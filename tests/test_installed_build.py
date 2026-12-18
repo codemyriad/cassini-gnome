@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """D42 detects same-version patches and never executes a partial install."""
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -78,6 +79,55 @@ def test_identity_is_deterministic_and_hashes_every_input(tmp_path):
     assert first == second
     third, _, _ = payload(tmp_path, version="0.3.1")
     assert third["buildId"] != first["buildId"]
+
+
+def test_private_cpu_modules_keep_the_previous_schema_readable_and_verify_upgrades(tmp_path):
+    from zirmeto.installed_build import verified
+
+    _, root, launcher = payload(tmp_path)
+    source, build = tmp_path / "source", tmp_path / "build"
+    modules = build / "transcribe"
+    modules.mkdir()
+    baseline = {
+        "libzirmeto_inference.so",
+        "libtranscribe.so",
+        "libggml.so.1",
+        "libggml-base.so.1",
+        "libggml-cpu-x64.so",
+        "LICENSE.transcribe.cpp",
+        "LICENSE.ggml",
+    }
+    variants = {f"libggml-cpu-{cpu}.so" for cpu in ("sandybridge", "haswell", "alderlake", "cascadelake")}
+    for name in baseline | variants:
+        (modules / name).write_bytes(b"kernel")
+    spectro = build / "src/libzirmeto-spectro.so"
+    spectro.write_bytes(b"spectro")
+    installed = build / "lib/zirmeto"
+    shutil.copytree(modules, installed / "transcribe")
+    shutil.copy(spectro, installed)
+    inputs = [launcher, source / "src/zirmeto/example.py", spectro, *modules.iterdir()]
+
+    def generate():
+        return identity.generate(source, build, inputs, "0.3.0", "default", "io.codemyriad.Zirmeto", "lib/zirmeto")
+
+    first = generate()
+    # Older schema-1 readers only allow eight nativeFiles and hash all fields.
+    assert len(first["nativeFiles"]) <= 8
+    assert {Path(p).name for p in first["nativeFiles"]} == baseline | {spectro.name}
+    assert {Path(p).name for p in first["nativeCpuModules"]} == variants
+    fields = {k: v for k, v in first.items() if k != "buildId"}
+    assert (
+        first["buildId"]
+        == hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    )
+    assert verified(decode(json.dumps(first).encode()), root, launcher)
+    module = modules / "libggml-cpu-haswell.so"
+    module.write_bytes(b"updated kernel")
+    second = generate()
+    assert second["buildId"] != first["buildId"] and second["nativeFiles"] == first["nativeFiles"]
+    assert not verified(second, root, launcher)
+    shutil.copy(module, installed / "transcribe")
+    assert verified(second, root, launcher)
 
 
 def test_engine_only_patch_changes_the_build_identity(tmp_path):
@@ -264,8 +314,10 @@ def test_flatpak_checks_current_host_deployment_instead_of_running_app_mount(tmp
     native = location / "files/lib/zirmeto/libzirmeto-spectro.so"
     native.parent.mkdir(parents=True)
     native.write_bytes(b"native-v2")
-    import hashlib
-
+    variant = native.parent / "transcribe/libggml-cpu-haswell.so"
+    variant.parent.mkdir()
+    variant.write_bytes(b"cpu-v2")
+    value["nativeCpuModules"] = {"lib/zirmeto/transcribe/libggml-cpu-haswell.so": hashlib.sha256(b"cpu-v2").hexdigest()}
     value["nativeFiles"]["lib/zirmeto/libzirmeto-spectro.so"] = hashlib.sha256(native.read_bytes()).hexdigest()
     value["buildId"] = hashlib.sha256(
         json.dumps({k: v for k, v in value.items() if k != "buildId"}, sort_keys=True, separators=(",", ":")).encode()
@@ -288,6 +340,10 @@ def test_flatpak_checks_current_host_deployment_instead_of_running_app_mount(tmp
     with pytest.raises(subprocess.CalledProcessError):
         running.changed()
     native.write_bytes(b"native-v2")
+    variant.write_bytes(b"partial-cpu-install")
+    with pytest.raises(subprocess.CalledProcessError):
+        running.changed()
+    variant.write_bytes(b"cpu-v2")
     (root / "zirmeto/example.py").write_text("incomplete deployment")
     with pytest.raises(subprocess.CalledProcessError):
         running.changed()
@@ -577,11 +633,10 @@ def test_native_only_patch_changes_identity_and_waits_for_complete_install(tmp_p
     assert running.changed()
 
 
-def test_native_identity_rejects_traversal_even_with_matching_manifest_digest(tmp_path):
-    import hashlib
-
+@pytest.mark.parametrize("group", ["nativeFiles", "nativeCpuModules"])
+def test_native_identity_rejects_traversal_even_with_matching_manifest_digest(tmp_path, group):
     value, _, _ = payload(tmp_path)
-    value["nativeFiles"] = {"../outside": "0" * 64}
+    value[group] = {"../outside": "0" * 64}
     fields = {k: v for k, v in value.items() if k != "buildId"}
     value["buildId"] = hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     with pytest.raises(ValueError, match="path"):

@@ -747,6 +747,18 @@ class TranscriptionQueue:
         # The offline single-engine adapters have no selection UI or snapshot.
         return hasattr(self.models, "start_cohere") and self.models.snapshot()["selected"] == cohere_model.MODEL_ID
 
+    def _optional_starters(self, selected):
+        """Only try a replacement choice if the original weights became unavailable."""
+        from .parakeet_model import MODEL_ID
+
+        if selected not in (MODEL_ID, cohere_model.MODEL_ID):
+            return
+        other = cohere_model.MODEL_ID if selected == MODEL_ID else MODEL_ID
+        for model in (selected, other):
+            if model != selected and self.models.choice_for_job() != model:
+                return
+            yield model, self.models.start_parakeet if model == MODEL_ID else self.models.start_cohere
+
     def follow_recording(self, directory) -> bool:
         """Start or attach the read-only session follower in transcribe_while_recording mode."""
         target = Path(directory).absolute()
@@ -989,8 +1001,6 @@ class TranscriptionQueue:
         stale_warm=None,
         style="clean",
     ) -> None:
-        from .parakeet_model import MODEL_ID
-
         client = None
         client_model = None
         cache_entries: dict[str, dict] = {}
@@ -1221,20 +1231,16 @@ class TranscriptionQueue:
                 if not self._follow_still_valid(directory, stop_event, generation):
                     return
 
-                with self.lock:
-                    if not self._follow_still_valid(directory, stop_event, generation):
-                        return
-                    self._follow_client_model = selected
-                if selected == MODEL_ID and self.models is not None:
-                    started = self.models.start_parakeet(self.bundle, register=register_follow_client)
+                for model, start in self._optional_starters(selected):
+                    with self.lock:
+                        if not self._follow_still_valid(directory, stop_event, generation):
+                            return
+                        self._follow_client_model = model
+                    started = start(self.bundle, register=register_follow_client)
                     if started is not None:
                         client = started
-                        client_model = MODEL_ID
-                elif selected == cohere_model.MODEL_ID and self.models is not None:
-                    started = self.models.start_cohere(self.bundle, register=register_follow_client)
-                    if started is not None:
-                        client = started
-                        client_model = cohere_model.MODEL_ID
+                        client_model = model
+                        break
                 if client is None:
                     if not self._follow_still_valid(directory, stop_event, generation):
                         return
@@ -1851,26 +1857,28 @@ class TranscriptionQueue:
         from .parakeet_model import MODEL_ID, MODEL_TAG
 
         selected = self.models.choice_for_job() if self.models else "whistle"
-        tag = (
-            MODEL_TAG
-            if selected == MODEL_ID
-            else cohere_model.MODEL_TAG
-            if selected == cohere_model.MODEL_ID
-            else "whistle"
-        )
         tx = metadata["transcript"]
         job = {key: tx[key] for key in ("replacingDefault", "previousTranscript", "previousBody") if key in tx}
-        if selected == cohere_model.MODEL_ID:
-            job["jobStyle"] = metadata["transcript"].get("jobStyle") or self.style_preference()
-        update_metadata(
-            directory,
-            transcript=dict(status="running", reference=REFERENCE, model=tag, **job),
-            transient=True,
-            etaMinutes=None,
-            error=None,
-            before_commit=self._check_open,
-        )
-        self.changed(directory)
+
+        def mark_running(model):
+            if model == cohere_model.MODEL_ID:
+                tag = cohere_model.MODEL_TAG
+                job["jobStyle"] = tx.get("jobStyle") or self.style_preference()
+            else:
+                tag = MODEL_TAG if model == MODEL_ID else "whistle"
+                job.pop("jobStyle", None)
+            update_metadata(
+                directory,
+                transcript=dict(status="running", reference=REFERENCE, model=tag, **job),
+                transient=True,
+                etaMinutes=None,
+                error=None,
+                before_commit=self._check_open,
+            )
+            self.changed(directory)
+            return tag
+
+        tag = mark_running(selected)
         warm = self._claim_warm_client(selected, directory)
         if warm is not None:
             if self.client is not None and self.client is not warm:
@@ -1893,27 +1901,19 @@ class TranscriptionQueue:
             ):
                 self.client.close()
                 self.client = None
-            if selected == MODEL_ID:
-                self.client = self.models.start_parakeet(self.bundle, register=self._register_client)
-                self.client_model = MODEL_ID if self.client else None
-            elif selected == cohere_model.MODEL_ID and self.client is None:
-                self.client = self.models.start_cohere(self.bundle, register=self._register_client)
-                self.client_model = cohere_model.MODEL_ID if self.client else None
+            if self.client is None:
+                for model, start in self._optional_starters(selected):
+                    self.client = start(self.bundle, register=self._register_client)
+                    if self.client is not None:
+                        self.client_model = model
+                        break
             if self.client is None:
                 client = self.client_factory(self.bundle, timeout=120)
                 self._register_client(client)
                 self.client_model = "whistle"
                 self.client.start()
         if self.client_model != selected:
-            tag = "whistle"
-            job.pop("jobStyle", None)
-            update_metadata(
-                directory,
-                transcript=dict(status="running", reference=REFERENCE, model=tag, **job),
-                transient=True,
-                before_commit=self._check_open,
-            )
-            self.changed(directory)
+            tag = mark_running(self.client_model)
         if tag == cohere_model.MODEL_TAG:
             self.client.transcript_style = job["jobStyle"]
         source_diagnostics = []

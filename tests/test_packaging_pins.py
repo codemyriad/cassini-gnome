@@ -13,6 +13,10 @@ ARTIFACTS = PINS["artifacts"]
 SHERPA = json.loads((ROOT / "src/zirmeto/sherpa-pins.json").read_text())["sherpa-onnx-go-linux"]
 SHERPA_FILES = {Path(n).name: pin for n, pin in SHERPA["files"].items() if not n.endswith("cxx-api.so")}
 SHERPA_SUMS_SHA = "fa59734ebf92a17c5edc6793b74c8f8e0a184df640597d62f1208ceb0d66ca78"
+TRANSCRIBE_CACHE = (ROOT / "build-aux/transcribe-cache.sh").read_text()
+TRANSCRIBE_COMMIT = re.search(r"^commit=([0-9a-f]{40})$", TRANSCRIBE_CACHE, re.M).group(1)
+TRANSCRIBE_SHA = re.search(r"^digest=([0-9a-f]{64})$", TRANSCRIBE_CACHE, re.M).group(1)
+TRANSCRIBE_URL = f"https://github.com/handy-computer/transcribe.cpp/archive/{TRANSCRIBE_COMMIT}.tar.gz"
 
 WHEELS = PINS["onnxruntime"]["wheels"]
 FLATPAK = [
@@ -65,11 +69,13 @@ def test_pkgbuild_checksums_follow_the_source_order():
     pkgbuild = (ROOT / "build-aux/arch/PKGBUILD").read_text()
     sources = ["".join(parts) for parts in _pkgbuild_array(pkgbuild, "source")]
     sums = ["".join(parts) for parts in _pkgbuild_array(pkgbuild, "sha256sums")]
-    assert len(sources) == len(sums) == len(ARTIFACTS) + 2 + len(SHERPA_FILES) + 1
+    assert len(sources) == len(sums) == len(ARTIFACTS) + 2 + len(SHERPA_FILES) + 2
     pinned = {name: info["sha256"] for name, info in ARTIFACTS.items()}
     pinned.update({info["url"].rsplit("/", 1)[1]: info["sha256"] for info in WHEELS.values()})
     pinned.update({name: pin["sha256"] for name, pin in SHERPA_FILES.items()})
     pinned["CASSINI-SHA256SUMS"] = SHERPA_SUMS_SHA
+    pinned["transcribe.cpp.tar.gz"] = TRANSCRIBE_SHA
+    assert "transcribe.cpp.tar.gz::" + TRANSCRIBE_URL in sources
     for source, digest in zip(sources[1:], sums[1:], strict=True):
         name = source.split("::")[0] if "::" in source else source.rsplit("/", 1)[1]
         assert pinned[name] == digest, name
@@ -122,7 +128,11 @@ def test_flatpak_bundles_whistle_and_matching_wheels_only_on_x86_64(path):
         "-Dwhistle_cache=.whistle-cache",
         "-Dsherpa=enabled",
         "-Dsherpa_cache=.sherpa-cache",
+        "-Dtranscribe=enabled",
     ]
+    (archive,) = [s for s in app["sources"] if s.get("dest") == ".transcribe-cache"]
+    assert archive["url"] == TRANSCRIBE_URL and archive["sha256"] == TRANSCRIBE_SHA
+    assert archive["only-arches"] == ["x86_64"] and archive["dest-filename"] == "transcribe.cpp.tar.gz"
     assert "-Dwhistle=enabled" not in app.get("config-opts", [])
 
 
@@ -135,7 +145,10 @@ def test_debian_package_is_amd64_and_keeps_the_bundle_unstripped():
     assert re.search(r"^\s+\$\{zirmeto:Python\},$", control, re.M) and "-Vzirmeto:Python=" in rules
     assert "-Dwhistle=enabled" in rules
     for helper in ("dh_strip", "dh_dwz", "dh_strip_nondeterminism"):
-        assert f"\t{helper} -Xwhistle/ -Xzirmeto/python/ -Xzirmeto/sherpa/ -Xlibzirmeto-spectro.so\n" in rules
+        assert (
+            f"\t{helper} -Xwhistle/ -Xzirmeto/python/ -Xzirmeto/sherpa/ -Xzirmeto/transcribe/ -Xlibzirmeto-spectro.so\n"
+            in rules
+        )
     assert "verify.py --onnxruntime $(ORT_DIR)" in rules
 
 
@@ -166,6 +179,28 @@ def test_flatpak_runtime_sources_match_d16_and_exclude_model_weights(path):
     assert not any("dist.gocassini.com" in s.get("url", "") for s in app["sources"])
 
 
+def test_transcribe_runtime_uses_the_same_pin_for_sources_and_packages():
+    from zirmeto.transcribe_runtime import TRANSCRIBE_CPP_COMMIT
+
+    assert TRANSCRIBE_COMMIT == TRANSCRIBE_CPP_COMMIT
+    assert TRANSCRIBE_URL in (ROOT / "build-aux/rpm/zirmeto.spec").read_text()
+    for path in ["debian/rules", "build-aux/rpm/zirmeto.spec", "build-aux/arch/PKGBUILD"]:
+        assert "-Dtranscribe=enabled" in (ROOT / path).read_text()
+    for package in ["deb", "rpm", "arch"]:
+        assert "build-aux/transcribe-cache.sh" in (ROOT / f"build-aux/{package}/build.sh").read_text()
+
+
+def test_packages_exclude_the_local_developer_inference_bundle():
+    assert "--exclude=./transcribe/bundle" in (ROOT / "build-aux/deb/build.sh").read_text()
+    for package in ["rpm", "arch"]:
+        script = (ROOT / f"build-aux/{package}/build.sh").read_text().replace("\\\n", "")
+        assert re.search(r"^  rm -rf .* transcribe/bundle ", script, re.M)
+    for path in FLATPAK:
+        app = json.loads(path.read_text())["modules"][-1]
+        (checkout,) = [source for source in app["sources"] if source["type"] == "dir"]
+        assert "transcribe/bundle" in checkout["skip"]
+
+
 def test_rpm_runtime_sources_use_the_pinned_fork_without_model_weights():
     spec = (ROOT / "build-aux/rpm/zirmeto.spec").read_text()
     sources = dict(re.findall(r"^Source([6-8]):\s*(\S+)$", spec, re.M))
@@ -181,7 +216,13 @@ def test_rpm_filters_only_its_exact_private_native_ort_dependency():
     spec = (ROOT / "build-aux/rpm/zirmeto.spec").read_text()
     pattern = re.search(r"^%global __requires_exclude (.+)$", spec, re.M).group(1)
     pattern = pattern.replace("\\\\", "\\")
-    for dependency in ("libonnxruntime.so()(64bit)", "libonnxruntime.so(VERS_1.27.1)(64bit)"):
+    for dependency in (
+        "libonnxruntime.so()(64bit)",
+        "libonnxruntime.so(VERS_1.27.1)(64bit)",
+        "libggml.so.1()(64bit)",
+        "libggml-base.so.1()(64bit)",
+        "libtranscribe.so()(64bit)",
+    ):
         assert re.fullmatch(pattern, dependency)
     for dependency in ("libonnxruntime.so(VERS_1.31.0)(64bit)", "libstdc++.so.6()(64bit)", "libc.so.6()(64bit)"):
         assert not re.fullmatch(pattern, dependency)

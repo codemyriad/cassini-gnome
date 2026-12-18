@@ -3,7 +3,10 @@
 
 import ctypes as C
 import hashlib
+import os
+import runpy
 import threading
+from concurrent.futures import CancelledError
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -175,19 +178,92 @@ def test_cohere_model_verify_rejects_bad_size_sha_and_symlink(tmp_path, monkeypa
         cohere_model.verify_model(link)
 
 
-def test_cohere_threads_capped_at_min_4_physical_cores(tmp_path, monkeypatch):
-    # Simulate 8 physical cores / 16 logical threads: must cap at 4.
+def test_external_gguf_still_checks_sha_and_cancellation(tmp_path, monkeypatch):
+    data = b"model"
+    gguf = tmp_path / cohere_model.GGUF_FILENAME
+    gguf.write_bytes(data)
+    sha = hashlib.sha256(data).hexdigest()
+    monkeypatch.setattr(cohere_model, "FILES", {gguf.name: (len(data), sha, len(data))})
+    cohere_model.verify_model(gguf)
+    cancelled = threading.Event()
+    cancelled.set()
+    with pytest.raises(CancelledError):
+        cohere_model.verify_model(gguf, cancelled=cancelled)
+
+    # A same-size replacement with a restored mtime still invalidates the digest.
+    before = gguf.stat()
+    replacement = tmp_path / "replacement"
+    replacement.write_bytes(b"other")
+    os.utime(replacement, ns=(before.st_atime_ns, before.st_mtime_ns))
+    replacement.replace(gguf)
+    with pytest.raises(ValueError, match="SHA256 mismatch"):
+        cohere_model.verify_model(gguf)
+
+
+def test_worker_benchmark_authenticates_then_uses_isolated_installation(tmp_path, monkeypatch):
+    from zirmeto.model_download import verify_recognizer_model
+
+    benchmark = runpy.run_path(str(Path(__file__).parents[1] / "tools/cohere-final/benchmark.py"))
+    gguf = tmp_path / "external.gguf"
+    gguf.write_bytes(b"model")
+    monkeypatch.setattr(
+        cohere_model, "FILES", {cohere_model.GGUF_FILENAME: (5, hashlib.sha256(b"model").hexdigest(), 5)}
+    )
+    monkeypatch.setenv("ZIRMETO_COHERE_MODEL", str(gguf))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "live"))
+    store = benchmark["prepare_worker_store"](gguf, tmp_path / "isolated")
+    assert not (tmp_path / "live").exists()
+    assert (store.root / "NOTICE.txt").stat().st_size > 0
+    assert cohere_model.local_override_path() is None
+    directory = store.pinned_directory(cohere_model)
+    assert directory == cohere_model.model_path()
+    verify_recognizer_model(cohere_model, directory)
+    store.remove(cohere_model.MODEL_ID, cohere_model.REVISION)
+    assert gguf.read_bytes() == b"model"
+
+    gguf.write_bytes(b"other")
+    with pytest.raises(ValueError, match="SHA256 mismatch"):
+        benchmark["prepare_worker_store"](gguf, tmp_path / "bad")
+
+
+def test_cohere_counts_only_physical_cores_in_the_worker_cpuset(tmp_path, monkeypatch):
     for logical in range(16):
         topo = tmp_path / f"cpu{logical}" / "topology"
         topo.mkdir(parents=True)
         (topo / "core_id").write_text(f"{logical % 8}\n")
         (topo / "physical_package_id").write_text("0\n")
-    monkeypatch.setattr(speech_threads, "available_cpus", lambda: 16)
+    monkeypatch.setattr(speech_threads.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(speech_threads, "_cgroup_cpu_limit", lambda: None)
+    monkeypatch.setattr(speech_threads, "_affinity", lambda: set(range(16)))
     assert speech_threads.physical_cores(tmp_path) == 8
+    assert speech_threads.physical_cores(tmp_path / "missing") == 4
+    monkeypatch.setattr(speech_threads, "_affinity", lambda: {2, 3, 10, 11})
+    assert speech_threads.physical_cores(tmp_path) == 2
+    monkeypatch.setattr(speech_threads, "_cgroup_cpu_limit", lambda: 1)
+    assert speech_threads.physical_cores(tmp_path) == 1
+
+
+@pytest.mark.parametrize(
+    "cores,logical,expected",
+    [(1, 2, 1), (2, 4, 2), (4, 8, 4), (5, 5, 4), (6, 6, 4), (6, 12, 6), (8, 8, 6), (8, 16, 8), (64, 64, 8)],
+)
+def test_cohere_threads_reserve_headroom_on_larger_cpus(monkeypatch, cores, logical, expected):
+    monkeypatch.setattr(speech_threads, "physical_cores", lambda: cores)
+    monkeypatch.setattr(speech_threads, "available_cpus", lambda: logical)
+    assert speech_threads.cohere_threads() == expected
+
+
+@pytest.mark.parametrize("requested,expected", [(None, 6), (12, 6), (3, 3), (0, 1)])
+def test_cohere_session_uses_worker_budget(monkeypatch, tmp_path, requested, expected):
+    monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
     monkeypatch.setattr(speech_threads, "physical_cores", lambda: 8)
-    assert speech_threads.cohere_threads() == 4
-    monkeypatch.setattr(speech_threads, "physical_cores", lambda: 2)
-    assert speech_threads.cohere_threads() == 2
+    monkeypatch.setattr(speech_threads, "available_cpus", lambda: 8)
+    api = FakeTranscribeAPI()
+    engine = cohere.CohereTranscribe(tmp_path, verify=False, n_threads=requested, api=api)
+    try:
+        assert engine.n_threads == api.session_calls[0][0] == expected
+    finally:
+        engine.close()
 
 
 def test_cohere_adapter_transcribe_words_language_and_partials(tmp_path, monkeypatch):
@@ -196,10 +272,11 @@ def test_cohere_adapter_transcribe_words_language_and_partials(tmp_path, monkeyp
     fake_gguf = tmp_path / cohere_model.GGUF_FILENAME
     fake_gguf.write_bytes(b"fake")
     api = FakeTranscribeAPI()
+    monkeypatch.setattr(speech_threads, "physical_cores", lambda: 4)
 
     engine = cohere.CohereTranscribe(fake_gguf, verify=False, n_threads=12, api=api)
     try:
-        # Even if caller passes 12, adapter caps to 4 per D-1287.
+        # Even if the caller passes 12, keep this four-core worker within budget.
         assert engine.n_threads == 4
         assert api.load_calls[0][1:] == (cohere_abi.TRANSCRIBE_BACKEND_CPU, False)
         assert api.session_calls[0][0] == 4
@@ -348,33 +425,35 @@ def test_speech_models_cohere_download_select_fallback_and_remove(remote, tmp_pa
         assert snap["cohere"]["downloaded"] is False
         assert not models.select(cohere_model.MODEL_ID)
 
-        # Download Cohere: verifies, does NOT auto-promote over Whistle/Parakeet.
+        # The automatic choice changes only after a successful, explicit download.
         assert models.download(cohere_model.MODEL_ID)
         idle(models)
         snap = models.snapshot()
         assert snap["cohere"]["downloaded"] is True
         assert snap["cohere"]["error"] is False
-        assert snap["selected"] == "whistle"
+        assert snap["selected"] == cohere_model.MODEL_ID
+        assert snap["cohere"]["notice"] == "models.cohereNano.nowDefault"
 
-        # User explicitly selects Cohere.
+        # An explicit choice still takes precedence.
+        assert models.select("whistle")
         assert models.select(cohere_model.MODEL_ID)
         assert persisted[-1] == cohere_model.MODEL_ID
         assert models.snapshot()["selected"] == cohere_model.MODEL_ID
         assert models.snapshot()["cohere"]["notice"] == "models.cohereNano.nowDefault"
 
-        # Corrupting the GGUF triggers invalidFallback back to Whistle before starting worker.
+        # A truncated GGUF triggers invalidFallback before the worker starts.
         gguf = store.root / cohere_model.MODEL_ID / cohere_model.REVISION / cohere_model.GGUF_FILENAME
-        gguf.write_bytes(b"corrupted")
+        gguf.write_bytes(remote.data[:-1])
         models.cohere_client_factory = lambda *_a, **_k: pytest.fail("Corrupt GGUF reached native worker")
         assert models.start_cohere(Path("unused"), register=lambda _: pytest.fail("Registered corrupt worker")) is None
         assert models.snapshot()["selected"] == "whistle"
         assert models.snapshot()["cohere"]["notice"] == "models.cohereNano.invalidFallback"
         assert not (store.root / cohere_model.MODEL_ID / cohere_model.REVISION).exists()
 
-        # Re-download, select, then Remove -> falls back to Whistle with removedFallback.
+        # A verified re-download restores the saved explicit choice.
         assert models.download(cohere_model.MODEL_ID)
         idle(models)
-        assert models.select(cohere_model.MODEL_ID)
+        assert models.choice_for_job() == cohere_model.MODEL_ID
         assert models.remove(cohere_model.MODEL_ID)
         idle(models)
         assert models.snapshot()["selected"] == "whistle"
@@ -527,11 +606,11 @@ def test_cohere_only_installation_gates_parakeet_controls_selection_and_promotio
         assert models.remove() is False
         assert models.start_parakeet(tmp_path / "bundle", register=lambda _c: None) is None
 
-        # Cohere download and explicit selection still work cleanly on a Cohere-only installation.
+        # A verified Cohere install is the automatic choice even without Sherpa.
         assert models.download(cohere_model.MODEL_ID) is True
         idle(models)
         assert models.snapshot()["cohere"]["downloaded"] is True
-        assert models.snapshot()["selected"] == "whistle"
+        assert models.snapshot()["selected"] == cohere_model.MODEL_ID
         assert models.select(cohere_model.MODEL_ID) is True
         assert models.choice_for_job() == cohere_model.MODEL_ID
     finally:
@@ -548,6 +627,69 @@ def test_cohere_cache_hashes_versioned_runtime(tmp_path):
     for content in (b"original", b"patched"):
         binary.write_bytes(content)
         assert runtime_identity(tmp_path) == hashlib.sha256(content).hexdigest()
+
+
+def test_cohere_cache_includes_cpu_modules_and_ignores_duplicate_symlinks(tmp_path):
+    from zirmeto.transcribe_runtime import runtime_identity
+
+    (tmp_path / "libtranscribe.so").write_bytes(b"engine")
+    (tmp_path / "libggml-cpu-x64.so").write_bytes(b"portable")
+    cpu = tmp_path / "libggml-cpu-haswell.so"
+    cpu.write_bytes(b"first")
+    first = runtime_identity(tmp_path)
+    (tmp_path / "libggml-cpu.so").symlink_to(cpu.name)
+    assert runtime_identity(tmp_path) == first
+    cpu.write_bytes(b"second")
+    assert runtime_identity(tmp_path) != first
+
+
+def test_worker_prepares_silero_during_verified_model_load(tmp_path):
+    from zirmeto.whistle_worker import loading_recognizer
+
+    detector_started = threading.Event()
+    model_checked = threading.Event()
+    model, detector = object(), object()
+
+    def prepare(_bundle):
+        detector_started.set()
+        assert model_checked.wait(5)
+        return tmp_path, detector
+
+    def verified_open(path, runtime):
+        assert (path, runtime) == (tmp_path / "weights", tmp_path / "runtime")
+        assert detector_started.wait(5)
+        model_checked.set()
+        return model
+
+    with loading_recognizer(verified_open, tmp_path / "weights", tmp_path / "runtime") as pending:
+        assert prepare(tmp_path) == (tmp_path, detector)
+        assert pending.result() is model
+
+
+def test_worker_closes_model_when_detector_load_fails(tmp_path):
+    from zirmeto.whistle_worker import loading_recognizer
+
+    closed = threading.Event()
+
+    def load(*_args):
+        return SimpleNamespace(close=closed.set)
+
+    with pytest.raises(ValueError, match="Detector failed"), loading_recognizer(load, tmp_path, tmp_path):
+        raise ValueError("Detector failed")
+    assert closed.is_set()
+
+
+def test_cohere_worker_uses_private_backends(tmp_path, monkeypatch):
+    from zirmeto import whistle_client
+    from zirmeto.cohere_client import CohereClient
+
+    monkeypatch.setattr(whistle_client, "verify_bundle", Path)
+    monkeypatch.setenv("GGML_BACKEND_PATH", "/unrelated/module.so")
+    monkeypatch.setenv("LD_PRELOAD", "/unrelated/shim.so")
+    env = CohereClient(tmp_path, tmp_path, tmp_path).worker_environment()
+    assert "GGML_BACKEND_PATH" not in env
+    assert "LD_PRELOAD" not in env
+    assert env["LD_LIBRARY_PATH"].split(":")[0] == str(tmp_path)
 
 
 @pytest.mark.parametrize("coarse", [False, True])

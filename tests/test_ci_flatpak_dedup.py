@@ -347,7 +347,7 @@ def smoke_installed_functions(*names):
     tree = ast.parse(SMOKE_INSTALLED.read_text())
     found = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
     assert sorted(node.name for node in found) == sorted(names)
-    namespace = {"Path": Path, "sys": sys}
+    namespace = {"Path": Path, "sys": sys, "os": os, "subprocess": subprocess}
     exec(compile(ast.Module(body=found, type_ignores=[]), str(SMOKE_INSTALLED), "exec"), namespace)
     return namespace
 
@@ -357,6 +357,39 @@ def test_the_engines_smoke_checks_numpy_in_the_installed_bundle():
     engines_only = [node for node in tree.body if isinstance(node, ast.If) and ast.unparse(node.test) == "args.engines"]
     calls = [ast.unparse(call.func) for node in engines_only for call in ast.walk(node) if isinstance(call, ast.Call)]
     assert "verify_numpy" in calls
+
+
+def test_installed_inference_smoke_requires_the_packaged_backend(tmp_path, monkeypatch):
+    verify = smoke_installed_functions("verify_cohere")["verify_cohere"]
+    datadir = tmp_path / "share/zirmeto"
+    package = datadir / "zirmeto"
+    package.mkdir(parents=True)
+    for name in ("transcribe_runtime.py", "file_checks.py", "cohere_abi.py"):
+        (package / name).write_bytes((ROOT / "src/zirmeto" / name).read_bytes())
+    (package / "__init__.py").touch()
+    (package / "cohere.py").write_text(
+        "import os\n"
+        "from types import SimpleNamespace\n"
+        "def _load_native(runtime):\n"
+        "    return SimpleNamespace(open=lambda *_: int(os.environ['FAKE_STATUS']), message=str)\n"
+    )
+    bundle = tmp_path / "lib/zirmeto/transcribe"
+    bundle.mkdir(parents=True)
+    (package / "paths.json").write_text(json.dumps({"transcribe": str(bundle)}))
+    entry = bundle / "libzirmeto_inference.so"
+    (bundle / "libtranscribe.so").touch()
+    identity = {"nativeFiles": {entry.relative_to(tmp_path).as_posix(): "verified"}}
+    monkeypatch.setenv("ZIRMETO_TRANSCRIBE_LIB", str(bundle / "libtranscribe.so"))
+    monkeypatch.setenv("FAKE_STATUS", "3")  # CPU ready, missing model
+    with pytest.raises(SystemExit, match="identity"):
+        verify(datadir, {})
+    with pytest.raises(subprocess.CalledProcessError):
+        verify(datadir, identity)  # Only the legacy fallback is installed.
+    entry.touch()
+    verify(datadir, identity)
+    monkeypatch.setenv("FAKE_STATUS", "8")  # Backend failure
+    with pytest.raises(subprocess.CalledProcessError):
+        verify(datadir, identity)
 
 
 def fake_wheel(site, name="zirmeto_fake"):
