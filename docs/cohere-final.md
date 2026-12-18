@@ -23,6 +23,12 @@ main thread prepares Silero. For both recognizers, the parent and worker check t
 [installed revision and weight sizes](models.md#reusing-installed-speech-models)
 without hashing all the weights again.
 
+On machines with more than four physical cores, Cohere can use up to eight
+workers. Each extra worker needs a distinct physical core and room in the
+logical CPU budget after leaving two logical CPUs free. The worker respects
+process affinity and the cgroup CPU quota. If the physical topology is
+unavailable, it keeps the original four-thread ceiling.
+
 Fetch the pinned source once, then build without network access. The build prints
 the path of the retained patched source for the alignment check below.
 

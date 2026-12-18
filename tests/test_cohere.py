@@ -243,9 +243,13 @@ def test_cohere_counts_only_physical_cores_in_the_worker_cpuset(tmp_path, monkey
     assert speech_threads.physical_cores(tmp_path) == 1
 
 
-@pytest.mark.parametrize("cores,expected", [(1, 1), (2, 2), (4, 4), (6, 4), (7, 4), (8, 6), (64, 6)])
-def test_cohere_threads_reserve_headroom_on_larger_cpus(monkeypatch, cores, expected):
+@pytest.mark.parametrize(
+    "cores,logical,expected",
+    [(1, 2, 1), (2, 4, 2), (4, 8, 4), (5, 5, 4), (6, 6, 4), (6, 12, 6), (8, 8, 6), (8, 16, 8), (64, 64, 8)],
+)
+def test_cohere_threads_reserve_headroom_on_larger_cpus(monkeypatch, cores, logical, expected):
     monkeypatch.setattr(speech_threads, "physical_cores", lambda: cores)
+    monkeypatch.setattr(speech_threads, "available_cpus", lambda: logical)
     assert speech_threads.cohere_threads() == expected
 
 
@@ -253,6 +257,7 @@ def test_cohere_threads_reserve_headroom_on_larger_cpus(monkeypatch, cores, expe
 def test_cohere_session_uses_worker_budget(monkeypatch, tmp_path, requested, expected):
     monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
     monkeypatch.setattr(speech_threads, "physical_cores", lambda: 8)
+    monkeypatch.setattr(speech_threads, "available_cpus", lambda: 8)
     api = FakeTranscribeAPI()
     engine = cohere.CohereTranscribe(tmp_path, verify=False, n_threads=requested, api=api)
     try:

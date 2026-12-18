@@ -96,9 +96,13 @@ def physical_cores(cpu_root=Path("/sys/devices/system/cpu")):
 
 
 def cohere_threads():
-    """Keep ggml's spin barriers within physical cores and leave desktop headroom."""
+    """Keep ggml's spin barriers within the worker's physical cores."""
     cores = physical_cores()
-    return 6 if cores >= 8 else min(4, cores)
+    if cores <= 4:
+        return cores
+    # Grow past the original four workers only within D92's logical CPU
+    # budget. Never count an SMT sibling as another physical core.
+    return min(cores, max(4, recognition_threads()))
 
 
 def background_worker_priority():
