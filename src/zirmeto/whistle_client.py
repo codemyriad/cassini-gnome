@@ -19,11 +19,11 @@ from .whistle_worker import PRIVACY, verify_bundle
 LOG = logging.getLogger(__name__)
 
 
-class WhistleClient:
-    worker_name = "Whistle"
+class _WorkerClient:
+    """Share the process and protocol, keeping each engine's load policy separate."""
 
     def __init__(self, bundle, *, timeout=60):
-        self.bundle = verify_bundle(bundle)
+        self.bundle = bundle
         self.timeout = timeout
         self.process = None
         self.selector = None
@@ -31,22 +31,6 @@ class WhistleClient:
         self._buffer = b""
         self.cancelled = threading.Event()
         self._process_lock = threading.Lock()
-
-    def worker_command(self):
-        return [sys.executable, str(Path(__file__).with_name("whistle_worker.py")), str(self.bundle)]
-
-    def worker_environment(self):
-        env = dict(os.environ)
-        env.update(PRIVACY)
-        override = env.get("ZIRMETO_WHISTLE_THREADS")
-        threads = recognition_threads() if override is None else int(override)
-        if not 1 <= threads <= 32:
-            raise ValueError("ZIRMETO_WHISTLE_THREADS must be between 1 and 32")
-        env["ZIRMETO_WHISTLE_THREADS"] = str(threads)
-        env["OPENBLAS_NUM_THREADS"] = "1"
-        env["OMP_NUM_THREADS"] = "1"
-        env["LD_PRELOAD"] = str(self.bundle / "libzirmeto_whistle_cpu.so")
-        return env
 
     def start(self):
         if self.cancelled.is_set():
@@ -317,3 +301,53 @@ class WhistleClient:
 
     def __exit__(self, *_args):
         self.close()
+
+
+class WhistleClient(_WorkerClient):
+    worker_name = "Whistle"
+
+    def __init__(self, bundle, *, timeout=60):
+        # LD_PRELOAD runs before the worker can verify its own files.
+        super().__init__(verify_bundle(bundle), timeout=timeout)
+
+    def worker_command(self):
+        return [sys.executable, str(Path(__file__).with_name("whistle_worker.py")), str(self.bundle)]
+
+    def worker_environment(self):
+        env = dict(os.environ)
+        env.update(PRIVACY)
+        override = env.get("ZIRMETO_WHISTLE_THREADS")
+        threads = recognition_threads() if override is None else int(override)
+        if not 1 <= threads <= 32:
+            raise ValueError("ZIRMETO_WHISTLE_THREADS must be between 1 and 32")
+        env["ZIRMETO_WHISTLE_THREADS"] = str(threads)
+        env["OPENBLAS_NUM_THREADS"] = "1"
+        env["OMP_NUM_THREADS"] = "1"
+        env["LD_PRELOAD"] = str(self.bundle / "libzirmeto_whistle_cpu.so")
+        return env
+
+
+class SpeechModelClient(_WorkerClient):
+    """The child verifies the detector. No Whistle executable enters these workers."""
+
+    def __init__(self, bundle, model, runtime, *, timeout=120):
+        super().__init__(Path(bundle).resolve(), timeout=timeout)
+        self.model, self.runtime = Path(model), Path(runtime)
+
+    def worker_command(self):
+        return [
+            sys.executable,
+            str(Path(__file__).with_name(self.worker_script)),
+            str(self.bundle),
+            str(self.model),
+            str(self.runtime),
+        ]
+
+    def worker_environment(self):
+        env = dict(os.environ)
+        env.update(PRIVACY)
+        env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
+        # Whistle's CPU shim belongs only to its own child.
+        env.pop("LD_PRELOAD", None)
+        env.pop("NEEDLE3_LIB_PATH", None)
+        return env

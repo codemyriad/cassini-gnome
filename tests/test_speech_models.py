@@ -86,6 +86,88 @@ def installed_recognizers(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
+@pytest.mark.parametrize("live", [False, True])
+def test_stop_interrupts_model_lock_wait_before_child_registration(
+    installed_recognizers, pin, live, tmp_path, monkeypatch
+):
+    store, weights = installed_recognizers
+    root = tmp_path / "library"
+    root.mkdir()
+    directory = capture(root).directory
+    models = SpeechModels(
+        pin.MODEL_ID, lambda _: None, lambda: None, store=store, preference=pin.MODEL_ID, cohere_available=lambda: True
+    )
+    queue = TranscriptionQueue(lambda _: None, lambda _: None, root=root, bundle=tmp_path, models=models)
+    entered, stopped = threading.Event(), threading.Event()
+    lock = store._lock
+
+    def waiting(*args):
+        entered.set()
+        return lock(*args)
+
+    try:
+        assert models.choice_for_job() == pin.MODEL_ID
+        # Another process owns the revision lock through the entire Stop operation.
+        with lock(pin.MODEL_ID, pin.REVISION, None):
+            monkeypatch.setattr(store, "_lock", waiting)
+            submit = queue.follow_recording if live else queue.enqueue
+            assert submit(directory)
+            durable(entered, "wait for the busy model")
+            assert queue.stop(directory, stopped.set)
+            durable(stopped, "finish Stop without waiting for the revision lock")
+        assert not models.cancelled.is_set()
+        assert models.choice_for_job() == pin.MODEL_ID and weights[pin].is_file()
+    finally:
+        queue.close()
+        models.close()
+
+
+@pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
+@pytest.mark.parametrize("phase", ["inspect", "start"])
+def test_invalid_revision_is_removed_without_a_second_lock(installed_recognizers, pin, phase, monkeypatch):
+    store, weights = installed_recognizers
+    models = SpeechModels(
+        pin.MODEL_ID,
+        lambda _: None,
+        lambda: None,
+        store=store,
+        preference=pin.MODEL_ID,
+        cohere_available=lambda: True,
+        defer_inspect=phase == "inspect",
+    )
+    lock, attempts = store._lock, []
+
+    def counting(model_id, revision, cancelled):
+        if model_id == pin.MODEL_ID:
+            attempts.append((model_id, revision))
+        return lock(model_id, revision, cancelled)
+
+    try:
+        if phase == "start":
+            assert models.choice_for_job() == pin.MODEL_ID
+        weights[pin].write_bytes(b"short")
+        # A concurrent repair can have resumable bytes in the separate staging area.
+        partial = store.root / ".downloads" / pin.MODEL_ID / pin.REVISION / "weights.part"
+        partial.parent.mkdir(parents=True)
+        partial.write_bytes(b"resume")
+        monkeypatch.setattr(store, "_lock", counting)
+        if phase == "inspect":
+            models.start_inspection()
+            idle(models)
+        else:
+            start = models.start_cohere if pin is cohere_model else models.start_parakeet
+            assert start(Path("unused"), register=lambda _: pytest.fail("registered invalid weights")) is None
+        # Unlocking before removal could let a concurrent installer publish a
+        # good replacement, which the stale failure would then delete.
+        assert attempts == [(pin.MODEL_ID, pin.REVISION)]
+        assert not weights[pin].parent.exists()
+        assert partial.read_bytes() == b"resume"
+        assert models.choice_for_job() == "whistle"
+    finally:
+        models.close()
+
+
+@pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
 def test_worker_uses_the_same_private_store_under_a_linked_data_home(installed_recognizers, pin, tmp_path, monkeypatch):
     store, weights = installed_recognizers
     alias = tmp_path / "data-home"
@@ -586,10 +668,10 @@ def test_fifo_handles_cohere_promotion_during_parakeet_start(
 
     start = models.start_parakeet
 
-    def start_parakeet(bundle, *, register):
+    def start_parakeet(bundle, *, register, **kwargs):
         if pause != "in-load":
             wait_for_promotion()
-        return start(bundle, register=register)
+        return start(bundle, register=register, **kwargs)
 
     class Client:
         def __init__(self, *_args, **_kwargs):

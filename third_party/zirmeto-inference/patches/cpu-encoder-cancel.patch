@@ -1,0 +1,131 @@
+diff --git a/src/arch/cohere_v2/model.cpp b/src/arch/cohere_v2/model.cpp
+--- a/src/arch/cohere_v2/model.cpp
++++ b/src/arch/cohere_v2/model.cpp
+@@ -622,6 +622,46 @@
+     return TRANSCRIBE_OK;
+ }
+
++#ifndef ZI_PORTABLE_REFERENCE
++// One graph may run at a time on this model. The CPU backend calls the
++// session on the run thread between graph nodes. Remove its borrowed
++// pointer on every exit, before another session can use the same backend.
++class EncoderAbort {
++    ggml_backend_t                    cpu_ = nullptr;
++    ggml_backend_set_abort_callback_t set_ = nullptr;
++
++    static bool poll(void * data) {
++        return static_cast<CohereV2Session *>(data)->poll_abort();
++    }
++
++public:
++    EncoderAbort(CohereV2Session * s, const CohereV2Model * m) {
++        if (!s->abort_cb || !primary_is_cpu(m)) {
++            return;
++        }
++        cpu_              = m->plan.primary;
++        const auto device = ggml_backend_get_device(cpu_);
++        const auto reg    = device ? ggml_backend_dev_backend_reg(device) : nullptr;
++        if (reg) {
++            set_ = reinterpret_cast<ggml_backend_set_abort_callback_t>(
++                ggml_backend_reg_get_proc_address(reg, "ggml_backend_set_abort_callback"));
++            if (set_) {
++                set_(cpu_, poll, s);
++            }
++        }
++    }
++
++    ~EncoderAbort() {
++        if (set_) {
++            set_(cpu_, nullptr, nullptr);
++        }
++    }
++
++    EncoderAbort(const EncoderAbort &) = delete;
++    EncoderAbort & operator=(const EncoderAbort &) = delete;
++};
++#endif
++
+ transcribe_status alloc_and_compute(CohereV2Session *             s,
+                                     ggml_cgraph *                 g,
+                                     const std::function<void()> & fill,
+@@ -633,6 +673,9 @@
+     }
+     fill();
+     if (const ggml_status gs = ggml_backend_sched_graph_compute(s->sched, g); gs != GGML_STATUS_SUCCESS) {
++        if (gs == GGML_STATUS_ABORTED) {
++            return TRANSCRIBE_ERR_ABORTED;
++        }
+         log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "%s: %s compute failed (%d)", kTag, what, static_cast<int>(gs));
+         return TRANSCRIBE_ERR_BACKEND;
+     }
+@@ -764,6 +807,12 @@
+     std::vector<float> cos_tab, sin_tab;
+     const bool         dump_rope = !opt.long_form && opt.dump >= DumpLevel::Full;
+     const int64_t      t_enc0    = ggml_time_us();
++#ifndef ZI_PORTABLE_REFERENCE
++    if (s->poll_abort()) {
++        return TRANSCRIBE_ERR_ABORTED;
++    }
++    const EncoderAbort encoder_abort(s, m);
++#endif
+     if (const auto st = alloc_and_compute(
+             s, eg.graph,
+             [&]() {
+@@ -916,6 +965,9 @@
+ #endif
+     std::vector<DecStream> streams(B);
+     for (int b = 0; b < B; ++b) {
++        if (s->poll_abort()) {
++            return TRANSCRIBE_ERR_ABORTED;
++        }
+         KvCache * c = ensure_cache(s, m, static_cast<size_t>(b), req.cap, encs[b]->T_valid, req.kv_type);
+         if (c == nullptr) {
+             log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "%s: KV cache allocation failed (out of memory)", kTag);
+@@ -948,6 +1000,9 @@
+         return sgemm_split && n_tok < kSgemmMinRows && n_streams > 1;
+     };
+
++    if (s->poll_abort()) {
++        return TRANSCRIBE_ERR_ABORTED;
++    }
+     // ---- prefill (step 0) ----
+     std::vector<int32_t> next(B, 0);
+     {
+@@ -982,6 +1037,9 @@
+         }
+     }
+
++    if (s->poll_abort()) {
++        return TRANSCRIBE_ERR_ABORTED;
++    }
+     // ---- greedy steps ----
+     std::vector<int> active;
+     for (int b = 0; b < B; ++b) {
+@@ -1499,6 +1557,10 @@
+         const std::string sf = ".b" + std::to_string(b);
+         eo.parity_suffix     = sf.c_str();
+         const auto st        = encode_piece(s, m, pcm[b], static_cast<size_t>(n_samples[b]), eo, encs[b]);
++        if (st == TRANSCRIBE_ERR_ABORTED) {
++            finish(0);
++            return st;
++        }
+         if (st != TRANSCRIBE_OK) {
+             results[b].status = st;
+             done[b]           = 1;
+diff --git a/include/transcribe.h b/include/transcribe.h
+--- a/include/transcribe.h
++++ b/include/transcribe.h
+@@ -1880,10 +1880,9 @@
+ /* ----------------------------------------------------------------------- */
+
+ /*
+- * Abort callback. Polled between chunks AND between decode steps (after
+- * each token). Abort latency is therefore one decode step — typically
+- * 10-50 ms on CPU, sub-ms on Metal. Mid-encoder abort is not supported
+- * today (would require ggml hooks that do not exist).
++ * Abort callback. Polled between chunks and between decode steps.
++ * Zirmeto's Cohere CPU builds also poll between encoder graph nodes
++ * when the backend exposes the abort hook.
+  *
+  * Returning true aborts the in-flight run: transcribe_run returns
+  * TRANSCRIBE_ERR_ABORTED and result accessors (transcribe_full_text,

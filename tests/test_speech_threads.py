@@ -214,6 +214,7 @@ def test_workers_lower_priority_before_loading_native_pools(monkeypatch, tmp_pat
     if kind == "parakeet":
         monkeypatch.setattr(worker, "background_worker_priority", priority)
         monkeypatch.setattr(parakeet, "Parakeet", load)
+        monkeypatch.setattr(whistle_worker, "_verify_bundle_files", lambda path, **_kw: (path, None))
         pipeline = ModuleType("zirmeto.speech_pipeline")
         pipeline.SpeechDetector = Mock()
         pipeline.process_tracks = Mock()

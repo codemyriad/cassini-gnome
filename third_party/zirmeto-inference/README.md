@@ -4,8 +4,8 @@ Shared C11 interface and CPU kernels for offline Cohere Transcribe 2 Nano
 Q4_K_M on GNOME (Linux x86-64) and Android (arm64-v8a). The apps own downloads,
 integrity checks, SpeechGate, recording, transcript layout and their respective
 Python and JNI bindings. Both retain their sherpa-onnx engines for Parakeet.
-The Mac and iOS apps share the CPU decoder and Arm kernels through their
-pinned transcribe.cpp builds and keep their existing Metal integration.
+The Mac and iOS apps share the CPU decoder, Arm kernels and Metal shader
+loading policy through their pinned transcribe.cpp builds.
 
 ## Build with an existing library
 
@@ -37,7 +37,7 @@ curl -fL "https://github.com/handy-computer/transcribe.cpp/archive/$rev.tar.gz" 
 echo '2549f11a50447b95db742844b0c1f7c9eb4a9fa9408aa23ff800e34aa7a1a8a2  build/source.tar.gz' | sha256sum -c -
 mkdir -p build/src
 tar -xzf build/source.tar.gz --strip-components=1 -C build/src
-for patch in transcribe-cpu-pool cpu x86_64; do
+for patch in transcribe-cpu-pool cpu-encoder-cancel cpu x86_64; do
   patch --batch --fuzz=0 -p1 -d build/src < "patches/$patch.patch"
 done
 cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -48,19 +48,32 @@ ctest --test-dir build/linux --output-on-failure
 
 Linux stages the shared library and CPU modules together in `build/linux/lib`.
 ggml scores modules at runtime, including a baseline without AVX. Android
-uses `transcribe-cpu-pool.patch`, `cpu.patch` and `arm64.patch` with the NDK
-toolchain, building a static
-archive that links into the application's JNI library. Only the two specialized
+uses `transcribe-cpu-pool.patch`, `cpu-encoder-cancel.patch`, `cpu.patch` and
+`arm64.patch` with the NDK toolchain, building a static archive that links
+into the application's JNI library. Only the two specialized
 quantized kernels and tiled multiplication compile with `+dotprod`. The process
 checks HWCAP_ASIMDDP before entering them. A baseline NEON path remains
 available. Neither platform requires GPU drivers.
 
 The standalone `transcribe-cpu-pool.patch` reuses a ggml worker pool across
 the graphs in one CPU decode and releases it on return. It is also suitable
-for mixed Metal and CPU builds because it skips non-CPU backends. The
-`cpu.patch` file exposes a fused first convolution through the active CPU
+for mixed Metal and CPU builds because it skips non-CPU backends.
+`cpu-encoder-cancel.patch` lets the CPU backend poll between encoder
+graph nodes. It removes the callback before returning from the encoder,
+including on failure, so another session can safely use the model.
+
+The `cpu.patch` file exposes a fused first convolution through the active CPU
 backend. AVX2 and NEON each reproduce the reduction order of
 their own original kernel. Other CPU variants use ggml's normal convolution.
+
+The Haswell and Alder Lake modules pack 16 frames together for Q4_K and
+Q5_K products. Each eight-byte slice of weights is shared by all 16 frames.
+Integer products fit in signed 16-bit lanes before scaling and summation.
+The minimum correction and both fused floating-point operations follow
+ggml's AVX2 order. The baseline, Sandy Bridge and AVX-512 modules keep
+their own layouts. Tests compare partial bands, multiple K blocks and
+routed matrices with ggml's reference path at several thread counts.
+
 Platform-specific kernels stay in this project so performance work can be
 tested at one source revision across apps.
 
@@ -83,6 +96,32 @@ styles, text-only output, every timed word, in-flight cancellation and reuse.
 The tests never download weights. The apps also run `tests/x86_64.cpp`
 and `tests/arm64.c` with synthetic tensors to check the packaged CPU paths.
 
+## Measure the shared CPU path
+
+Configure a standalone Linux or Android build with `-DZI_BUILD_BENCHMARK=ON`.
+Use an already verified local GGUF and one or more spoken clips in the same
+raw float32 format as the parity test. These commands run six measured
+passes per clip on Linux with four threads.
+
+```sh
+cmake --build build/linux --target zi-benchmark
+build/linux/zi-benchmark 4 6 clean weights.gguf short.f32 long.f32 > clean.jsonl
+```
+
+The Android target links statically. Run it in an isolated test directory
+on the phone with the same arguments. Choose `clean` or `verbatim` and 1 to
+1,000 passes. Standard output contains one JSON record for opening the model,
+then one per clip and pass. Pass 0 is the warm-up for that clip. Later passes
+must match the warm-up's language, transcript, words and millisecond times.
+Treat a nonzero exit as a failed comparison. No recognized text, filenames
+or audio are written to the report.
+
+`wallMs` and `cpuMs` measure the call to `zi_run`, including word alignment.
+Process CPU time sums work across threads. Input reads and comparison of
+results are outside both timers. For comparisons between builds, alternate
+their order and compare medians for identical settings and inputs. Use the
+app benchmarks to include JNI, worker startup or the voice activity detector.
+
 ## Updating the GNOME and Android apps
 
 The two application repositories carry the same source revision as a
@@ -101,7 +140,7 @@ the previous version before shipping a new revision.
 
 The Apple apps verify and apply patches before compiling each runtime slice.
 Export the same CMake rules, C sources and kernel checks used by Android to
-that format. The exporter also refreshes the decoder patch. It preserves
+that format. The exporter also refreshes the decoder and Metal patches. It preserves
 other patches, including the apps' alignment patch. From this checkout run
 
 ```sh
@@ -123,11 +162,28 @@ because it counts packed matrix calls. Release builds omit the counters.
 cmake -S "$SRC" -B build/apple-check -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_ARCHITECTURES=arm64 -DGGML_NATIVE=OFF \
   -DTRANSCRIBE_BUILD_SHARED=OFF -DTRANSCRIBE_METAL=ON \
-  -DTRANSCRIBE_USE_OPENMP=OFF -DZI_KERNEL_TESTS=ON
-cmake --build build/apple-check --target check-cohere-kernels --parallel 4
+  -DTRANSCRIBE_USE_OPENMP=OFF -DGGML_METAL_EMBED_LIBRARY=ON -DZI_KERNEL_TESTS=ON
+cmake --build build/apple-check --target check-cohere-kernels check-apple-metal --parallel 4
 build/apple-check/check-cohere-kernels
+build/apple-check/check-apple-metal
 ```
 
 Benchmark CPU and Metal independently with the same warm-up and input order.
 Compare language, transcript and timed words against the baseline for that
-backend. The CPU optimizations do not change the Metal kernels.
+backend.
+
+The embedded Metal build compiles 14 of ggml's 37 libraries up front,
+including the dense matrix products used by Nano. The first request for a
+missing function compiles the remaining libraries and the full matrix types
+under the existing pipeline lock. The dispatch index then includes every
+successfully compiled function. Neither the shader arithmetic nor the
+precompiled metallib path changes. The Metal check requests a deferred
+pipeline from two concurrent callers after the initial autorelease pool
+drains, then checks that the original pipeline is still cached.
+
+For Metal startup measurements, time model and session creation separately
+from the first transcription. Metal caches shader compilations across processes.
+Compare warm launches and fresh compilations separately. To exercise the
+deferred path in a temporary build, add `GGML_METAL_LIB_SOFTMAX` to the deferred
+set in `ggml-metal-device.m`. Confirm that exactly one deferred batch loads
+and that the resulting timed words still match the standard Metal build.

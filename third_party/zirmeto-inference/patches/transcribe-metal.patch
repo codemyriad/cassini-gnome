@@ -1,0 +1,252 @@
+diff --git a/ggml/src/ggml-metal/ggml-metal-device.m b/ggml/src/ggml-metal/ggml-metal-device.m
+--- a/ggml/src/ggml-metal/ggml-metal-device.m
++++ b/ggml/src/ggml-metal/ggml-metal-device.m
+@@ -11,6 +11,7 @@
+ #include <Metal/Metal.h>
+
+ #include <stdatomic.h>
++#include <string.h>
+
+ #ifndef TARGET_OS_VISION
+ #define TARGET_OS_VISION 0
+@@ -175,6 +176,11 @@
+     // nil in single_library mode (everything resolves to objs[0]).
+     NSMutableDictionary<NSString *, NSNumber *> * fn_to_lib;
+
++#if GGML_METAL_EMBED_LIBRARY
++    // The first missing pipeline can request the complete embedded shader set.
++    void (^load_remaining)(void);
++#endif
++
+     // kernels from a second metallib, resolved ahead of the combined library
+     NSSet<NSString *> * override_fns;
+
+@@ -194,6 +200,7 @@
+                 index[fname] = @(kind);
+             }
+         }
++        [lib->fn_to_lib release];
+         lib->fn_to_lib = index;
+     }
+ }
+@@ -330,7 +337,27 @@
+     dispatch_group_t group = dispatch_group_create();
+     dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+
++    int compiled = 0;
+     for (int kind = 0; kind < GGML_METAL_LIB_COUNT; ++kind) {
++#if GGML_METAL_EMBED_LIBRARY
++        // Cohere Nano uses ordinary attention and dense matrix products.
++        // Defer unused families and the extra matrix variants until a miss.
++        const bool dense = kind == GGML_METAL_LIB_MUL_MM ||
++                           kind == GGML_METAL_LIB_MUL_MV ||
++                           kind == GGML_METAL_LIB_MUL_MV_MMA;
++        if (!res->fn_to_lib) {
++            if (strncmp(k_lib_names[kind], "fa_", 3) == 0 ||
++                    kind == GGML_METAL_LIB_TRI || kind == GGML_METAL_LIB_WKV ||
++                    kind == GGML_METAL_LIB_GATED_DELTA_NET || kind == GGML_METAL_LIB_SOLVE_TRI ||
++                    kind == GGML_METAL_LIB_UPSCALE || kind == GGML_METAL_LIB_ARGSORT ||
++                    kind == GGML_METAL_LIB_POOL) {
++                continue;
++            }
++        } else if (!dense && res->objs[kind]) {
++            continue;
++        }
++#endif
++        ++compiled;
+         dispatch_group_async(group, queue, ^{
+
+             const int64_t t0 = ggml_time_us();
+@@ -349,6 +376,14 @@
+             @autoreleasepool {
+                 MTLCompileOptions * options = [MTLCompileOptions new];
+                 options.preprocessorMacros = prep;
++#if GGML_METAL_EMBED_LIBRARY
++                if (dense && !res->fn_to_lib) {
++                    NSMutableDictionary * macros = [prep mutableCopy];
++                    macros[@"ZIRMETO_DENSE"] = @"1";
++                    options.preprocessorMacros = macros;
++                    [macros release];
++                }
++#endif
+                 ggml_metal_compile_options_set_lang(options, ggml_metal_device_get_props(res->dev)->has_tensor);
+
+                 lib = [device newLibraryWithSource:src options:options error:&error];
+@@ -370,6 +405,7 @@
+                 return;
+             }
+
++            [res->objs[kind] release];
+             res->objs[kind] = lib;
+         });
+     }
+@@ -382,14 +418,13 @@
+         const int64_t t_total = ggml_time_us() - t_start;
+         int64_t t_max = 0;
+         for (int kind = 0; kind < GGML_METAL_LIB_COUNT; ++kind) {
++            if (!t_per_lib[kind]) continue;
+             GGML_LOG_DEBUG("%s: compiled '%s' library in %.3f sec\n",
+                            __func__, k_lib_names[kind], t_per_lib[kind] / 1e6);
+             if (t_per_lib[kind] > t_max) t_max = t_per_lib[kind];
+         }
+         GGML_LOG_INFO("%s: loaded %d libraries from %s in %.3f sec (max single = %.3f sec)\n",
+-                      __func__, GGML_METAL_LIB_COUNT, origin, t_total / 1e6, t_max / 1e6);
+-
+-        ggml_metal_library_build_index(res);
++                      __func__, compiled, origin, t_total / 1e6, t_max / 1e6);
+     } else {
+         for (int kind = 0; kind < GGML_METAL_LIB_COUNT; ++kind) {
+             if (err_per_lib[kind]) {
+@@ -398,6 +433,12 @@
+                 [err_per_lib[kind] release];
+             }
+         }
++    }
++
++    // Also publish successful deferred libraries when a different family
++    // failed. Each failed replacement left its original library intact.
++    if (ok || res->fn_to_lib) {
++        ggml_metal_library_build_index(res);
+     }
+
+     free(err_per_lib);
+@@ -485,18 +526,22 @@
+ #undef X
+     };
+
+-    const bool ok = ggml_metal_library_compile_all(res, device, prep,
+-        ^NSString * (int kind, NSError ** err) {
+-            (void) err;
+-            return [[NSString alloc] initWithBytes:lib_start[kind]
+-                                            length:(lib_end[kind] - lib_start[kind])
+-                                          encoding:NSUTF8StringEncoding];
+-        }, "embedded data");
+-
+-    if (!ok) {
++    NSString * (^source)(int, NSError **) = ^NSString * (int kind, NSError ** err) {
++        (void) err;
++        return [[NSString alloc] initWithBytes:lib_start[kind]
++                                        length:(lib_end[kind] - lib_start[kind])
++                                      encoding:NSUTF8StringEncoding];
++    };
++    if (!ggml_metal_library_compile_all(res, device, prep, source, "embedded data")) {
+         ggml_metal_library_free(res);
+         return NULL;
+     }
++
++    // The block retains the feature flags and device. The library owns it
++    // until the first miss or teardown, whichever comes first.
++    res->load_remaining = [^{
++        ggml_metal_library_compile_all(res, device, prep, source, "deferred embedded data");
++    } copy];
+
+     return res;
+ #else
+@@ -685,6 +730,10 @@
+     if (lib->fn_to_lib) {
+         [lib->fn_to_lib release];
+     }
++
++#if GGML_METAL_EMBED_LIBRARY
++    [lib->load_remaining release];
++#endif
+
+     if (lib->override_fns) {
+         [lib->override_fns release];
+@@ -755,6 +804,15 @@
+             lib_idx = GGML_METAL_LIB_MUL_MM;
+         } else if (!lib->single_library) {
+             NSNumber * idx = lib->fn_to_lib[base_func];
++#if GGML_METAL_EMBED_LIBRARY
++            if (!idx && lib->load_remaining) {
++                // The pipeline lock serializes the one-time index rebuild.
++                lib->load_remaining();
++                idx = lib->fn_to_lib[base_func];
++                [lib->load_remaining release];
++                lib->load_remaining = nil;
++            }
++#endif
+             if (!idx) {
+                 [lib->lock unlock];
+
+diff --git a/ggml/src/ggml-metal/kernels/mul_mm.metal b/ggml/src/ggml-metal/kernels/mul_mm.metal
+--- a/ggml/src/ggml-metal/kernels/mul_mm.metal
++++ b/ggml/src/ggml-metal/kernels/mul_mm.metal
+@@ -667,6 +667,7 @@
+ template [[host_name("kernel_mul_mm_f32_f32_prec_bf16")]] kernel mul_mm_t kernel_mul_mm<bfloat, bfloat, float4x4, 1, dequantize_f32, float, float>;
+ #endif
+
++#ifndef ZIRMETO_DENSE
+ #if defined(GGML_METAL_HAS_BF16)
+ template [[host_name("kernel_mul_mm_f16_f32_prec_bf16")]]     kernel mul_mm_t kernel_mul_mm<bfloat, bfloat, half4x4,       1,     dequantize_f16,     half,  float>;
+ template [[host_name("kernel_mul_mm_q1_0_f32_prec_bf16")]]    kernel mul_mm_t kernel_mul_mm<bfloat, bfloat, block_q1_0,    8,     dequantize_q1_0,    float, float>;
+@@ -720,6 +721,7 @@
+ template [[host_name("kernel_mul_mm_iq4_nl_f32_prec_f32")]]  kernel mul_mm_t kernel_mul_mm<float, float, block_iq4_nl,  2,     dequantize_iq4_nl,  float, float>;
+ template [[host_name("kernel_mul_mm_iq4_xs_f32_prec_f32")]]  kernel mul_mm_t kernel_mul_mm<float, float, block_iq4_xs,  QK_NL, dequantize_iq4_xs,  float, float>;
+ template [[host_name("kernel_mul_mm_tq2_0_f32_prec_f32")]]   kernel mul_mm_t kernel_mul_mm<float, float, block_tq2_0,   QK_NL, dequantize_tq2_0,   float, float>;
++#endif // ZIRMETO_DENSE
+
+ #if defined(GGML_METAL_HAS_BF16)
+ template [[host_name("kernel_mul_mm_bf16_f32_prec_f32")]] kernel mul_mm_t kernel_mul_mm<float,  float,  bfloat4x4, 1, dequantize_bf16, bfloat, float>;
+@@ -751,6 +753,7 @@
+ template [[host_name("kernel_mul_mm_iq4_xs_f32")]]  kernel mul_mm_t kernel_mul_mm<half, half, block_iq4_xs,  QK_NL, dequantize_iq4_xs,  float, float>;
+ template [[host_name("kernel_mul_mm_tq2_0_f32")]]   kernel mul_mm_t kernel_mul_mm<half, half, block_tq2_0,   QK_NL, dequantize_tq2_0,   float, float>;
+
++#ifndef ZIRMETO_DENSE
+ template [[host_name("kernel_mul_mm_f32_f16")]]     kernel mul_mm_t kernel_mul_mm<half, half, float4x4,      1,     dequantize_f32,     float, half>;
+ template [[host_name("kernel_mul_mm_f16_f16")]]     kernel mul_mm_t kernel_mul_mm<half, half, half4x4,       1,     dequantize_f16,     half,  half>;
+ template [[host_name("kernel_mul_mm_q1_0_f16")]]    kernel mul_mm_t kernel_mul_mm<half, half, block_q1_0,    8,     dequantize_q1_0,    float, half>;
+@@ -911,3 +914,4 @@
+ template [[host_name("kernel_mul_mm_id_iq4_nl_f16")]]  kernel mul_mm_id kernel_mul_mm_id<half, half, block_iq4_nl,  2,     dequantize_iq4_nl,  float, half>;
+ template [[host_name("kernel_mul_mm_id_iq4_xs_f16")]]  kernel mul_mm_id kernel_mul_mm_id<half, half, block_iq4_xs,  QK_NL, dequantize_iq4_xs,  float, half>;
+ template [[host_name("kernel_mul_mm_id_tq2_0_f16")]]   kernel mul_mm_id kernel_mul_mm_id<half, half, block_tq2_0,   QK_NL, dequantize_tq2_0,   float, half>;
++#endif // ZIRMETO_DENSE
+diff --git a/ggml/src/ggml-metal/kernels/mul_mv.metal b/ggml/src/ggml-metal/kernels/mul_mv.metal
+--- a/ggml/src/ggml-metal/kernels/mul_mv.metal
++++ b/ggml/src/ggml-metal/kernels/mul_mv.metal
+@@ -3505,6 +3505,7 @@
+         sgitg);
+ }
+
++#ifndef ZIRMETO_DENSE
+ typedef decltype(kernel_mul_mv_id<mmv_fn<kernel_mul_mv_t_t_disp<float, float>>>) kernel_mul_mv_id_t;
+
+ typedef decltype(kernel_mul_mv_id<mmv_fn<kernel_mul_mv_t_t_4_disp<float, float>>>) kernel_mul_mv_id_4_t;
+@@ -3547,3 +3548,4 @@
+ template [[host_name("kernel_mul_mv_id_iq4_nl_f32")]]  kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq4_nl_f32_impl <N_R0_IQ4_NL>>>;
+ template [[host_name("kernel_mul_mv_id_iq4_xs_f32")]]  kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq4_xs_f32_impl <N_R0_IQ4_XS>>>;
+ template [[host_name("kernel_mul_mv_id_tq2_0_f32")]]   kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_tq2_0_f32_impl  <N_R0_TQ2_0>>>;
++#endif // ZIRMETO_DENSE
+diff --git a/ggml/src/ggml-metal/kernels/mul_mv_mma.metal b/ggml/src/ggml-metal/kernels/mul_mv_mma.metal
+--- a/ggml/src/ggml-metal/kernels/mul_mv_mma.metal
++++ b/ggml/src/ggml-metal/kernels/mul_mv_mma.metal
+@@ -605,6 +605,7 @@
+ MUL_MV_MMA_GEN("q4_K", block_q4_K, QK_NL, dequantize_q4_K)
+ MUL_MV_MMA_GEN("q6_K", block_q6_K, QK_NL, dequantize_q6_K)
+
++#ifndef ZIRMETO_DENSE
+ #if defined(GGML_METAL_HAS_BF16)
+ MUL_MV_MMA_GEN("bf16",    bfloat4x4,     1,     dequantize_bf16)
+ #endif
+@@ -624,5 +625,6 @@
+ MUL_MV_MMA_GEN("iq4_nl",  block_iq4_nl,  2,     dequantize_iq4_nl)
+ MUL_MV_MMA_GEN("iq4_xs",  block_iq4_xs,  QK_NL, dequantize_iq4_xs)
+ MUL_MV_MMA_GEN("tq2_0",   block_tq2_0,   QK_NL, dequantize_tq2_0)
++#endif // ZIRMETO_DENSE
+
+ #undef MUL_MV_MMA_GEN
+diff --git a/ggml/src/ggml-metal/CMakeLists.txt b/ggml/src/ggml-metal/CMakeLists.txt
+--- a/ggml/src/ggml-metal/CMakeLists.txt
++++ b/ggml/src/ggml-metal/CMakeLists.txt
+@@ -282,3 +282,11 @@
+         DESTINATION ${CMAKE_INSTALL_BINDIR}
+     )
+ endif()
++
++if(ZI_KERNEL_TESTS AND GGML_METAL_EMBED_LIBRARY AND CMAKE_SYSTEM_NAME STREQUAL "Darwin")
++    add_executable(check-apple-metal "${CMAKE_CURRENT_SOURCE_DIR}/../../../zirmeto-inference/tests/apple_metal.m")
++    target_include_directories(check-apple-metal PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
++    target_link_libraries(check-apple-metal PRIVATE ggml "-framework Foundation")
++    set_target_properties(check-apple-metal PROPERTIES LINKER_LANGUAGE CXX
++                          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
++endif()

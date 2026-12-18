@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export the shared CPU sources to the Apple apps' pinned offline patch format."""
+"""Export the shared CPU and Metal sources to the Apple apps' pinned offline patch format."""
 
 import argparse
 import difflib
@@ -28,10 +28,21 @@ def add_file(name):
 
 def patches():
     directory = ROOT / "patches"
-    arm = "".join((directory / name).read_text() for name in ("apple-arm64.patch", "cpu.patch", "arm64.patch"))
+    arm = "".join(
+        (directory / name).read_text()
+        for name in ("apple-arm64.patch", "cpu.patch", "arm64.patch")
+    )
     return {
-        "transcribe-cpu-pool.patch": (directory / "transcribe-cpu-pool.patch").read_bytes(),
-        "transcribe-arm64.patch": (arm + "".join(map(add_file, KERNEL_SOURCES))).encode(),
+        "transcribe-metal.patch": (
+            (directory / "transcribe-metal.patch").read_text()
+            + add_file("tests/apple_metal.m")
+        ).encode(),
+        "transcribe-cpu-pool.patch": (
+            directory / "transcribe-cpu-pool.patch"
+        ).read_bytes(),
+        "transcribe-arm64.patch": (
+            arm + "".join(map(add_file, KERNEL_SOURCES))
+        ).encode(),
     }
 
 
@@ -64,7 +75,9 @@ def export(repo, check):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="compare without writing")
-    parser.add_argument("repos", nargs="+", type=Path, help="local Mac and/or iOS checkouts")
+    parser.add_argument(
+        "repos", nargs="+", type=Path, help="local Mac and/or iOS checkouts"
+    )
     args = parser.parse_args()
     for repo in args.repos:
         export(repo, args.check)

@@ -18,6 +18,49 @@ static int same(const char *a, const char *b) {
     return (!a || !b) ? (a == b) : strcmp(a, b) == 0;
 }
 
+#ifdef ZI_ENCODER_CANCEL_TEST
+// A 32-token context cannot reach this count by polling between tokens.
+// Fire exactly once to expose any attempt to swallow a batch cancellation.
+static bool abort_in_encoder(void *counter) {
+    return ++*(int *)counter == 64;
+}
+
+static void check_encoder_cancel(struct transcribe_model *model, const float *pcm, int samples) {
+    struct transcribe_session_params options;
+    transcribe_session_params_init(&options);
+    options.n_ctx = 32;
+    options.n_threads = 4;
+    struct transcribe_session *first = NULL, *second = NULL;
+    CHECK(transcribe_session_init(model, &options, &first) == TRANSCRIBE_OK);
+    CHECK(transcribe_session_init(model, &options, &second) == TRANSCRIBE_OK);
+    struct transcribe_run_params run;
+    transcribe_run_params_init(&run);
+    const int n = samples < 16000 ? samples : 16000;
+
+    for (int batch = 0; batch <= 1; ++batch) {
+        int polls = 0;
+        transcribe_set_abort_callback(first, abort_in_encoder, &polls);
+        int status = batch ? transcribe_run_batch(first, &pcm, &n, 1, &run)
+                           : transcribe_run(first, pcm, n, &run);
+        CHECK(status == TRANSCRIBE_ERR_ABORTED && transcribe_was_aborted(first));
+        if (batch) CHECK(transcribe_batch_status(first, 0) == TRANSCRIBE_ERR_ABORTED);
+        CHECK(polls == 64);
+
+        // The second session uses the same model-owned CPU backend. It must
+        // never call the previous session's callback, even while still armed.
+        status = transcribe_run(second, pcm, n, &run);
+        CHECK(status == TRANSCRIBE_OK || status == TRANSCRIBE_ERR_OUTPUT_TRUNCATED);
+        CHECK(!transcribe_was_aborted(second) && polls == 64);
+        transcribe_set_abort_callback(first, NULL, NULL);
+        status = transcribe_run(first, pcm, n, &run);
+        CHECK(status == TRANSCRIBE_OK || status == TRANSCRIBE_ERR_OUTPUT_TRUNCATED);
+        CHECK(!transcribe_was_aborted(first));
+    }
+    transcribe_session_free(second);
+    transcribe_session_free(first);
+}
+#endif
+
 static void *cancel_later(void *session) {
     const struct timespec delay = {0, 10000000};
     nanosleep(&delay, NULL);
@@ -97,6 +140,9 @@ int main(int argc, char **argv) {
     struct transcribe_session *reference = NULL;
     CHECK(transcribe_session_init(model, &options, &reference) == TRANSCRIBE_OK);
 
+#ifdef ZI_ENCODER_CANCEL_TEST
+    check_encoder_cancel(model, pcm, samples);
+#endif
     compare(session, reference, pcm, samples, 0, 1);
     interrupt_run(session, pcm, samples);
     for (int i = 0; i < 2; ++i) {

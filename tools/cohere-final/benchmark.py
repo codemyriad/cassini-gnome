@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import os
+import resource
 import shutil
 import tempfile
 import time
@@ -25,6 +26,11 @@ from zirmeto.transcribe_runtime import runtime_identity
 
 def elapsed(start):
     return round((time.monotonic() - start) * 1000, 3)
+
+
+def child_cpu():
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return usage.ru_utime + usage.ru_stime
 
 
 def fingerprint(value):
@@ -52,8 +58,12 @@ def direct(args, report):
             rows = []
             for samples in clips:
                 start = time.monotonic()
+                cpu = time.process_time()
                 result = model.transcribe(samples)
-                rows.append(dict(ms=elapsed(start), words=len(result["words"]), sha256=fingerprint(result)))
+                cpu_ms = round((time.process_time() - cpu) * 1000, 3)
+                rows.append(
+                    dict(ms=elapsed(start), cpuMs=cpu_ms, words=len(result["words"]), sha256=fingerprint(result))
+                )
             report["runs"].append(rows)
 
 
@@ -110,6 +120,7 @@ def worker(args, report, root):
         report["inspectMs"] = elapsed(start)
         for _ in range(args.runs):
             events = []
+            cpu = child_cpu()
             start = time.monotonic()
 
             def progress(event, events=events):
@@ -126,12 +137,18 @@ def worker(args, report, root):
                 client.transcript_style = args.style
                 result = client.process_tracks(tracks, progress)
                 total = elapsed(start)
-                output = [events, result["cohereFinal"], result["language"]]
-                report["runs"].append(
-                    dict(
-                        readyMs=ready, ms=total, words=sum(len(e["words"]) for e in events), sha256=fingerprint(output)
-                    )
+            # Child CPU accounting becomes available after close has waited for the worker.
+            worker_cpu_ms = round((child_cpu() - cpu) * 1000, 3)
+            output = [events, result["cohereFinal"], result["language"]]
+            report["runs"].append(
+                dict(
+                    readyMs=ready,
+                    ms=total,
+                    workerCpuMs=worker_cpu_ms,
+                    words=sum(len(e["words"]) for e in events),
+                    sha256=fingerprint(output),
                 )
+            )
 
 
 def main():
