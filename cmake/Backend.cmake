@@ -46,23 +46,5 @@ if(zi_modules)
   add_dependencies(transcribe ggml-cpu-x64 ggml-cpu-sandybridge ggml-cpu-haswell
     ggml-cpu-alderlake ggml-cpu-cascadelake)
 elseif(NOT ZI_PORTABLE_REFERENCE)
-  # HWCAP_ASIMDDP gates *all* code in the optional instruction set. Keep
-  # startup, feature detection and the baseline NEON kernels in separate TUs.
-  add_library(zi_dotprod OBJECT
-    "${ZI_TRANSCRIBE_SOURCE}/ggml/src/ggml-cpu/arch/arm/quants.c" cpu/arm64/qk-matmul.c)
-  target_include_directories(zi_dotprod PRIVATE "$<TARGET_PROPERTY:ggml-cpu,INCLUDE_DIRECTORIES>")
-  target_compile_options(zi_dotprod PRIVATE -march=armv8-a+dotprod)
-  target_compile_definitions(zi_dotprod PRIVATE
-    ZIRMETO_DOTPROD_ONLY
-    ggml_vec_dot_q4_K_q8_K=zirmeto_q4_K_dotprod
-    ggml_vec_dot_q5_K_q8_K=zirmeto_q5_K_dotprod)
-  target_sources(ggml-cpu PRIVATE $<TARGET_OBJECTS:zi_dotprod> cpu/arm64/conv0.c)
-  target_compile_definitions(ggml-cpu PRIVATE ZIRMETO_ARM_DOTPROD ZI_CONV0)
-  if(ZI_KERNEL_TESTS)
-    add_executable(check-cohere-kernels tests/arm64.c)
-    set_target_properties(check-cohere-kernels PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
-    target_include_directories(check-cohere-kernels PRIVATE "${ZI_TRANSCRIBE_SOURCE}/ggml/src")
-    target_link_libraries(check-cohere-kernels PRIVATE ggml-cpu ggml-base)
-    target_link_options(check-cohere-kernels PRIVATE -static)
-  endif()
+  include("${CMAKE_CURRENT_LIST_DIR}/Arm64.cmake")
 endif()

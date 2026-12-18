@@ -1,11 +1,17 @@
 // Compare the actual ggml dispatch table and the portable NEON kernels, without model weights.
-#include "../cpu/conv0.h"
 #include "ggml-cpu.h"
 #include "ggml-cpu/quants.h"
-#include <asm/hwcap.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef __APPLE__
+#include <sys/types.h>
+#include <sys/sysctl.h>
+#else
+#include <asm/hwcap.h>
 #include <sys/auxv.h>
+#endif
+
+extern int zi_qk_calls;
 
 extern __typeof__(ggml_vec_dot_q4_K_q8_K) zirmeto_q4_K_dotprod;
 extern __typeof__(ggml_vec_dot_q5_K_q8_K) zirmeto_q5_K_dotprod;
@@ -89,40 +95,51 @@ static int matrix(enum ggml_type type, ggml_vec_dot_t baseline, int k, int rows,
 
 
 
-static int convolution(void) {
-    enum { width = 64, height = 37, channels = 256, n = width * height };
-    struct ggml_context *ctx = ggml_init((struct ggml_init_params){.mem_size = 16 * 1024 * 1024});
-    struct ggml_tensor *cols = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 9, n);
-    struct ggml_tensor *weights = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 9, channels);
+static int convolution(int t, int channels, int masked, int threads) {
+    ggml_backend_reg_t reg = ggml_backend_cpu_reg();
+    ggml_custom_op_t kernel = (ggml_custom_op_t)ggml_backend_reg_get_proc_address(reg, "zirmeto_conv0");
+    if (!kernel) {
+        fprintf(stderr, "CPU convolution not registered\n");
+        return 1;
+    }
+    const int width = 64, height = (t + 1) / 2, n = width * height;
+    struct ggml_context *ctx = ggml_init((struct ggml_init_params){.mem_size = 24 * 1024 * 1024});
+    struct ggml_tensor *mel = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, 128, t, 1, 1);
+    struct ggml_tensor *weights = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, 3, 3, 1, channels);
     struct ggml_tensor *bias = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, channels);
-    struct ggml_tensor *mask = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, height);
-    for (int i = 0; i < 9 * n; ++i) ((float *)cols->data)[i] = sample();
+    struct ggml_tensor *mask = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, 1, height, 1, 1);
+    for (int i = 0; i < 128 * t; ++i) ((float *)mel->data)[i] = sample();
     for (int i = 0; i < 9 * channels; ++i) ((float *)weights->data)[i] = sample();
     for (int i = 0; i < channels; ++i) ((float *)bias->data)[i] = sample();
-    // Signed zero in every product of one column checks the +0 accumulator.
-    for (int i = 0; i < 9; ++i) {
-        ((float *)cols->data)[i] = -0.0f;
-        ((float *)weights->data)[i] = 1.0f;
+    // An interior 3x3 patch of negative zero checks the sign of the initial accumulator.
+    for (int y = 1; y <= 3; ++y) {
+        for (int x = 1; x <= 3; ++x) ((float *)mel->data)[128 * y + x] = -0.0f;
     }
+    for (int i = 0; i < 9; ++i) ((float *)weights->data)[i] = 1.0f;
     ((float *)bias->data)[0] = -0.0f;
-    for (int i = 0; i < height; ++i) ((float *)mask->data)[i] = i < height - 3;
-    struct ggml_tensor *ref = ggml_mul_mat(ctx, cols, weights);
+    for (int i = 0; i < height; ++i) ((float *)mask->data)[i] = i < height - masked;
+
+    // Mirror conv2d_n1, add_conv_bias and time_mask with the actual ggml graph.
+    struct ggml_tensor *im = ggml_im2col(ctx, weights, mel, 2, 2, 1, 1, 1, 1, true, GGML_TYPE_F32);
+    struct ggml_tensor *cols = ggml_reshape_2d(ctx, im, 9, n);
+    struct ggml_tensor *dot = ggml_mul_mat(ctx, cols, ggml_reshape_2d(ctx, weights, 9, channels));
+    struct ggml_tensor *ref = ggml_reshape_4d(ctx, dot, width, height, channels, 1);
+    ref = ggml_add(ctx, ref, ggml_reshape_4d(ctx, bias, 1, 1, channels, 1));
+    if (masked) ref = ggml_mul(ctx, ref, mask);
     struct ggml_tensor *args[] = { ggml_cont(ctx, ggml_transpose(ctx, cols)), weights, bias, mask };
-    for (int masked = 0; masked <= 1; ++masked) {
-        struct ggml_tensor *result = ggml_custom_4d(ctx, GGML_TYPE_F32, width, height, channels, 1, args,
-                                                    3 + masked, zi_conv0, GGML_N_TASKS_MAX, NULL);
-        struct ggml_cgraph *graph = ggml_new_graph(ctx);
-        ggml_build_forward_expand(graph, ref);
-        ggml_build_forward_expand(graph, result);
-        if (ggml_graph_compute_with_ctx(ctx, graph, masked ? 3 : 1) != GGML_STATUS_SUCCESS) return 1;
-        for (int i = 0; i < n * channels; ++i) {
-            float expected = ((float *)ref->data)[i] + ((float *)bias->data)[i / n];
-            if (masked) expected *= ((float *)mask->data)[i % n / width];
-            const float actual = ((float *)result->data)[i];
-            if (memcmp(&actual, &expected, sizeof(float))) {
-                fprintf(stderr, "conv0 mask=%d at %d got %a, expected %a\n", masked, i, actual, expected);
-                return 1;
-            }
+    struct ggml_tensor *out = ggml_custom_4d(ctx, GGML_TYPE_F32, width, height, channels, 1, args,
+                                             masked ? 4 : 3, kernel, GGML_N_TASKS_MAX, NULL);
+    struct ggml_cgraph *graph = ggml_new_graph(ctx);
+    ggml_build_forward_expand(graph, ref);
+    ggml_build_forward_expand(graph, out);
+    if (ggml_graph_compute_with_ctx(ctx, graph, threads) != GGML_STATUS_SUCCESS) return 1;
+    for (int i = 0; i < n * channels; ++i) {
+        const float expected = ((float *)ref->data)[i], actual = ((float *)out->data)[i];
+        if (memcmp(&actual, &expected, sizeof(float))) {
+            fprintf(stderr, "conv0 t=%d channels=%d mask=%d threads=%d at %d got %a expected %a\n",
+                    t, channels, masked, threads, i, actual, expected);
+            ggml_free(ctx);
+            return 1;
         }
     }
     ggml_free(ctx);
@@ -131,7 +148,16 @@ static int convolution(void) {
 
 int main(void) {
     ggml_cpu_init();
-    const int dotprod = (getauxval(AT_HWCAP) & HWCAP_ASIMDDP) != 0;
+#ifdef __APPLE__
+    int value = 0;
+    size_t size = sizeof(value);
+    const int available = sysctlbyname("hw.optional.arm.FEAT_DotProd", &value, &size, NULL, 0) == 0 &&
+                          size == sizeof(value) && value == 1;
+#else
+    const int available = (getauxval(AT_HWCAP) & HWCAP_ASIMDDP) != 0;
+#endif
+    const int dotprod = available && ggml_get_type_traits_cpu(GGML_TYPE_Q4_K)->nrows == 1 &&
+                        ggml_get_type_traits_cpu(GGML_TYPE_Q5_K)->nrows == 1;
     if (check(GGML_TYPE_Q4_K, ggml_vec_dot_q4_K_q8_K, zirmeto_q4_K_dotprod, dotprod) ||
         check(GGML_TYPE_Q5_K, ggml_vec_dot_q5_K_q8_K, zirmeto_q5_K_dotprod, dotprod) ||
         ggml_get_type_traits_cpu(GGML_TYPE_Q8_0)->vec_dot != ggml_vec_dot_q8_0_q8_0) {
@@ -144,7 +170,14 @@ int main(void) {
         if (matrix(GGML_TYPE_Q4_K, ggml_vec_dot_q4_K_q8_K, widths[i % 5], rows, frames[i], 1 + i % 4) ||
             matrix(GGML_TYPE_Q5_K, ggml_vec_dot_q5_K_q8_K, widths[i % 5], rows, frames[i], 1 + i % 4)) return 1;
     }
-    if (convolution()) return 1;
+    // Two types, ten frame counts eligible for the four-frame kernel.
+    const int calls = __atomic_load_n(&zi_qk_calls, __ATOMIC_RELAXED);
+    if (calls != (dotprod ? 20 : 0)) {
+        fprintf(stderr, "Unexpected number of packed matrix dispatches: %d\n", calls);
+        return 1;
+    }
+    if (convolution(74, 256, 0, 1) || convolution(73, 256, 1, 3) ||
+        convolution(16, 8, 0, 4) || convolution(17, 12, 3, 4)) return 1;
     printf("Exact conv0, 200 exact dot products and 24 matrices with %s dispatch\n", dotprod ? "ASIMDDP" : "baseline");
     return 0;
 }

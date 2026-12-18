@@ -5,7 +5,7 @@ project(zirmeto_inference LANGUAGES C)
 # Zirmeto apps instead build the pinned source with the CPU kernels below.
 set(ZI_TRANSCRIBE_SOURCE "" CACHE PATH "Patched transcribe.cpp 0.6.0 source")
 option(ZI_PORTABLE_REFERENCE "Omit the Android optimizations for paired benchmarks" OFF)
-option(ZI_KERNEL_TESTS "Build the arm64 kernel test for QEMU" OFF)
+option(ZI_KERNEL_TESTS "Build the arm64 kernel parity test" OFF)
 if(ZI_TRANSCRIBE_SOURCE)
   enable_language(CXX)
   include(cmake/Backend.cmake)

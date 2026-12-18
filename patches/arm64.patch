@@ -33,16 +33,17 @@ index 4df806c..305f3ed 100644
  }
 +#endif // !ZIRMETO_DOTPROD_ONLY
 diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
-index edb900f..688877c 100644
 --- a/ggml/src/ggml-cpu/ggml-cpu.c
 +++ b/ggml/src/ggml-cpu/ggml-cpu.c
-@@ -215,7 +215,16 @@ typedef pthread_t ggml_thread_t;
+@@ -215,7 +215,18 @@ typedef pthread_t ggml_thread_t;
  #include <TargetConditionals.h>
  #endif
 
 +#ifdef ZIRMETO_ARM_DOTPROD
-+#include <asm/hwcap.h>
-+#include <sys/auxv.h>
++#include "zirmeto-dotprod.h"
++#ifdef ZIRMETO_QK_PARITY
++int zi_qk_calls;
++#endif
 +extern __typeof__(ggml_vec_dot_q4_K_q8_K) zirmeto_q4_K_dotprod;
 +extern __typeof__(ggml_vec_dot_q5_K_q8_K) zirmeto_q5_K_dotprod;
 +extern bool zirmeto_qk_matmul(const struct ggml_compute_params * params, struct ggml_tensor * dst);
@@ -53,7 +54,7 @@ index edb900f..688877c 100644
      [GGML_TYPE_F32] = {
          .from_float               = (ggml_from_float_t) ggml_cpu_fp32_to_fp32,
          .vec_dot                  = (ggml_vec_dot_t) ggml_vec_dot_f32,
-@@ -1335,6 +1344,14 @@ void ggml_compute_forward_mul_mat(
+@@ -1335,6 +1346,17 @@ void ggml_compute_forward_mul_mat(
          return;
      }
 
@@ -61,6 +62,9 @@ index edb900f..688877c 100644
 +    // Never enter a +dotprod translation unit on a baseline arm64 CPU.
 +    if (type_traits_cpu[GGML_TYPE_Q4_K].vec_dot == zirmeto_q4_K_dotprod &&
 +        zirmeto_qk_matmul(params, dst)) {
++#ifdef ZIRMETO_QK_PARITY
++        if (params->ith == 0) __atomic_fetch_add(&zi_qk_calls, 1, __ATOMIC_RELAXED);
++#endif
 +        return;
 +    }
 +#endif
@@ -68,14 +72,16 @@ index edb900f..688877c 100644
      // If tiled is supported, it will execute the full op here and we return
      if (ggml_compute_forward_mul_mat_tiled(params, dst)) {
          return;
-@@ -3955,6 +3972,14 @@ void ggml_cpu_init(void) {
+@@ -3955,6 +3977,16 @@ void ggml_cpu_init(void) {
      static bool is_first_call = true;
 
      if (is_first_call) {
 +#ifdef ZIRMETO_ARM_DOTPROD
 +        // Only these two reductions finish the integer dot before conversion
 +        // to float. Keep Q8_0's original per-lane floating-point order.
-+        if (getauxval(AT_HWCAP) & HWCAP_ASIMDDP) {
++        // Keep ggml's two-row I8MM path when built for a higher baseline.
++        if (type_traits_cpu[GGML_TYPE_Q4_K].nrows == 1 &&
++            type_traits_cpu[GGML_TYPE_Q5_K].nrows == 1 && zirmeto_has_dotprod()) {
 +            type_traits_cpu[GGML_TYPE_Q4_K].vec_dot = zirmeto_q4_K_dotprod;
 +            type_traits_cpu[GGML_TYPE_Q5_K].vec_dot = zirmeto_q5_K_dotprod;
 +        }
