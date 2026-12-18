@@ -1536,6 +1536,16 @@ class TranscriptionQueue:
         from .library_publication import root_for
 
         prior = metadata["transcript"]
+        if (
+            meeting.origin == "received"
+            and meeting.published_file is None
+            and meeting.no_speech
+            and metadata["revision"] == 0
+            and prior == dict(status="none", reference=None)
+        ):
+            # The scanner recovered a verified empty embedded result from an old
+            # import. A cancelled or failed manual retry must restore that result.
+            prior = meeting.metadata["transcript"]
         tx = dict(prior)
         if prior["status"] == "done":
             tx["replacingDefault"] = True

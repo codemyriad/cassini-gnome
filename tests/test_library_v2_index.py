@@ -715,6 +715,285 @@ def test_nextcloud_styles_reach_received_and_published_details(tmp_path):
             _check_single_style(local, style, tmp_path / f"local-{style}", check_archive=True)
 
 
+_EMPTY_CASES = {case["id"]: case for case in _style_cases("emptyResultCases")}
+
+
+def _empty_body():
+    return dict(format="cassini.words.v1", language="und", wordCount=0, items=[])
+
+
+def _empty_versions(tmp_path, case_id="same-body-default", *, damage=None):
+    """Overlay the UX fragments on real audio and two distinct payloads with identical bytes."""
+    from copy import deepcopy
+
+    from zirmeto import portable
+    from zirmeto.library_v2 import edit, xschema
+    from zirmeto.portable_writer import WORDS_MIME, chunk_set
+
+    case = _EMPTY_CASES[case_id]
+    sid, _ = simple_session(tmp_path, 0.1)
+    source = tmp_path / finalize.finalize(tmp_path, sid).name
+    live = portable.read_meeting(str(source))
+    manifest = deepcopy(live.manifest)
+    (entry,) = manifest["transcripts"]
+    default = case["defaultId"]
+    tags = dict(CASSINI_TRANSCRIPT_IDS=",".join(case["payloads"]), CASSINI_TRANSCRIPT_DEFAULT=default)
+    manifest["transcripts"] = []
+    for key, digest in case["payloads"].items():
+        prefix = f"CASSINI_TX_{key.upper()}_PAYLOAD_"
+        chunks, ref = chunk_set(prefix, _empty_body(), WORDS_MIME)
+        assert ref["sha256"] == digest
+        if damage == "body" and key == default:
+            chunks[prefix + "000"] = "corrupt"
+        tags.update(chunks)
+        manifest["transcripts"].append(dict(entry, id=key, default=key == default, payloadRef=ref))
+
+    extension = deepcopy(case["x"])
+    if xschema.DOMAIN in extension:
+        # Keep a missing status absent, even though the capture supplied one.
+        native = manifest["x"][xschema.DOMAIN]
+        fragment = extension[xschema.DOMAIN]
+        native.update({k: v for k, v in fragment.items() if k != "meeting"})
+        meeting = native["meeting"]
+        meeting["transcript"] = dict(reference=None, **fragment["meeting"].get("transcript", {}))
+        if "recordingDetails" in fragment["meeting"]:
+            meeting["recordingDetails"] = dict(
+                writingDown=dict(
+                    wallDurationMs=200,
+                    resumed=False,
+                    speakerSeparation=dict(status="skipped", reason="modelsNotInstalled"),
+                    **fragment["meeting"]["recordingDetails"]["writingDown"],
+                )
+            )
+        if damage == "schema":
+            native["schema"] = 1.0
+        extension[xschema.DOMAIN] = native
+    manifest["x"] = extension
+    if damage == "audio":
+        manifest["integrity"]["opusAudioSha256"] = "0" * 64
+    with source.open("rb") as stream:
+        vendor, fields = edit.comment_fields(stream)
+    target = tmp_path / "synced" / source.name
+    target.parent.mkdir()
+    prefixes = (edit.MANIFEST_PREFIX, entry["payloadRef"]["prefix"])
+    fields = edit.rewrite_fields(fields, live, tags, chunk_prefixes=prefixes, manifest=manifest)
+    edit.rewrite(source, target, fields, vendor)
+    if damage is None:
+        doc = portable.read_meeting(str(target))
+        assert portable.verify_audio(str(target), doc).state == portable.State.OK
+        assert all(portable.load_words(doc, key) == [] for key in case["payloads"])
+        if case_id not in ("future-library", "missing-status"):
+            edit.verify(target)
+    return target
+
+
+@pytest.mark.parametrize("case_id", _EMPTY_CASES)
+def test_empty_result_follows_only_the_verified_selected_version(tmp_path, case_id):
+    from zirmeto import portable
+    from zirmeto.capture_details import read_details
+    from zirmeto.exporting import export_meeting
+    from zirmeto.library_v2 import xschema
+    from zirmeto.meeting_store import update_metadata
+    from zirmeto.open_meeting import load_open_meeting
+    from zirmeto.received import import_received
+    from zirmeto.strings import text
+    from zirmeto.transcription import should_auto_write
+
+    case = _EMPTY_CASES[case_id]
+    selected = case["selectedId"]
+    expected = case["expected"].get("style")
+    completed = case["expected"]["state"] == "completedNoSpeech"
+    source = _empty_versions(tmp_path, case_id)
+    root = tmp_path / "received"
+    direct = load_open_meeting(source, root)
+    assert not direct.can_write_down  # External reads never queue work against the original.
+    received = import_received(source, root)
+    checked = []
+    if selected == case["defaultId"]:
+        checked.extend((direct, received))
+        assert direct.transcribed_elsewhere == received.transcribed_elsewhere == completed
+        (synced,) = LibraryScanner(source.parent).scan().meetings
+        native = case["x"].get(xschema.DOMAIN)
+        if native is None:
+            checked.append(synced)
+        else:
+            assert xschema.selected_style(synced) == expected
+            status = native["meeting"].get("transcript", {}).get("status")
+            if status not in (None, "done"):
+                assert synced.transcript == status  # Explicit Library job states take precedence.
+    else:
+        reference = dict(kind="embedded", file=received.audio_file.name, transcriptId=selected)
+        update_metadata(received.directory, transcript=dict(status="done", reference=reference))
+    before = fingerprints(root)
+    (rescanned,) = LibraryScanner(root).scan().meetings
+    assert rescanned.can_write_down
+    if completed:
+        assert rescanned.metadata["transcript"]["reference"]["transcriptId"] == selected
+    checked.extend((load_open_meeting(received.audio_file, root), rescanned))
+
+    exported = export_meeting(rescanned, tmp_path / "out", "zirmeto")
+    checked.append(load_open_meeting(exported, root))
+    shared = portable.read_meeting(str(exported)).manifest.get("x", {}).get(xschema.NOTES_DOMAIN, {})
+    if not completed:
+        writing = shared.get("recordingDetails", {}).get("writingDown", {})
+        assert "transcriptId" not in writing and "transcriptStyle" not in writing
+        assert "transcriptStyles" not in shared and "transcriptStylePayloads" not in shared
+    for meeting in checked:
+        assert meeting.transcript == ("done" if completed else "none") and not meeting.words
+        assert meeting.no_speech == completed and not should_auto_write(meeting, {})
+        assert xschema.selected_style(meeting) == expected
+        assert dict(read_details(meeting).writing_plain).get(text("settings.transcriptStyle")) == (
+            text(f"settings.transcriptStyle.{expected}") if expected else None
+        )
+    assert fingerprints(root) == before
+
+
+@pytest.mark.parametrize("damage", ["body", "audio", "schema"])
+def test_empty_result_never_uses_corrupt_or_untrusted_input(tmp_path, damage):
+    from zirmeto.meeting_store import atomic_json, read_metadata
+    from zirmeto.open_meeting import load_open_meeting
+    from zirmeto.received import import_received
+
+    source = _empty_versions(tmp_path, "adopted-done", damage=damage)
+    root = tmp_path / "received"
+    received = import_received(source, root)
+    for meeting in (load_open_meeting(source, root), received):
+        assert meeting.transcript == ("none" if damage == "schema" else "damaged")
+        assert meeting.embedded_style is None
+    metadata = read_metadata(received.directory)
+    metadata.update(transcript=dict(status="none", reference=None), error=None)
+    atomic_json(received.directory / "meeting.json", metadata)
+    (previous,) = LibraryScanner(root).scan().meetings
+    assert previous.transcript == "none" and previous.embedded_style is None
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_empty_placeholder_clears_only_the_replaced_version_even_with_identical_bytes(tmp_path, native):
+    from zirmeto import portable
+    from zirmeto.library_v2 import edit, xschema
+    from zirmeto.meeting_store import update_metadata
+
+    source = _empty_versions(tmp_path, "native-bound" if native else "adopted-done")
+    live = portable.read_meeting(str(source))
+    (published,) = LibraryScanner(source.parent).scan().meetings
+    # Even carrying over the prior recording details cannot label a new placeholder.
+    changes = dict(recordingDetails=published.metadata["recordingDetails"]) if native else {}
+    update_metadata(
+        published.directory,
+        transcript=dict(status="none", reference=None),
+        transcript_body=_empty_body(),
+        **changes,
+    )
+    edit.verify(source)
+    result = portable.read_meeting(str(source))
+    assert portable.transcript_digest(result, "t1") == portable.transcript_digest(live, "t1")
+    assert portable.load_body(result, "t2") == _empty_body()
+    extension = result.manifest["x"]
+    meeting = extension[xschema.DOMAIN]["meeting"]
+    domain = extension[xschema.DOMAIN if native else xschema.NOTES_DOMAIN]
+    writing = (meeting if native else domain).get("recordingDetails", {}).get("writingDown", {})
+    assert "transcriptId" not in writing and "transcriptStyle" not in writing
+    assert domain["transcriptStyles"] == {"t2": "verbatim"}
+    assert domain["transcriptStylePayloads"] == {"t2": portable.transcript_digest(live, "t2")}
+    assert xschema.embedded_style(live, "t1") == "clean"
+
+
+def test_rename_cannot_upgrade_unbound_empty_library_styles(tmp_path):
+    from zirmeto import portable
+    from zirmeto.library_v2 import xschema
+    from zirmeto.meeting_store import update_metadata
+    from zirmeto.open_meeting import load_open_meeting
+
+    source = _empty_versions(tmp_path, "native-unbound")
+    (published,) = LibraryScanner(source.parent).scan().meetings
+    update_metadata(published.directory, title="New name", titleSource="user")
+    (renamed,) = source.parent.glob("*.opus")
+    assert load_open_meeting(renamed, tmp_path / "imported").transcript == "none"
+    saved = portable.read_meeting(str(renamed)).manifest["x"][xschema.DOMAIN]
+    assert "transcriptStylePayloads" not in saved
+    assert saved["transcriptStyles"] == {"t1": "clean", "t2": "verbatim"}
+
+
+@pytest.mark.parametrize("outcome", ["cancel", "failure"])
+def test_legacy_empty_import_is_read_only_until_an_explicit_retry(tmp_path, outcome):
+    from types import SimpleNamespace
+
+    from zirmeto import cohere_model
+    from zirmeto.library_v2 import xschema
+    from zirmeto.meeting_store import atomic_json, read_metadata
+    from zirmeto.open_meeting import load_open_meeting
+    from zirmeto.received import import_one
+    from zirmeto.transcription import TranscriptionQueue, should_auto_write
+
+    root = tmp_path / "received"
+    source = _empty_versions(tmp_path)
+    original, added = import_one(source, root)
+    assert added
+    directory = original.directory
+    # Old D12 imports dropped the reference even though the file still contains a bound style.
+    metadata = read_metadata(directory)
+    metadata["transcript"] = dict(status="none", reference=None)
+    atomic_json(directory / "meeting.json", metadata)
+    before = fingerprints(root)
+    (scanned,) = LibraryScanner(root).scan().meetings
+    duplicate, added = import_one(source, root)
+    assert not added and duplicate.directory == directory
+    for meeting in (scanned, load_open_meeting(original.audio_file, root), duplicate):
+        assert meeting.no_speech and meeting.can_write_down and not should_auto_write(meeting, {})
+        assert xschema.selected_style(meeting) == "clean"
+    _check_single_style(scanned, "clean", tmp_path / "out")
+    assert fingerprints(root) == before
+
+    models = SimpleNamespace(start_cohere=None, snapshot=lambda: dict(selected=cohere_model.MODEL_ID))
+    queue = TranscriptionQueue(
+        lambda _: None, lambda _: None, root=root, models=models, style_preference=lambda: "verbatim"
+    )
+    try:
+        assert queue._mark_queued(directory, False)
+        assert read_metadata(directory)["transcript"]["jobStyle"] == "verbatim"
+        if outcome == "cancel":
+            queue._finish_stop(directory, {directory}, lambda: None)
+        else:
+            queue._failed(directory, OSError())
+        (restored,) = LibraryScanner(root).scan().meetings
+        assert restored.no_speech and xschema.selected_style(restored) == "clean"
+    finally:
+        queue.close()
+
+
+def test_empty_import_keeps_local_status_and_explicit_references(tmp_path):
+    from zirmeto import portable
+    from zirmeto.library_v2 import xschema
+    from zirmeto.meeting_store import atomic_json, read_metadata
+    from zirmeto.received import import_received
+    from zirmeto.transcription import REFERENCE
+
+    root = tmp_path / "received"
+    original = import_received(_empty_versions(tmp_path), root)
+    directory = original.directory
+    metadata = read_metadata(directory)
+    scanner = LibraryScanner(root)
+
+    def check(status, reference=None, style=None, **changes):
+        stored = dict(metadata, transcript=dict(status=status, reference=reference), **changes)
+        atomic_json(directory / "meeting.json", stored)
+        before = fingerprints(root)
+        (scanned,) = scanner.scan().meetings
+        assert scanned.transcript == status and xschema.selected_style(scanned) == style
+        assert fingerprints(root) == before
+
+    for status in ("queued", "running", "failed", "damaged"):
+        check(status)
+    check("none", revision=1)
+    check("none", received=dict(metadata["received"], sha256="0" * 64))
+    other = dict(kind="embedded", file=original.audio_file.name, transcriptId="t2")
+    check("none", other)
+    check("done", other, "verbatim")
+    atomic_json(directory / "transcript.json", dict(format=portable.WORDS_FORMAT, items=[]))
+    check("none")
+    check("done", REFERENCE)
+
+
 def test_native_word_replacement_commits_matching_bindings_and_clears_unsupported_style(tmp_path):
     from zirmeto import cohere_model, portable
     from zirmeto.library_v2 import xschema

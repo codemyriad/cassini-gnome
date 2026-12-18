@@ -113,17 +113,20 @@ def _writing(container):
     return _object(_object(container.get("recordingDetails")).get("writingDown"))
 
 
-def read_styles(extension, default_id, payloads):
-    """Resolve all D127 styles before changing the default or the words."""
+def _style_source(extension):
     native = _library(extension)
     meeting = _object(native.get("meeting"))
     shared = _object(extension.get(NOTES_DOMAIN))
     portable = "writingDown" not in _object(meeting.get("recordingDetails")) and "transcriptStylePayloads" in shared
-    domain = shared if portable else native
-    writing = _writing(shared if portable else meeting)
+    return (shared, _writing(shared)) if portable else (native, _writing(meeting))
+
+
+def read_styles(extension, default_id, payloads, *, require_binding=False):
+    """Resolve all D127 styles before changing the default or the words."""
+    domain, writing = _style_source(extension)
     versions = _object(domain.get("transcriptStyles"))
     bindings = _object(domain.get("transcriptStylePayloads"))
-    bound = "transcriptStylePayloads" in domain or "transcriptId" in writing
+    bound = require_binding or "transcriptStylePayloads" in domain or "transcriptId" in writing
     result = {}
     for key, digest in payloads.items():
         if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
@@ -141,20 +144,25 @@ def read_styles(extension, default_id, payloads):
     return result
 
 
-def _embedded_styles(embedded):
+def _embedded_styles(embedded, *, empty_result=False):
     extension = _object((embedded.manifest or {}).get("x"))
-    if DOMAIN in extension and not valid(extension[DOMAIN]):
-        # A broken native record cannot authorize a fallback to stale
-        # shared facts. A future schema is entirely opaque.
-        if "writingDown" in _object(_object(_library(extension).get("meeting")).get("recordingDetails")):
+    if DOMAIN in extension:
+        native = _library(extension)
+        if not valid(native):
+            # A broken native record cannot authorize a fallback to stale
+            # shared facts. A future schema is entirely opaque.
+            if empty_result or "writingDown" in _object(_object(native.get("meeting")).get("recordingDetails")):
+                return {}
+            extension = {NOTES_DOMAIN: extension.get(NOTES_DOMAIN)}
+        elif empty_result and native["meeting"]["transcript"]["status"] != "done":
             return {}
-        extension = {NOTES_DOMAIN: extension.get(NOTES_DOMAIN)}
     payloads = {entry.id: entry.payload_ref.get("sha256") for entry in embedded.transcripts}
-    return read_styles(extension, embedded.default_transcript_id, payloads)
+    return read_styles(extension, embedded.default_transcript_id, payloads, require_binding=empty_result)
 
 
-def embedded_style(embedded, selected_id):
-    return _embedded_styles(embedded).get(selected_id)
+def embedded_style(embedded, selected_id, *, empty_result=False):
+    """Only a bound D127 style on a completed result can distinguish silence from a D12 placeholder."""
+    return _embedded_styles(embedded, empty_result=empty_result).get(selected_id)
 
 
 def selected_style(meeting):
@@ -234,10 +242,19 @@ def write_styles(extension, default_id, payloads, styles):
 def sync_styles(live, manifest, updated, changes, *, new_words=False):
     """Use only the completed attempt for new words and keep the sidecar in the same commit."""
     styles = _embedded_styles(live)
+    domain, _ = _style_source(_object(live.manifest.get("x")))
+    if styles and "transcriptStylePayloads" not in domain:
+        from ..portable_context import empty_word_transcripts
+
+        # A rename must not turn old, unbound labels into proof of a job.
+        if empty_word_transcripts(live):
+            if not new_words:
+                return
+            styles.clear()
     default = live.default_transcript_id
     if new_words:
         styles.pop(default, None)
-        if style := _writing(changes).get("transcriptStyle"):
+        if updated["transcript"]["status"] == "done" and (style := _writing(changes).get("transcriptStyle")):
             styles[default] = style
     payloads = {entry["id"]: entry["payloadRef"]["sha256"] for entry in manifest["transcripts"]}
     write_styles(manifest["x"], default, payloads, styles)

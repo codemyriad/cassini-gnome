@@ -6,6 +6,19 @@ from copy import deepcopy
 from . import portable
 
 
+def embedded_result(embedded, selected, cache):
+    """Classify a trusted file after successfully decoding the selected payload into cache."""
+    from .library_v2.xschema import embedded_style
+
+    # D12 empty bodies can be audio-only placeholders. A D127 style on this exact
+    # version establishes a completed result, even if the decoder heard no speech.
+    empty = not cache[selected] and empty_word_transcripts(embedded, cache)
+    style = embedded_style(embedded, selected, empty_result=empty)
+    if empty and style is None:
+        return "none", None
+    return "done", style
+
+
 def empty_word_transcripts(embedded, cache=None):
     if embedded is None or not embedded.is_readable:
         return False

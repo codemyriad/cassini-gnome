@@ -16,6 +16,7 @@ from . import portable
 from .library_files import FileCache
 from .library_v2 import journal, xschema
 from .meeting_state import MeetingError
+from .portable_context import embedded_notes, embedded_result
 from .strings import text
 
 
@@ -244,12 +245,14 @@ class PublishedIndex:
             key = "file/" + identifier
         identity = origin, identifier
         if not known and audio.trusted:
-            from .portable_context import embedded_notes
-
             metadata["notes"] = list(embedded_notes(embedded))
+        style = None
+        if audio.trusted and not audio.words_damaged and embedded.is_readable:
+            selected = embedded.default_transcript_id
+            _, style = embedded_result(embedded, selected, {selected: audio.words})
         transcript = metadata.get("transcript", {}).get("status")
         if transcript is None:
-            transcript = "done" if audio.words else "none"
+            transcript = "done" if audio.words or style is not None else "none"
         if (
             audio.words_damaged
             or not audio.trusted
@@ -293,7 +296,7 @@ class PublishedIndex:
         reference = (metadata.get("transcript") or {}).get("reference") or {}
         embedded_transcript = bool(
             origin != "Recording"
-            and words
+            and (words or style is not None)
             and transcript in ("done", "queued", "running")
             and audio.trusted
             and embedded.is_readable
@@ -368,11 +371,7 @@ class PublishedIndex:
                 audio_file=path,
                 published_file=path,
                 embedded_transcript=embedded_transcript,
-                embedded_style=(
-                    xschema.embedded_style(embedded, embedded.default_transcript_id)
-                    if audio.trusted and (transcript == "done" or words) and embedded.is_readable
-                    else None
-                ),
+                embedded_style=style if transcript == "done" or words else None,
                 plain_audio=origin != "Recording" and embedded.state == portable.State.PLAIN_AUDIO,
                 recording_offset_minutes=working.recording_offset_minutes if working else None,
                 recognition_cache_kept=working.recognition_cache_kept if working else False,

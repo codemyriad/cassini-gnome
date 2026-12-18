@@ -781,6 +781,37 @@ class LibraryScanner:
             lanes.append(_lane_row(logical, tracks[start:], stated))
         return capture, tuple(tracks), tuple(row for row in lanes if row is not None), salvaged
 
+    def _legacy_empty_import(self, fd, directory, names, metadata, embedded, cache):
+        """Recover the reference dropped by older imports in memory only."""
+        if (
+            metadata["revision"] != 0
+            or metadata["transcript"] != dict(status="none", reference=None)
+            or metadata.get("error") is not None
+            or metadata.get("recordingDetails") is not None
+            or "transcript.json" in names
+        ):
+            return metadata
+        from .library_v2.xschema import embedded_style
+        from .portable_context import empty_word_transcripts
+
+        selected = embedded.default_transcript_id
+        if embedded_style(embedded, selected, empty_result=True) is None or not empty_word_transcripts(embedded, cache):
+            return metadata
+        # Only the original, untouched copy with a successfully decoded empty default qualifies.
+        name = metadata["received"]["originalName"]
+        if cache.get(selected) != ():
+            return metadata
+        try:
+            digest = self._load(
+                fd, directory, name, "sha256", lambda stream, _info: hashlib.file_digest(stream, "sha256").hexdigest()
+            )
+        except (OSError, ValueError):
+            return metadata
+        if digest != metadata["received"]["sha256"]:
+            return metadata
+        reference = dict(kind="embedded", file=name, transcriptId=selected)
+        return dict(metadata, transcript=dict(status="done", reference=reference))
+
     def _read(self, fd, directory, identifier, active, names):
         diagnostics = []
         origin = "received" if directory.name.startswith("Received-") else "own"
@@ -822,6 +853,8 @@ class LibraryScanner:
                 name = basename(received["originalName"])
                 audio_file = directory / name
                 embedded, duration, trusted, embedded_words, audio_size = self._load(fd, directory, name, "opus", _opus)
+                if trusted and embedded.is_readable:
+                    raw = metadata = self._legacy_empty_import(fd, directory, names, metadata, embedded, embedded_words)
                 # R6.2 (D112): an import-time prefix means the file had no start; its DATE is not one.
                 started = None if import_time(metadata) else embedded.recorded_at_ms
             except (OSError, ValueError):
@@ -864,14 +897,17 @@ class LibraryScanner:
         reference = (metadata.get("transcript") or {}).get("reference") or {}
         style = None
         if embedded and trusted and reference.get("kind") == "embedded" and (transcript == "done" or words):
-            from .library_v2.xschema import embedded_style
+            from .portable_context import embedded_result
 
-            style = embedded_style(embedded, reference.get("transcriptId", embedded.default_transcript_id))
+            selected = reference.get("transcriptId", embedded.default_transcript_id)
+            result, style = embedded_result(embedded, selected, embedded_words)
+            if transcript == "done":
+                transcript = result
         legacy_transcript_file = (
             audio_file
             if (
                 origin == "received"
-                and bool(words)
+                and (bool(words) or style is not None)
                 and transcript in ("done", "queued", "running")
                 and embedded is not None
                 and embedded.is_readable
@@ -1063,11 +1099,6 @@ class LibraryScanner:
             return (), None, "damaged", None, actionable
         if status is None:
             status = "done" if readable else "none"
-        if origin == "received" and status == "done" and readable and not words and reference.get("kind") == "embedded":
-            from .portable_context import empty_word_transcripts
-
-            if empty_word_transcripts(embedded, embedded_words):
-                status = "none"
         return words, payload_sha256, status, None, error
 
 
