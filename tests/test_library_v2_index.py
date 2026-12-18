@@ -376,6 +376,147 @@ def test_portable_styles(tmp_path, case):
             assert xschema.read_styles(ext, "t2", payloads) == expected
 
 
+@pytest.mark.parametrize("opaque", ["future", False, None, [1]])
+def test_style_write_preserves_unknown_shared_namespace(opaque, tmp_path):
+    from dataclasses import replace
+
+    from zirmeto.library_v2 import xschema
+    from zirmeto.portable_writer import descriptors
+
+    extension = {xschema.NOTES_DOMAIN: opaque}
+    xschema.write_styles(extension, "t1", {"t1": "a" * 64}, {"t1": "clean"})
+    xschema.sync_notes(extension, [])
+    with pytest.raises(ValueError, match="Invalid shared notes"):
+        xschema.sync_notes(extension, [{"atMs": 1, "text": "Remember"}])
+    assert extension == {xschema.NOTES_DOMAIN: opaque}
+    assert xschema.read_styles(extension, "t1", {"t1": "a" * 64}) == {}
+    extension[xschema.DOMAIN] = {"schema": 1, "meeting": {"recordingDetails": {"writingDown": {}}}}
+    xschema.write_styles(extension, "t1", {"t1": "a" * 64}, {"t1": "clean"})
+    assert extension[xschema.NOTES_DOMAIN] == opaque
+    assert xschema.read_styles(extension, "t1", {"t1": "a" * 64}) == {"t1": "clean"}
+    capture(tmp_path)
+    (meeting,) = LibraryScanner(tmp_path).scan().meetings
+    digest = dict(channels=1, sampleCount=16000, durationMs=1000, sha256="0" * 64)
+    meeting = replace(meeting, extensions={xschema.NOTES_DOMAIN: opaque})
+    _, manifest = descriptors(meeting, digest)
+    assert manifest["x"][xschema.NOTES_DOMAIN] == opaque
+    with pytest.raises(ValueError, match="Invalid shared notes"):
+        descriptors(replace(meeting, notes=({"atMs": 1, "text": "Remember"},)), digest)
+    unplaced = replace(meeting.tracks[0], start_offset_ms=None)
+    with pytest.raises(ValueError, match="Invalid shared recovery metadata"):
+        descriptors(replace(meeting, tracks=(unplaced,)), digest)
+    nested = replace(meeting, extensions={xschema.NOTES_DOMAIN: {"recovery": opaque}}, tracks=(unplaced,))
+    with pytest.raises(ValueError, match="Invalid shared recovery metadata"):
+        descriptors(nested, digest)
+
+
+@pytest.mark.parametrize("opaque", ["future", False, None, [1]])
+@pytest.mark.parametrize("native_style", [False, True])
+def test_unrelated_edits_keep_opaque_shared_data_and_reject_a_destructive_note(tmp_path, opaque, native_style):
+    import zipfile
+
+    from zirmeto import cohere_model, portable
+    from zirmeto.exporting import export_meeting
+    from zirmeto.library_v2 import edit, xschema
+    from zirmeto.meeting_store import update_metadata
+    from zirmeto.received import import_received
+    from zirmeto.zip_export import export_meetings_zip
+
+    sid, directory = simple_session(tmp_path, 0.1)
+    path = tmp_path / finalize.finalize(tmp_path, sid).name
+    if native_style:
+        update_metadata(
+            directory,
+            speakers=[dict(id="a", name=None, provenance="unnamed", colourIndex=0)],
+            transcript=dict(status="done", reference=None, model=cohere_model.MODEL_TAG),
+            transcript_body=dict(
+                format=portable.WORDS_FORMAT, items=[dict(speaker="a", startMs=0, endMs=90, text="word")]
+            ),
+            recordingDetails=dict(
+                writingDown=dict(
+                    wallDurationMs=200,
+                    resumed=False,
+                    speakerSeparation=dict(status="skipped", reason="modelsNotInstalled"),
+                    transcriptStyle="clean",
+                )
+            ),
+        )
+    live = portable.read_meeting(str(path))
+    manifest = live.manifest
+    manifest["x"][xschema.NOTES_DOMAIN] = opaque
+    with path.open("rb") as stream:
+        vendor, fields = edit.comment_fields(stream)
+    stage = path.with_suffix(".test-stage")
+    edit.rewrite(path, stage, edit.rewrite_fields(fields, live, {}, manifest=manifest), vendor)
+    edit.verify(stage)
+    stage.replace(path)
+
+    name = edit.edit_meeting(tmp_path, "Recording", sid, dict(title="First", titleSource="user"))
+    assert portable.read_meeting(str(tmp_path / name)).manifest["x"][xschema.NOTES_DOMAIN] == opaque
+    update_metadata(directory, title="Second", titleSource="user")
+    (renamed,) = tmp_path.glob("*.opus")
+    edit.verify(renamed)
+    reopened = portable.read_meeting(str(renamed))
+    assert reopened.manifest["x"][xschema.NOTES_DOMAIN] == opaque
+    if native_style:
+        assert xschema.embedded_style(reopened, reopened.default_transcript_id) == "clean"
+    before = renamed.read_bytes(), (directory / "meeting.json").read_bytes()
+    with pytest.raises(ValueError, match="Invalid shared notes"):
+        update_metadata(directory, notes=[dict(atMs=1, text="Remember")])
+    assert before == (renamed.read_bytes(), (directory / "meeting.json").read_bytes())
+    with pytest.raises(ValueError, match="Invalid shared notes"):
+        edit.edit_meeting(tmp_path, "Recording", sid, dict(notes=[dict(atMs=1, text="Remember")]))
+    assert before == (renamed.read_bytes(), (directory / "meeting.json").read_bytes())
+
+    root = tmp_path / "received"
+    imported = import_received(renamed, root)
+    update_metadata(imported.directory, title="Third", titleSource="user")
+    (edited,) = LibraryScanner(root).scan().meetings
+    destination = tmp_path / "exports"
+    destination.mkdir()
+    files = [export_meeting(edited, destination, "zirmeto")]
+    with zipfile.ZipFile(export_meetings_zip([edited], destination)) as archive:
+        files.append(Path(archive.extract(archive.namelist()[0], destination / "archive")))
+    for path in files:
+        edit.verify(path)
+        assert portable.read_meeting(str(path)).manifest["x"][xschema.NOTES_DOMAIN] == opaque
+
+
+@pytest.mark.parametrize("bound", [True, False])
+def test_opaque_namespace_cannot_resurrect_stale_library_styles(bound):
+    from zirmeto.library_v2 import xschema
+
+    payloads = {key: key * 64 for key in "abc"}
+    native = {"schema": 1, "meeting": {}, "transcriptStyles": {"b": "clean", "c": "verbatim"}}
+    if bound:
+        native["transcriptStylePayloads"] = dict(payloads)
+    extension = {xschema.NOTES_DOMAIN: None, xschema.DOMAIN: native}
+    xschema.write_styles(extension, "a", payloads, {"a": "clean", "c": "verbatim"})
+    assert extension[xschema.NOTES_DOMAIN] is None
+    assert xschema.read_styles(extension, "a", payloads) == {"c": "verbatim"}
+    assert native["transcriptStyles"] == {"c": "verbatim"}
+    assert native.get("transcriptStylePayloads") == ({"c": payloads["c"]} if bound else None)
+
+
+@pytest.mark.parametrize("opaque", ["future", False, None, [1]])
+@pytest.mark.parametrize("nested", [False, True])
+def test_opaque_write_down_disallows_only_the_default_style(opaque, nested):
+    from copy import deepcopy
+
+    from zirmeto.library_v2 import xschema
+
+    details = {"writingDown": opaque, "unknown": "kept"} if nested else opaque
+    domain = {"recordingDetails": deepcopy(details), "transcriptStylePayloads": {"a": "a" * 64}}
+    extension = {xschema.NOTES_DOMAIN: domain}
+    payloads = {key: key * 64 for key in "ab"}
+    xschema.write_styles(extension, "a", payloads, {"a": "clean", "b": "verbatim"})
+    assert domain["recordingDetails"] == details
+    assert domain["transcriptStylePayloads"] == {"b": payloads["b"]}
+    assert xschema.read_styles(extension, "a", payloads) == {"b": "verbatim"}
+    xschema.resolved_share_styles(domain, payloads["a"], "clean")
+    assert domain == {"recordingDetails": details}
+
+
 def _style_cases(name):
     rows = json.loads((Path(__file__).parent / "ux/transcription-parity/cohere-policy-vectors.json").read_bytes())[name]
     assert rows
@@ -411,7 +552,7 @@ def test_write_styles_only_in_the_current_domain(case):
     assert ext == after["x"]
 
 
-def _check_single_style(meeting, style, destination, *, check_archive=False):
+def _check_single_style(meeting, style, destination, *, check_archive=False, opaque_details=None):
     import zipfile
 
     from zirmeto import portable
@@ -435,6 +576,9 @@ def _check_single_style(meeting, style, destination, *, check_archive=False):
         assert "transcriptStyles" not in shared
         digest = portable.transcript_digest(document, "words")
         assert shared.get("transcriptStylePayloads") == ({"words": digest} if style else None)
+        if opaque_details is not None:
+            assert shared["recordingDetails"] == opaque_details
+            continue
         writing = shared.get("recordingDetails", {}).get("writingDown", {})
         assert writing.get("transcriptId") == ("words" if style else None)
         assert writing.get("transcriptStyle") == style
@@ -477,7 +621,9 @@ def test_unpublished_recording_exports_rebind_style_without_session_data(tmp_pat
     assert meeting.origin == "own" and meeting.published_file is None and meeting.transcript == "done"
     domain = {"recordingDetails": malformed} if malformed is not None else {}
     meeting = replace(meeting, extensions={xschema.NOTES_DOMAIN: domain})
-    _check_single_style(meeting, "clean", tmp_path / "out", check_archive=True)
+    _check_single_style(
+        meeting, "clean" if malformed is None else None, tmp_path / "out", check_archive=True, opaque_details=malformed
+    )
     if malformed is not None:
         assert domain["recordingDetails"] == malformed
 

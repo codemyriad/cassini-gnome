@@ -173,13 +173,6 @@ def selected_style(meeting):
 
 def resolved_share_styles(domain, digest, style):
     """A share has one new body, no Library identity and no surviving alternate IDs."""
-    if style:
-        # A foreign file may contain malformed optional facts. Replace only
-        # the unusable containers needed to record this verified style.
-        if not isinstance(details := domain.get("recordingDetails"), dict):
-            details = domain["recordingDetails"] = {}
-        if not isinstance(details.get("writingDown"), dict):
-            details["writingDown"] = {}
     write_styles({NOTES_DOMAIN: domain}, "words", {"words": digest}, {"words": style})
 
 
@@ -196,6 +189,18 @@ def write_styles(extension, default_id, payloads, styles):
         and re.fullmatch("[0-9a-f]{64}", payloads[key])
         and value in ("clean", "verbatim")
     }
+    if not local and NOTES_DOMAIN in extension and not isinstance(extension[NOTES_DOMAIN], dict):
+        # No safe destination for new facts. Prune the old fallback map so
+        # an unstyled replacement cannot inherit an alternate's prior style.
+        old = _object(native.pop("transcriptStyles", None))
+        bound = "transcriptStylePayloads" in native
+        native.pop("transcriptStylePayloads", None)
+        kept = {key: value for key, value in styles.items() if key != default_id and old.get(key) == value}
+        if kept:
+            native["transcriptStyles"] = kept
+            if bound:
+                native["transcriptStylePayloads"] = {key: payloads[key] for key in kept}
+        return
     for domain, container in ((native, meeting), (shared, shared)):
         domain.pop("transcriptStyles", None)
         domain.pop("transcriptStylePayloads", None)
@@ -207,15 +212,18 @@ def write_styles(extension, default_id, payloads, styles):
                 del container["recordingDetails"]["writingDown"]
                 if not container["recordingDetails"]:
                     del container["recordingDetails"]
+    domain, container = (native, meeting) if local else (shared, shared)
+    details = container.get("recordingDetails", {})
+    if not isinstance(details, dict) or not isinstance(details.get("writingDown", {}), dict):
+        # An unknown container cannot hold the default's id and style.
+        # Do not publish a binding without the pair or lose other versions.
+        styles.pop(default_id, None)
     if styles:
-        domain, container = (native, meeting) if local else (shared, shared)
         domain["transcriptStylePayloads"] = {key: payloads[key] for key in styles}
         if len(payloads) > 1:
             domain["transcriptStyles"] = styles
         if default_id in styles:
-            details = container.setdefault("recordingDetails", {})
-            if not isinstance(details, dict) or not isinstance(writing := details.setdefault("writingDown", {}), dict):
-                raise ValueError("Invalid writing metadata")
+            writing = container.setdefault("recordingDetails", {}).setdefault("writingDown", {})
             writing.update(transcriptId=default_id, transcriptStyle=styles[default_id])
     if shared:
         extension[NOTES_DOMAIN] = shared
@@ -281,6 +289,19 @@ def notes_domain(base, notes):
     else:
         domain.pop("notes", None)
     return domain
+
+
+def sync_notes(extension, notes):
+    """Keep unknown private values on unrelated edits. Never overwrite them with a notes object."""
+    if NOTES_DOMAIN in extension and not isinstance(extension[NOTES_DOMAIN], dict):
+        if notes:
+            raise ValueError("Invalid shared notes metadata")
+        return
+    domain = notes_domain(extension.get(NOTES_DOMAIN), notes)
+    if domain:
+        extension[NOTES_DOMAIN] = domain
+    else:
+        extension.pop(NOTES_DOMAIN, None)
 
 
 def rebuild(x, notes_owner=None, *, session_exists=True):

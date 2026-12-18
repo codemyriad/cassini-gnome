@@ -246,11 +246,7 @@ def edit_meeting(root, origin, session_id, changes, *, untitled=None):
         extension = manifest["x"]
         extension[xschema.DOMAIN] = xschema.private_data(updated, origin=origin, automatic_title=automatic, base=x_old)
         xschema.sync_styles(live, manifest, updated, changes)
-        notes = xschema.notes_domain(extension.get(xschema.NOTES_DOMAIN), updated.get("notes"))
-        if notes:
-            extension[xschema.NOTES_DOMAIN] = notes
-        else:
-            extension.pop(xschema.NOTES_DOMAIN, None)
+        xschema.sync_notes(extension, updated.get("notes"))
         manifest["meeting"]["title"] = displayed
         if not xschema.valid(extension[xschema.DOMAIN]):
             raise ValueError('x["codemyriad.io"] does not match its schema')

@@ -174,24 +174,21 @@ def descriptors(
     ours = extension.get("codemyriad.io")
     if isinstance(ours, dict) and ours.get("schema") == 1 and xschema.valid(ours):
         extension.pop("codemyriad.io")
-    domain = extension.get("gocassini.com")
-    domain = domain if isinstance(domain, dict) else {}
+    xschema.sync_notes(extension, meeting.notes)
+    domain = extension.get(xschema.NOTES_DOMAIN, {})
     # D19: only a track with samples is placed at an assumed 0 (Mac's MeetingFileExporter, finalize).
     if meeting.origin == "own" and any(t.start_offset_ms is None and t.frames != 0 for t in meeting.tracks):
-        recovery = domain.get("recovery")
-        recovery = recovery if isinstance(recovery, dict) else {}
+        if not isinstance(domain, dict) or not isinstance(domain.get("recovery", {}), dict):
+            raise ValueError("Invalid shared recovery metadata")
+        recovery = domain.setdefault("recovery", {})
         recovery["offsetsAssumedZero"] = True
-        domain["recovery"] = recovery
-    if meeting.notes:
-        domain["notes"] = deepcopy(list(meeting.notes))
-    else:
-        domain.pop("notes", None)
-    style = xschema.selected_style(meeting) if export_words or meeting.transcript == "done" else None
-    xschema.resolved_share_styles(domain, reference["sha256"], style)
-    if domain:
-        extension["gocassini.com"] = domain
-    else:
-        extension.pop("gocassini.com", None)
+    if isinstance(domain, dict):
+        style = xschema.selected_style(meeting) if export_words or meeting.transcript == "done" else None
+        xschema.resolved_share_styles(domain, reference["sha256"], style)
+        if domain:
+            extension[xschema.NOTES_DOMAIN] = domain
+        else:
+            extension.pop(xschema.NOTES_DOMAIN, None)
     if extension:
         manifest["x"] = extension
     return file_tags(manifest, words_tags), manifest
