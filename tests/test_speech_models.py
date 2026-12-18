@@ -18,6 +18,7 @@ from test_transcription import until
 from zirmeto import cohere_model, parakeet_model
 from zirmeto.meeting_store import read_metadata
 from zirmeto.model_download import ModelStore
+from zirmeto.model_manifest import NOTICE, RECEIPT
 from zirmeto.parakeet_model import MODEL_ID, MODEL_TAG, REVISION
 from zirmeto.speech_models import SpeechModels
 from zirmeto.transcription import TranscriptionQueue
@@ -54,6 +55,173 @@ def downloaded(models):
     assert models.download()
     idle(models)
     assert models.snapshot()["downloaded"] and not models.snapshot()["error"]
+
+
+@pytest.fixture
+def installed_recognizers(tmp_path, monkeypatch):
+    """Two tiny offline model revisions with real receipts and independent pins."""
+    monkeypatch.delenv("ZIRMETO_COHERE_MODEL", raising=False)
+    store = ModelStore(tmp_path / "models", user_agent="CassiniTalk/test")
+    weights = {}
+    for pin, name in ((parakeet_model, "weights.onnx"), (cohere_model, cohere_model.GGUF_FILENAME)):
+        data, notice = pin.MODEL_ID.encode(), test_model_download.NOTICE
+        sha = hashlib.sha256(data).hexdigest()
+        monkeypatch.setattr(pin, "FILES", {name: (len(data), sha, len(data))})
+        directory = store._directory(pin.MODEL_ID, pin.REVISION)
+        directory.mkdir(parents=True)
+        weights[pin] = directory / name
+        weights[pin].write_bytes(data)
+        (directory / NOTICE).write_bytes(notice)
+        receipt = dict(
+            id=pin.MODEL_ID,
+            source_sha256=pin.REVISION,
+            files=[dict(path=name, size=len(data), sha256=sha)],
+            notice_size=len(notice),
+            notice_sha256=hashlib.sha256(notice).hexdigest(),
+        )
+        (directory / RECEIPT).write_text(json.dumps(receipt))
+    return store, weights
+
+
+@pytest.mark.parametrize(("lost", "other"), [(cohere_model, parakeet_model), (parakeet_model, cohere_model)])
+@pytest.mark.parametrize("explicit", [False, True])
+@pytest.mark.parametrize("phase", ["startup", "remove"])
+def test_second_installed_model_only_replaces_an_automatic_choice(installed_recognizers, lost, other, explicit, phase):
+    store, weights = installed_recognizers
+    if phase == "startup":
+        weights[lost].unlink()
+    persisted, changes = [], []
+    preference = lost.MODEL_ID if explicit else "auto"
+    models = SpeechModels(
+        lost.MODEL_ID,
+        persisted.append,
+        lambda: changes.append(models.snapshot()),
+        store=store,
+        preference=preference,
+        cohere_available=lambda: True,
+        defer_inspect=True,
+    )
+    try:
+        models.start_inspection()
+        idle(models)
+        if phase == "remove":
+            assert models.choice_for_job() == (lost.MODEL_ID if explicit else cohere_model.MODEL_ID)
+            assert models.remove(lost.MODEL_ID)
+            idle(models)
+        state = models.snapshot()
+        assert not weights[lost].parent.exists() and weights[other].is_file()
+        assert models.preference == preference
+        assert models.choice_for_job() == ("whistle" if explicit else other.MODEL_ID)
+        assert persisted == ["whistle" if explicit else other.MODEL_ID]
+        missing, ready = (state["cohere"], state) if lost is cohere_model else (state, state["cohere"])
+        if explicit:
+            kind = "cohereNano" if lost is cohere_model else "parakeetUltra"
+            reason = "invalidFallback" if phase == "startup" else "removedFallback"
+            assert missing["notice"] == f"models.{kind}.{reason}"
+            assert ready["notice"] is None
+        else:
+            kind = "cohereNano" if other is cohere_model else "parakeetUltra"
+            assert ready["notice"] == f"models.{kind}.nowDefault"
+            assert all("Fallback" not in (row["notice"] or "") for snap in changes for row in (snap, snap["cohere"]))
+            if phase == "remove":
+                assert models.remove(other.MODEL_ID)
+                idle(models)
+                assert models.choice_for_job() == "whistle"
+                state = models.snapshot()
+                last = state["cohere"] if other is cohere_model else state
+                assert last["notice"] == f"models.{kind}.removedFallback"
+    finally:
+        models.close()
+
+
+def test_unsafe_cohere_directory_does_not_prevent_parakeet_inspection(installed_recognizers):
+    store, weights = installed_recognizers
+    directory = weights[cohere_model].parent
+    target = directory.rename(directory.with_name("external"))
+    directory.symlink_to(target, target_is_directory=True)
+    models = SpeechModels(
+        cohere_model.MODEL_ID, lambda _: None, lambda: None, store=store, cohere_available=lambda: True
+    )
+    try:
+        idle(models)
+        assert models.choice_for_job() == MODEL_ID
+        assert not models.snapshot()["cohere"]["downloaded"]
+        assert directory.is_symlink() and (target / cohere_model.GGUF_FILENAME).is_file()
+    finally:
+        models.close()
+
+
+@pytest.mark.parametrize(
+    ("preference", "lost", "expected_tag"),
+    [
+        ("auto", cohere_model, MODEL_TAG),
+        (cohere_model.MODEL_ID, cohere_model, "whistle"),
+        (MODEL_ID, parakeet_model, "whistle"),
+    ],
+)
+@pytest.mark.parametrize("removed", [False, True])
+def test_model_loss_uses_the_resolved_model_for_this_and_the_next_job(
+    installed_recognizers, tmp_path, preference, lost, expected_tag, removed
+):
+    store, weights = installed_recognizers
+    started = []
+
+    class Client:
+        def __init__(self, bundle, model=None, *_args, **_kwargs):
+            started.append(model.parent.name if model else "whistle")
+
+        def start(self):
+            pass
+
+        def process_tracks(self, tracks, notify):
+            return dict(diagnostics=[])
+
+        def close(self):
+            pass
+
+    models = SpeechModels(
+        lost.MODEL_ID,
+        lambda _: None,
+        lambda: None,
+        store=store,
+        preference=preference,
+        cohere_available=lambda: True,
+        client_factory=Client,
+        cohere_client_factory=Client,
+    )
+    root = tmp_path / "library"
+    root.mkdir()
+    finished = Finished()
+    queue = TranscriptionQueue(
+        lambda _: None, finished, root=root, bundle=tmp_path, models=models, client_factory=Client
+    )
+    try:
+        assert models.choice_for_job() == lost.MODEL_ID
+        if removed:
+            assert models.remove(lost.MODEL_ID)
+            idle(models)
+        else:
+            weights[lost].write_bytes(b"damaged")
+        for count in (1, 2):
+            directory = capture(root).directory
+            assert queue.enqueue(directory)
+            finished.wait(count, exactly=True)
+            metadata = read_metadata(directory)
+            assert metadata["transcript"]["status"] == "done"
+            assert metadata["transcript"]["model"] == expected_tag
+            assert "transcriptStyle" not in metadata["recordingDetails"]["writingDown"]
+        expected = MODEL_ID if expected_tag == MODEL_TAG else "whistle"
+        assert models.choice_for_job() == expected and models.preference == preference
+        assert started and set(started) == {expected}
+        state = models.snapshot()
+        if preference == "auto":
+            assert state["notice"] == "models.parakeetUltra.nowDefault" and state["cohere"]["notice"] is None
+        else:
+            missing = state["cohere"] if lost is cohere_model else state
+            assert missing["notice"].endswith(".removedFallback" if removed else ".invalidFallback")
+    finally:
+        queue.close()
+        models.close()
 
 
 def test_parakeet_job_rechecks_a_replaced_weight_even_with_the_same_mtime(model_fixture):
@@ -328,6 +496,8 @@ def test_fifo_handles_cohere_promotion_during_parakeet_start(
         finished.wait(2, exactly=True)
         results = [read_metadata(d)["transcript"] for d in (first, second)]
         assert [(tx["status"], tx["model"]) for tx in results] == [("done", first_model), ("done", next_model)]
+        if pause in ("removed", "damaged"):
+            assert models.snapshot()["notice"] is None
     finally:
         publish.set()
         resume.set()

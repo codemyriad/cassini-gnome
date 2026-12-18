@@ -202,20 +202,41 @@ class SpeechModels:
                     self._change_cohere(busy=False, downloading=False)
             self._inspected.set()
 
-    def _invalid(self):
+    def _unavailable(self, model_id, *, removing=False):
+        """Publish availability, the resolved choice and its notice together."""
         with self.lock:
-            if self._selected != cohere_model.MODEL_ID:
-                self._choice("whistle")
-        self._change(downloaded=False, notice=self.invalid_notice)
-        self.store.remove(self.pin.MODEL_ID, self.pin.REVISION, cancelled=self.cancelled)
+            state = self._cohere if model_id == cohere_model.MODEL_ID else self._state
+            state.update(downloaded=False, notice=None)
+            if state is self._cohere:
+                state["local_override"] = False
+            if removing:
+                state.update(busy=True, error=False)
+            elif not self._inspected.is_set():
+                # Cohere is inspected first. Wait for Parakeet and any legacy
+                # preference before persisting a fallback or announcing it.
+                return
+            self._resolve_choice_locked(removed=removing)
+        if not self.cancelled.is_set():
+            self.changed()
+
+    def _invalid(self):
+        self._unavailable(self.pin.MODEL_ID)
+        self._discard_invalid(self.pin)
 
     def _invalid_cohere(self, *, remove_store=True):
-        with self.lock:
-            if self._selected == cohere_model.MODEL_ID:
-                self._choice("whistle")
-        self._change_cohere(downloaded=False, local_override=False, notice="models.cohereNano.invalidFallback")
+        self._unavailable(cohere_model.MODEL_ID)
         if remove_store:
-            self.store.remove(cohere_model.MODEL_ID, cohere_model.REVISION, cancelled=self.cancelled)
+            self._discard_invalid(cohere_model)
+
+    def _discard_invalid(self, pin):
+        try:
+            self.store.remove(pin.MODEL_ID, pin.REVISION, cancelled=self.cancelled)
+        except (OSError, ValueError):
+            if self.pin is not parakeet_model:
+                raise
+            # A rejected path can also be unsafe to remove. Keep it disabled
+            # and continue inspecting or starting the other recognizer.
+            LOG.warning("Could not remove damaged weights for %s", pin.MODEL_ID, exc_info=True)
 
     def _verified(self):
         # Receipt, notice, complete tree and pinned model files form one
@@ -421,33 +442,47 @@ class SpeechModels:
         self._promote()
 
     def _promote(self):
-        if self.pin is not parakeet_model:
-            return
         with self.lock:
-            if self.cancelled.is_set():
-                return
-            # A saved explicit choice takes precedence over a stale resolved
-            # model, including after a fallback followed by a fresh download.
-            if self.preference == "whistle":
-                if self._selected != "whistle":
-                    self._choice("whistle")
-            elif (
-                self.preference in ("auto", cohere_model.MODEL_ID)
-                and self._cohere["available"]
-                and self._cohere["downloaded"]
-            ):
-                if self._selected != cohere_model.MODEL_ID:
-                    self._choice(cohere_model.MODEL_ID)
-                    self._change(notice=None)
-                    self._change_cohere(notice="models.cohereNano.nowDefault")
-            elif (
-                self._state["available"]
-                and self._state["downloaded"]
-                and self.preference != cohere_model.MODEL_ID
-                and self._selected != self.pin.MODEL_ID
-            ):
-                self._choice(self.pin.MODEL_ID)
-                self._change(notice="models.parakeetUltra.nowDefault")
+            changed = self._resolve_choice_locked()
+        if changed and not self.cancelled.is_set():
+            self.changed()
+
+    def _resolve_choice_locked(self, *, removed=False):
+        if self.pin is not parakeet_model or self.cancelled.is_set():
+            return False
+        # Only automatic selection can move between optional recognizers.
+        # Keep an explicit preference for a later verified re-download.
+        if (
+            self.preference in ("auto", cohere_model.MODEL_ID)
+            and self._cohere["available"]
+            and self._cohere["downloaded"]
+        ):
+            choice = cohere_model.MODEL_ID
+        elif (
+            self.preference in ("auto", self.pin.MODEL_ID, self.pin.LEGACY_MODEL_ID)
+            and self._state["available"]
+            and self._state["downloaded"]
+        ):
+            choice = self.pin.MODEL_ID
+        else:
+            choice = "whistle"
+        if self._selected == choice:
+            return False
+        self._state["notice"] = self._cohere["notice"] = None
+        if choice == cohere_model.MODEL_ID:
+            self._cohere["notice"] = "models.cohereNano.nowDefault"
+        elif choice == self.pin.MODEL_ID:
+            self._state["notice"] = "models.parakeetUltra.nowDefault"
+        elif self.preference != "whistle":
+            missing = self._selected if self.preference == "auto" else self.preference
+            if missing == cohere_model.MODEL_ID:
+                self._cohere["notice"] = (
+                    "models.cohereNano.removedFallback" if removed else "models.cohereNano.invalidFallback"
+                )
+            else:
+                self._state["notice"] = self.removed_notice if removed else self.invalid_notice
+        self._choice(choice)
+        return True
 
     def _refresh_eligibility(self):
         if self.pin is not parakeet_model:
@@ -490,12 +525,7 @@ class SpeechModels:
             with self.lock:
                 if self.cancelled.is_set() or self._cohere["busy"] or self._cohere["local_override"]:
                     return False
-                if self._selected == cohere_model.MODEL_ID:
-                    self._choice("whistle")
-                    notice = "models.cohereNano.removedFallback"
-                else:
-                    notice = None
-                self._change_cohere(downloaded=False, busy=True, error=False, notice=notice)
+                self._unavailable(cohere_model.MODEL_ID, removing=True)
                 self._launch(
                     lambda: self.store.remove(cohere_model.MODEL_ID, cohere_model.REVISION, cancelled=self.cancelled),
                     target="cohere",
@@ -504,9 +534,7 @@ class SpeechModels:
         with self.lock:
             if self.cancelled.is_set() or not self._state["available"] or self._state["busy"]:
                 return False
-            if self._selected != cohere_model.MODEL_ID:
-                self._choice("whistle")
-            self._change(downloaded=False, busy=True, error=False, notice=self.removed_notice)
+            self._unavailable(self.pin.MODEL_ID, removing=True)
             self._launch(lambda: self.store.remove(self.pin.MODEL_ID, self.pin.REVISION, cancelled=self.cancelled))
         return True
 
