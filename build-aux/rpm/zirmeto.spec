@@ -46,6 +46,7 @@ Source5:        https://files.pythonhosted.org/packages/30/2e/5c6ec7e26a097e97ee
 Source6:        https://raw.githubusercontent.com/codemyriad/sherpa-onnx-go-linux/03a94bc4bfc1e1bd455cd2fa62b93e8d73817a85/lib/x86_64-unknown-linux-gnu/libonnxruntime.so
 Source7:        https://raw.githubusercontent.com/codemyriad/sherpa-onnx-go-linux/03a94bc4bfc1e1bd455cd2fa62b93e8d73817a85/lib/x86_64-unknown-linux-gnu/libsherpa-onnx-c-api.so
 Source8:        https://raw.githubusercontent.com/codemyriad/sherpa-onnx-go-linux/03a94bc4bfc1e1bd455cd2fa62b93e8d73817a85/CASSINI-SHA256SUMS
+Source9:        https://github.com/handy-computer/transcribe.cpp/archive/fcdf11ce393741db1bf7a84c9d3b6d74c6684866.tar.gz#/transcribe.cpp.tar.gz
 # The engine is a pinned glibc x86_64 binary.
 ExclusiveArch:  x86_64
 
@@ -63,8 +64,9 @@ ExclusiveArch:  x86_64
 %global __provides_exclude_from ^(%{_datadir}/zirmeto/whistle|%{_libdir}/zirmeto)/.*$
 # The C API's unversioned native ORT dependency is satisfied privately by
 # the hash-checked sibling, preloaded by the worker. Keep libc/libstdc++ and
-# other system dependencies generated normally.
-%global __requires_exclude ^libonnxruntime\\.so\\((VERS_1\\.27\\.1)?\\)\\(64bit\\)$
+# other system dependencies generated normally. libtranscribe, libggml and libggml-base
+# are private dependencies of the transcribe runtime in the same directory.
+%global __requires_exclude ^(libonnxruntime\\.so\\((VERS_1\\.27\\.1)?\\)|libggml(-base)?\\.so\\.1\\(\\)|libtranscribe\\.so\\(\\))\\(64bit\\)$
 # The private dist-info is outside site-packages, so the Python dependency
 # generator skips it anyway; never let it read the METADATA, which lists
 # packages the app does not use (protobuf, flatbuffers, sympy extras).
@@ -85,6 +87,9 @@ BuildRequires:  glib2-devel
 BuildRequires:  python3-gobject
 # The CPU-count bridge of the writing-down bundle (whistle/cpu_limit.c)
 BuildRequires:  gcc
+BuildRequires:  gcc-c++
+BuildRequires:  cmake
+BuildRequires:  patch
 # The speech pipeline tests (tests/test_speech_pipeline.py)
 BuildRequires:  python3dist(numpy)
 %if 0%{?suse_version}
@@ -181,9 +186,11 @@ mkdir -p .sherpa-cache
 cp -p %{SOURCE6} .sherpa-cache/libonnxruntime.so
 cp -p %{SOURCE7} .sherpa-cache/libsherpa-onnx-c-api.so
 cp -p %{SOURCE8} .sherpa-cache/CASSINI-SHA256SUMS
+mkdir -p .transcribe-cache
+cp -p %{SOURCE9} .transcribe-cache/transcribe.cpp.tar.gz
 
 %build
-%meson -Dpackaging=rpm -Dpytest_parallel=true -Dwhistle=enabled -Dwhistle_cache=.whistle-cache -Dsherpa=enabled -Dsherpa_cache=.sherpa-cache
+%meson -Dpackaging=rpm -Dpytest_parallel=true -Dwhistle=enabled -Dwhistle_cache=.whistle-cache -Dsherpa=enabled -Dsherpa_cache=.sherpa-cache -Dtranscribe=enabled
 %meson_build
 
 %install

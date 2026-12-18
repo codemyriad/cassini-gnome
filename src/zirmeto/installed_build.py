@@ -49,6 +49,18 @@ def source_revision(root):
     return value if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+~-]{0,127}", value) else None
 
 
+def _native_files(value):
+    # Keep the original eight-file bound for older processes discovering
+    # this upgrade. They already include unknown fields in the build hash.
+    baseline = value.get("nativeFiles", {})
+    variants = value.get("nativeCpuModules", {})
+    if any(not isinstance(group, dict) or len(group) > 8 for group in (baseline, variants)):
+        raise ValueError("Invalid native application identity")
+    if baseline.keys() & variants.keys():
+        raise ValueError("Duplicate native application identity path")
+    return baseline | variants
+
+
 def decode(raw):
     if len(raw) > LIMIT:
         raise ValueError("Application identity exceeds limit")
@@ -61,9 +73,7 @@ def decode(raw):
         or not 1 <= len(value["files"]) <= 512
     ):
         raise ValueError("Invalid application identity")
-    native = value.get("nativeFiles", {})
-    if not isinstance(native, dict) or len(native) > 8:
-        raise ValueError("Invalid native application identity")
+    native = _native_files(value)
     for digest in [value.get("buildId"), value.get("launcher"), *value["files"].values(), *native.values()]:
         if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
             raise ValueError("Invalid application identity hash")
@@ -118,7 +128,7 @@ def verified(value, root, launcher):
             and all(file_digest(Path(root) / name) == digest for name, digest in value["files"].items())
             and all(
                 file_digest(Path(launcher).parent.parent / name) == digest
-                for name, digest in value.get("nativeFiles", {}).items()
+                for name, digest in _native_files(value).items()
             )
         )
     except OSError:
@@ -189,9 +199,7 @@ class InstalledBuild:
         if (value["version"], value["buildId"]) == (self.running_version, self.running["buildId"]):
             return False
         pairs = [(str(root / name), digest) for name, digest in value["files"].items()]
-        pairs.extend(
-            (str(Path(location) / "files" / name), digest) for name, digest in value.get("nativeFiles", {}).items()
-        )
+        pairs.extend((str(Path(location) / "files" / name), digest) for name, digest in _native_files(value).items())
         pairs.append((str(Path(location) / "files/bin/zirmeto"), value["launcher"]))
         checks = "".join(f"{digest}  {name}\n" for name, digest in pairs).encode()
         subprocess.run(

@@ -56,6 +56,12 @@ jobs:
         with:
           path: .sherpa-cache
           key: sherpa-${{ hashFiles('src/zirmeto/sherpa-pins.json') }}
+      - uses: actions/cache/restore@v6
+        if: inputs.offline
+        id: transcribe-cache
+        with:
+          path: .transcribe-cache
+          key: transcribe-${{ hashFiles('build-aux/transcribe-cache.sh') }}
       - name: Pinned build-time fetches, never model downloads
         if: inputs.boards || inputs.offline
         run: |
@@ -85,9 +91,17 @@ jobs:
       - name: Bundled-engine profile, offline configure and install
         if: inputs.offline
         run: |
-          meson setup _build-offline --prefix=/usr --libdir=lib/x86_64-linux-gnu -Dwhistle=enabled -Dwhistle_cache="$PWD/.whistle-cache" -Dsherpa=enabled -Dsherpa_cache="$PWD/.sherpa-cache"
+          build-aux/ci/apt-install-bounded.sh --no-install-recommends g++ cmake patch curl
+          build-aux/transcribe-cache.sh
+          meson setup _build-offline --prefix=/usr --libdir=lib/x86_64-linux-gnu -Dwhistle=enabled -Dwhistle_cache="$PWD/.whistle-cache" -Dsherpa=enabled -Dsherpa_cache="$PWD/.sherpa-cache" -Dtranscribe=enabled
           DESTDIR=$PWD/products/offline/install meson install -C _build-offline
+          meson test -C _build-offline transcribe-cpu --print-errorlogs
           python3 build-aux/ci/product.py pack products/offline offline.tar --commit "$GITHUB_SHA" --profile offline
+      - uses: actions/cache/save@v6
+        if: inputs.offline && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.transcribe-cache.outputs.cache-hit != 'true'
+        with:
+          path: .transcribe-cache
+          key: transcribe-${{ hashFiles('build-aux/transcribe-cache.sh') }}
       - uses: actions/upload-artifact@v7
         if: inputs.offline
         with:

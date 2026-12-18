@@ -38,6 +38,7 @@ TAG=zirmeto-deb:$(image_slug "$BASE")
 # The pinned writing-down artifacts; the package build itself is offline.
 build-aux/whistle-cache.sh
 build-aux/sherpa-cache.sh
+build-aux/transcribe-cache.sh
 container_pull "$BASE"
 # The image only installs the build dependencies (no build, no test), so a
 # mirror failure while building it is retried as a whole (retry.sh).
@@ -66,7 +67,7 @@ container_run $PKG_CACHE_MOUNTS -v "$PWD:/in:ro$Z" -v "$PWD/dist:/out:rw$Z" ${lo
   mkdir -p /build/src && cd /build/src
   # Copy the tree without build output, caches and VCS data.
   tar -C /in -cf - --exclude=./.git --exclude=./.venv --exclude="./_build*" --exclude=./_install \
-    --exclude=./_flatpak --exclude=./.flatpak-builder --exclude=./repo \
+    --exclude=./_flatpak --exclude=./.flatpak-builder --exclude=./repo --exclude=./transcribe/bundle \
     --exclude=./dist --exclude="./obj-*" --exclude=./debian/.debhelper \
     --exclude=./debian/zirmeto --exclude=./debian/tmp --exclude=./tests/recording/node_modules \
     --exclude=./tests/recording/artifacts --exclude=./.pytest_cache --exclude=./.ruff_cache \

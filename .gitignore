@@ -34,3 +34,5 @@ __pycache__/
 /_install-models/
 
 .sherpa-cache/
+/.transcribe-cache/
+/transcribe/bundle/
