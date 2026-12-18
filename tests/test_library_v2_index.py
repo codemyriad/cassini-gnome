@@ -404,6 +404,52 @@ def test_style_write_preserves_unknown_shared_namespace(opaque, tmp_path):
         descriptors(replace(meeting, notes=({"atMs": 1, "text": "Remember"},)), digest)
 
 
+@pytest.mark.parametrize("opaque", ["future", False, None, [1]])
+def test_unrelated_edits_keep_opaque_shared_data_and_reject_a_destructive_note(tmp_path, opaque):
+    from zirmeto import portable
+    from zirmeto.library_v2 import edit, xschema
+    from zirmeto.meeting_store import update_metadata
+
+    sid, directory = simple_session(tmp_path, 0.1)
+    path = tmp_path / finalize.finalize(tmp_path, sid).name
+    live = portable.read_meeting(str(path))
+    manifest = live.manifest
+    manifest["x"][xschema.NOTES_DOMAIN] = opaque
+    with path.open("rb") as stream:
+        vendor, fields = edit.comment_fields(stream)
+    stage = path.with_suffix(".test-stage")
+    edit.rewrite(path, stage, edit.rewrite_fields(fields, live, {}, manifest=manifest), vendor)
+    edit.verify(stage)
+    stage.replace(path)
+
+    name = edit.edit_meeting(tmp_path, "Recording", sid, dict(title="First", titleSource="user"))
+    assert portable.read_meeting(str(tmp_path / name)).manifest["x"][xschema.NOTES_DOMAIN] == opaque
+    update_metadata(directory, title="Second", titleSource="user")
+    (renamed,) = tmp_path.glob("*.opus")
+    edit.verify(renamed)
+    assert portable.read_meeting(str(renamed)).manifest["x"][xschema.NOTES_DOMAIN] == opaque
+    before = renamed.read_bytes(), (directory / "meeting.json").read_bytes()
+    with pytest.raises(ValueError, match="Invalid shared notes"):
+        update_metadata(directory, notes=[dict(atMs=1, text="Remember")])
+    assert before == (renamed.read_bytes(), (directory / "meeting.json").read_bytes())
+
+
+@pytest.mark.parametrize("bound", [True, False])
+def test_opaque_namespace_cannot_resurrect_stale_library_styles(bound):
+    from zirmeto.library_v2 import xschema
+
+    payloads = {key: key * 64 for key in "abc"}
+    native = {"schema": 1, "meeting": {}, "transcriptStyles": {"b": "clean", "c": "verbatim"}}
+    if bound:
+        native["transcriptStylePayloads"] = dict(payloads)
+    extension = {xschema.NOTES_DOMAIN: None, xschema.DOMAIN: native}
+    xschema.write_styles(extension, "a", payloads, {"a": "clean", "c": "verbatim"})
+    assert extension[xschema.NOTES_DOMAIN] is None
+    assert xschema.read_styles(extension, "a", payloads) == {"c": "verbatim"}
+    assert native["transcriptStyles"] == {"c": "verbatim"}
+    assert native.get("transcriptStylePayloads") == ({"c": payloads["c"]} if bound else None)
+
+
 def _style_cases(name):
     rows = json.loads((Path(__file__).parent / "ux/transcription-parity/cohere-policy-vectors.json").read_bytes())[name]
     assert rows

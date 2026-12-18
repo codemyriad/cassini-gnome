@@ -189,8 +189,6 @@ def write_styles(extension, default_id, payloads, styles):
     meeting = _object(native.get("meeting"))
     shared = _object(extension.get(NOTES_DOMAIN))
     local = "writingDown" in _object(meeting.get("recordingDetails"))
-    if not local and NOTES_DOMAIN in extension and not isinstance(extension[NOTES_DOMAIN], dict):
-        return  # Do not destroy an opaque value to add a style.
     styles = {
         key: value
         for key, value in styles.items()
@@ -198,6 +196,18 @@ def write_styles(extension, default_id, payloads, styles):
         and re.fullmatch("[0-9a-f]{64}", payloads[key])
         and value in ("clean", "verbatim")
     }
+    if not local and NOTES_DOMAIN in extension and not isinstance(extension[NOTES_DOMAIN], dict):
+        # No safe destination for new facts. Prune the old fallback map so
+        # an unstyled replacement cannot inherit an alternate's prior style.
+        old = _object(native.pop("transcriptStyles", None))
+        bound = "transcriptStylePayloads" in native
+        native.pop("transcriptStylePayloads", None)
+        kept = {key: value for key, value in styles.items() if key != default_id and old.get(key) == value}
+        if kept:
+            native["transcriptStyles"] = kept
+            if bound:
+                native["transcriptStylePayloads"] = {key: payloads[key] for key in kept}
+        return
     for domain, container in ((native, meeting), (shared, shared)):
         domain.pop("transcriptStyles", None)
         domain.pop("transcriptStylePayloads", None)
