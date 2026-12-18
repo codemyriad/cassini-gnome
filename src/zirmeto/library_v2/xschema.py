@@ -173,13 +173,6 @@ def selected_style(meeting):
 
 def resolved_share_styles(domain, digest, style):
     """A share has one new body, no Library identity and no surviving alternate IDs."""
-    if style:
-        # A foreign file may contain malformed optional facts. Replace only
-        # the unusable containers needed to record this verified style.
-        if not isinstance(details := domain.get("recordingDetails"), dict):
-            details = domain["recordingDetails"] = {}
-        if not isinstance(details.get("writingDown"), dict):
-            details["writingDown"] = {}
     write_styles({NOTES_DOMAIN: domain}, "words", {"words": digest}, {"words": style})
 
 
@@ -219,15 +212,18 @@ def write_styles(extension, default_id, payloads, styles):
                 del container["recordingDetails"]["writingDown"]
                 if not container["recordingDetails"]:
                     del container["recordingDetails"]
+    domain, container = (native, meeting) if local else (shared, shared)
+    details = container.get("recordingDetails", {})
+    if not isinstance(details, dict) or not isinstance(details.get("writingDown", {}), dict):
+        # An unknown container cannot hold the default's id and style.
+        # Do not publish a binding without the pair or lose other versions.
+        styles.pop(default_id, None)
     if styles:
-        domain, container = (native, meeting) if local else (shared, shared)
         domain["transcriptStylePayloads"] = {key: payloads[key] for key in styles}
         if len(payloads) > 1:
             domain["transcriptStyles"] = styles
         if default_id in styles:
-            details = container.setdefault("recordingDetails", {})
-            if not isinstance(details, dict) or not isinstance(writing := details.setdefault("writingDown", {}), dict):
-                raise ValueError("Invalid writing metadata")
+            writing = container.setdefault("recordingDetails", {}).setdefault("writingDown", {})
             writing.update(transcriptId=default_id, transcriptStyle=styles[default_id])
     if shared:
         extension[NOTES_DOMAIN] = shared
