@@ -1,4 +1,4 @@
-"""D-1557, D-1576 and D-1626: pin the approved GNOME Pinecone artwork."""
+"""D-1576 and D-1642: pin the approved GNOME Pinecone artwork."""
 
 import hashlib
 import re
@@ -17,7 +17,7 @@ SVG = "{http://www.w3.org/2000/svg}"
 
 def test_approved_app_icon_and_gtk_outlines():
     assert hashlib.sha256(APP_ICON.read_bytes()).hexdigest() == (
-        "02487f016eeb17830815fc77ad08f9a4f116d1de08be59f90241bb3480d7717e"
+        "fab876d071a349e09181a56036282240bad5f86c4194544e119b1e992d519516"
     )
     # D-1576: equivalent filled outlines of the approved round strokes.
     assert hashlib.sha256(ABOUT.read_bytes()).hexdigest() == (
@@ -32,13 +32,15 @@ def test_app_icon_tile_on_the_gnome_grid():
     root = ET.parse(APP_ICON).getroot()
     assert root.get("viewBox") == "0 0 128 128"
     rects = [r.attrib for r in root.findall(f"{SVG}rect")]
-    face = {"x": "12", "y": "12", "width": "104", "height": "96", "rx": "20"}
-    assert any(all(r.get(k) == v for k, v in face.items()) and r.get("fill") == "#110C08" for r in rects)
-    assert any(r.get("y") == "20" and r.get("fill") == "#050302" for r in rects)
+    tile = {"x": "8", "width": "112", "height": "104", "rx": "21.5"}
+    assert rects == [
+        {**tile, "y": "16", "fill": "#BDB5A8"},
+        {**tile, "y": "8", "fill": "#EEE8DD"},
+    ]
     mark = root.find(f"{SVG}g")
     assert mark is not None
-    assert mark.get("transform") == "translate(7.681 -2.034) scale(1.12638)"
-    assert mark.get("stroke") == "#EEE8DD"
+    assert mark.get("transform") == "translate(2.988 -10.995) scale(1.22025)"
+    assert mark.get("stroke") == "#110C08"
     assert mark.get("stroke-width") == "5.4"
     assert mark.get("stroke-linecap") == "round"
     assert len(mark.findall(f"{SVG}path")) == 7  # Six arcs and a stem.
