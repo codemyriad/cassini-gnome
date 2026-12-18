@@ -26,6 +26,17 @@ def test_no_suggestion_until_eligible_and_no_repeat_for_installed_model(negative
     assert not suggestion.offer(state, True)
 
 
+def test_whistle_offer_respects_a_different_selection_without_dismissing_it():
+    from zirmeto.cohere_model import MODEL_ID
+
+    state = dict(suggestible=True, downloaded=False, selected="whistle")
+    assert suggestion.offer(state, False)
+    state["selected"] = MODEL_ID
+    assert not suggestion.offer(state, False)
+    state["selected"] = "whistle"
+    assert suggestion.offer(state, False)
+
+
 @pytest.mark.parametrize(
     "limit, expected", [("max", 16_000_000_000), ("4000000000", 4_000_000_000), ("32000000000", 16_000_000_000)]
 )
