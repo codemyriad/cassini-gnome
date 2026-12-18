@@ -29,7 +29,7 @@ def guarded_load(loader):
 _VERIFIED_BUNDLE_IDENTITY = {}
 
 
-def verify_bundle_with_identity(bundle):
+def _verify_bundle_files(bundle, *, detector_only=False):
     bundle = Path(bundle).resolve()
     pins_bytes = (bundle / "pins.json").read_bytes()
     pins = json.loads(pins_bytes)
@@ -41,9 +41,19 @@ def verify_bundle_with_identity(bundle):
             raise ValueError("Whistle manifest differs from pins")
     if set(manifest) != {*pins["installed"], "libzirmeto_whistle_cpu.so"}:
         raise ValueError("Unexpected Whistle bundle manifest")
+    if detector_only:
+        # The two optional recognizers only open the VAD from this bundle.
+        if "silero_vad.onnx" not in pins["installed"]:
+            raise ValueError("Missing Silero pin")
+        manifest = {"silero_vad.onnx": pins["installed"]["silero_vad.onnx"]}
     for name, expected in manifest.items():
         if hashlib.sha256((bundle / name).read_bytes()).hexdigest() != expected:
             raise ValueError(f"Whistle bundle SHA256 mismatch: {name}")
+    return bundle, pins_bytes
+
+
+def verify_bundle_with_identity(bundle):
+    bundle, pins_bytes = _verify_bundle_files(bundle)
     return bundle, "whistle@" + hashlib.sha256(pins_bytes).hexdigest()
 
 
@@ -70,7 +80,7 @@ def loading_recognizer(factory, model_path, runtime_path):
 
 def speech_detector(bundle):
     """Set up the private Python ORT on the main thread of the speech process."""
-    bundle = verify_bundle(bundle)
+    bundle, _ = _verify_bundle_files(bundle, detector_only=True)
     runtime = onnxruntime_dir()
     if runtime is not None:
         sys.path.insert(0, str(verify_onnxruntime(runtime)))

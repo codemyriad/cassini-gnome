@@ -23,6 +23,12 @@ main thread prepares Silero. For both recognizers, the parent and worker check t
 [installed revision and weight sizes](models.md#reusing-installed-speech-models)
 without hashing all the weights again.
 
+Cohere and Parakeet use only Silero from the Whistle bundle. Their workers
+check the pins and manifest, hash the Silero model and verify the private
+ONNX Runtime before loading it. They never preload Whistle's native shim
+or read its recognizer weights. For Whistle itself, the parent still checks
+the entire bundle before setting `LD_PRELOAD` and the child verifies it again.
+
 On machines with more than four physical cores, Cohere can use up to eight
 workers. Each extra worker needs a distinct physical core and room in the
 logical CPU budget after leaving two logical CPUs free. The worker respects
@@ -104,6 +110,19 @@ noise, silence, multilingual speech and six test clips per language from
 clips are the first six regular WAV files in each of the `en_us`, `es_419`,
 `fr_fr`, `it_it` and `pt_br` test archives at revision
 `70bb2e84b976b7e960aa89f1c648e09c59f894dd`.
+
+For each FLEURS language, I summed the elapsed times of its six clips
+within each pass. Every language total was faster in each of the six
+pairs for each style. The table shows the reduction in median elapsed
+time for those six-clip totals.
+
+| FLEURS test split | Audio | Clean | Verbatim |
+| --- | ---: | ---: | ---: |
+| English (US) | 52.28 s | 12.9% | 11.9% |
+| Spanish (Latin America) | 72.90 s | 11.7% | 12.0% |
+| French (France) | 67.62 s | 11.5% | 11.1% |
+| Italian (Italy) | 69.36 s | 12.0% | 11.6% |
+| Portuguese (Brazil) | 82.50 s | 13.0% | 11.7% |
 
 ## Automatic mixed-script alignment
 

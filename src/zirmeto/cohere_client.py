@@ -1,37 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """One Cohere Transcribe 2 Nano child per queue job, using the bounded shared worker transport."""
 
-import os
-import sys
-from pathlib import Path
-
-from .whistle_client import WhistleClient
-from .whistle_worker import PRIVACY
+from .whistle_client import SpeechModelClient
 
 
-class CohereClient(WhistleClient):
+class CohereClient(SpeechModelClient):
     worker_name = "CohereTranscribe"
-
-    def __init__(self, bundle, model, runtime, *, timeout=120):
-        super().__init__(bundle, timeout=timeout)
-        self.model, self.runtime = Path(model), Path(runtime)
-
-    def worker_command(self):
-        return [
-            sys.executable,
-            str(Path(__file__).with_name("cohere_worker.py")),
-            str(self.bundle),
-            str(self.model),
-            str(self.runtime),
-        ]
+    worker_script = "cohere_worker.py"
 
     def worker_environment(self):
-        env = dict(os.environ)
-        env.update(PRIVACY)
-        env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
-        # Whistle's CPU shim belongs only to its own child.
-        env.pop("LD_PRELOAD", None)
-        env.pop("NEEDLE3_LIB_PATH", None)
+        env = super().worker_environment()
         # Do not let an inherited ggml override load an extra backend.
         env.pop("GGML_BACKEND_PATH", None)
         # Ensure libtranscribe.so finds companion libggml*.so in the private bundle directory.
