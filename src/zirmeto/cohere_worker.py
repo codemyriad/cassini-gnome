@@ -17,6 +17,15 @@ def block_network(event, _args):
         raise RuntimeError("Network access is disabled in the Cohere Transcribe worker")
 
 
+def configure_job(model, message, prefix_store):
+    style = message.get("transcriptStyle", "clean")
+    if style not in ("clean", "verbatim"):
+        raise ValueError("Invalid Cohere transcript style")
+    if style != model.transcript_style:
+        prefix_store.clear()
+    model.transcript_style = style
+
+
 def main(bundle, model_path, runtime_path):
     if any(os.environ.get(key) != value for key, value in PRIVACY.items()):
         raise RuntimeError("Speech privacy flags must be set before loading Cohere Transcribe")
@@ -48,6 +57,8 @@ def main(bundle, model_path, runtime_path):
             msg_type = message.get("type")
             if msg_type == "quit":
                 return 0
+            if msg_type in ("follow", "pipeline"):
+                configure_job(model, message, prefix_store)
             if msg_type == "follow":
                 action, detector = run_follow_loop(
                     model,
@@ -131,7 +142,7 @@ def main(bundle, model_path, runtime_path):
                         request(followup, emit)
                     elif followup.get("type") != "quit":
                         raise ValueError("Expected voiceprint request")
-            return 0
+                return 0
         return 0
     finally:
         close_diarization_store(diarization_store)

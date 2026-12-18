@@ -40152,6 +40152,166 @@
      "text": "Não há espaço de armazenamento suficiente para transferir o modelo de resumos."
     }
    }
+  },
+  {
+   "id": "settings.transcriptStyle",
+   "en": "Transcript style",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "label",
+   "boards": [],
+   "milestone": "Cohere transcript style (D-1588)",
+   "note": "D127. Cohere 2 only. Use the same style names in Settings and saved transcript details.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Stile di trascrizione"
+    },
+    "fr": {
+     "text": "Style de transcription"
+    },
+    "es": {
+     "text": "Estilo de transcripción"
+    },
+    "pt-BR": {
+     "text": "Estilo de transcrição"
+    },
+    "pt-PT": {
+     "text": "Estilo de transcrição"
+    }
+   }
+  },
+  {
+   "id": "settings.transcriptStyle.clean",
+   "en": "Clean",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "option",
+   "boards": [],
+   "milestone": "Cohere transcript style (D-1588)",
+   "note": "D127. Cohere 2 only. Use the same style names in Settings and saved transcript details.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Pulita"
+    },
+    "fr": {
+     "text": "Épurée"
+    },
+    "es": {
+     "text": "Limpia"
+    },
+    "pt-BR": {
+     "text": "Limpa"
+    },
+    "pt-PT": {
+     "text": "Limpa"
+    }
+   }
+  },
+  {
+   "id": "settings.transcriptStyle.verbatim",
+   "en": "Verbatim",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "option",
+   "boards": [],
+   "milestone": "Cohere transcript style (D-1588)",
+   "note": "D127. Cohere 2 only. Use the same style names in Settings and saved transcript details.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Letterale"
+    },
+    "fr": {
+     "text": "Mot à mot"
+    },
+    "es": {
+     "text": "Literal"
+    },
+    "pt-BR": {
+     "text": "Literal"
+    },
+    "pt-PT": {
+     "text": "Literal"
+    }
+   }
+  },
+  {
+   "id": "settings.transcriptStyle.help",
+   "en": "Clean tries to skip fillers like “um”, false starts and repetitions. Verbatim tries to keep them. Both include punctuation, capitalization and word timings.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "subtitle",
+   "boards": [],
+   "milestone": "Cohere transcript style (D-1588)",
+   "note": "D127. Cohere 2 only. Use the same style names in Settings and saved transcript details.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "La trascrizione pulita cerca di omettere esitazioni come “ehm”, false partenze e ripetizioni. Quella letterale cerca di mantenerle. Entrambe includono punteggiatura, maiuscole e tempi di ogni parola."
+    },
+    "fr": {
+     "text": "La transcription épurée essaie d’omettre les hésitations comme « euh », les faux départs et les répétitions. La transcription mot à mot essaie de les conserver. Les deux incluent la ponctuation, les majuscules et le minutage de chaque mot."
+    },
+    "es": {
+     "text": "La transcripción limpia intenta omitir muletillas como «eh», falsos comienzos y repeticiones. La literal intenta conservarlos. Ambas incluyen puntuación, mayúsculas y marcas de tiempo por palabra."
+    },
+    "pt-BR": {
+     "text": "A transcrição limpa tenta omitir hesitações como “hum”, falsos começos e repetições. A literal tenta mantê-los. Ambas incluem pontuação, maiúsculas e marcações de tempo por palavra."
+    },
+    "pt-PT": {
+     "text": "A transcrição limpa tenta omitir hesitações como «hum», falsos começos e repetições. A literal tenta mantê-los. Ambas incluem pontuação, maiúsculas e marcas de tempo por palavra."
+    }
+   }
+  },
+  {
+   "id": "settings.transcriptStyle.upgrade",
+   "en": "Clean is now the default for new transcriptions. Choose Verbatim to keep the previous style. Saved transcripts stay the same.",
+   "platforms": [
+    "gnome",
+    "mac",
+    "ios",
+    "android"
+   ],
+   "role": "message",
+   "boards": [],
+   "milestone": "Cohere transcript style (D-1588)",
+   "note": "D127. Cohere 2 only. Show once on upgrade without an explicit choice.",
+   "status": "draft",
+   "l10n": {
+    "it": {
+     "text": "Ora lo stile predefinito per le nuove trascrizioni è Pulita. Scegli Letterale per mantenere lo stile precedente. Le trascrizioni salvate non cambiano."
+    },
+    "fr": {
+     "text": "Les nouvelles transcriptions utilisent désormais le style Épurée par défaut. Choisissez Mot à mot pour garder le style précédent. Les transcriptions enregistrées restent inchangées."
+    },
+    "es": {
+     "text": "Limpia es ahora la opción predeterminada para las nuevas transcripciones. Elige Literal para mantener el estilo anterior. Las transcripciones guardadas no cambian."
+    },
+    "pt-BR": {
+     "text": "Limpa agora é a opção padrão para novas transcrições. Escolha Literal para manter o estilo anterior. As transcrições salvas não mudam."
+    },
+    "pt-PT": {
+     "text": "Limpa é agora a opção predefinida para novas transcrições. Escolha Literal para manter o estilo anterior. As transcrições guardadas não mudam."
+    }
+   }
   }
  ]
 }

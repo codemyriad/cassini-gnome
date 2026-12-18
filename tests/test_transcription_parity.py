@@ -377,3 +377,97 @@ def test_d47_quote_normalization_and_turn_vectors(case):
         dict(speaker=t.speaker, startMs=t.start_ms, endMs=t.end_ms, wordCount=len(t.words), text=t.text) for t in turns
     ]
     assert summary == case["expectedTurns"]
+
+
+@by_id(COHERE["styleCases"])
+def test_cohere_style(case, tmp_path, monkeypatch):
+    np = pytest.importorskip("numpy")
+    from test_cohere import FakeTranscribeAPI
+
+    from zirmeto import cohere, cohere_abi, cohere_model
+    from zirmeto.capture_facts import writing_details
+    from zirmeto.cohere_worker import configure_job
+    from zirmeto.speech_pipeline import transcribe_raw
+    from zirmeto.transcription import frozen_style
+
+    monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
+    pcm = np.fromfile(UX.parent / "whistle/pipeline/pipeline-resampled-16k.f32", dtype="<f4", count=160000)
+    api = FakeTranscribeAPI()
+    expected = case["expected"]
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps(case["preference"]))
+    preference = json.loads(settings.read_text())
+    pending = False
+    job = {}
+    prefixes = {}
+    model = cohere.CohereTranscribe(tmp_path / "fake.gguf", verify=False, api=api)
+    try:
+        for event in case["events"]:
+            if event == "upgrade":
+                pending = True
+            elif event == "restart":
+                preference = json.loads(settings.read_text())
+            elif event == "choose-clean":
+                settings.write_text(json.dumps("clean"))
+                preference = "clean"
+            elif event in ("live", "batch"):
+                assert (
+                    cohere_model.show_style_upgrade(cohere_model.MODEL_ID, pending, preference)
+                    == expected["showUpgrade"]
+                )
+                pending = False
+                assert not cohere_model.show_style_upgrade(cohere_model.MODEL_ID, pending, preference)
+                job = dict(status="running", jobStyle=frozen_style({}, preference or "clean"))
+            elif event == "stop":
+                job["status"] = "queued"
+            elif event == "fallback":
+                (tmp_path / recognition_cache.JOURNAL_FILE).unlink()
+                prefixes.clear()
+                entries = recognition_cache.read(tmp_path / recognition_cache.FILE, COHERE["model"])
+                assert recognition_cache.lookup(entries, expected["cacheKey"], len(pcm)) is None
+            elif event == "pause":
+                job["status"] = "none"
+            elif event == "resume":
+                model.close()
+                model = cohere.CohereTranscribe(tmp_path / "fake.gguf", verify=False, api=api)
+                job = json.loads(json.dumps(job))
+            if not job or event in ("choose-clean", "pause"):
+                continue
+            style = frozen_style(job, preference or "clean")
+            configure_job(model, dict(transcriptStyle=style), prefixes)
+            raw = transcribe_raw(model, pcm)
+            assert all(0 <= w["startMs"] <= w["endMs"] <= 10000 for w in raw["relativeWords"])
+            assert api.run_calls[-1] == (
+                160000,
+                cohere_abi.TRANSCRIBE_TIMESTAMPS_WORD,
+                None,
+                getattr(cohere_abi, expected["decoderStyle"]),
+            )
+            key = recognition_cache.samples_key(COHERE["model"], pcm, style)
+            assert key == expected["cacheKey"]
+            recognition_cache.append_journal_entry(tmp_path, COHERE["model"], key, raw)
+            entries = recognition_cache.read(tmp_path / recognition_cache.FILE, COHERE["model"])
+            assert recognition_cache.lookup(entries, key, len(pcm)) == raw
+            facts = dict(transcriptStyle=style, recognitionProfile=cohere_model.FINAL_PROFILE, speakerSeparation={})
+            saved = tmp_path / "details.json"
+            saved.write_text(json.dumps(writing_details({}, facts)))
+            assert json.loads(saved.read_text())["writingDown"] == dict(expected["writingDown"], speakerSeparation={})
+        prefixes["track"] = object()
+        other = "clean" if style == "verbatim" else "verbatim"
+        if "choose-clean" in case["events"]:
+            assert (
+                frozen_style(dict(status="done", jobStyle=style), json.loads(settings.read_text())) == other == "clean"
+            )
+        configure_job(model, dict(transcriptStyle=other), prefixes)
+        assert not prefixes and recognition_cache.samples_key(COHERE["model"], pcm, other) not in entries
+        transcribe_raw(model, pcm)
+        assert api.run_calls[-1][-1] != api.run_calls[-2][-1]
+        assert frozen_style(dict(status="running", model=cohere_model.MODEL_TAG), "clean") == "verbatim"
+    finally:
+        model.close()
+
+
+def test_cache_requires_style_exactly_for_cohere():
+    for model, style in ((COHERE["model"], None), (COHERE["model"], "unknown"), ("whistle", "clean")):
+        with pytest.raises(ValueError, match="style"):
+            recognition_cache.segment_key(model, "0" * 64, 1, style)

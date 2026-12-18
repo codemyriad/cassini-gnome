@@ -1196,6 +1196,9 @@ def test_cohere_queue_saves_final_label_and_revision_without_new_words(tmp_path,
             pass
 
     class Models:
+        def snapshot(self):
+            return dict(selected=MODEL_ID)
+
         def choice_for_job(self):
             return MODEL_ID
 
@@ -1213,6 +1216,48 @@ def test_cohere_queue_saves_final_label_and_revision_without_new_words(tmp_path,
         metadata = read_metadata(session.directory)
         assert metadata["transcript"]["status"] == "done"
         assert metadata["recordingDetails"]["writingDown"]["recognitionProfile"] == profile
+        assert metadata["recordingDetails"]["writingDown"]["transcriptStyle"] == "clean"
         assert json.loads((session.directory / "transcript.json").read_bytes())["language"] == "it"
+    finally:
+        queue.close()
+
+
+def test_whistle_fallback_drops_cohere_job_style(tmp_path):
+    from types import SimpleNamespace
+
+    from zirmeto.cohere_model import MODEL_ID
+
+    directory = capture(tmp_path).directory
+    running = []
+    finished = Finished()
+
+    class Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            pass
+
+        def close(self):
+            pass
+
+        def process_tracks(self, tracks, notify):
+            running.append(read_metadata(directory)["transcript"])
+            return dict(diagnostics=[])
+
+    models = SimpleNamespace(
+        snapshot=lambda: dict(selected=MODEL_ID),
+        choice_for_job=lambda: MODEL_ID,
+        start_cohere=lambda *args, **kwargs: None,
+    )
+    queue = TranscriptionQueue(lambda _: None, finished, models=models, bundle=tmp_path, client_factory=Client)
+    try:
+        assert queue.enqueue(directory)
+        finished.wait(1)
+        assert running[0]["model"] == "whistle"
+        assert "jobStyle" not in running[0]
+        saved = read_metadata(directory)
+        assert saved["transcript"]["status"] == "done"
+        assert "transcriptStyle" not in saved["recordingDetails"]["writingDown"]
     finally:
         queue.close()

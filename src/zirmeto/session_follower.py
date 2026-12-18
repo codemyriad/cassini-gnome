@@ -1510,7 +1510,9 @@ class SessionFollower:
             and np.isfinite(samples).all()
             and recognition_cache.is_valid_model_identity(self.model_identity)
         ):
-            key = recognition_cache.samples_key(self.model_identity, samples)
+            key = recognition_cache.samples_key(
+                self.model_identity, samples, getattr(self.model, "transcript_style", None)
+            )
             if key not in self._cached_keys:
                 raw = transcribe_raw(self.model, samples)
                 if recognition_cache.valid_entry(key, raw):

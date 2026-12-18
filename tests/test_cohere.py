@@ -218,7 +218,7 @@ def test_cohere_adapter_transcribe_words_language_and_partials(tmp_path, monkeyp
             16000,
             cohere_abi.TRANSCRIBE_TIMESTAMPS_WORD,
             b"en",
-            cohere_abi.TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM,
+            cohere_abi.TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN,
         )
 
         # Unsupported language falls back to NULL (autodetect).

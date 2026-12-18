@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """D-1120: a content-addressed cache of raw recogniser output per segment PCM.
 
-`model.transcribe(samples)` is a pure function of the verified model and the
+`model.transcribe(samples)` is a pure function of the verified model, transcript style and the
 exact float32 little-endian samples, so an entry is keyed on those alone, in
 the shared `cassini.recognition-cache.v2` form (zirmeto-ux
 HEAD-START-TRANSCRIPTION.md §4, D-1354): the key is the SHA-256 of
-`format\nmodelIdentity\npcmF32Sha256\nsampleCount`, and an entry holds the
+`format\nmodelIdentity\npcmF32Sha256\nsampleCount` plus LF and style for Cohere, and an entry holds the
 recogniser's own segment-relative words in whole ms (`relativeWords`), text,
 language and `sampleCount`, before any D55 placement, G11 clamping, D63
 presence filtering or R71 fallback; those run after Stop on one codepath
@@ -54,7 +54,7 @@ def present(directory) -> bool:
     return False
 
 
-def segment_key(model, pcm_sha256, sample_count):
+def segment_key(model, pcm_sha256, sample_count, style=None):
     """HEAD-START §4.2: the 64-hex key of one segment for one model identity."""
     if not is_valid_model_identity(model):
         raise ValueError("invalid model identity")
@@ -63,17 +63,23 @@ def segment_key(model, pcm_sha256, sample_count):
     if type(sample_count) is not int or not 1 <= sample_count <= MAX_SAMPLE_COUNT:
         raise ValueError("invalid sampleCount")
     preimage = f"{FORMAT}\n{model}\n{pcm_sha256}\n{sample_count}"
+    if model.startswith("cohere-transcribe-2-"):
+        if style not in ("clean", "verbatim"):
+            raise ValueError("Invalid transcript style")
+        preimage += "\n" + style
+    elif style is not None:
+        raise ValueError("Transcript style requires Cohere 2")
     return hashlib.sha256(preimage.encode("utf-8")).hexdigest()
 
 
-def samples_key(model, samples):
+def samples_key(model, samples, style=None):
     """The key of float32 little-endian samples (a NumPy array or raw bytes)."""
     raw = (
         samples if isinstance(samples, bytes | bytearray | memoryview) else samples.astype("<f4", copy=False).tobytes()
     )
     if len(raw) % 4:
         raise ValueError("float32 samples expected")
-    return segment_key(model, hashlib.sha256(raw).hexdigest(), len(raw) // 4)
+    return segment_key(model, hashlib.sha256(raw).hexdigest(), len(raw) // 4, style)
 
 
 def whistle_identity(bundle):

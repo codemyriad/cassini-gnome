@@ -31,3 +31,11 @@ App tests run each `lidEndToEndCases` entry in `formatting-and-language-vectors.
 python3 -I vectors/transcription-parity/generate.py
 python3 -I vectors/transcription-parity/verify.py
 ```
+
+## Cohere style conformance
+
+D127 adds three suites to `cohere-policy-vectors.json`. Pin the referenced [PCM fixture](../whistle/pipeline-resampled-16k.f32) at the same commit.
+
+1. For each `styleCases` row, persist the preference (null means unset), replay events in order and feed the same ten-second float32 slice directly to Stage 3. Check the notice, decoder parameters on every call, bounded word timings, cache key and saved metadata after reopen. Force a cache miss on fallback. Change the preference during live work and restart the worker on resume. The next new job must pick up the change. Verify a warm hit only within the same style. Filler counts and differences in text between styles are unreliable oracles.
+2. In `retryCases`, use distinguishable prior and new word arrays. Inject cancellation or a write failure before commit and reopen. Check both words and style against the expected pair.
+3. For `portableCases`, use the ids in `expected` as the available versions. Round-trip through save, sync, portable export and import under the opposite preference. Switch defaults and repeat. Null in expectations means the field must be absent on disk. Check that the Whistle case never offers or writes a style.

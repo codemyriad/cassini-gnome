@@ -134,6 +134,8 @@ class WhistleClient:
             model=model_identity,
             pollIntervalMs=poll_interval_ms,
         )
+        if getattr(self, "transcript_style", None):
+            payload["transcriptStyle"] = self.transcript_style
         diar_opts = diarization if diarization is not None else getattr(self, "diarization", None)
         if diar_opts is not None:
             payload["diarization"] = diar_opts
@@ -235,6 +237,8 @@ class WhistleClient:
         if self.process is None or self.process.poll() is not None:
             raise RuntimeError("Whistle worker is not running")
         message = dict(type="pipeline", tracks=tracks)
+        if getattr(self, "transcript_style", None):
+            message["transcriptStyle"] = self.transcript_style
         if getattr(self, "keep_for_voices", False):
             message["keepForVoices"] = True
         if getattr(self, "diarization", None) is not None:

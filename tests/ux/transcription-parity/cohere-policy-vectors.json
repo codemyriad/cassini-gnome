@@ -1,6 +1,189 @@
 {
   "schema": "cassini.transcription-parity.cohere.v1",
   "model": "cohere-transcribe-2-nano-q4km-v1@96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81",
+  "audio": {
+    "path": "vectors/whistle/pipeline-resampled-16k.f32",
+    "startSample": 0,
+    "sampleCount": 160000,
+    "pcmF32Sha256": "f92f959ba036c73506b0d2acdd00778269150ee57c625ff216a0e2f949539c5c"
+  },
+  "styleCases": [
+    {
+      "id": "first-use",
+      "preference": null,
+      "events": [
+        "batch"
+      ],
+      "expected": {
+        "showUpgrade": false,
+        "decoderStyle": "TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN",
+        "word_timestamps": true,
+        "cacheKey": "41f805b67f81f7a50f851a61c12fc645f183e18df6ff01312af83643ac42c5f3",
+        "writingDown": {
+          "recognitionProfile": "cohere-vad-final-v1",
+          "transcriptStyle": "clean"
+        }
+      }
+    },
+    {
+      "id": "explicit-after-restart",
+      "preference": "verbatim",
+      "events": [
+        "restart",
+        "batch"
+      ],
+      "expected": {
+        "showUpgrade": false,
+        "decoderStyle": "TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM",
+        "word_timestamps": true,
+        "cacheKey": "6b7d01a9725a5e8c94af8419e65a48aa81ab6e80294368126c31760acd30b233",
+        "writingDown": {
+          "recognitionProfile": "cohere-vad-final-v1",
+          "transcriptStyle": "verbatim"
+        }
+      }
+    },
+    {
+      "id": "upgrade-implicit",
+      "preference": null,
+      "events": [
+        "upgrade",
+        "batch"
+      ],
+      "expected": {
+        "showUpgrade": true,
+        "decoderStyle": "TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN",
+        "word_timestamps": true,
+        "cacheKey": "41f805b67f81f7a50f851a61c12fc645f183e18df6ff01312af83643ac42c5f3",
+        "writingDown": {
+          "recognitionProfile": "cohere-vad-final-v1",
+          "transcriptStyle": "clean"
+        }
+      }
+    },
+    {
+      "id": "upgrade-explicit",
+      "preference": "verbatim",
+      "events": [
+        "upgrade",
+        "batch"
+      ],
+      "expected": {
+        "showUpgrade": false,
+        "decoderStyle": "TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM",
+        "word_timestamps": true,
+        "cacheKey": "6b7d01a9725a5e8c94af8419e65a48aa81ab6e80294368126c31760acd30b233",
+        "writingDown": {
+          "recognitionProfile": "cohere-vad-final-v1",
+          "transcriptStyle": "verbatim"
+        }
+      }
+    },
+    {
+      "id": "frozen-live-job",
+      "preference": "verbatim",
+      "events": [
+        "live",
+        "choose-clean",
+        "stop",
+        "fallback",
+        "pause",
+        "resume"
+      ],
+      "expected": {
+        "showUpgrade": false,
+        "decoderStyle": "TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM",
+        "word_timestamps": true,
+        "cacheKey": "6b7d01a9725a5e8c94af8419e65a48aa81ab6e80294368126c31760acd30b233",
+        "writingDown": {
+          "recognitionProfile": "cohere-vad-final-v1",
+          "transcriptStyle": "verbatim"
+        }
+      }
+    }
+  ],
+  "retryCases": [
+    {
+      "prior": "verbatim",
+      "requested": "clean",
+      "outcome": "cancel",
+      "expectedWords": "prior",
+      "expectedStyle": "verbatim"
+    },
+    {
+      "prior": "verbatim",
+      "requested": "clean",
+      "outcome": "failure",
+      "expectedWords": "prior",
+      "expectedStyle": "verbatim"
+    },
+    {
+      "prior": "verbatim",
+      "requested": "clean",
+      "outcome": "success",
+      "expectedWords": "new",
+      "expectedStyle": "clean"
+    }
+  ],
+  "portableCases": [
+    {
+      "id": "default-only",
+      "defaultId": "t1",
+      "writingDown": {
+        "transcriptStyle": "clean"
+      },
+      "expected": {
+        "t1": "clean",
+        "legacy": null
+      }
+    },
+    {
+      "id": "legacy",
+      "defaultId": "t1",
+      "writingDown": {},
+      "expected": {
+        "t1": null
+      }
+    },
+    {
+      "id": "unsupported",
+      "defaultId": "t1",
+      "engine": "whistle",
+      "writingDown": {},
+      "expected": {
+        "t1": null
+      }
+    },
+    {
+      "id": "older-writer-replaced-default",
+      "defaultId": "t1",
+      "writingDown": {},
+      "transcriptStyles": {
+        "t1": "clean",
+        "t2": "verbatim"
+      },
+      "expected": {
+        "t1": null,
+        "t2": "verbatim"
+      }
+    },
+    {
+      "id": "two-versions",
+      "defaultId": "t1",
+      "writingDown": {
+        "transcriptStyle": "clean"
+      },
+      "transcriptStyles": {
+        "t1": "clean",
+        "t2": "verbatim"
+      },
+      "expected": {
+        "t1": "clean",
+        "t2": "verbatim",
+        "legacy": null
+      }
+    }
+  ],
   "profileSelectionCases": [
     {
       "id": "default-when-none",

@@ -328,9 +328,12 @@ with tempfile.TemporaryDirectory() as temporary:
     shutil.copytree(paths["microphone"], outside)
     outside_metadata = json.loads((outside / "meeting.json").read_text())
     outside_metadata["title"] = "Opened outside this Library"
+    from zirmeto import cohere_model
     from zirmeto.nemotron_model import MODEL_ID, REVISION
 
+    outside_metadata["transcript"]["model"] = cohere_model.MODEL_TAG
     outside_metadata["recordingDetails"]["writingDown"].update(
+        transcriptStyle="verbatim",
         wallDurationMs=15680,
         resumed=True,
         # D-1162 review: a partial result and a captured-but-silent source keep their explanations.
@@ -365,6 +368,10 @@ with tempfile.TemporaryDirectory() as temporary:
     assert dialog.report.title == outside_metadata["title"]
     assert REVISION in dialog.report.plain_text()
     assert dict(dialog.report.writing)["Time taken"] == "15.68 s (this run, after resuming)"
+    assert dict(dialog.report.writing)[text("settings.transcriptStyle")] == text("settings.transcriptStyle.verbatim")
+    adjustment = dialog.scroller.get_vadjustment()
+    adjustment.set_value(adjustment.get_upper())
+    shot(window, "style")
     # R13: the silent line stays visible, neutral, inside the Me card (not dropped with Audio sources).
     silent = text("details.sources.silent", source=text("common.yourMicrophone"))
     assert silent in dialog.report.plain_text()

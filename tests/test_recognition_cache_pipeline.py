@@ -298,6 +298,8 @@ def test_cohere_live_independent_finalization(tmp_path):
     from zirmeto.transcript_publish import TranscriptPublisher
 
     class Italian:
+        transcript_style = "clean"
+
         def transcribe(self, samples, language, word_timestamps):
             assert language is None and word_timestamps
             phrase = "Buongiorno oggi parliamo della nostra prossima riunione"
@@ -336,7 +338,13 @@ def test_cohere_live_independent_finalization(tmp_path):
     _, _, live = replay(Italian(), final=False, cache_on=True)
     assert live
     cache_file.write_text(json.dumps(cache.document(identity, live)))
-    assert replay(Forbidden(), final=True, cache_on=True)[0] == cold
+    hit = Forbidden()
+    hit.transcript_style = "clean"
+    assert replay(hit, final=True, cache_on=True)[0] == cold
+    other = Italian()
+    other.transcript_style = "verbatim"
+    result, _, fresh = replay(other, final=True, cache_on=True)
+    assert result == cold and fresh and live.keys().isdisjoint(fresh)
 
 
 def test_cohere_default_keeps_original_decodes_and_spans(tmp_path):

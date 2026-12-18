@@ -263,6 +263,10 @@ class ZirmetoApplication(Adw.Application):
         if self.writing_available and (has_parakeet or has_cohere):
             from .speech_models import SpeechModels
 
+            # Remember upgrade eligibility before automatic model selection changes any keys.
+            settings = self.recording_settings
+            if settings.get_user_value("transcript-style-upgrade") is None:
+                settings.set_boolean("transcript-style-upgrade", settings.get_user_value("speech-model") is not None)
             self.speech_models = SpeechModels(
                 self.recording_settings.get_string("speech-model"),
                 lambda value: self.recording_settings.set_string("speech-model", value),
@@ -1510,6 +1514,8 @@ class ZirmetoApplication(Adw.Application):
         from . import library_publication
         from .transcription import TranscriptionQueue
 
+        if self.speech_models and self.recording_settings.get_boolean("transcript-style-upgrade"):
+            self._style_notice(self.speech_models.snapshot()["selected"], background=True)
         if self.transcriber is None:
             generation = self._transcription_generation
             progress_lock = threading.Lock()
@@ -1557,6 +1563,7 @@ class ZirmetoApplication(Adw.Application):
                 changed,
                 finished,
                 models=self.speech_models,
+                style_preference=lambda: self.recording_settings.get_string("transcript-style"),
                 diarization_models=self.diarization_models,
                 voice_models=self.voice_models,
                 voice_store=self.voice_store,
@@ -1863,6 +1870,27 @@ class ZirmetoApplication(Adw.Application):
             self._model_notices()
         return False
 
+    def _style_notice(self, selected, *, background=False):
+        from . import cohere_model
+        from .strings import text
+
+        settings = self.recording_settings
+        if not cohere_model.show_style_upgrade(
+            selected, settings.get_boolean("transcript-style-upgrade"), settings.get_user_value("transcript-style")
+        ):
+            return
+        window = self.get_active_window()
+        message = text("settings.transcriptStyle.upgrade")
+        if window and window.get_visible() and hasattr(window, "toasts"):
+            window.toasts.add_toast(Adw.Toast(title=message, timeout=12))
+        elif background:
+            notice = Gio.Notification.new(text("settings.transcriptStyle"))
+            notice.set_body(message)
+            self.send_notification("transcript-style", notice)
+        else:
+            return
+        settings.set_boolean("transcript-style-upgrade", False)
+
     def _model_notices(self):
         from .parakeet_model import MODEL_ID
         from .parakeet_suggestion import offer
@@ -1876,6 +1904,7 @@ class ZirmetoApplication(Adw.Application):
         window = self.get_active_window()
         if window is None or not window.get_visible() or not hasattr(window, "parakeet_suggestion"):
             return
+        self._style_notice(state["selected"])
         if (
             state.get("downloaded")
             and state["selected"] == MODEL_ID

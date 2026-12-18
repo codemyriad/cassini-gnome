@@ -401,6 +401,18 @@ class SettingsDialog(Adw.PreferencesDialog):
                 self.parakeet_suggestion = ParakeetSuggestion(self.app, download=False)
                 speech.add(self.parakeet_suggestion)
                 self.app.speech_models.refresh_suggestion()
+            if cohere_ok:
+                self.style_row = Adw.ComboRow(
+                    title=text("settings.transcriptStyle"),
+                    model=Gtk.StringList.new(
+                        [text("settings.transcriptStyle.clean"), text("settings.transcriptStyle.verbatim")]
+                    ),
+                    selected=int(self.settings.get_string("transcript-style") == "verbatim"),
+                )
+                self.style_row.connect("notify::selected", self._style_changed)
+                speech.add(self.style_row)
+                self.style_help = caption("settings.transcriptStyle.help")
+                speech.add(self.style_help)
             self.render_models()
         page.add(speech)
         self._speakers_models(page)
@@ -414,6 +426,9 @@ class SettingsDialog(Adw.PreferencesDialog):
         page.add(self.transcription_footnote)
         # Source/unsupported-architecture builds never claim an absent bundle.
         self.whistle.set_visible(self.app.writing_available)
+
+    def _style_changed(self, row, _property):
+        self.settings.set_string("transcript-style", ("clean", "verbatim")[row.get_selected()])
 
     def _embedding_row(self, page):
         name = text("models.semanticSearch.name")
@@ -868,13 +883,15 @@ class SettingsDialog(Adw.PreferencesDialog):
         selected = state["selected"]
         whistle_chosen = selected == "whistle"
         chosen = selected == MODEL_ID
-        cohere_chosen = selected == cohere_model.MODEL_ID
+        cohere_chosen = cohere_model.offers_style(selected)
         self._updating = True
         self.whistle_radio.set_active(whistle_chosen)
         if hasattr(self, "parakeet_radio"):
             self.parakeet_radio.set_active(chosen)
         if hasattr(self, "cohere_radio"):
             self.cohere_radio.set_active(cohere_chosen)
+            self.style_row.set_visible(cohere_chosen)
+            self.style_help.set_visible(cohere_chosen)
         self._updating = False
         self.whistle_status.set_visible(whistle_chosen)
         self.whistle.set_css_classes(["speech-model-selected"] if whistle_chosen else [])

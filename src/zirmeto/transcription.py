@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 
-from . import recognition_cache, voices_logic
+from . import cohere_model, recognition_cache, voices_logic
 from .library import LibraryScanner, library_root, meeting_id, track_identity, track_rows
 from .library_edits import mutation, transaction
 from .live_transcript import LiveSegment, LiveTranscripts, segment_text
@@ -29,6 +29,19 @@ from .whistle_worker import onnxruntime_dir
 LOG = logging.getLogger(__name__)
 REFERENCE = dict(kind="sidecar", file="transcript.json", format="cassini.words.v1")
 RECOGNITION_CACHE_FILE = recognition_cache.FILE
+
+
+def frozen_style(transcript, preference, *, paused=False):
+    """Keep live/paused work and migrate only unfinished implicit Verbatim jobs."""
+    status = transcript.get("status")
+    if status in ("queued", "running", "none") and transcript.get("jobStyle") in ("clean", "verbatim"):
+        return transcript["jobStyle"]
+    model = transcript.get("model")
+    if status in ("queued", "running") and "queuedModel" not in transcript and model in (None, cohere_model.MODEL_TAG):
+        return "verbatim"
+    if status == "none" and paused and model == cohere_model.MODEL_TAG:
+        return "verbatim"
+    return preference
 
 
 class TranscriptionMode(StrEnum):
@@ -60,7 +73,6 @@ class TranscriptionMode(StrEnum):
 
 def recognition_cache_model(selected, bundle):
     """The cache header identity: the verified checkpoint plus runtime, or bundle; never just a name."""
-    from . import cohere_model
     from .parakeet_model import MODEL_ID, MODEL_TAG
     from .transcribe_runtime import runtime_identity as transcribe_runtime_identity
 
@@ -602,6 +614,7 @@ class TranscriptionQueue:
         completed=lambda _model: None,
         transcribed=lambda _directory: None,
         progress_changed=lambda _directory: None,
+        style_preference=lambda: "clean",
         mode=TranscriptionMode.TRANSCRIBE_WHILE_RECORDING,
         follow_stop_timeout=3.0,
         follow_poll_interval_ms=50,
@@ -634,6 +647,8 @@ class TranscriptionQueue:
         self.preparer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-queue-meta")
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-transcr")
         self._stopper = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ct-tr-stop")
+        self.style_preference = style_preference
+        self._queued_styles = {}
         self.pending = set()
         self._resume_pending = set()
         self._voice_reruns = {}
@@ -709,6 +724,10 @@ class TranscriptionQueue:
             and all(hasattr(candidate, name) for name in ("start_follow", "poll_follow_event", "stop_follow"))
         )
 
+    def _cohere_selected(self):
+        # The offline single-engine adapters have no selection UI or snapshot.
+        return hasattr(self.models, "start_cohere") and self.models.snapshot()["selected"] == cohere_model.MODEL_ID
+
     def follow_recording(self, directory) -> bool:
         """Start or attach the read-only session follower in transcribe_while_recording mode."""
         target = Path(directory).absolute()
@@ -747,7 +766,7 @@ class TranscriptionQueue:
             self._follow_drained = threading.Event()
             thread = threading.Thread(
                 target=self._follow_worker,
-                args=(target, stop_event, generation, previous_thread, stale_warm),
+                args=(target, stop_event, generation, previous_thread, stale_warm, self.style_preference()),
                 name="ct-follow",
                 daemon=True,
             )
@@ -949,6 +968,7 @@ class TranscriptionQueue:
         generation: int,
         previous_thread: threading.Thread | None = None,
         stale_warm=None,
+        style="clean",
     ) -> None:
         from .parakeet_model import MODEL_ID
 
@@ -1131,6 +1151,12 @@ class TranscriptionQueue:
             with self.lock:
                 if self._follow_generation == generation:
                     self._follow_aliases = aliases
+            if self._cohere_selected():
+                with transaction(canonical):
+                    tx = read_metadata(canonical)["transcript"]
+                    style = frozen_style(tx, style)
+                    if tx.get("jobStyle") != style:
+                        update_metadata(canonical, transcript=dict(tx, jobStyle=style), transient=True)
             gate = self.resource_gate
             if gate is not None:
                 # D-1283: start the model only when the computer has room; capture never waits.
@@ -1175,7 +1201,6 @@ class TranscriptionQueue:
             if client is None:
                 if not self._follow_still_valid(directory, stop_event, generation):
                     return
-                from . import cohere_model
 
                 with self.lock:
                     if not self._follow_still_valid(directory, stop_event, generation):
@@ -1212,6 +1237,8 @@ class TranscriptionQueue:
                 return
             if not all(hasattr(client, name) for name in ("start_follow", "poll_follow_event", "stop_follow")):
                 return
+            if client_model == cohere_model.MODEL_ID:
+                client.transcript_style = style
             cache_model = _worker_reported_identity(client) or recognition_cache_model(client_model, self.bundle)
             if not cache_model:
                 return
@@ -1436,6 +1463,7 @@ class TranscriptionQueue:
                 if resume and directory not in self._job_futures:
                     self._resume_pending.add(directory)
                 return False
+            self._queued_styles[directory] = self.style_preference()
             self.pending.add(directory)
             self._set_progress(
                 directory, TranscriptionProgress(step="reading"), key=directory, notify=False, reset=True
@@ -1507,6 +1535,31 @@ class TranscriptionQueue:
             return None
         from .library_publication import root_for
 
+        prior = metadata["transcript"]
+        tx = dict(prior)
+        if prior["status"] == "done":
+            tx["replacingDefault"] = True
+            if meeting.published_file is None:
+                # A Received no-speech retry has no published journal to roll back to.
+                tx["previousTranscript"] = prior
+                if (prior.get("reference") or {}).get("kind") == "sidecar":
+                    body = transcript_snapshot(directory)
+                    if body is not None and not body["items"]:
+                        tx["previousBody"] = body
+        tx["queuedModel"] = self.models.snapshot()["selected"] if hasattr(self.models, "snapshot") else "whistle"
+        if tx["queuedModel"] == cohere_model.MODEL_ID:
+            preference = self._queued_styles.get(raw_directory) or self.style_preference()
+            paused = (
+                prior["status"] == "none"
+                and prior.get("model") == cohere_model.MODEL_TAG
+                and (recognition_cache.present(directory) or _retained_snapshot(directory) is not None)
+            )
+            tx["jobStyle"] = frozen_style(prior, preference, paused=paused)
+        else:
+            tx.pop("jobStyle", None)
+        partial_style = tx.pop("partialStyle", prior.get("jobStyle"))
+        reset_partial = prior["status"] == "failed" and partial_style != tx.get("jobStyle")
+        metadata = dict(metadata, transcript=tx)
         if root_for(directory) is not None and meeting.published_file is None:
             if meeting.capture_state in ("completed", "interrupted"):
                 update_metadata(
@@ -1524,7 +1577,7 @@ class TranscriptionQueue:
             and not (resume and meeting.transcript in ("queued", "running"))
         ):
             return None
-        if not (directory / "transcript.json").exists():
+        if reset_partial or not (directory / "transcript.json").exists():
             if meeting.published_file is not None and not directory.exists():
                 from .library_v2.fsutil import fsync_dir
 
@@ -1614,6 +1667,7 @@ class TranscriptionQueue:
         if job_future is not None and self._job_futures.get(directory) is not job_future:
             return False
         self.pending.remove(directory)
+        self._queued_styles.pop(directory, None)
         self._resume_pending.discard(directory)
         self._prepare_futures.pop(directory, None)
         self._job_futures.pop(directory, None)
@@ -1630,6 +1684,20 @@ class TranscriptionQueue:
         if retired:
             self.finished(directory)
 
+    def _restore_default(self, directory, tx, check):
+        if tx.get("replacingDefault") is not True:
+            return False
+        from .meeting_store import published_metadata
+
+        published = published_metadata(directory)
+        prior = published["transcript"] if published else tx.get("previousTranscript")
+        if not isinstance(prior, dict) or prior.get("status") != "done":
+            return False
+        if published is None and "previousBody" in tx:
+            atomic_json(directory / "transcript.json", tx["previousBody"], before_commit=check)
+        update_metadata(directory, transcript=prior, etaMinutes=None, error=None, transient=True, before_commit=check)
+        return True
+
     def _failed(self, directory, error):
         if self.closed or directory in self._cancelled_meetings:
             return
@@ -1643,13 +1711,19 @@ class TranscriptionQueue:
                 # which references it again when it queues (_mark_queued). No body
                 # goes to a published Zirmeto file either: its default transcript
                 # keeps what it held, so no reader sees the partial words.
-                update_metadata(
-                    directory,
-                    transcript=dict(read_metadata(directory)["transcript"], status="failed", reference=None),
-                    etaMinutes=None,
-                    error=dict(id="transcribe-failed", action="Try again"),
-                    before_commit=self._check_open,
-                )
+                tx = read_metadata(directory)["transcript"]
+                if not self._restore_default(directory, tx, self._check_open):
+                    style = tx.get("jobStyle")
+                    tx = dict(status="failed", reference=None)
+                    if style:
+                        tx["partialStyle"] = style
+                    update_metadata(
+                        directory,
+                        transcript=tx,
+                        etaMinutes=None,
+                        error=dict(id="transcribe-failed", action="Try again"),
+                        before_commit=self._check_open,
+                    )
             self.changed(directory)
         except CancelledError:
             return
@@ -1716,7 +1790,6 @@ class TranscriptionQueue:
         # Drain/handoff a matching session follower cleanly, or preempt any other follower.
         self._wait_follower_stopped(drain_for=directory)
         # Select on this owner thread when the job starts, never at enqueue.
-        from . import cohere_model
         from .parakeet_model import MODEL_ID, MODEL_TAG
 
         selected = self.models.choice_for_job() if self.models else "whistle"
@@ -1727,9 +1800,13 @@ class TranscriptionQueue:
             if selected == cohere_model.MODEL_ID
             else "whistle"
         )
+        tx = metadata["transcript"]
+        job = {key: tx[key] for key in ("replacingDefault", "previousTranscript", "previousBody") if key in tx}
+        if selected == cohere_model.MODEL_ID:
+            job["jobStyle"] = metadata["transcript"].get("jobStyle") or self.style_preference()
         update_metadata(
             directory,
-            transcript=dict(status="running", reference=REFERENCE, model=tag),
+            transcript=dict(status="running", reference=REFERENCE, model=tag, **job),
             transient=True,
             etaMinutes=None,
             error=None,
@@ -1751,7 +1828,9 @@ class TranscriptionQueue:
         else:
             if self.client and (
                 self.client_model != selected
-                or selected in (MODEL_ID, cohere_model.MODEL_ID)
+                or selected == MODEL_ID
+                or selected == cohere_model.MODEL_ID
+                and not self.client.is_alive()
                 or not self._identity_matches_expected(self.client, recognition_cache_model(selected, self.bundle))
             ):
                 self.client.close()
@@ -1759,7 +1838,7 @@ class TranscriptionQueue:
             if selected == MODEL_ID:
                 self.client = self.models.start_parakeet(self.bundle, register=self._register_client)
                 self.client_model = MODEL_ID if self.client else None
-            elif selected == cohere_model.MODEL_ID:
+            elif selected == cohere_model.MODEL_ID and self.client is None:
                 self.client = self.models.start_cohere(self.bundle, register=self._register_client)
                 self.client_model = cohere_model.MODEL_ID if self.client else None
             if self.client is None:
@@ -1769,13 +1848,16 @@ class TranscriptionQueue:
                 self.client.start()
         if self.client_model != selected:
             tag = "whistle"
+            job.pop("jobStyle", None)
             update_metadata(
                 directory,
-                transcript=dict(status="running", reference=REFERENCE, model=tag),
+                transcript=dict(status="running", reference=REFERENCE, model=tag, **job),
                 transient=True,
                 before_commit=self._check_open,
             )
             self.changed(directory)
+        if tag == cohere_model.MODEL_TAG:
+            self.client.transcript_style = job["jobStyle"]
         source_diagnostics = []
         if meeting.origin == "received" or meeting.audio_file is not None and not meeting.tracks:
             tracks = [
@@ -2254,6 +2336,8 @@ class TranscriptionQueue:
                 resumed=(metadata.get("transcript") or {}).get("status") in ("queued", "running"),
                 speakerSeparation=separation,
             )
+            if tag == cohere_model.MODEL_TAG:
+                facts["transcriptStyle"] = job["jobStyle"]
             if is_cohere_final:
                 facts["recognitionProfile"] = final_info["profile"]
             segments = complete.get("segments")
@@ -2315,10 +2399,23 @@ class TranscriptionQueue:
             self.transcribed(directory)
         except Exception:
             LOG.exception("Could not schedule local summary")
-        if self.client_model == MODEL_ID:
+        if self.client_model == cohere_model.MODEL_ID and voices_options is None:
+            # Already queued jobs can reuse this session. Release the worker's speech
+            # priority lock as soon as the owner executor drains, even on cancellation.
+            with self.lock:
+                if not self.closed:
+                    self.executor.submit(self._release_cohere, self.client)
+        elif self.client_model in (MODEL_ID, cohere_model.MODEL_ID):
             self.client.close()
             self.client = None
             self.client_model = None
+
+    def _release_cohere(self, client):
+        with self.lock:
+            if self.client is not client:
+                return
+            self.client = self.client_model = None
+        client.close()
 
     def _draft_title(self, directory):
         """D-1532: name an untitled meeting before any optional summary work. Never fails the transcript."""
@@ -2745,6 +2842,9 @@ class TranscriptionQueue:
                 current = read_metadata(target)
                 tx = dict(current.get("transcript") or {})
                 if tx.get("status") in ("queued", "running"):
+                    if self._restore_default(target, tx, lambda: self._abort_if_trashed(dir_aliases)):
+                        changed = True
+                        return
                     prev_ref = tx.get("reference")
                     snapshot = _retained_snapshot(target)
                     if snapshot is not None:
@@ -2753,6 +2853,10 @@ class TranscriptionQueue:
                         ref = prev_ref
                     else:
                         ref = None
+                    tx.pop("queuedModel", None)
+                    if snapshot is None and not recognition_cache.present(target):
+                        tx.pop("jobStyle", None)
+                        tx.pop("model", None)
                     tx["status"] = "none"
                     tx["reference"] = ref
                     update_metadata(

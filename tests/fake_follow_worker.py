@@ -180,8 +180,14 @@ def main():
     engine = sys.argv[1]
     bundle = Path(sys.argv[2])
     background_worker_priority()
-    model_identity = recognition_cache_model(PARAKEET_MODEL_ID if engine == "parakeet" else "whistle", bundle)
+    from zirmeto import cohere_model
+    from zirmeto.cohere_worker import configure_job
+
+    selected = {"parakeet": PARAKEET_MODEL_ID, "cohere": cohere_model.MODEL_ID}.get(engine, "whistle")
+    model_identity = recognition_cache_model(selected, bundle)
     model = DeterministicRecognizer(engine)
+    if engine == "cohere":
+        model.transcript_style = "clean"
     detector = DeterministicDetector()
     prefix_store = {}
     diarization_store = {}
@@ -194,6 +200,8 @@ def main():
             msg_type = message.get("type")
             if msg_type == "quit":
                 return 0
+            if engine == "cohere" and msg_type in ("follow", "pipeline"):
+                configure_job(model, message, prefix_store)
             if msg_type == "follow":
                 follow_msg = dict(message)
                 if "diarization" in follow_msg:
@@ -242,6 +250,7 @@ def main():
                             extra_seconds=estimate(tracks, options),
                             recognition_cache=message.get("recognitionCache"),
                             detector=detector,
+                            cohere_final=engine == "cohere",
                             prefix_store=prefix_store,
                             on_prefix_mismatch=lambda tr: discard_staged_for_track(diarization_store, tr),
                         )
@@ -258,6 +267,8 @@ def main():
                 finally:
                     close_diarization_store(diarization_store)
                     warm_diarizer.close()
+                if engine == "cohere":
+                    summary["decoderStyle"] = model.transcript_style
                 summary["workerPid"] = os.getpid()
                 summary["postStopAsrCalls"] = model.calls - calls_before
                 summary["postStopVadFrames"] = detector.prob_calls - vad_before

@@ -17,6 +17,7 @@ from .cohere_abi import (
     TRANSCRIBE_OK,
     TRANSCRIBE_TIMESTAMPS_NONE,
     TRANSCRIBE_TIMESTAMPS_WORD,
+    TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN,
     TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM,
     TranscribeModelLoadParams,
     TranscribeRunParams,
@@ -102,6 +103,7 @@ class CohereTranscribe:
     """Cohere Transcribe 2 Nano Q4_K_M recognizer backed by libtranscribe.so (transcribe.cpp 0.6.0)."""
 
     initial_realtime_factor = 0.1
+    transcript_style = "clean"
 
     def __init__(self, model, runtime=None, *, verify=True, n_threads=None, api=None):
         if os.environ.get("ORT_DISABLE_TELEMETRY") != "1":
@@ -171,7 +173,10 @@ class CohereTranscribe:
             self.api.transcribe_run_params_init(C.byref(run_params))
             run_params.timestamps = TRANSCRIBE_TIMESTAMPS_WORD if word_timestamps else TRANSCRIBE_TIMESTAMPS_NONE
             run_params.language = lang_bytes
-            run_params.transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM
+            run_params.transcript_style = {
+                "clean": TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN,
+                "verbatim": TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM,
+            }[self.transcript_style]
 
             st = int(
                 self.api.transcribe_run(
