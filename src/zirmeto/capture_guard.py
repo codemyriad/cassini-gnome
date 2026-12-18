@@ -514,12 +514,15 @@ def _queue_saved(app, path):
     from . import cohere_model
 
     models = getattr(app, "speech_models", None)
-    if models and models.snapshot()["selected"] == cohere_model.MODEL_ID:
+    if not models:
+        return queue_saved_for_later(path)
+    selected = models.snapshot()["selected"]
+    if selected == cohere_model.MODEL_ID:
         return queue_saved_for_later(path, style=app.recording_settings.get_string("transcript-style"))
-    return queue_saved_for_later(path)
+    return queue_saved_for_later(path, queued_model=selected)
 
 
-def queue_saved_for_later(path, *, style=None):
+def queue_saved_for_later(path, *, style=None, queued_model="whistle"):
     """On explicit exit, publish resumable intent without starting inference."""
     from pathlib import Path
 
@@ -549,13 +552,19 @@ def queue_saved_for_later(path, *, style=None):
                 None,
             )
             if meeting and meeting.has_audio and (meeting.origin != "own" or any(t.frames for t in meeting.tracks)):
+                from .transcription import frozen_style
+
+                prior = value["transcript"]
+                tx = dict(status="queued", reference=prior["reference"])
+                if style:
+                    tx["jobStyle"] = frozen_style(
+                        prior, style, paused=bool(meeting.words or meeting.recognition_cache_kept)
+                    )
+                else:
+                    tx["queuedModel"] = queued_model
                 update_metadata(
                     directory,
-                    transcript=dict(
-                        status="queued",
-                        reference=value["transcript"]["reference"],
-                        **({"jobStyle": value["transcript"].get("jobStyle") or style} if style else {}),
-                    ),
+                    transcript=tx,
                     etaMinutes=None,
                     error=None,
                 )

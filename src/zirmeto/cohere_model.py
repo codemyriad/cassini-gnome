@@ -28,6 +28,14 @@ DOWNLOAD_URL = PIN["files"][GGUF_FILENAME]["url"]
 SUPPORTED_LANGUAGES = frozenset({"ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"})
 
 
+def offers_style(selected):
+    return selected == MODEL_ID
+
+
+def show_style_upgrade(selected, pending, explicit):
+    return offers_style(selected) and pending and explicit is None
+
+
 def model_path(root=None):
     return model_directory(MODEL_ID, REVISION, root)
 

@@ -31,17 +31,16 @@ REFERENCE = dict(kind="sidecar", file="transcript.json", format="cassini.words.v
 RECOGNITION_CACHE_FILE = recognition_cache.FILE
 
 
-def frozen_style(transcript, preference):
-    """Only unfinished jobs predate the switch from implicit Verbatim."""
-    if transcript.get("status") != "done":
-        if transcript.get("jobStyle") in ("clean", "verbatim"):
-            return transcript["jobStyle"]
-        if (
-            transcript.get("model") == cohere_model.MODEL_TAG
-            or transcript.get("status") in ("queued", "running")
-            and not transcript.get("model")
-        ):
-            return "verbatim"
+def frozen_style(transcript, preference, *, paused=False):
+    """Keep live/paused work and migrate only unfinished implicit Verbatim jobs."""
+    status = transcript.get("status")
+    if status in ("queued", "running", "none") and transcript.get("jobStyle") in ("clean", "verbatim"):
+        return transcript["jobStyle"]
+    model = transcript.get("model")
+    if status in ("queued", "running") and "queuedModel" not in transcript and model in (None, cohere_model.MODEL_TAG):
+        return "verbatim"
+    if status == "none" and paused and model == cohere_model.MODEL_TAG:
+        return "verbatim"
     return preference
 
 
@@ -1523,15 +1522,31 @@ class TranscriptionQueue:
             return None
         from .library_publication import root_for
 
-        tx = metadata["transcript"]
-        if tx.get("status") == "done" and meeting.published_file is not None:
-            # Until the journal commits, the published default remains authoritative.
-            tx = dict(tx, replacingDefault=True)
-            metadata = dict(metadata, transcript=tx)
-        if self._cohere_selected():
+        prior = metadata["transcript"]
+        tx = dict(prior)
+        if prior["status"] == "done":
+            tx["replacingDefault"] = True
+            if meeting.published_file is None:
+                # A Received no-speech retry has no published journal to roll back to.
+                tx["previousTranscript"] = prior
+                if (prior.get("reference") or {}).get("kind") == "sidecar":
+                    body = transcript_snapshot(directory)
+                    if body is not None and not body["items"]:
+                        tx["previousBody"] = body
+        tx["queuedModel"] = self.models.snapshot()["selected"] if hasattr(self.models, "snapshot") else "whistle"
+        if tx["queuedModel"] == cohere_model.MODEL_ID:
             preference = self._queued_styles.get(raw_directory) or self.style_preference()
-            tx = dict(tx, jobStyle=frozen_style(tx, preference))
-            metadata = dict(metadata, transcript=tx)
+            paused = (
+                prior["status"] == "none"
+                and prior.get("model") == cohere_model.MODEL_TAG
+                and (recognition_cache.present(directory) or _retained_snapshot(directory) is not None)
+            )
+            tx["jobStyle"] = frozen_style(prior, preference, paused=paused)
+        else:
+            tx.pop("jobStyle", None)
+        partial_style = tx.pop("partialStyle", prior.get("jobStyle"))
+        reset_partial = prior["status"] == "failed" and partial_style != tx.get("jobStyle")
+        metadata = dict(metadata, transcript=tx)
         if root_for(directory) is not None and meeting.published_file is None:
             if meeting.capture_state in ("completed", "interrupted"):
                 update_metadata(
@@ -1549,7 +1564,7 @@ class TranscriptionQueue:
             and not (resume and meeting.transcript in ("queued", "running"))
         ):
             return None
-        if not (directory / "transcript.json").exists():
+        if reset_partial or not (directory / "transcript.json").exists():
             if meeting.published_file is not None and not directory.exists():
                 from .library_v2.fsutil import fsync_dir
 
@@ -1661,12 +1676,13 @@ class TranscriptionQueue:
             return False
         from .meeting_store import published_metadata
 
-        prior = published_metadata(directory)
-        if prior is None or prior["transcript"].get("status") != "done":
+        published = published_metadata(directory)
+        prior = published["transcript"] if published else tx.get("previousTranscript")
+        if not isinstance(prior, dict) or prior.get("status") != "done":
             return False
-        update_metadata(
-            directory, transcript=prior["transcript"], etaMinutes=None, error=None, transient=True, before_commit=check
-        )
+        if published is None and "previousBody" in tx:
+            atomic_json(directory / "transcript.json", tx["previousBody"], before_commit=check)
+        update_metadata(directory, transcript=prior, etaMinutes=None, error=None, transient=True, before_commit=check)
         return True
 
     def _failed(self, directory, error):
@@ -1684,9 +1700,13 @@ class TranscriptionQueue:
                 # keeps what it held, so no reader sees the partial words.
                 tx = read_metadata(directory)["transcript"]
                 if not self._restore_default(directory, tx, self._check_open):
+                    style = tx.get("jobStyle")
+                    tx = dict(status="failed", reference=None)
+                    if style:
+                        tx["partialStyle"] = style
                     update_metadata(
                         directory,
-                        transcript=dict(tx, status="failed", reference=None),
+                        transcript=tx,
                         etaMinutes=None,
                         error=dict(id="transcribe-failed", action="Try again"),
                         before_commit=self._check_open,
@@ -1767,9 +1787,8 @@ class TranscriptionQueue:
             if selected == cohere_model.MODEL_ID
             else "whistle"
         )
-        job = {}
-        if metadata["transcript"].get("replacingDefault") is True:
-            job["replacingDefault"] = True
+        tx = metadata["transcript"]
+        job = {key: tx[key] for key in ("replacingDefault", "previousTranscript", "previousBody") if key in tx}
         if selected == cohere_model.MODEL_ID:
             job["jobStyle"] = metadata["transcript"].get("jobStyle") or self.style_preference()
         update_metadata(
@@ -1816,6 +1835,7 @@ class TranscriptionQueue:
                 self.client.start()
         if self.client_model != selected:
             tag = "whistle"
+            job.pop("jobStyle", None)
             update_metadata(
                 directory,
                 transcript=dict(status="running", reference=REFERENCE, model=tag, **job),
@@ -2820,6 +2840,10 @@ class TranscriptionQueue:
                         ref = prev_ref
                     else:
                         ref = None
+                    tx.pop("queuedModel", None)
+                    if snapshot is None and not recognition_cache.present(target):
+                        tx.pop("jobStyle", None)
+                        tx.pop("model", None)
                     tx["status"] = "none"
                     tx["reference"] = ref
                     update_metadata(

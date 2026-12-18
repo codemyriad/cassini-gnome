@@ -1875,10 +1875,8 @@ class ZirmetoApplication(Adw.Application):
         from .strings import text
 
         settings = self.recording_settings
-        if (
-            selected != cohere_model.MODEL_ID
-            or not settings.get_boolean("transcript-style-upgrade")
-            or settings.get_user_value("transcript-style") is not None
+        if not cohere_model.show_style_upgrade(
+            selected, settings.get_boolean("transcript-style-upgrade"), settings.get_user_value("transcript-style")
         ):
             return
         window = self.get_active_window()

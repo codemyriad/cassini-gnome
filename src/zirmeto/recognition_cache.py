@@ -63,10 +63,12 @@ def segment_key(model, pcm_sha256, sample_count, style=None):
     if type(sample_count) is not int or not 1 <= sample_count <= MAX_SAMPLE_COUNT:
         raise ValueError("invalid sampleCount")
     preimage = f"{FORMAT}\n{model}\n{pcm_sha256}\n{sample_count}"
-    if style is not None:
+    if model.startswith("cohere-transcribe-2-"):
         if style not in ("clean", "verbatim"):
             raise ValueError("Invalid transcript style")
         preimage += "\n" + style
+    elif style is not None:
+        raise ValueError("Transcript style requires Cohere 2")
     return hashlib.sha256(preimage.encode("utf-8")).hexdigest()
 
 

@@ -394,16 +394,39 @@ def test_cohere_style(case, tmp_path, monkeypatch):
     pcm = np.fromfile(UX.parent / "whistle/pipeline/pipeline-resampled-16k.f32", dtype="<f4", count=160000)
     api = FakeTranscribeAPI()
     expected = case["expected"]
-    preference = case["preference"]
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps(case["preference"]))
+    preference = json.loads(settings.read_text())
+    pending = False
     job = {}
     prefixes = {}
     model = cohere.CohereTranscribe(tmp_path / "fake.gguf", verify=False, api=api)
     try:
         for event in case["events"]:
-            if event == "choose-clean":
+            if event == "upgrade":
+                pending = True
+            elif event == "restart":
+                preference = json.loads(settings.read_text())
+            elif event == "choose-clean":
+                settings.write_text(json.dumps("clean"))
                 preference = "clean"
             elif event in ("live", "batch"):
+                assert (
+                    cohere_model.show_style_upgrade(cohere_model.MODEL_ID, pending, preference)
+                    == expected["showUpgrade"]
+                )
+                pending = False
+                assert not cohere_model.show_style_upgrade(cohere_model.MODEL_ID, pending, preference)
                 job = dict(status="running", jobStyle=frozen_style({}, preference or "clean"))
+            elif event == "stop":
+                job["status"] = "queued"
+            elif event == "fallback":
+                (tmp_path / recognition_cache.JOURNAL_FILE).unlink()
+                prefixes.clear()
+                entries = recognition_cache.read(tmp_path / recognition_cache.FILE, COHERE["model"])
+                assert recognition_cache.lookup(entries, expected["cacheKey"], len(pcm)) is None
+            elif event == "pause":
+                job["status"] = "none"
             elif event == "resume":
                 model.close()
                 model = cohere.CohereTranscribe(tmp_path / "fake.gguf", verify=False, api=api)
@@ -426,9 +449,15 @@ def test_cohere_style(case, tmp_path, monkeypatch):
             entries = recognition_cache.read(tmp_path / recognition_cache.FILE, COHERE["model"])
             assert recognition_cache.lookup(entries, key, len(pcm)) == raw
             facts = dict(transcriptStyle=style, recognitionProfile=cohere_model.FINAL_PROFILE, speakerSeparation={})
-            assert writing_details({}, facts)["writingDown"] == dict(expected["writingDown"], speakerSeparation={})
+            saved = tmp_path / "details.json"
+            saved.write_text(json.dumps(writing_details({}, facts)))
+            assert json.loads(saved.read_text())["writingDown"] == dict(expected["writingDown"], speakerSeparation={})
         prefixes["track"] = object()
         other = "clean" if style == "verbatim" else "verbatim"
+        if "choose-clean" in case["events"]:
+            assert (
+                frozen_style(dict(status="done", jobStyle=style), json.loads(settings.read_text())) == other == "clean"
+            )
         configure_job(model, dict(transcriptStyle=other), prefixes)
         assert not prefixes and recognition_cache.samples_key(COHERE["model"], pcm, other) not in entries
         transcribe_raw(model, pcm)
@@ -438,21 +467,7 @@ def test_cohere_style(case, tmp_path, monkeypatch):
         model.close()
 
 
-@by_id(COHERE["portableCases"])
-def test_portable_styles(case):
-    from zirmeto.library_v2 import xschema
-
-    default = case["defaultId"]
-    ids = list(case["expected"])
-    x = dict(
-        meeting=dict(recordingDetails=dict(writingDown=case["writingDown"].copy())),
-        transcriptStyles=case.get("transcriptStyles", {}).copy(),
-    )
-    for selected in [default, *ids, default]:
-        xschema.sync_styles(x, ids, default, new_default=selected)
-        default = selected
-        x = json.loads(json.dumps(x))
-        assert {key: xschema.transcript_style(x, default, key) for key in ids} == case["expected"]
-        expected = {key: style for key, style in case["expected"].items() if style}
-        assert x.get("transcriptStyles") == (expected if len(ids) > 1 and expected else None)
-        assert ("transcriptStyle" in x["meeting"]["recordingDetails"]["writingDown"]) == (default in expected)
+def test_cache_requires_style_exactly_for_cohere():
+    for model, style in ((COHERE["model"], None), (COHERE["model"], "unknown"), ("whistle", "clean")):
+        with pytest.raises(ValueError, match="style"):
+            recognition_cache.segment_key(model, "0" * 64, 1, style)

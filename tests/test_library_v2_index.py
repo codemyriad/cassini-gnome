@@ -215,7 +215,8 @@ def test_style_replacement_is_atomic(tmp_path, case):
     from concurrent.futures import CancelledError
 
     from zirmeto import cohere_model, portable
-    from zirmeto.meeting_store import update_metadata
+    from zirmeto.meeting_store import read_metadata, update_metadata
+    from zirmeto.transcription import REFERENCE, TranscriptionQueue
 
     sid, directory = simple_session(tmp_path, 0.1)
     result = finalize.finalize(tmp_path, sid, zone="Europe/Rome")
@@ -241,6 +242,11 @@ def test_style_replacement_is_atomic(tmp_path, case):
         )
 
     commit("prior", case["prior"])
+    update_metadata(
+        directory,
+        transient=True,
+        transcript=dict(status="running", reference=REFERENCE, replacingDefault=True, jobStyle=case["requested"]),
+    )
     if case["outcome"] == "success":
         commit("new", case["requested"])
     else:
@@ -251,6 +257,15 @@ def test_style_replacement_is_atomic(tmp_path, case):
 
         with pytest.raises(error):
             commit("new", case["requested"], interrupt)
+        queue = TranscriptionQueue(lambda _: None, lambda _: None, root=tmp_path)
+        try:
+            if case["outcome"] == "cancel":
+                queue._finish_stop(directory, {directory}, lambda: None)
+            else:
+                queue._failed(directory, OSError())
+        finally:
+            queue.close()
+    assert read_metadata(directory)["transcript"]["status"] == "done"
     sync = tmp_path / "sync"
     sync.mkdir()
     shutil.copy2(tmp_path / result.name, sync)
@@ -258,3 +273,142 @@ def test_style_replacement_is_atomic(tmp_path, case):
         meeting = LibraryScanner(root).scan().meetings[0]
         assert [word.text for word in meeting.words] == [case["expectedWords"]]
         assert meeting.metadata["recordingDetails"]["writingDown"]["transcriptStyle"] == case["expectedStyle"]
+
+
+@pytest.mark.parametrize(
+    "case",
+    json.loads((Path(__file__).parent / "ux/transcription-parity/cohere-policy-vectors.json").read_bytes())[
+        "portableCases"
+    ],
+    ids=lambda c: c["id"],
+)
+def test_portable_styles(tmp_path, case):
+    import subprocess
+    import zipfile
+
+    from gi.repository import Gio
+
+    from zirmeto import cohere_model, portable
+    from zirmeto.identity import settings
+    from zirmeto.library_v2 import edit, xschema
+    from zirmeto.meeting_store import update_metadata
+    from zirmeto.received import import_received
+    from zirmeto.zip_export import export_meetings_zip
+
+    sid, directory = simple_session(tmp_path, 0.1)
+    source = tmp_path / finalize.finalize(tmp_path, sid, zone="Europe/Rome").name
+    shutil.copy(Path(__file__).parents[1] / "data/io.codemyriad.Zirmeto.gschema.xml", tmp_path)
+    subprocess.run(["glib-compile-schemas", "--strict", str(tmp_path)], check=True)
+    schemas = Gio.SettingsSchemaSource.new_from_directory(str(tmp_path), None, False)
+    prefs = settings(source=schemas, backend=Gio.memory_settings_backend_new())
+    engine = case.get("engine", cohere_model.MODEL_ID)
+    if engine == "whistle":
+        assert not cohere_model.offers_style(engine)
+    update_metadata(
+        directory,
+        speakers=[dict(id="a", name=None, provenance="unnamed", colourIndex=0)],
+        transcript=dict(
+            status="done", reference=None, model="whistle" if engine == "whistle" else cohere_model.MODEL_TAG
+        ),
+        transcript_body=dict(format=portable.WORDS_FORMAT, items=[dict(speaker="a", startMs=0, endMs=90, text="word")]),
+        recordingDetails=dict(
+            writingDown=dict(
+                wallDurationMs=200,
+                resumed=False,
+                speakerSeparation=dict(status="skipped", reason="modelsNotInstalled"),
+                **case["writingDown"],
+            )
+        ),
+    )
+    live = portable.read_meeting(str(source))
+    manifest = live.manifest
+    x = manifest["x"][xschema.DOMAIN]
+    if "transcriptStyles" in case:
+        x["transcriptStyles"] = case["transcriptStyles"].copy()
+    default = case["defaultId"]
+    ids = list(case["expected"])
+    expected = {key: style for key, style in case["expected"].items() if style}
+    entry = manifest["transcripts"][0]
+    with source.open("rb") as stream:
+        vendor, fields = edit.comment_fields(stream)
+    for i, selected in enumerate([default, *ids, default]):
+        manifest["transcripts"] = [dict(entry, id=key, default=key == selected) for key in ids]
+        xschema.sync_styles(x, ids, default, new_default=selected)
+        assert xschema.valid(x)
+        default = selected
+        root = tmp_path / f"sync-{i}"
+        root.mkdir()
+        target = root / source.name
+        tags = dict(CASSINI_TRANSCRIPT_IDS=",".join(ids), CASSINI_TRANSCRIPT_DEFAULT=selected)
+        edit.rewrite(source, target, edit.rewrite_fields(fields, live, tags, manifest=manifest), vendor)
+        edit.verify(target)
+        (meeting,) = LibraryScanner(root).scan().meetings
+        with zipfile.ZipFile(export_meetings_zip([meeting], tmp_path / "exports")) as archive:
+            exported = archive.extract(archive.namelist()[0], tmp_path / f"export-{i}")
+        opposite = "verbatim" if expected.get(default) == "clean" else "clean"
+        assert prefs.set_string("transcript-style", opposite)
+        imported = import_received(exported, tmp_path / f"received-{i}")
+        assert imported.embedded_style != prefs.get_string("transcript-style")
+        assert imported.embedded_style == case["expected"][default]
+        for path in (target, imported.audio_file):
+            reopened = portable.read_meeting(str(path))
+            assert reopened.default_transcript_id == default
+            saved = reopened.manifest["x"][xschema.DOMAIN]
+            assert xschema.valid(saved)
+            assert {key: xschema.embedded_style(reopened, key) for key in ids} == case["expected"]
+            assert saved.get("transcriptStyles") == (expected if len(ids) > 1 and expected else None)
+            assert ("transcriptStyle" in saved["meeting"]["recordingDetails"]["writingDown"]) == (default in expected)
+        if "transcriptStyles" in case:
+            from copy import deepcopy
+
+            missing = deepcopy(x)
+            missing["meeting"].pop("recordingDetails")
+            xschema.sync_styles(missing, ids, "t1", new_default="t2")
+            assert xschema.valid(missing)
+            assert "recordingDetails" not in missing["meeting"]
+
+
+@pytest.mark.parametrize("outcome", ["cancel", "failure"])
+def test_received_no_speech_replacement_restores_sidecar(tmp_path, outcome):
+    from types import SimpleNamespace
+
+    from zirmeto import cohere_model, portable
+    from zirmeto.meeting_store import atomic_json, read_metadata, update_metadata
+    from zirmeto.received import import_received
+    from zirmeto.transcription import REFERENCE, TranscriptionQueue
+
+    sid, _ = simple_session(tmp_path, 0.1)
+    source = tmp_path / finalize.finalize(tmp_path, sid, zone="Europe/Rome").name
+    root = tmp_path / "received"
+    directory = import_received(source, root).directory
+    prior = dict(status="done", reference=REFERENCE, model=cohere_model.MODEL_TAG)
+    details = dict(
+        writingDown=dict(
+            transcriptStyle="verbatim",
+            wallDurationMs=200,
+            resumed=False,
+            speakerSeparation=dict(status="skipped", reason="modelsNotInstalled"),
+        )
+    )
+    body = dict(format=portable.WORDS_FORMAT, language="en", items=[])
+    atomic_json(directory / "transcript.json", body)
+    update_metadata(directory, transcript=prior, recordingDetails=details)
+    models = SimpleNamespace(start_cohere=None, snapshot=lambda: dict(selected=cohere_model.MODEL_ID))
+    queue = TranscriptionQueue(lambda _: None, lambda _: None, root=root, models=models)
+    try:
+        assert queue._mark_queued(directory, False)
+        assert read_metadata(directory)["transcript"]["jobStyle"] == "clean"
+        atomic_json(
+            directory / "transcript.json", dict(body, items=[dict(speaker="a", startMs=0, endMs=50, text="partial")])
+        )
+        if outcome == "cancel":
+            queue._finish_stop(directory, {directory}, lambda: None)
+        else:
+            queue._failed(directory, OSError())
+        restored = read_metadata(directory)
+        assert json.loads((directory / "transcript.json").read_bytes()) == body
+        assert restored["transcript"] == prior
+        assert restored["recordingDetails"] == details
+        assert LibraryScanner(root).scan().meetings[0].no_speech
+    finally:
+        queue.close()

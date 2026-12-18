@@ -883,7 +883,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         selected = state["selected"]
         whistle_chosen = selected == "whistle"
         chosen = selected == MODEL_ID
-        cohere_chosen = selected == cohere_model.MODEL_ID
+        cohere_chosen = cohere_model.offers_style(selected)
         self._updating = True
         self.whistle_radio.set_active(whistle_chosen)
         if hasattr(self, "parakeet_radio"):

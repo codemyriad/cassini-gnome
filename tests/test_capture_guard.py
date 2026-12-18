@@ -88,7 +88,7 @@ def test_close_save_reads_and_updates_under_queue_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(meeting_store, "read_metadata", locked_read)
     queue_saved_for_later(session.directory)
     result = original(session.directory)
-    assert reads and result["transcript"] == dict(status="queued", reference=REFERENCE)
+    assert reads and result["transcript"] == dict(status="queued", reference=REFERENCE, queuedModel="whistle")
     assert result["error"] is None and result["etaMinutes"] is None
 
 
@@ -143,3 +143,47 @@ def test_stopping_browser_capture_is_busy_and_its_path_is_retained(tmp_path):
     app = SimpleNamespace(get_windows=lambda: [window], native_captures={}, _browser_snapshot=statuses)
     assert capture_targets(app) == ([], True)
     assert remember_capture_paths(app) == {path}
+
+
+@pytest.mark.parametrize("outcome", ["cancel", "failure", "saved", "queued"])
+def test_new_cohere_attempt_uses_current_preference(tmp_path, monkeypatch, outcome):
+    from types import SimpleNamespace
+
+    from zirmeto import cohere_model, parakeet_model
+    from zirmeto.meeting_store import atomic_json, transcript_snapshot
+    from zirmeto.transcription import TranscriptionQueue
+
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(tmp_path))
+    directory = capture(tmp_path).directory
+    selected = "whistle" if outcome == "queued" else cohere_model.MODEL_ID
+    models = SimpleNamespace(start_cohere=None, snapshot=lambda: dict(selected=selected))
+    style = "verbatim"
+    queue = TranscriptionQueue(
+        lambda _: None, lambda _: None, root=tmp_path, models=models, style_preference=lambda: style
+    )
+    try:
+        if outcome == "saved":
+            assert queue_saved_for_later(directory, queued_model=parakeet_model.MODEL_ID)
+        else:
+            assert queue._mark_queued(directory, False)
+            if outcome == "cancel":
+                queue._finish_stop(directory, {directory}, lambda: None)
+            elif outcome == "failure":
+                atomic_json(
+                    directory / "transcript.json",
+                    dict(
+                        format="cassini.words.v1",
+                        language="en",
+                        items=[dict(speaker="mic", text="partial", startMs=0, endMs=10)],
+                    ),
+                )
+                queue._failed(directory, OSError())
+                assert transcript_snapshot(directory)["items"]
+        assert "jobStyle" not in read_metadata(directory)["transcript"]
+        selected = cohere_model.MODEL_ID
+        style = "clean"
+        assert queue._mark_queued(directory, True)
+        assert read_metadata(directory)["transcript"]["jobStyle"] == style
+        assert not transcript_snapshot(directory)["items"]
+    finally:
+        queue.close()

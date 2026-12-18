@@ -120,12 +120,13 @@ def sync_styles(x, ids, default_id, *, new_default=None):
     """Reconcile the default and prune deleted versions before staging the manifest."""
     styles = {key: style for key in ids if (style := transcript_style(x, default_id, key))}
     if new_default is not None and new_default != default_id:
-        meeting = x["meeting"]
-        if new_default in styles:
-            writing = meeting.setdefault("recordingDetails", {}).setdefault("writingDown", {})
-            writing["transcriptStyle"] = styles[new_default]
-        else:
-            meeting.get("recordingDetails", {}).get("writingDown", {}).pop("transcriptStyle", None)
+        # Received files can lack run facts. A style alone is not a valid run.
+        writing = x["meeting"].get("recordingDetails", {}).get("writingDown")
+        if writing is not None:
+            if new_default in styles:
+                writing["transcriptStyle"] = styles[new_default]
+            else:
+                writing.pop("transcriptStyle", None)
     if len(ids) > 1 and styles:
         x["transcriptStyles"] = styles
     else:
