@@ -58,7 +58,7 @@ def loading_recognizer(factory, model_path, runtime_path):
     """Load a recognizer off the main worker thread while it prepares Silero."""
     from concurrent.futures import ThreadPoolExecutor
 
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="speech-load") as pool:
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-asr-load") as pool:
         pending = pool.submit(factory, model_path, runtime_path)
         try:
             yield pending
