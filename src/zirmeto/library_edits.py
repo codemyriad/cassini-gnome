@@ -221,16 +221,7 @@ def commit_metadata(directory, current, changes, *, before_commit=None, words=No
             entries[speaker_id]["label"] = labels[into]
     if not library_schema.valid(updated):
         raise ValueError("Invalid speaker labels")
-    portable_metadata = updated
-    if words is None and "transcript" not in changes and updated["transcript"].get("replacingDefault") is True:
-        # A rename or note during a retry commits alongside the saved words.
-        # Its provisional status belongs only in the working meeting.json.
-        saved = ours["meeting"]
-        portable_metadata = dict(updated, **{key: saved[key] for key in ("transcript", "etaMinutes", "error")})
-    extension[xschema.DOMAIN] = xschema.private_data(
-        portable_metadata, origin=origin, automatic_title=automatic, base=ours
-    )
-    xschema.sync_styles(live, manifest, updated, changes, new_words=words is not None)
+    xschema.sync_edited_meeting(live, manifest, updated, changes, origin=origin, new_words=words is not None)
     if not xschema.valid(extension[xschema.DOMAIN]):
         raise ValueError("Invalid private Library metadata")
     manifest["speakers"] = list(entries.values())
