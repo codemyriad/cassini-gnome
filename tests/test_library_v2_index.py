@@ -899,6 +899,63 @@ def test_empty_placeholder_clears_only_the_replaced_version_even_with_identical_
     assert xschema.embedded_style(live, "t1") == "clean"
 
 
+def _published_backup(meeting, path):
+    import zipfile
+
+    from zirmeto import portable
+    from zirmeto.library_v2 import edit
+    from zirmeto.zip_export import export_meetings_zip
+
+    original = meeting.published_file.read_bytes()
+    with zipfile.ZipFile(export_meetings_zip([meeting], path)) as archive:
+        copy = Path(archive.extract(archive.namelist()[0], path / "unzip"))
+    assert copy.read_bytes() == meeting.published_file.read_bytes() == original
+    edit.verify(copy)
+    return portable.read_meeting(str(copy))
+
+
+@pytest.mark.parametrize("kind", ["native-failed", "native-running", "adopted-failed"])
+@pytest.mark.parametrize("action", ["rename", "failed-retry"])
+def test_saving_an_unfinished_empty_file_drops_only_the_default_style(tmp_path, monkeypatch, kind, action):
+    from zirmeto import portable
+    from zirmeto.library_v2 import xschema
+    from zirmeto.meeting_rename import rename_meeting
+    from zirmeto.meeting_store import read_metadata
+
+    source = _empty_versions(tmp_path, kind)
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(source.parent))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    (published,) = LibraryScanner(source.parent).scan().meetings
+    live = _published_backup(published, tmp_path / "before")
+    assert xschema.embedded_style(live, "t1") == "clean"
+    assert xschema.embedded_style(live, "t1", empty_result=True) is None
+    digest = portable.transcript_digest(live, "t2")
+    assert digest == portable.transcript_digest(live, "t1")
+    directory = published.directory
+    if action == "rename":
+        rename_meeting(directory, "Renamed")
+    else:
+        with closing(_retry_queue(source.parent)) as queue:
+            assert queue._mark_queued(directory, published.transcript == "running")
+            queue._failed(directory, OSError())
+
+    (saved,) = LibraryScanner(source.parent).scan().meetings
+    assert saved.transcript == (published.transcript if action == "rename" else "failed")
+    _check_single_style(saved, None, tmp_path / "share")
+    result = _published_backup(saved, tmp_path / "after")
+    for key in ("t1", "t2"):
+        assert portable.load_body(result, key) == _empty_body()
+    extension = result.manifest["x"]
+    meeting = extension[xschema.DOMAIN]["meeting"]
+    assert read_metadata(directory).get("recordingDetails") == meeting.get("recordingDetails")
+    native = kind.startswith("native")
+    domain = extension[xschema.DOMAIN if native else xschema.NOTES_DOMAIN]
+    writing = (meeting if native else domain).get("recordingDetails", {}).get("writingDown", {})
+    assert "transcriptId" not in writing and "transcriptStyle" not in writing
+    assert domain["transcriptStyles"] == {"t2": "verbatim"}
+    assert domain["transcriptStylePayloads"] == {"t2": digest}
+
+
 def test_rename_cannot_upgrade_unbound_empty_library_styles(tmp_path):
     from zirmeto import portable
     from zirmeto.library_v2 import xschema
@@ -1224,20 +1281,28 @@ def test_abandoned_retry_does_not_replace_empty_words_language_speakers_or_versi
 
 
 @pytest.mark.parametrize("kind", ["native-bound", "adopted-done"])
-def test_rename_during_a_replacement_keeps_the_published_result(tmp_path, kind):
+@pytest.mark.parametrize("phase", ["queued", "running"])
+def test_rename_during_a_replacement_keeps_the_published_result(tmp_path, kind, phase):
     from zirmeto.library_v2 import xschema
     from zirmeto.meeting_store import published_metadata, read_metadata, update_metadata
 
     root = _empty_versions(tmp_path, kind).parent
     (saved,) = LibraryScanner(root).scan().meetings
+    original = _published_backup(saved, tmp_path / "before")
     directory = saved.directory
     with closing(_retry_queue(root)) as queue:
         assert queue._mark_queued(directory, False)
-        _partial_retry(directory)
+        if phase == "running":
+            _partial_retry(directory)
         update_metadata(directory, title="Still saved", titleSource="user")
         # A concurrent edit must not publish the temporary job with the old words.
-        assert read_metadata(directory)["transcript"]["status"] == "running"
+        assert read_metadata(directory)["transcript"]["status"] == phase
         assert published_metadata(directory)["transcript"] == saved.metadata["transcript"]
+        (renamed,) = LibraryScanner(root).scan().meetings
+        backup = _published_backup(renamed, tmp_path / "during")
+        for document in (original, backup):
+            assert xschema.embedded_style(document, "t1", empty_result=True) == "clean"
+            assert xschema.embedded_style(document, "t2", empty_result=True) == "verbatim"
         queue._failed(directory, OSError())
         (restored,) = LibraryScanner(root).scan().meetings
         assert restored.title == "Still saved" and restored.no_speech

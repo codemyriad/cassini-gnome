@@ -241,17 +241,29 @@ def write_styles(extension, default_id, payloads, styles):
 
 def sync_styles(live, manifest, updated, changes, *, new_words=False):
     """Use only the completed attempt for new words and keep the sidecar in the same commit."""
+    from ..portable_context import empty_word_transcripts
+
     styles = _embedded_styles(live)
     domain, _ = _style_source(_object(live.manifest.get("x")))
+    default = live.default_transcript_id
+    prior = live.manifest["x"][DOMAIN]["meeting"]["transcript"]
     if styles and "transcriptStylePayloads" not in domain:
-        from ..portable_context import empty_word_transcripts
-
         # A rename must not turn old, unbound labels into proof of a job.
         if empty_word_transcripts(live):
             if not new_words:
                 return
             styles.clear()
-    default = live.default_transcript_id
+    elif (
+        not new_words
+        and default in styles
+        and prior["status"] in ("none", "queued", "running", "failed")
+        and prior.get("replacingDefault") is not True
+        and empty_word_transcripts(live)
+    ):
+        # A rename or failed attempt can republish a D12 placeholder without
+        # replacing its body. A queued retry can have a completed file, so
+        # use its saved status and keep independently bound alternates.
+        styles.pop(default)
     if new_words:
         styles.pop(default, None)
         if updated["transcript"]["status"] == "done" and (style := _writing(changes).get("transcriptStyle")):
