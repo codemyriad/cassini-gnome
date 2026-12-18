@@ -25,9 +25,9 @@ Build-Depends: debhelper-compat (= 13),
                gstreamer1.0-plugins-good <!nocheck>,
                python3-numpy <!nocheck>,
 Standards-Version: 4.7.0
-Homepage: https://github.com/codemyriad/cassini-gnome
-Vcs-Browser: https://github.com/codemyriad/cassini-gnome
-Vcs-Git: https://github.com/codemyriad/cassini-gnome.git
+Homepage: https://github.com/codemyriad/zirmeto-gnome
+Vcs-Browser: https://github.com/codemyriad/zirmeto-gnome
+Vcs-Git: https://github.com/codemyriad/zirmeto-gnome.git
 Rules-Requires-Root: no
 
 Package: zirmeto

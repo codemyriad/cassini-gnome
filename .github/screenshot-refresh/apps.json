@@ -4,17 +4,21 @@
   "apps": {
     "ios": {
       "label": "iOS",
-      "repository": "codemyriad/cassini-ios",
+      "repository": "codemyriad/zirmeto-ios",
       "devices": ["iphone", "ipad"],
       "shots": ["docs/screenshots"],
       "ui": [
+        "Zirmeto",
         "Cassini",
+        "ZirmetoShared",
         "CassiniShared",
+        "ZirmetoActivity",
         "CassiniActivity",
         "Packages",
         ":(exclude,glob)Packages/*/Tests/**",
         "Sources",
         "contracts",
+        "ZirmetoUITests/ScreenshotTests.swift",
         "CassiniUITests/ScreenshotTests.swift",
         "scripts/screenshots.sh",
         "scripts/screenshot-refresh.sh",
@@ -26,7 +30,7 @@
     },
     "android": {
       "label": "Android",
-      "repository": "codemyriad/cassini-android",
+      "repository": "codemyriad/zirmeto-android",
       "devices": ["phone", "tablet"],
       "shots": ["ui/src/test/screenshots"],
       "ui": [
@@ -44,10 +48,11 @@
     },
     "mac": {
       "label": "Mac",
-      "repository": "codemyriad/cassini-mac",
+      "repository": "codemyriad/zirmeto-mac",
       "devices": ["mac"],
       "shots": ["docs/screenshots"],
       "ui": [
+        "Zirmeto",
         "Cassini",
         "Components",
         "Sources",
@@ -61,7 +66,7 @@
     },
     "gnome": {
       "label": "GNOME",
-      "repository": "codemyriad/cassini-gnome",
+      "repository": "codemyriad/zirmeto-gnome",
       "devices": ["desktop"],
       "shots": ["docs/screenshots"],
       "ui": [

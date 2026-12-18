@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for helping. Issues and pull requests are welcome on
-[GitHub](https://github.com/codemyriad/cassini-gnome).
+[GitHub](https://github.com/codemyriad/zirmeto-gnome).
 
 ## Reporting bugs
 
@@ -9,7 +9,7 @@ Include your distribution, how you installed Zirmeto (Flatpak, .deb, .rpm, Arch 
 and, if you can share it, a file that shows the problem. A file that will not
 open is often explained by the format's reference reader:
 `tools/zirmeto-extract.py file.opus` in
-[zirmeto-format](https://github.com/codemyriad/cassini-format).
+[zirmeto-format](https://github.com/codemyriad/zirmeto-format).
 
 ## Development
 
@@ -308,7 +308,7 @@ dependency. It reports the specification's trust states (`ok`, `stale-audio`,
 `unverified`, `invalid-zirmeto-metadata`, …), and it verifies the
 `exact-opus-audio-v1` digest of the audio packets in a background thread.
 It passes the format's
-[conformance vectors](https://github.com/codemyriad/cassini-format/tree/main/spec/conformance),
+[conformance vectors](https://github.com/codemyriad/zirmeto-format/tree/main/spec/conformance),
 vendored in [`tests/conformance`](tests/conformance).
 
 ## Code of Conduct

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Zirmeto GNOME translations; terminology: docs/i18n-glossary.md.
 msgid ""
-msgstr "Project-Id-Version: zirmeto 0.3.0\nReport-Msgid-Bugs-To: https://github.com/codemyriad/cassini-gnome/issues\nPO-Revision-Date: 2026-11-01 11:00+0000\nLast-Translator: Zirmeto contributors\nLanguage-Team: en\nLanguage: en\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+msgstr "Project-Id-Version: zirmeto 0.3.0\nReport-Msgid-Bugs-To: https://github.com/codemyriad/zirmeto-gnome/issues\nPO-Revision-Date: 2026-11-01 11:00+0000\nLast-Translator: Zirmeto contributors\nLanguage-Team: en\nLanguage: en\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid "@APP_NAME@"
 msgstr "@APP_NAME@"

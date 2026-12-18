@@ -136,7 +136,7 @@ case ${1:-} in
     # The pinned digest itself (immutable, so pulling it first replaces --pull), or for a mirrored base whose
     # registry dropped it, the same digest from the mirror (container_pull, mirror-base.sh).
     container_pull "$(qualified "$base")"
-    "$CONTAINER_ENGINE" build --label org.opencontainers.image.source=https://github.com/codemyriad/cassini-gnome \
+    "$CONTAINER_ENGINE" build --label org.opencontainers.image.source=https://github.com/codemyriad/zirmeto-gnome \
       --build-arg BASE="$PULLED" -t "$image" "$ctx"
     # No secret may leave in the image: its history and config, then every file, must hold neither a GitHub
     # token pattern nor this job's token itself.

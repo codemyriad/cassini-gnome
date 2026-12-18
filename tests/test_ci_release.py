@@ -177,14 +177,14 @@ def test_green_main_push_accepts_verified_identical_tree_desktop_skips_only(tmp_
                     path=".github/workflows/ci.yml",
                     head_sha=pr_sha,
                     event="pull_request",
-                    head_repository={"full_name": "codemyriad/cassini-gnome"},
+                    head_repository={"full_name": "codemyriad/zirmeto-gnome"},
                     status="completed",
                     conclusion="success",
                 )
                 if include_ref_wf:
                     pr_run["referenced_workflows"] = [
                         {
-                            "path": f"codemyriad/cassini-gnome/.github/workflows/meson-tests.yml@{pr_merge_sha}",
+                            "path": f"codemyriad/zirmeto-gnome/.github/workflows/meson-tests.yml@{pr_merge_sha}",
                             "ref": "refs/pull/9/merge",
                             "sha": pr_merge_sha,
                         }

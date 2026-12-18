@@ -20,8 +20,8 @@ WORKFLOW = ROOT / ".github/workflows/screenshot-refresh.yml"
 SCRIPT = ROOT / "build-aux/screenshot-refresh.sh"
 # codemyriad/cassini-ux tools/screenshot-refresh at this commit; re-vendor by copying the four files
 # from there unchanged (its README.md), then bump both pins.
-UPSTREAM_COMMIT = "c7fc3805a4eec647e91c0ddc179a38d4908d6969"
-SHA256SUMS_SHA256 = "2bc2472a4ed42cbc334168849a6d30159a85363bdb4ae7f9f141e5a90cb11ffb"
+UPSTREAM_COMMIT = "c2a2755742222a629137781b3d7064fb46b7b6be"
+SHA256SUMS_SHA256 = "2a433c817c2bfb8ff40a715102ac3dbc368076d2126bd8d4111bba71ec5019f7"
 PNG = b"\x89PNG\r\n\x1a\n"
 
 
@@ -65,7 +65,7 @@ def test_gnome_entry_names_this_script_and_screenshot_folder():
     gate = load_gate()
     config = gate.load_config(str(VENDORED / "apps.json"))
     assert gate.validate_config(config) == []
-    app_id, app = gate.app_for(config, "codemyriad/cassini-gnome")
+    app_id, app = gate.app_for(config, "codemyriad/zirmeto-gnome")
     assert app_id == "gnome"
     assert app["command"] == SCRIPT.relative_to(ROOT).as_posix()
     assert app["shots"] == ["docs/screenshots"]

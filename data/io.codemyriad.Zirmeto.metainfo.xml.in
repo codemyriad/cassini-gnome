@@ -34,10 +34,10 @@
   <launchable type="desktop-id">@APP_ID@.desktop</launchable>
   <translation type="gettext">zirmeto</translation>
 
-  <url type="homepage">https://github.com/codemyriad/cassini-gnome</url>
-  <url type="bugtracker">https://github.com/codemyriad/cassini-gnome/issues</url>
-  <url type="vcs-browser">https://github.com/codemyriad/cassini-gnome</url>
-  <url type="contribute">https://github.com/codemyriad/cassini-gnome/blob/main/CONTRIBUTING.md</url>
+  <url type="homepage">https://github.com/codemyriad/zirmeto-gnome</url>
+  <url type="bugtracker">https://github.com/codemyriad/zirmeto-gnome/issues</url>
+  <url type="vcs-browser">https://github.com/codemyriad/zirmeto-gnome</url>
+  <url type="contribute">https://github.com/codemyriad/zirmeto-gnome/blob/main/CONTRIBUTING.md</url>
 
 
   <provides>
@@ -75,11 +75,11 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/codemyriad/cassini-gnome/main/docs/screenshots/library.png</image>
+      <image>https://raw.githubusercontent.com/codemyriad/zirmeto-gnome/main/docs/screenshots/library.png</image>
       <caption>The Library with sample meetings</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/codemyriad/cassini-gnome/main/docs/screenshots/meeting.png</image>
+      <image>https://raw.githubusercontent.com/codemyriad/zirmeto-gnome/main/docs/screenshots/meeting.png</image>
       <caption>A sample meeting being written down while its audio plays</caption>
     </screenshot>
   </screenshots>

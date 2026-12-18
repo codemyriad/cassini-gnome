@@ -18,7 +18,7 @@ provides=("cassini-talk=$pkgver")
 pkgdesc='Record meetings and read along with their transcripts in the Zirmeto portable meeting format'
 # The offline writing-down engine is a pinned glibc x86_64 binary.
 arch=(x86_64)
-url='https://github.com/codemyriad/cassini-gnome'
+url='https://github.com/codemyriad/zirmeto-gnome'
 license=(GPL-3.0-or-later Apache-2.0 MIT Unicode-3.0)
 depends=(
   # The private ONNX Runtime (source=) is the wheel for this Python's ABI,

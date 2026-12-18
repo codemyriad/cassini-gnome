@@ -123,7 +123,7 @@ class FakeGitHub:
     def __init__(
         self,
         *,
-        repo: str = "codemyriad/cassini-gnome",
+        repo: str = "codemyriad/zirmeto-gnome",
         main_sha: str = "c" * 40,
         ci_pages: list[list[dict]] | None = None,
         jobs_by_run: dict[int, list[dict]] | None = None,
@@ -417,7 +417,7 @@ def test_green_main_ci_rejects_fork_and_pr_runs_and_paginates():
             "event": "push",
             "head_branch": "main",
             "head_sha": sha,
-            "head_repository": {"full_name": "codemyriad/cassini-gnome"},
+            "head_repository": {"full_name": "codemyriad/zirmeto-gnome"},
             "status": "completed",
             "conclusion": "success",
             "html_url": "https://example.invalid/runs/200",
@@ -433,7 +433,7 @@ def test_green_main_ci_rejects_fork_and_pr_runs_and_paginates():
         "event": "pull_request",
         "head_branch": "main",
         "head_sha": sha,
-        "head_repository": {"full_name": "codemyriad/cassini-gnome"},
+        "head_repository": {"full_name": "codemyriad/zirmeto-gnome"},
         "status": "completed",
         "conclusion": "success",
     }
@@ -468,7 +468,7 @@ def test_green_main_ci_accepts_two_distro_push_run_43174555655_while_stable_rele
     gm = load_module("green_main")
     sha = "fbaa2a357131a7009b11abaf6b7d83ae2eddeb4f"
     run_id = 43174555655
-    url = f"https://github.com/codemyriad/cassini-gnome/actions/runs/{run_id}"
+    url = f"https://github.com/codemyriad/zirmeto-gnome/actions/runs/{run_id}"
     # Verbatim job list from main push run 43174555655 (after #387 two-distro push gate).
     run_43174555655_jobs = [
         {"name": "Changed areas", "status": "completed", "conclusion": "success"},
@@ -510,7 +510,7 @@ def test_green_main_ci_accepts_two_distro_push_run_43174555655_while_stable_rele
         "event": "push",
         "head_branch": "main",
         "head_sha": sha,
-        "head_repository": {"full_name": "codemyriad/cassini-gnome"},
+        "head_repository": {"full_name": "codemyriad/zirmeto-gnome"},
         "status": "completed",
         "conclusion": "success",
         "html_url": url,
@@ -608,7 +608,7 @@ def test_green_main_ci_accepts_identical_tree_pr_desktop_skips_and_rejects_unver
         "event": "push",
         "head_branch": "main",
         "head_sha": merge_sha,
-        "head_repository": {"full_name": "codemyriad/cassini-gnome"},
+        "head_repository": {"full_name": "codemyriad/zirmeto-gnome"},
         "status": "completed",
         "conclusion": "success",
         "html_url": "https://example.invalid/runs/200",
@@ -618,18 +618,18 @@ def test_green_main_ci_accepts_identical_tree_pr_desktop_skips_and_rejects_unver
         "event": "pull_request",
         "head_branch": "ci/feature",
         "head_sha": pr_sha,
-        "head_repository": {"full_name": "codemyriad/cassini-gnome"},
+        "head_repository": {"full_name": "codemyriad/zirmeto-gnome"},
         "status": "completed",
         "conclusion": "success",
         "html_url": "https://example.invalid/runs/100",
         "referenced_workflows": [
             {
-                "path": f"codemyriad/cassini-gnome/.github/workflows/meson-tests.yml@{pr_merge_sha}",
+                "path": f"codemyriad/zirmeto-gnome/.github/workflows/meson-tests.yml@{pr_merge_sha}",
                 "ref": "refs/pull/42/merge",
                 "sha": pr_merge_sha,
             },
             {
-                "path": f"codemyriad/cassini-gnome/.github/workflows/build.yml@{pr_merge_sha}",
+                "path": f"codemyriad/zirmeto-gnome/.github/workflows/build.yml@{pr_merge_sha}",
                 "ref": "refs/pull/42/merge",
                 "sha": pr_merge_sha,
             },
@@ -746,7 +746,7 @@ def test_green_main_ci_accepts_identical_tree_pr_desktop_skips_and_rejects_unver
         id=170,
         referenced_workflows=[
             {
-                "path": f"codemyriad/cassini-gnome/.github/workflows/meson-tests.yml@{release_merge_sha}",
+                "path": f"codemyriad/zirmeto-gnome/.github/workflows/meson-tests.yml@{release_merge_sha}",
                 "ref": "refs/pull/99/merge",
                 "sha": release_merge_sha,
             }
@@ -780,7 +780,7 @@ def test_green_main_ci_accepts_identical_tree_pr_desktop_skips_and_rejects_unver
                 referenced_workflows=[
                     pr_run["referenced_workflows"][0],
                     {
-                        "path": f"codemyriad/cassini-gnome/.github/workflows/build.yml@{other_sha}",
+                        "path": f"codemyriad/zirmeto-gnome/.github/workflows/build.yml@{other_sha}",
                         "ref": "refs/pull/42/merge",
                         "sha": other_sha,
                     },
@@ -793,7 +793,7 @@ def test_green_main_ci_accepts_identical_tree_pr_desktop_skips_and_rejects_unver
                 pr_run,
                 referenced_workflows=[
                     {
-                        "path": f"codemyriad/cassini-gnome/.github/workflows/meson-tests.yml@{pr_merge_sha}",
+                        "path": f"codemyriad/zirmeto-gnome/.github/workflows/meson-tests.yml@{pr_merge_sha}",
                         "ref": "refs/heads/release",
                         "sha": pr_merge_sha,
                     }
@@ -893,7 +893,7 @@ def test_deployments_and_hotfix_tags_never_wedge_on_deleted_runs_or_non_ancestor
             "event": "push",
             "head_branch": "main",
             "head_sha": c2,
-            "head_repository": {"full_name": "codemyriad/cassini-gnome"},
+            "head_repository": {"full_name": "codemyriad/zirmeto-gnome"},
             "status": "completed",
             "conclusion": "success",
             "html_url": "https://example.invalid/runs/10",
@@ -1312,7 +1312,7 @@ def test_plan_waits_bounded_for_in_progress_main_ci_and_keeps_admitted_sha(tmp_p
             "event": event,
             "head_branch": "main",
             "head_sha": c1,
-            "head_repository": {"full_name": "codemyriad/cassini-gnome"},
+            "head_repository": {"full_name": "codemyriad/zirmeto-gnome"},
             "status": status,
             "conclusion": conclusion,
             "html_url": f"https://example.invalid/runs/{run_id}",
