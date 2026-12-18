@@ -176,8 +176,19 @@ int main(void) {
         fprintf(stderr, "Unexpected number of packed matrix dispatches: %d\n", calls);
         return 1;
     }
+    const char * kernel = dotprod ? "ASIMDDP" : "baseline";
+#ifdef ZIRMETO_ARM_I8MM
+    extern int zi_i8mm_calls;
+    const int i8mm = dotprod && (getauxval(AT_HWCAP2) & HWCAP2_I8MM);
+    const int matrix_calls = __atomic_load_n(&zi_i8mm_calls, __ATOMIC_RELAXED);
+    if (matrix_calls != (i8mm ? 20 : 0)) {
+        fprintf(stderr, "Unexpected number of I8MM dispatches: %d\n", matrix_calls);
+        return 1;
+    }
+    if (i8mm) kernel = "I8MM";
+#endif
     if (convolution(74, 256, 0, 1) || convolution(73, 256, 1, 3) ||
         convolution(16, 8, 0, 4) || convolution(17, 12, 3, 4)) return 1;
-    printf("Exact conv0, 200 exact dot products and 24 matrices with %s dispatch\n", dotprod ? "ASIMDDP" : "baseline");
+    printf("Exact conv0, 200 exact dot products and 24 matrices with %s dispatch\n", kernel);
     return 0;
 }
