@@ -10,7 +10,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from .library import meeting_id
+from .library import LibraryScanner, legacy_empty_candidate, meeting_id
 from .library_files import regular
 from .library_schema import normalize_title, valid
 from .recording_session import METADATA_LIMIT, strict_json
@@ -74,6 +74,10 @@ def atomic_json(path, value, *, before_commit=None):
             json.dump(value, stream, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
             stream.write("\n")
             stream.flush()
+            # A retry may embed the old sidecar, whose own limit is larger.
+            # Never replace readable metadata with a snapshot we cannot reopen.
+            if path.name == "meeting.json" and os.fstat(stream.fileno()).st_size > METADATA_LIMIT:
+                raise ValueError("Meeting metadata exceeds limit")
             os.fsync(stream.fileno())
         except BaseException:
             temporary.unlink(missing_ok=True)
@@ -193,6 +197,25 @@ def transcript_snapshot(directory):
     return value
 
 
+def saved_transcript(directory, metadata, *, meeting=None):
+    """Include the scanner's verified reference until the first edit consumes revision zero."""
+    if not legacy_empty_candidate(metadata):
+        return metadata["transcript"]
+    if meeting is None:
+        scanner = LibraryScanner.for_meeting(directory)
+        rows = scanner.scan(changed_directories={directory}).meetings
+        meeting = next((row for row in rows if row.directory == directory), None)
+    if (
+        meeting is not None
+        and meeting.published_file is None
+        and meeting.no_speech
+        and meeting.metadata.get("revision") == 0
+        and meeting.metadata.get("received") == metadata["received"]
+    ):
+        return meeting.metadata["transcript"]
+    return metadata["transcript"]
+
+
 def update_metadata(directory, *, before_commit=None, transient=False, transcript_body=None, **changes):
     from .library_edits import commit_metadata, mutation
     from .library_publication import root_for
@@ -209,6 +232,8 @@ def update_metadata(directory, *, before_commit=None, transient=False, transcrip
         value = read_metadata(directory)
         if value.get("published") is True and root_for(directory) is not None and not transient:
             return commit_metadata(directory, value, changes, before_commit=before_commit, words=transcript_body)
+        if "transcript" not in changes and "received" not in changes:
+            value["transcript"] = saved_transcript(directory, value)
         value.update(changes)
         normalize_title(value)
         value["revision"] += 1

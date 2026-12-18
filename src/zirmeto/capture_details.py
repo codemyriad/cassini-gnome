@@ -601,6 +601,8 @@ def read_details(meeting):
     from .capture_report import stored as stored_capture
 
     capture_record = stored_capture(meeting.metadata)
+    stored = meeting.metadata.get("transcript") or {}
+    stored = stored if isinstance(stored, dict) else {}
     folder = str(meeting.audio_file.parent if meeting.audio_file else meeting.directory)
     notes = []
     route = meeting.metadata.get("recordingDetails", {}).get("othersRoute")
@@ -641,7 +643,10 @@ def read_details(meeting):
                 for key in ("tracks", "events", "problemKind", "refusals")
                 if key in capture_record
             }
-        language = _language(fd, notes) if fd is not None else ""
+        # A failed replacement can leave an unrelated working snapshot here.
+        reference = stored.get("reference")
+        sidecar = not stored or isinstance(reference, dict) and reference.get("kind") == "sidecar"
+        language = _language(fd, notes) if fd is not None and meeting.published_file is None and sidecar else ""
         raw_tracks = session.get("tracks", [])
         raw_tracks = [t for t in raw_tracks[:64] if isinstance(t, dict)] if isinstance(raw_tracks, list) else []
         if not any(event["type"] in ("othersSource", "selection") for event in read_events(session.get("events"))):
@@ -666,8 +671,6 @@ def read_details(meeting):
     finally:
         if fd is not None:
             os.close(fd)
-    stored = meeting.metadata.get("transcript") or {}
-    stored = stored if isinstance(stored, dict) else {}
     tag = clean(stored.get("model"))
     model = (
         text("details.model.parakeet")

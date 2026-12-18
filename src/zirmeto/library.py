@@ -47,6 +47,18 @@ def meeting_id(path):
     return None
 
 
+def legacy_empty_candidate(metadata):
+    """Whether an untouched import could have dropped its embedded reference."""
+    return (
+        metadata.get("received") is not None
+        and metadata.get("published") is not True
+        and metadata["revision"] == 0
+        and metadata["transcript"] == dict(status="none", reference=None)
+        and metadata.get("error") is None
+        and metadata.get("recordingDetails") is None
+    )
+
+
 def _integer(value):
     return type(value) is int and 0 <= value <= 9007199254740991
 
@@ -783,13 +795,7 @@ class LibraryScanner:
 
     def _legacy_empty_import(self, fd, directory, names, metadata, embedded, cache):
         """Recover the reference dropped by older imports in memory only."""
-        if (
-            metadata["revision"] != 0
-            or metadata["transcript"] != dict(status="none", reference=None)
-            or metadata.get("error") is not None
-            or metadata.get("recordingDetails") is not None
-            or "transcript.json" in names
-        ):
+        if not legacy_empty_candidate(metadata) or "transcript.json" in names:
             return metadata
         from .library_v2.xschema import embedded_style
         from .portable_context import empty_word_transcripts

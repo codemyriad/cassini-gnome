@@ -5,6 +5,7 @@
 import hashlib
 import json
 import shutil
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -914,41 +915,417 @@ def test_rename_cannot_upgrade_unbound_empty_library_styles(tmp_path):
     assert saved["transcriptStyles"] == {"t1": "clean", "t2": "verbatim"}
 
 
-@pytest.mark.parametrize("outcome", ["cancel", "failure"])
-def test_legacy_empty_import_is_read_only_until_an_explicit_retry(tmp_path, outcome):
+def _old_empty_import(tmp_path):
+    from zirmeto.meeting_store import atomic_json, read_metadata
+    from zirmeto.received import import_one
+
+    source = _empty_versions(tmp_path)
+    root = tmp_path / "received"
+    original, added = import_one(source, root)
+    assert added
+    # Old D12 imports dropped the reference even though the file still contains a bound style.
+    metadata = read_metadata(original.directory)
+    metadata["transcript"] = dict(status="none", reference=None)
+    atomic_json(original.directory / "meeting.json", metadata)
+    return source, original.directory
+
+
+@pytest.mark.parametrize("edit", ["rename", "note", "moment", "date"])
+def test_first_edit_keeps_a_recovered_empty_import(tmp_path, monkeypatch, edit):
+    from zirmeto.library_v2 import xschema
+    from zirmeto.meeting_date import set_started_at
+    from zirmeto.meeting_rename import rename_meeting
+    from zirmeto.meeting_store import read_metadata
+    from zirmeto.moments import mark_meeting
+    from zirmeto.recording_details import edit_recording
+    from zirmeto.transcription import should_auto_write
+
+    source, directory = _old_empty_import(tmp_path)
+    monkeypatch.setenv("ZIRMETO_LIBRARY_DIR", str(directory.parent))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    scanner = LibraryScanner(directory.parent)
+    (previous,) = scanner.scan().meetings
+    assert previous.no_speech and read_metadata(directory)["revision"] == 0
+    if edit == "rename":
+        rename_meeting(directory, "New title")
+    elif edit == "note":
+        edit_recording(directory, notes=[dict(atMs=10, text="Remember")])
+    elif edit == "moment":
+        mark_meeting(directory, 12)
+    else:
+        set_started_at(directory, "2026-03-04T08:12:34+01:00")
+    saved = read_metadata(directory)
+    assert saved["revision"] == 1
+    assert saved["transcript"] == previous.metadata["transcript"]
+    (edited,) = scanner.scan().meetings
+    assert edited.no_speech and xschema.selected_style(edited) == "clean"
+    assert edited.transcribed_elsewhere and not should_auto_write(edited, {})
+    assert edited.audio_file.read_bytes() == source.read_bytes()
+    _check_single_style(edited, "clean", tmp_path / "out")
+
+
+def _retry_queue(root):
     from types import SimpleNamespace
 
     from zirmeto import cohere_model
-    from zirmeto.library_v2 import xschema
+    from zirmeto.transcription import TranscriptionQueue
+
+    models = SimpleNamespace(start_cohere=None, snapshot=lambda: dict(selected=cohere_model.MODEL_ID))
+    return TranscriptionQueue(
+        lambda _: None, lambda _: None, root=root, models=models, style_preference=lambda: "verbatim"
+    )
+
+
+def _partial_retry(directory):
+    from zirmeto import recognition_cache
     from zirmeto.meeting_store import atomic_json, read_metadata
+    from zirmeto.transcription import update_progress_metadata
+
+    body = dict(
+        _empty_body(), language="en", wordCount=1, items=[dict(speaker="track-original", startMs=2, endMs=8, text="um")]
+    )
+    atomic_json(directory / "transcript.json", body)
+    for name in (recognition_cache.FILE, recognition_cache.JOURNAL_FILE):
+        atomic_json(directory / name, {"partial": True})
+    tx = read_metadata(directory)["transcript"]
+    update_progress_metadata(
+        directory,
+        {"track-original": dict(id="track-original", name=None, provenance="unnamed", colourIndex=0)},
+        transcript=dict(tx, status="running"),
+        transient=True,
+    )
+
+
+@pytest.mark.parametrize("outcome", ["cancel", "failure"])
+@pytest.mark.parametrize("kind", ["received", "native-bound", "adopted-done"])
+def test_abandoned_retry_does_not_replace_empty_words_language_speakers_or_versions(tmp_path, outcome, kind):
+    import zipfile
+
+    from zirmeto import recognition_cache
+    from zirmeto.capture_details import read_details
+    from zirmeto.library_v2 import xschema
+    from zirmeto.meeting_store import read_metadata, transcript_snapshot
+    from zirmeto.strings import text
+    from zirmeto.transcription import TranscriptionProgress
+    from zirmeto.zip_export import export_meetings_zip
+
+    if kind == "received":
+        source, directory = _old_empty_import(tmp_path)
+        root = directory.parent
+    else:
+        source = _empty_versions(tmp_path, kind)
+        root = source.parent
+        (published,) = LibraryScanner(root).scan().meetings
+        directory = published.directory
+    (saved,) = LibraryScanner(root).scan().meetings
+    assert saved.no_speech
+    label = text("details.writing.language")
+    language = dict(read_details(saved).writing_plain).get(label)
+    original = source.read_bytes()
+    with closing(_retry_queue(root)) as queue:
+        assert queue._mark_queued(directory, False)
+        _partial_retry(directory)
+        assert dict(read_details(saved).writing_plain).get(label) == language
+        if outcome == "cancel":
+            queue._finish_stop(directory, {directory}, lambda: None)
+        else:
+            queue._failed(directory, OSError())
+        (restored,) = LibraryScanner(root).scan().meetings
+        assert restored.no_speech and xschema.selected_style(restored) == xschema.selected_style(saved)
+        assert dict(read_details(restored).writing_plain).get(label) == language
+        assert read_metadata(directory)["speakers"] == saved.metadata["speakers"]
+        assert not (directory / "transcript.json").exists()
+        assert not recognition_cache.present(directory)
+        with zipfile.ZipFile(export_meetings_zip([restored], tmp_path / "archive")) as archive:
+            assert archive.read(archive.namelist()[0]) == original
+        queue.style_preference = lambda: "clean"
+        queue._set_progress(directory, TranscriptionProgress(), notify=False, reset=True)
+        following, _ = queue._mark_queued(directory, False)
+        assert not queue.progress_for(directory).resuming
+        assert not following.words and not transcript_snapshot(directory)["items"]
+        assert read_metadata(directory)["transcript"]["jobStyle"] == "clean"
+        assert source.read_bytes() == original
+
+
+@pytest.mark.parametrize("kind", ["native-bound", "adopted-done"])
+def test_rename_during_a_replacement_keeps_the_published_result(tmp_path, kind):
+    from zirmeto.library_v2 import xschema
+    from zirmeto.meeting_store import published_metadata, read_metadata, update_metadata
+
+    root = _empty_versions(tmp_path, kind).parent
+    (saved,) = LibraryScanner(root).scan().meetings
+    directory = saved.directory
+    with closing(_retry_queue(root)) as queue:
+        assert queue._mark_queued(directory, False)
+        _partial_retry(directory)
+        update_metadata(directory, title="Still saved", titleSource="user")
+        # A concurrent edit must not publish the temporary job with the old words.
+        assert read_metadata(directory)["transcript"]["status"] == "running"
+        assert published_metadata(directory)["transcript"] == saved.metadata["transcript"]
+        queue._failed(directory, OSError())
+        (restored,) = LibraryScanner(root).scan().meetings
+        assert restored.title == "Still saved" and restored.no_speech
+        assert xschema.selected_style(restored) == xschema.selected_style(saved)
+        assert not (directory / "transcript.json").exists()
+
+
+@pytest.mark.parametrize("kind", ["sidecar", "explicit", "changed", "mismatch"])
+def test_first_edit_never_promotes_a_local_or_unverified_empty_import(tmp_path, kind):
+    from zirmeto.meeting_store import atomic_json, read_metadata, update_metadata
+
+    _, directory = _old_empty_import(tmp_path)
+    stored = read_metadata(directory)
+    changes = {}
+    if kind == "sidecar":
+        atomic_json(directory / "transcript.json", _empty_body())
+    elif kind == "explicit":
+        changes["transcript"] = stored["transcript"]
+    elif kind == "changed":
+        stored["revision"] += 1
+    else:
+        stored["received"]["sha256"] = "0" * 64
+    atomic_json(directory / "meeting.json", stored)
+    edited = update_metadata(directory, title="New title", titleSource="user", **changes)
+    assert edited["transcript"] == dict(status="none", reference=None)
+
+
+def _saved_empty(tmp_path, kind):
+    from zirmeto.meeting_store import atomic_json, update_metadata
+    from zirmeto.transcription import REFERENCE
+
+    _, directory = _old_empty_import(tmp_path)
+    if kind == "received":
+        return directory, None
+    body = dict(_empty_body(), language="fr", extra="original")
+    atomic_json(directory / "transcript.json", body)
+    update_metadata(directory, transcript=dict(status="done", reference=REFERENCE))
+    return directory, body
+
+
+@pytest.mark.parametrize(
+    "kind, blocked", [("received", "meeting.json"), ("sidecar", "meeting.json"), ("sidecar", "transcript.json")]
+)
+def test_interrupted_queue_preparation_keeps_the_saved_result(tmp_path, monkeypatch, kind, blocked):
+    from concurrent.futures import CancelledError
+
+    from zirmeto.meeting_store import transcript_snapshot
+
+    directory, body = _saved_empty(tmp_path, kind)
+    root = directory.parent
+    real_replace = Path.replace
+    error = CancelledError if blocked == "meeting.json" else OSError
+
+    def stop(source, target):
+        if target == directory / blocked:
+            raise error()
+        return real_replace(source, target)
+
+    with closing(_retry_queue(root)) as queue:
+        monkeypatch.setattr(Path, "replace", stop)
+        with pytest.raises(error):
+            queue._mark_queued(directory, False)
+        if error is OSError:
+            queue._failed(directory, OSError())
+        (saved,) = LibraryScanner(root).scan().meetings
+        assert saved.no_speech
+        if kind == "sidecar":
+            assert transcript_snapshot(directory) == body
+        else:
+            assert saved.embedded_style == "clean"
+            assert not (directory / "transcript.json").exists()
+
+
+def test_retry_cannot_replace_the_sidecar_if_the_rollback_record_would_be_unreadable(tmp_path, monkeypatch):
+    from zirmeto import meeting_store
+    from zirmeto.transcription import REFERENCE
+
+    _, directory = _old_empty_import(tmp_path)
+    body = dict(_empty_body(), extra="x" * 2048)
+    meeting_store.atomic_json(directory / "transcript.json", body)
+    meeting_store.update_metadata(directory, transcript=dict(status="done", reference=REFERENCE))
+    path = directory / "meeting.json"
+    original = path.read_bytes()
+    # The body limit is larger than the metadata limit. Use a small boundary.
+    monkeypatch.setattr(meeting_store, "METADATA_LIMIT", len(original) + 1024)
+    with closing(_retry_queue(directory.parent)) as queue:
+        with pytest.raises(ValueError, match="metadata exceeds limit"):
+            queue._mark_queued(directory, False)
+        queue._failed(directory, OSError())
+        assert path.read_bytes() == original
+        assert meeting_store.transcript_snapshot(directory) == body
+
+
+@pytest.mark.parametrize("kind", ["received", "sidecar"])
+def test_failed_cleanup_keeps_saved_data_and_next_retry_starts_fresh(tmp_path, monkeypatch, kind):
+    from zirmeto import recognition_cache
+    from zirmeto.capture_details import read_details
+    from zirmeto.meeting_store import read_metadata, transcript_snapshot, update_metadata
+    from zirmeto.strings import text
+    from zirmeto.transcription import _retained_count
+
+    directory, body = _saved_empty(tmp_path, kind)
+    root = directory.parent
+    real_unlink = Path.unlink
+
+    def fail_cleanup(path, **kwargs):
+        if path in (directory / "transcript.json", directory / recognition_cache.FILE):
+            raise OSError("Unlink denied")
+        return real_unlink(path, **kwargs)
+
+    with closing(_retry_queue(root)) as queue:
+        assert queue._mark_queued(directory, False)
+        _partial_retry(directory)
+        speaker = dict(id="custom", name="Me", provenance="user", colourIndex=1)
+        update_metadata(
+            directory, speakers=[*read_metadata(directory)["speakers"], speaker], title="Keep me", titleSource="user"
+        )
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "unlink", fail_cleanup)
+            queue._failed(directory, OSError())
+            with pytest.raises(OSError, match="previous transcription cache"):
+                queue._mark_queued(directory, False)
+            queue._failed(directory, OSError())
+        (saved,) = LibraryScanner(root).scan().meetings
+        assert saved.no_speech and saved.title == "Keep me"
+        assert saved.metadata["speakers"] == [speaker]
+        language = dict(read_details(saved).writing_plain).get(text("details.writing.language"))
+        if kind == "sidecar":
+            assert transcript_snapshot(directory) == body
+            assert language == "French"
+        else:
+            assert saved.embedded_style == "clean" and not language
+            assert _retained_count(directory) == 1
+        assert recognition_cache.present(directory)
+        queue.style_preference = lambda: "clean"
+        following, _ = queue._mark_queued(directory, False)
+        assert not following.words and not _retained_count(directory) and not recognition_cache.present(directory)
+        queue._finish_stop(directory, {directory}, lambda: None)
+        if kind == "sidecar":
+            assert transcript_snapshot(directory) == body
+        else:
+            assert not (directory / "transcript.json").exists()
+
+
+def test_interrupted_rollback_leaves_replacement_resumable(tmp_path, monkeypatch):
+    from zirmeto import recognition_cache
+    from zirmeto.meeting_store import read_metadata
+    from zirmeto.transcription import _retained_count
+
+    _, directory = _old_empty_import(tmp_path)
+    root = directory.parent
+    real_replace = Path.replace
+
+    def fail_restore(source, target):
+        if target == directory / "meeting.json":
+            raise OSError("No space")
+        return real_replace(source, target)
+
+    with closing(_retry_queue(root)) as queue:
+        assert queue._mark_queued(directory, False)
+        _partial_retry(directory)
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "replace", fail_restore)
+            queue._failed(directory, OSError())
+        assert read_metadata(directory)["transcript"]["status"] == "running"
+        assert _retained_count(directory) == 1 and recognition_cache.present(directory)
+        queue._finish_stop(directory, {directory}, lambda: None)
+        (saved,) = LibraryScanner(root).scan().meetings
+        assert saved.no_speech and saved.embedded_style == "clean" and not recognition_cache.present(directory)
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_replacement_commits_recognised_speakers_with_the_words(tmp_path, monkeypatch, fail):
+    from types import SimpleNamespace
+
+    from zirmeto import transcription
+    from zirmeto.meeting_store import read_metadata
+
+    _, directory = _old_empty_import(tmp_path)
+    root = directory.parent
+    attempted = []
+
+    def process_tracks(tracks, notify):
+        notify(
+            dict(
+                type="progress",
+                trackId=tracks[0]["id"],
+                trackOrder=0,
+                language="en",
+                etaMinutes=1,
+                words=[dict(startMs=0, endMs=10, text="Hello")],
+            )
+        )
+        return dict(diagnostics=[])
+
+    def commit(*_args, apply_names, **_kwargs):
+        apply_names({"track-original": "Ada"})
+        attempted.append(True)
+
+    def fail_final(path, *args, **kwargs):
+        if kwargs.get("transcript_body") is not None:
+            raise OSError("No space for the final commit")
+        return original(path, *args, **kwargs)
+
+    client = SimpleNamespace(
+        process_tracks=process_tracks, voiceprints=lambda *_: {"track-original": {}}, close=lambda: None
+    )
+    client.start = lambda: client
+    models = SimpleNamespace(request=lambda *_args, **_kwargs: dict(ready=True), snapshot=lambda: dict(ready=True))
+    store = SimpleNamespace(refresh=lambda: dict(readOnly=False, generation=0), commit_job=commit)
+    queue = transcription.TranscriptionQueue(
+        lambda _: None,
+        lambda _: None,
+        root=root,
+        bundle=tmp_path,
+        client_factory=lambda *_args, **_kwargs: client,
+        diarization_models=models,
+        voice_models=models,
+        voice_store=store,
+    )
+    try:
+        job = queue._mark_queued(directory, False)
+        if fail:
+            original = transcription.update_progress_metadata
+            monkeypatch.setattr(transcription, "update_progress_metadata", fail_final)
+            with pytest.raises(OSError, match="No space"):
+                queue._run(*job)
+            queue._failed(directory, OSError())
+        else:
+            queue._run(*job)
+        assert attempted
+        (saved,) = LibraryScanner(root).scan().meetings
+        speakers = read_metadata(directory)["speakers"]
+        if fail:
+            assert saved.no_speech and saved.embedded_style == "clean"
+            assert speakers == []
+        else:
+            assert [w.text for w in saved.words] == ["Hello"]
+            assert [(s["name"], s["provenance"]) for s in speakers] == [("Ada", "recognised")]
+    finally:
+        queue.close()
+
+
+@pytest.mark.parametrize("outcome", ["cancel", "failure"])
+def test_legacy_empty_import_is_read_only_until_an_explicit_retry(tmp_path, outcome):
+    from zirmeto.library_v2 import xschema
+    from zirmeto.meeting_store import read_metadata
     from zirmeto.open_meeting import load_open_meeting
     from zirmeto.received import import_one
-    from zirmeto.transcription import TranscriptionQueue, should_auto_write
+    from zirmeto.transcription import should_auto_write
 
-    root = tmp_path / "received"
-    source = _empty_versions(tmp_path)
-    original, added = import_one(source, root)
-    assert added
-    directory = original.directory
-    # Old D12 imports dropped the reference even though the file still contains a bound style.
-    metadata = read_metadata(directory)
-    metadata["transcript"] = dict(status="none", reference=None)
-    atomic_json(directory / "meeting.json", metadata)
+    source, directory = _old_empty_import(tmp_path)
+    root = directory.parent
     before = fingerprints(root)
     (scanned,) = LibraryScanner(root).scan().meetings
     duplicate, added = import_one(source, root)
     assert not added and duplicate.directory == directory
-    for meeting in (scanned, load_open_meeting(original.audio_file, root), duplicate):
+    for meeting in (scanned, load_open_meeting(scanned.audio_file, root), duplicate):
         assert meeting.no_speech and meeting.can_write_down and not should_auto_write(meeting, {})
         assert xschema.selected_style(meeting) == "clean"
     _check_single_style(scanned, "clean", tmp_path / "out")
     assert fingerprints(root) == before
 
-    models = SimpleNamespace(start_cohere=None, snapshot=lambda: dict(selected=cohere_model.MODEL_ID))
-    queue = TranscriptionQueue(
-        lambda _: None, lambda _: None, root=root, models=models, style_preference=lambda: "verbatim"
-    )
-    try:
+    with closing(_retry_queue(root)) as queue:
         assert queue._mark_queued(directory, False)
         assert read_metadata(directory)["transcript"]["jobStyle"] == "verbatim"
         if outcome == "cancel":
@@ -957,8 +1334,6 @@ def test_legacy_empty_import_is_read_only_until_an_explicit_retry(tmp_path, outc
             queue._failed(directory, OSError())
         (restored,) = LibraryScanner(root).scan().meetings
         assert restored.no_speech and xschema.selected_style(restored) == "clean"
-    finally:
-        queue.close()
 
 
 def test_empty_import_keeps_local_status_and_explicit_references(tmp_path):

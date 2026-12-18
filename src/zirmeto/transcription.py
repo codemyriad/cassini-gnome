@@ -19,7 +19,7 @@ from . import cohere_model, recognition_cache, voices_logic
 from .library import LibraryScanner, library_root, meeting_id, track_identity, track_rows
 from .library_edits import mutation, transaction
 from .live_transcript import LiveSegment, LiveTranscripts, segment_text
-from .meeting_store import atomic_json, read_metadata, transcript_snapshot, update_metadata
+from .meeting_store import atomic_json, read_metadata, saved_transcript, transcript_snapshot, update_metadata
 from .storage_compat import META
 from .strings import text
 from .transcript_publish import TranscriptPublisher
@@ -453,6 +453,12 @@ def _retained_count(directory):
     return len(snapshot["items"]) if snapshot is not None else 0
 
 
+def _discard_recognition_cache(directory):
+    with contextlib.suppress(OSError):
+        (directory / RECOGNITION_CACHE_FILE).unlink(missing_ok=True)
+    recognition_cache.remove_journal(directory)
+
+
 def update_progress_metadata(
     directory,
     speakers,
@@ -462,6 +468,7 @@ def update_progress_metadata(
     transcript_body=None,
     voice_sources=None,
     reserved=(),
+    recognised_names=None,
     **changes,
 ):
     """Write planned speakers; G12 keeps a voice's name only while its source matches.
@@ -478,6 +485,13 @@ def update_progress_metadata(
         if check_active is not None:
             check_active()
         current = read_metadata(directory)
+        if transient and current["transcript"].get("replacingDefault") is True:
+            # Partial words already project their speakers in the reader. Keep
+            # the saved roster and any live edits until the replacement commits.
+            if all(current.get(key) == value for key, value in changes.items()):
+                return False
+            update_metadata(directory, before_commit=check_active, transient=True, **changes)
+            return True
         existing = {speaker["id"]: speaker for speaker in current["speakers"]}
         merged = dict(existing)
         sources = dict(voice_sources or {})
@@ -519,6 +533,11 @@ def update_progress_metadata(
                 continue
             merged[identifier] = unassigned_voice(identifier, previous.get("colourIndex", 0), sources[group])
             reset[identifier] = previous
+        # A replacement defers recognised names too. Recheck against the
+        # latest roster, including any names the person just typed or cleared.
+        for identifier, name in (recognised_names or {}).items():
+            if identifier in speakers and may_recognise(identifier, merged[identifier]):
+                merged[identifier] = dict(merged[identifier], name=name, provenance="recognised")
         changes["speakers"] = list(merged.values())
         history = current.get("speakerMerges")
         if reset and isinstance(history, list):
@@ -1499,7 +1518,10 @@ class TranscriptionQueue:
 
     def _mark_queued(self, directory, resume):
         with self._job_scope(directory), transaction(directory):
-            return self._mark_queued_locked(directory, resume)
+            self._check_open()
+            canonical = self._owned(directory)
+            with mutation(canonical):
+                return self._mark_queued_locked(directory, canonical, resume)
 
     def _record_job_alias(self, token: Path, destination: Path) -> None:
         extra = frozenset((Path(destination).absolute(), self._canonical_follow_dir(destination)))
@@ -1510,10 +1532,8 @@ class TranscriptionQueue:
             if getattr(self._context, "directory", None) == token:
                 self._context.aliases = getattr(self._context, "aliases", frozenset()) | merged
 
-    def _mark_queued_locked(self, directory, resume):
+    def _mark_queued_locked(self, raw_directory, canonical, resume):
         self._check_open()
-        raw_directory = directory
-        canonical = self._owned(directory)
         self._record_job_alias(raw_directory, canonical)
         dir_aliases = frozenset((raw_directory, canonical))
         with self.lock:
@@ -1535,17 +1555,7 @@ class TranscriptionQueue:
             return None
         from .library_publication import root_for
 
-        prior = metadata["transcript"]
-        if (
-            meeting.origin == "received"
-            and meeting.published_file is None
-            and meeting.no_speech
-            and metadata["revision"] == 0
-            and prior == dict(status="none", reference=None)
-        ):
-            # The scanner recovered a verified empty embedded result from an old
-            # import. A cancelled or failed manual retry must restore that result.
-            prior = meeting.metadata["transcript"]
+        prior = saved_transcript(directory, metadata, meeting=meeting)
         tx = dict(prior)
         if prior["status"] == "done":
             tx["replacingDefault"] = True
@@ -1554,8 +1564,9 @@ class TranscriptionQueue:
                 tx["previousTranscript"] = prior
                 if (prior.get("reference") or {}).get("kind") == "sidecar":
                     body = transcript_snapshot(directory)
-                    if body is not None and not body["items"]:
-                        tx["previousBody"] = body
+                    if body is None or body["items"]:
+                        return None
+                    tx["previousBody"] = body
         tx["queuedModel"] = self.models.snapshot()["selected"] if hasattr(self.models, "snapshot") else "whistle"
         if tx["queuedModel"] == cohere_model.MODEL_ID:
             preference = self._queued_styles.get(raw_directory) or self.style_preference()
@@ -1587,18 +1598,34 @@ class TranscriptionQueue:
             and not (resume and meeting.transcript in ("queued", "running"))
         ):
             return None
-        if reset_partial or not (directory / "transcript.json").exists():
-            if meeting.published_file is not None and not directory.exists():
-                from .library_v2.fsutil import fsync_dir
+        if meeting.published_file is not None and not directory.exists():
+            from .library_v2.fsutil import fsync_dir
 
-                directory.mkdir(mode=0o700)
-                fsync_dir(directory.parent)
-                atomic_json(directory / "meeting.json", metadata, before_commit=self._check_open)
+            directory.mkdir(mode=0o700)
+            fsync_dir(directory.parent)
+            atomic_json(directory / "meeting.json", dict(metadata, transcript=prior), before_commit=self._check_open)
+        replacing = prior["status"] == "done"
+        if replacing and (meeting.origin == "received" or meeting.published_file is not None):
+            # An imported or published result can have scratch from an abandoned
+            # replacement. A local capture may instead have a warm cache (D121).
+            self._check_open()
+            _discard_recognition_cache(directory)
+            if recognition_cache.present(directory):
+                raise OSError("Could not clear previous transcription cache")
+        exists = (directory / "transcript.json").exists()
+
+        def reset_body():
             atomic_json(
                 directory / "transcript.json",
                 dict(format="cassini.words.v1", language="und", items=[]),
                 before_commit=self._check_open,
             )
+
+        # A local sidecar is the saved result. A new sidecar would also
+        # invalidate legacy recovery. Save rollback intent first in both cases.
+        delay_reset = replacing and ("previousBody" in tx or not exists)
+        if not delay_reset and (replacing or reset_partial or not exists):
+            reset_body()
         update_metadata(
             directory,
             transcript=dict(metadata["transcript"], status="queued", reference=REFERENCE),
@@ -1607,6 +1634,8 @@ class TranscriptionQueue:
             error=None,
             before_commit=self._check_open,
         )
+        if delay_reset:
+            reset_body()
         # A failed body is kept unreferenced (D67.2). Once queued, it is referenced again.
         # How many of its words the job retains is read from that sidecar when it
         # starts (_retained_count), not from these words: a published meeting shows
@@ -1703,9 +1732,26 @@ class TranscriptionQueue:
         prior = published["transcript"] if published else tx.get("previousTranscript")
         if not isinstance(prior, dict) or prior.get("status") != "done":
             return False
-        if published is None and "previousBody" in tx:
-            atomic_json(directory / "transcript.json", tx["previousBody"], before_commit=check)
+        reference = prior.get("reference")
+        kind = reference.get("kind") if isinstance(reference, dict) else None
+        if published is None and kind == "sidecar":
+            body = tx.get("previousBody")
+            if not isinstance(body, dict) or "items" not in body or body["items"] not in (None, []):
+                raise ValueError("Missing prior transcription snapshot")
+            try:
+                atomic_json(directory / "transcript.json", body, before_commit=check)
+            except OSError:
+                # Queue setup can fail before it changes the saved sidecar.
+                # A blocked write is safe only when that body is still intact.
+                if transcript_snapshot(directory) != body:
+                    raise
         update_metadata(directory, transcript=prior, etaMinutes=None, error=None, transient=True, before_commit=check)
+        # Leave working data intact if the metadata commit failed. Once the
+        # saved result is authoritative, cleanup errors cannot demote it.
+        if published is not None or kind == "embedded":
+            with contextlib.suppress(OSError):
+                (directory / "transcript.json").unlink(missing_ok=True)
+        _discard_recognition_cache(directory)
         return True
 
     def _failed(self, directory, error):
@@ -1714,14 +1760,16 @@ class TranscriptionQueue:
         LOG.warning("Meeting transcription failed: %s", error)
         try:
             directory = self._owned(directory)
-            with transaction(directory):
+            with mutation(directory):
                 self._check_open()
                 # D67.2: a failed transcript shows no words because the file says so.
                 # The partial transcript.json stays, unreferenced, for Try again,
                 # which references it again when it queues (_mark_queued). No body
                 # goes to a published Zirmeto file either: its default transcript
                 # keeps what it held, so no reader sees the partial words.
-                tx = read_metadata(directory)["transcript"]
+                tx = saved_transcript(directory, read_metadata(directory))
+                if tx["status"] == "done":
+                    return  # Preparation failed before a replacement became durable.
                 if not self._restore_default(directory, tx, self._check_open):
                     style = tx.get("jobStyle")
                     tx = dict(status="failed", reference=None)
@@ -1993,6 +2041,9 @@ class TranscriptionQueue:
         turn_groups = {}
         reused_groups = set()
         recognised_summary = None
+        replacement = job.get("replacingDefault") is True
+        recognised_names = {}
+        sources = {}
 
         def advance_progress(
             *,
@@ -2296,6 +2347,9 @@ class TranscriptionQueue:
                             current = read_metadata(directory)
                             if current.get("speakerMerges", []) != history:
                                 raise ValueError("Speaker merges changed during voice extraction")
+                            if replacement:
+                                recognised_names.update(names)
+                                return
                             entries = {s["id"]: dict(s) for s in current["speakers"]}
                             for identifier, name in names.items():
                                 previous = entries.get(identifier, {})
@@ -2323,6 +2377,8 @@ class TranscriptionQueue:
                         protected = {
                             s["id"] for s in read_metadata(directory)["speakers"] if not may_recognise(s["id"], s)
                         }
+                        if replacement:
+                            protected.update(i for i, speaker in speakers.items() if not may_recognise(i, speaker))
                         return prints.keys() - protected
 
                     self.voice_store.commit_job(
@@ -2377,6 +2433,9 @@ class TranscriptionQueue:
                     speakers,
                     transcript=dict(status="done", reference=REFERENCE, model=tag),
                     transcript_body=transcript_snapshot(directory),
+                    voice_sources=sources if replacement else None,
+                    reserved=reserved if replacement else (),
+                    recognised_names=recognised_names,
                     recordingDetails=details,
                     etaMinutes=None,
                     error=None,
@@ -2399,9 +2458,7 @@ class TranscriptionQueue:
                 if flushed:
                     self.changed(directory)
             raise
-        with contextlib.suppress(OSError):
-            (directory / RECOGNITION_CACHE_FILE).unlink()
-        recognition_cache.remove_journal(directory)
+        _discard_recognition_cache(directory)
         self.changed(directory)
         self.completed(tag)
         self._draft_title(directory)
@@ -2847,7 +2904,7 @@ class TranscriptionQueue:
                 return
             target = self._owned(directory)
             dir_aliases.add(target)
-            with transaction(target):
+            with mutation(target):
                 self._abort_if_trashed(dir_aliases)
                 current = read_metadata(target)
                 tx = dict(current.get("transcript") or {})
