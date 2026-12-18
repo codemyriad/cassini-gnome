@@ -65,7 +65,7 @@ The asserts apply to GNOME and Mac, which share D11. iOS and Android use other r
 If (d) fails on Swift while (b) passes, report it; the contract may relax to segment equality.
 
 Asserts a, b and e are measured with Silero VAD v6.3 (D11.6; ORT 1.31.0, GNOME `tests/dc/probe.py`,
-`zirmeto-gnome#490`). Under v6.2.1 they were: (a) 0 segments, max 0.077; (b) 6 segments [105984,189440]
+`cassini-gnome#490`). Under v6.2.1 they were: (a) 0 segments, max 0.077; (b) 6 segments [105984,189440]
 [347648,367616] [371200,413184] [416256,458240] [504320,544256] [547328,589312]; (e) 251 frames, max 0.718.
 Asserts c and d test the filter, not the model, and are unchanged.
 
