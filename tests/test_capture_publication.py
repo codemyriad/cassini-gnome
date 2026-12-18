@@ -248,7 +248,7 @@ def test_native_publication_failure_is_distinct_from_a_capture_start_failure(tmp
 
 
 def test_browser_stop_queued_during_opus_publication_starts_transcription_when_published(tmp_path, monkeypatch):
-    from browser_fixture import asked_audio
+    from browser_fixture import asked_audio, wait_for
     from durable import Finished
 
     from zirmeto.browser_service import BrowserService, request
@@ -318,8 +318,12 @@ def test_browser_stop_queued_during_opus_publication_starts_transcription_when_p
         release.set()
         capture = next(iter(service.captures.values()))
         saved(capture)
-        snapshot = request(path=socket)
-        assert any(r.get("path") == path for r in snapshot["recordings"])
+        # The capture signals its durable save before the broker worker
+        # handles "finished" and adds this path to the status reply.
+        wait_for(
+            lambda: any(r.get("path") == path for r in request(path=socket)["recordings"]),
+            message=f"broker to report the saved recording at {path}",
+        )
 
         # Resuming write_down on the published recording runs inference immediately.
         assert queue.enqueue(path, resume=True)
