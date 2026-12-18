@@ -239,6 +239,21 @@ def write_styles(extension, default_id, payloads, styles):
         del extension[NOTES_DOMAIN]
 
 
+def sync_edited_meeting(live, manifest, updated, changes, *, origin, new_words=False):
+    """Stage the meeting metadata and its styles for either journaled writer."""
+    base = manifest["x"][DOMAIN]
+    portable_metadata = updated
+    if not new_words and "transcript" not in changes and updated["transcript"].get("replacingDefault") is True:
+        # A rename or note during a retry commits alongside the saved words.
+        # Its provisional status belongs only in the working meeting.json.
+        saved = base["meeting"]
+        portable_metadata = dict(updated, **{key: saved[key] for key in ("transcript", "etaMinutes", "error")})
+    manifest["x"][DOMAIN] = private_data(
+        portable_metadata, origin=origin, automatic_title=base.get("automaticTitle"), base=base
+    )
+    sync_styles(live, manifest, updated, changes, new_words=new_words)
+
+
 def sync_styles(live, manifest, updated, changes, *, new_words=False):
     """Use only the completed attempt for new words and keep the sidecar in the same commit."""
     from ..portable_context import empty_word_transcripts
@@ -247,6 +262,8 @@ def sync_styles(live, manifest, updated, changes, *, new_words=False):
     domain, _ = _style_source(_object(live.manifest.get("x")))
     default = live.default_transcript_id
     prior = live.manifest["x"][DOMAIN]["meeting"]["transcript"]
+    committed = manifest["x"][DOMAIN]["meeting"]["transcript"]
+    unfinished = ("none", "queued", "running", "failed")
     if styles and "transcriptStylePayloads" not in domain:
         # A rename must not turn old, unbound labels into proof of a job.
         if empty_word_transcripts(live):
@@ -256,13 +273,11 @@ def sync_styles(live, manifest, updated, changes, *, new_words=False):
     elif (
         not new_words
         and default in styles
-        and prior["status"] in ("none", "queued", "running", "failed")
-        and prior.get("replacingDefault") is not True
+        and (prior["status"] in unfinished or committed["status"] in unfinished)
         and empty_word_transcripts(live)
     ):
-        # A rename or failed attempt can republish a D12 placeholder without
-        # replacing its body. A queued retry can have a completed file, so
-        # use its saved status and keep independently bound alternates.
+        # An edit can publish an unfinished job over a saved empty body or
+        # carry an old placeholder. Neither can prove a completed default.
         styles.pop(default)
     if new_words:
         styles.pop(default, None)

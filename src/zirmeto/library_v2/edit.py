@@ -244,8 +244,7 @@ def edit_meeting(root, origin, session_id, changes, *, untitled=None):
         else:
             displayed = old_display  # §11 Q6b/Q10: other edits never rename or re-localize
         extension = manifest["x"]
-        extension[xschema.DOMAIN] = xschema.private_data(updated, origin=origin, automatic_title=automatic, base=x_old)
-        xschema.sync_styles(live, manifest, updated, changes)
+        xschema.sync_edited_meeting(live, manifest, updated, changes, origin=origin)
         xschema.sync_notes(extension, updated.get("notes"))
         manifest["meeting"]["title"] = displayed
         if not xschema.valid(extension[xschema.DOMAIN]):
