@@ -4,10 +4,15 @@
 #include "ggml-cpu/quants.h"
 #include "ggml-cpu/simd-mappings.h"
 
-// Pack four adjacent frames into ggml's existing Q8_K scratch. Each 16-byte
-// vector contains four activation bytes per frame, matching SDOT's lanes.
+// Pack four adjacent frames into ggml's existing Q8_K scratch.
+// SDOT consumes four bytes from each frame. SMMLA consumes eight bytes
+// from each of two frames, with two vectors covering all four frames.
 typedef struct {
+#ifdef ZIRMETO_I8MM_ONLY
+    int64_t qs[QK_K / 2];
+#else
     int32_t qs[QK_K];
+#endif
     int16_t sums[32];
     float d[4];
 } frames4;
@@ -22,20 +27,42 @@ static void pack(frames4 * out, const block_q8_K in[4]) {
     }
     vst4q_s16(out->sums, sums);
     for (int k = 0; k < QK_K; k += 16) {
+#ifdef ZIRMETO_I8MM_ONLY
+        int64x2x4_t q;
+        for (int f = 0; f < 4; ++f) {
+            q.val[f] = vreinterpretq_s64_s8(vld1q_s8(in[f].qs + k));
+        }
+        vst4q_s64(out->qs + k / 2, q);
+#else
         int32x4x4_t q;
         for (int f = 0; f < 4; ++f) {
             q.val[f] = vreinterpretq_s32_s8(vld1q_s8(in[f].qs + k));
         }
         vst4q_s32(out->qs + k, q);
+#endif
     }
 }
 
+static inline int8x16_t weight_codes(bool q5, const void * weights, int idx, int g, int h) {
+    const uint8_t * qs = q5 ? ((const block_q5_K *) weights)[idx].qs
+                            : ((const block_q4_K *) weights)[idx].qs;
+    const uint8x16_t packed = vld1q_u8(qs + 32 * (g / 2) + h);
+    uint8x16_t w = g & 1 ? vshrq_n_u8(packed, 4) : vandq_u8(packed, vdupq_n_u8(15));
+    if (q5) {
+        const uint8x16_t hi = vld1q_u8(((const block_q5_K *) weights)[idx].qh + h);
+        w = vorrq_u8(w, vandq_u8(vshlq_u8(hi, vdupq_n_s8(4 - g)), vdupq_n_u8(16)));
+    }
+    return vreinterpretq_s8_u8(w);
+}
+
+#ifndef ZIRMETO_I8MM_ONLY
 static inline int32x4_t dot16(int32x4_t acc, const int8_t * frames, int8x16_t w) {
     acc = vdotq_laneq_s32(acc, vld1q_s8(frames), w, 0);
     acc = vdotq_laneq_s32(acc, vld1q_s8(frames + 16), w, 1);
     acc = vdotq_laneq_s32(acc, vld1q_s8(frames + 32), w, 2);
     return vdotq_laneq_s32(acc, vld1q_s8(frames + 48), w, 3);
 }
+#endif
 
 // Decode all eight 6-bit scales and minima in parallel. The lower groups
 // store the high two bits of the upper groups in the top of each byte.
@@ -77,26 +104,47 @@ static inline __attribute__((always_inline)) void tile(
         }
 #pragma clang loop unroll_count(2)
         for (int g = 0; g < 8; ++g) {
-            const int8_t * codes = (const int8_t *) (y->qs + 32 * g);
+            const int8_t * codes = (const int8_t *) y->qs + 128 * g;
             const int16x4_t sums = vld1_s16(y->sums + 4 * g);
+#ifdef ZIRMETO_I8MM_ONLY
+            // SMMLA multiplies two weight rows by a pair of frame columns.
+            // Combine the low and high halves separately to recover one
+            // accumulator per row in the same frame order as SDOT.
+#pragma clang loop unroll(full)
+            for (int r = 0; r < 4; r += 2) {
+                int32x4_t p01 = vdupq_n_s32(0), p23 = vdupq_n_s32(0);
+                for (int h = 0; h < 32; h += 16) {
+                    int64x2_t pair[2];
+                    for (int z = 0; z < 2; ++z) {
+                        const int idx = (r + z) * blocks + b;
+                        pair[z] = vreinterpretq_s64_s8(weight_codes(q5, weights, idx, g, h));
+                    }
+                    const int8x16_t lo = vreinterpretq_s8_s64(vzip1q_s64(pair[0], pair[1]));
+                    const int8x16_t hi = vreinterpretq_s8_s64(vzip2q_s64(pair[0], pair[1]));
+                    p01 = vmmlaq_s32(p01, lo, vld1q_s8(codes + 4 * h));
+                    p23 = vmmlaq_s32(p23, lo, vld1q_s8(codes + 4 * h + 16));
+                    p01 = vmmlaq_s32(p01, hi, vld1q_s8(codes + 4 * h + 32));
+                    p23 = vmmlaq_s32(p23, hi, vld1q_s8(codes + 4 * h + 48));
+                }
+                const int32x4_t d0 = vcombine_s32(vget_low_s32(p01), vget_low_s32(p23));
+                const int32x4_t d1 = vcombine_s32(vget_high_s32(p01), vget_high_s32(p23));
+                mins[r] = vmlal_n_s16(mins[r], sums, params[r].mins[g]);
+                mins[r + 1] = vmlal_n_s16(mins[r + 1], sums, params[r + 1].mins[g]);
+                dots[r] = vmlaq_n_s32(dots[r], d0, params[r].scales[g]);
+                dots[r + 1] = vmlaq_n_s32(dots[r + 1], d1, params[r + 1].scales[g]);
+            }
+#else
 #pragma clang loop unroll(full)
             for (int r = 0; r < 4; ++r) {
                 const int idx = r * blocks + b;
-                const uint8_t * qs = q5 ? ((const block_q5_K *) weights)[idx].qs
-                                        : ((const block_q4_K *) weights)[idx].qs;
                 mins[r] = vmlal_n_s16(mins[r], sums, params[r].mins[g]);
                 int32x4_t dot = vdupq_n_s32(0);
                 for (int h = 0; h < 32; h += 16) {
-                    const uint8x16_t packed = vld1q_u8(qs + 32 * (g / 2) + h);
-                    uint8x16_t w = g & 1 ? vshrq_n_u8(packed, 4) : vandq_u8(packed, vdupq_n_u8(15));
-                    if (q5) {
-                        const uint8x16_t hi = vld1q_u8(((const block_q5_K *) weights)[idx].qh + h);
-                        w = vorrq_u8(w, vandq_u8(vshlq_u8(hi, vdupq_n_s8(4 - g)), vdupq_n_u8(16)));
-                    }
-                    dot = dot16(dot, codes + 4 * h, vreinterpretq_s8_u8(w));
+                    dot = dot16(dot, codes + 4 * h, weight_codes(q5, weights, idx, g, h));
                 }
                 dots[r] = vmlaq_n_s32(dots[r], dot, params[r].scales[g]);
             }
+#endif
         }
         const float32x4_t dy = vld1q_f32(y->d);
         for (int r = 0; r < 4; ++r) {
@@ -134,6 +182,7 @@ bool zirmeto_qk_matmul(const struct ggml_compute_params * params, struct ggml_te
         k != y->ne[0] || rows != dst->ne[0] || frames != dst->ne[1] ||
         k <= 0 || k > 8192 || k % QK_K || rows < 32 || rows > 65536 || rows % 32 ||
         frames < 4 || frames > 4096 || !params->wdata ||
+        (uintptr_t) params->wdata % _Alignof(frames4) ||
         params->wsize < (size_t) (k / QK_K * frames) * sizeof(block_q8_K)) {
         return false;
     }

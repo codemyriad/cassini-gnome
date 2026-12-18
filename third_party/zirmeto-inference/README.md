@@ -50,10 +50,20 @@ Linux stages the shared library and CPU modules together in `build/linux/lib`.
 ggml scores modules at runtime, including a baseline without AVX. Android
 uses `transcribe-cpu-pool.patch`, `cpu-encoder-cancel.patch`, `cpu.patch` and
 `arm64.patch` with the NDK toolchain, building a static archive that links
-into the application's JNI library. Only the two specialized
-quantized kernels and tiled multiplication compile with `+dotprod`. The process
-checks HWCAP_ASIMDDP before entering them. A baseline NEON path remains
-available. Neither platform requires GPU drivers.
+into the application's JNI library. Neither platform requires GPU drivers.
+
+On Android, ggml checks CPU features once at initialization. Baseline
+Armv8 devices use NEON. With `HWCAP_ASIMDDP`, ggml uses dot products for
+Q4_K and Q5_K vectors and four-frame tiles. If `HWCAP2_I8MM` is also set,
+eligible tiles instead use signed 8-bit matrix multiplication (SMMLA).
+Single-token decoding keeps the dot product path. Only the separate
+matrix object compiles with `+i8mm`.
+
+For paired benchmarks, `-DZI_DOTPROD_REFERENCE=ON` leaves out the I8MM
+object. `-DZI_PORTABLE_REFERENCE=ON` skips all the Android CPU overrides.
+For a normal build both switches are off. With `-DZI_KERNEL_TESTS=ON`,
+run `check-cohere-kernels` under `qemu-aarch64` with `-cpu cortex-a53`,
+`-cpu cortex-a76` and `-cpu max` to verify the three paths respectively.
 
 The standalone `transcribe-cpu-pool.patch` reuses a ggml worker pool across
 the graphs in one CPU decode and releases it on return. It is also suitable
@@ -148,9 +158,8 @@ python3 tools/export_apple.py ../cassini-mac ../cassini-ios
 python3 tools/export_apple.py --check ../cassini-mac ../cassini-ios
 ```
 
-Arm dot-product instructions are confined to a separate object. Linux on
-Android reports support through HWCAP, and the Apple builds check
-`hw.optional.arm.FEAT_DotProd`. A failed probe keeps the original code.
+The Apple builds check `hw.optional.arm.FEAT_DotProd` before using the
+separate dot product object. A failed probe keeps the original code.
 The specialized functions handle one row at a time, so ggml builds using
 two-row I8MM kernels retain those kernels.
 
