@@ -528,6 +528,11 @@
        "maxItems": 1001,
        "uniqueItems": true
       },
+      "transcriptId": {
+       "type": "string",
+       "minLength": 1,
+       "description": "D127. Exact default words id when a portable transcript style is bound to the contents of a file."
+      },
       "transcriptStyle": {
        "type": "string",
        "enum": ["clean", "verbatim"],

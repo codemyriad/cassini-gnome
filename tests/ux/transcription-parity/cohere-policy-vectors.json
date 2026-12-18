@@ -125,6 +125,1157 @@
       "expectedStyle": "clean"
     }
   ],
+  "portableFileCases": [
+    {
+      "id": "nextcloud",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "expected": {
+        "t1": "clean",
+        "t2": "verbatim"
+      }
+    },
+    {
+      "id": "received-first-rename",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {}
+        }
+      },
+      "expected": {
+        "t1": "clean",
+        "t2": "verbatim"
+      }
+    },
+    {
+      "id": "older-writer-replaced-words",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "expected": {
+        "t1": null,
+        "t2": "verbatim"
+      }
+    },
+    {
+      "id": "older-writer-replaced-alternate",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "expected": {
+        "t1": "clean",
+        "t2": null
+      }
+    },
+    {
+      "id": "older-writer-switched-default",
+      "defaultId": "t2",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "expected": {
+        "t1": "clean",
+        "t2": null
+      }
+    },
+    {
+      "id": "missing-bindings",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          }
+        }
+      },
+      "expected": {
+        "t1": null,
+        "t2": null
+      }
+    },
+    {
+      "id": "native-unknown-beats-shared",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {}
+            }
+          }
+        }
+      },
+      "expected": {
+        "t1": null,
+        "t2": null
+      }
+    },
+    {
+      "id": "native-known-beats-shared",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptStyle": "verbatim"
+              }
+            }
+          },
+          "transcriptStyles": {
+            "t1": "verbatim",
+            "t2": "clean"
+          }
+        }
+      },
+      "expected": {
+        "t1": "verbatim",
+        "t2": "clean"
+      }
+    },
+    {
+      "id": "library-alternate-only",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {},
+          "transcriptStyles": {
+            "t2": "clean"
+          }
+        }
+      },
+      "expected": {
+        "t1": null,
+        "t2": "clean"
+      }
+    },
+    {
+      "id": "private-data-removed",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {},
+      "expected": {
+        "t1": null,
+        "t2": null
+      }
+    },
+    {
+      "id": "nextcloud-replaced-words-after-adoption",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "expected": {
+        "t1": null,
+        "t2": "verbatim"
+      }
+    },
+    {
+      "id": "library-older-switch",
+      "defaultId": "t2",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "expected": {
+        "t1": "clean",
+        "t2": null
+      }
+    },
+    {
+      "id": "library-partial-bindings",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "expected": {
+        "t1": null,
+        "t2": "verbatim"
+      }
+    },
+    {
+      "id": "future-library-is-opaque",
+      "defaultId": "t1",
+      "payloads": {
+        "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "x": {
+        "codemyriad.io": {
+          "schema": 2,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "expected": {
+        "t1": null,
+        "t2": null
+      }
+    }
+  ],
+  "portableWriteCases": [
+    {
+      "id": "first-rename",
+      "before": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            },
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          }
+        }
+      },
+      "action": {
+        "op": "firstRename"
+      },
+      "after": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            },
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {}
+          }
+        }
+      }
+    },
+    {
+      "id": "switch-before-native-write",
+      "before": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            },
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {}
+          }
+        }
+      },
+      "action": {
+        "op": "switch",
+        "id": "t2"
+      },
+      "after": {
+        "defaultId": "t2",
+        "payloads": {
+          "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            },
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t2",
+                "transcriptStyle": "verbatim"
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {}
+          }
+        }
+      }
+    },
+    {
+      "id": "add-before-native-write",
+      "before": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            },
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {}
+          }
+        }
+      },
+      "action": {
+        "op": "put",
+        "id": "t3",
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "style": "verbatim"
+      },
+      "after": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "t3": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            },
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim",
+              "t3": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "t3": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {}
+          }
+        }
+      }
+    },
+    {
+      "id": "remove-alternate",
+      "before": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "t3": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            },
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim",
+              "t3": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "t3": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {}
+          }
+        }
+      },
+      "action": {
+        "op": "remove",
+        "id": "t3"
+      },
+      "after": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            },
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {}
+          }
+        }
+      }
+    },
+    {
+      "id": "equivalent-reencoding",
+      "before": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            },
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {}
+          }
+        }
+      },
+      "action": {
+        "op": "reencode",
+        "id": "t1",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "after": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            },
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {}
+          }
+        }
+      }
+    },
+    {
+      "id": "native-write",
+      "before": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            },
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {}
+          }
+        }
+      },
+      "action": {
+        "op": "put",
+        "id": "t1",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "nativeWrite": {
+          "wallDurationMs": 810,
+          "resumed": false,
+          "speakerSeparation": {
+            "status": "skipped",
+            "reason": "notApplicable"
+          }
+        },
+        "style": "clean"
+      },
+      "after": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {
+              "recordingDetails": {
+                "writingDown": {
+                  "wallDurationMs": 810,
+                  "resumed": false,
+                  "speakerSeparation": {
+                    "status": "skipped",
+                    "reason": "notApplicable"
+                  },
+                  "transcriptId": "t1",
+                  "transcriptStyle": "clean"
+                }
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "replace-after-adoption",
+      "before": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {
+              "recordingDetails": {
+                "writingDown": {
+                  "wallDurationMs": 810,
+                  "resumed": false,
+                  "speakerSeparation": {
+                    "status": "skipped",
+                    "reason": "notApplicable"
+                  },
+                  "transcriptId": "t1",
+                  "transcriptStyle": "clean"
+                }
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          }
+        }
+      },
+      "action": {
+        "op": "put",
+        "id": "t1",
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "after": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {
+              "recordingDetails": {
+                "writingDown": {
+                  "wallDurationMs": 810,
+                  "resumed": false,
+                  "speakerSeparation": {
+                    "status": "skipped",
+                    "reason": "notApplicable"
+                  }
+                }
+              }
+            },
+            "transcriptStyles": {
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "remove-private-data",
+      "before": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {
+          "gocassini.com": {
+            "notes": [
+              {
+                "atMs": 12,
+                "text": "Remember"
+              }
+            ],
+            "recovery": {
+              "offsetsAssumedZero": true
+            }
+          },
+          "codemyriad.io": {
+            "schema": 1,
+            "meeting": {
+              "recordingDetails": {
+                "writingDown": {
+                  "wallDurationMs": 810,
+                  "resumed": false,
+                  "speakerSeparation": {
+                    "status": "skipped",
+                    "reason": "notApplicable"
+                  },
+                  "transcriptId": "t1",
+                  "transcriptStyle": "clean"
+                }
+              }
+            },
+            "transcriptStyles": {
+              "t1": "clean",
+              "t2": "verbatim"
+            },
+            "transcriptStylePayloads": {
+              "t1": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          }
+        }
+      },
+      "action": {
+        "op": "strip"
+      },
+      "after": {
+        "defaultId": "t1",
+        "payloads": {
+          "t1": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "t2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "x": {}
+      }
+    }
+  ],
   "portableCases": [
     {
       "id": "default-only",

@@ -610,7 +610,11 @@ def read_details(meeting):
     try:
         fd = os.open(meeting.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
-        if capture_record is None:
+        # A standalone Nextcloud recording can have verified word metadata
+        # without either a session directory or a desktop capture record.
+        if capture_record is None and not (
+            meeting.transcript == "done" and getattr(meeting, "embedded_style", None) in ("clean", "verbatim")
+        ):
             return Report(
                 meeting.title,
                 folder,
@@ -689,10 +693,9 @@ def read_details(meeting):
     silent_tracks = frozenset(i for i in listed if isinstance(i, str)) if isinstance(listed, list) else frozenset()
     language = LANGUAGES.get(language.lower().replace("_", "-").split("-", 1)[0], UNKNOWN)
     style = writing_facts.get("transcriptStyle")
-    if (
+    if getattr(meeting, "published_file", None) or (
         meeting.transcript == "done"
         and meeting.origin == "received"
-        and not meeting.published_file
         and (
             (stored.get("reference") or {}).get("kind") == "embedded" or getattr(meeting, "embedded_transcript", False)
         )
