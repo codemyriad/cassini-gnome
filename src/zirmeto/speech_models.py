@@ -244,15 +244,27 @@ class SpeechModels:
         if remove_store:
             self._discard_invalid(cohere_model)
 
-    def _discard_invalid(self, pin):
+    def _discard_invalid(self, pin, *, locked=False):
         try:
-            self.store.remove(pin.MODEL_ID, pin.REVISION, cancelled=self.cancelled)
+            if locked:
+                # Another installer could repair this revision between locks.
+                self.store._remove_published_locked(pin.MODEL_ID, pin.REVISION)
+            else:
+                self.store.remove(pin.MODEL_ID, pin.REVISION, cancelled=self.cancelled)
         except (OSError, ValueError):
             if self.pin is not parakeet_model:
                 raise
             # A rejected path can also be unsafe to remove. Keep it disabled
             # and continue inspecting or starting the other recognizer.
             LOG.warning("Could not remove damaged weights for %s", pin.MODEL_ID, exc_info=True)
+
+    def _verified_locked(self, pin):
+        """Check and, if necessary, retire the same locked installation."""
+        try:
+            return self._verified_cohere() if pin is cohere_model else self._verified()
+        except (OSError, ValueError):
+            self._discard_invalid(pin, locked=True)
+            return None
 
     def _verified(self):
         return self._installed_directory(self.pin)
@@ -324,15 +336,10 @@ class SpeechModels:
             # An incomplete or in-flight download may be the only copy.
             return
         with self.store._lock(cohere_model.MODEL_ID, cohere_model.REVISION, self.cancelled):
-            try:
-                self._verified_cohere()
-            except (OSError, ValueError):
-                invalid = True
-            else:
-                invalid = False
+            if self._verified_locked(cohere_model) is not None:
                 self._change_cohere(downloaded=True, local_override=False)
-        if invalid:
-            self._invalid_cohere()
+                return
+        self._unavailable(cohere_model.MODEL_ID)
 
     def _inspect(self):
         # A busy revision lock or an unwritable About copy should not hide
@@ -361,12 +368,8 @@ class SpeechModels:
             return
         # Serialize inspection with a different process removing the revision.
         with self.store._lock(self.pin.MODEL_ID, self.pin.REVISION, self.cancelled):
-            try:
-                self._verified()
-            except (OSError, ValueError):
-                invalid = True
-            else:
-                invalid = False
+            directory = self._verified_locked(self.pin)
+            if directory is not None:
                 # Earlier versions persisted only the resolved choice. A saved
                 # Whistle choice alongside valid Parakeet weights was explicit;
                 # retain it. An absent/damaged revision was a fallback instead.
@@ -376,8 +379,8 @@ class SpeechModels:
                             self.preference = "whistle"
                             self.persist_preference("whistle")
                 self._change(downloaded=True)
-        if invalid:
-            self._invalid()
+        if directory is None:
+            self._unavailable(self.pin.MODEL_ID)
         else:
             self._retire_legacy()
 
@@ -579,19 +582,14 @@ class SpeechModels:
             if not snap["available"] or not snap["downloaded"]:
                 return None
             with self.store._lock(self.pin.MODEL_ID, self.pin.REVISION, cancelled):
-                try:
-                    directory = self._verified()
-                except (OSError, ValueError):
-                    invalid = True
-                else:
-                    invalid = False
+                directory = self._verified_locked(self.pin)
+                if directory is not None:
                     client = self.client_factory(bundle, directory, runtime_path(), timeout=120)
                     register(client)
                     client.start()
-            if invalid:
-                self._invalid()
-                return None
-            return client
+                    return client
+            self._unavailable(self.pin.MODEL_ID)
+            return None
 
     def start_cohere(self, bundle, *, register, cancelled=None):
         """Honor the same job-start choice and recheck the GGUF before loading."""
@@ -611,19 +609,14 @@ class SpeechModels:
                 client.start()
                 return client
             with self.store._lock(cohere_model.MODEL_ID, cohere_model.REVISION, cancelled):
-                try:
-                    directory = self._verified_cohere()
-                except (OSError, ValueError):
-                    invalid = True
-                else:
-                    invalid = False
+                directory = self._verified_locked(cohere_model)
+                if directory is not None:
                     client = self.cohere_client_factory(bundle, directory, transcribe_runtime_path(), timeout=120)
                     register(client)
                     client.start()
-            if invalid:
-                self._invalid_cohere()
-                return None
-            return client
+                    return client
+            self._unavailable(cohere_model.MODEL_ID)
+            return None
 
     def close(self):
         self.cancelled.set()

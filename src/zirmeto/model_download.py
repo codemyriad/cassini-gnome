@@ -669,7 +669,6 @@ class ModelStore(_InstalledModels):
         raise DownloadInterrupted("The server could not resume the immutable model file safely")
 
     def remove(self, model_id, revision, *, cancelled=None):
-        final = self._directory(model_id, revision)
         with self._lock(model_id, revision, cancelled):
             check_cancelled(cancelled)
             partial = self.root / ".downloads" / model_id / revision
@@ -680,10 +679,15 @@ class ModelStore(_InstalledModels):
                     break
                 if directory.is_symlink():
                     raise ValueError("Model storage directories must not be symbolic links")
-            if final.exists():
-                tombstone = final.with_name(".removing-" + uuid4().hex)
-                os.rename(final, tombstone)
-                _sync_directory(final.parent)
-                shutil.rmtree(tombstone)
+            self._remove_published_locked(model_id, revision)
             if partial.exists():
                 shutil.rmtree(partial)
+
+    def _remove_published_locked(self, model_id, revision):
+        """Retire the locked installation without discarding a resumable repair."""
+        final = self._directory(model_id, revision)
+        if final.exists():
+            tombstone = final.with_name(".removing-" + uuid4().hex)
+            os.rename(final, tombstone)
+            _sync_directory(final.parent)
+            shutil.rmtree(tombstone)

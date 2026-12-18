@@ -123,6 +123,51 @@ def test_stop_interrupts_model_lock_wait_before_child_registration(
 
 
 @pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
+@pytest.mark.parametrize("phase", ["inspect", "start"])
+def test_invalid_revision_is_removed_without_a_second_lock(installed_recognizers, pin, phase, monkeypatch):
+    store, weights = installed_recognizers
+    models = SpeechModels(
+        pin.MODEL_ID,
+        lambda _: None,
+        lambda: None,
+        store=store,
+        preference=pin.MODEL_ID,
+        cohere_available=lambda: True,
+        defer_inspect=phase == "inspect",
+    )
+    lock, attempts = store._lock, []
+
+    def counting(model_id, revision, cancelled):
+        if model_id == pin.MODEL_ID:
+            attempts.append((model_id, revision))
+        return lock(model_id, revision, cancelled)
+
+    try:
+        if phase == "start":
+            assert models.choice_for_job() == pin.MODEL_ID
+        weights[pin].write_bytes(b"short")
+        # A concurrent repair can have resumable bytes in the separate staging area.
+        partial = store.root / ".downloads" / pin.MODEL_ID / pin.REVISION / "weights.part"
+        partial.parent.mkdir(parents=True)
+        partial.write_bytes(b"resume")
+        monkeypatch.setattr(store, "_lock", counting)
+        if phase == "inspect":
+            models.start_inspection()
+            idle(models)
+        else:
+            start = models.start_cohere if pin is cohere_model else models.start_parakeet
+            assert start(Path("unused"), register=lambda _: pytest.fail("registered invalid weights")) is None
+        # Unlocking before removal could let a concurrent installer publish a
+        # good replacement, which the stale failure would then delete.
+        assert attempts == [(pin.MODEL_ID, pin.REVISION)]
+        assert not weights[pin].parent.exists()
+        assert partial.read_bytes() == b"resume"
+        assert models.choice_for_job() == "whistle"
+    finally:
+        models.close()
+
+
+@pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
 def test_worker_uses_the_same_private_store_under_a_linked_data_home(installed_recognizers, pin, tmp_path, monkeypatch):
     store, weights = installed_recognizers
     alias = tmp_path / "data-home"
