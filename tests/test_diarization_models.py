@@ -10,9 +10,10 @@ import pytest
 import test_model_download
 from durable import DURABLE_BOUND, Changes, idle
 
-from zirmeto import diarization_models, nemotron_model
+from zirmeto import cohere_model, diarization_models, nemotron_model, speech_models
 from zirmeto.diarization_models import DiarizationModels
 from zirmeto.model_download import ModelStore
+from zirmeto.voice_models import VoiceModels
 
 
 class Probe:
@@ -62,6 +63,24 @@ def fixture(remote, tmp_path, monkeypatch):
 def download(models):
     assert models.download()
     idle(models)  # The download installs the model durably (14 fsyncs).
+
+
+@pytest.mark.parametrize("controller", [DiarizationModels, VoiceModels])
+def test_speaker_inspection_does_not_reverify_cohere(controller, tmp_path, monkeypatch):
+    checked = []
+    monkeypatch.setattr(speech_models, "default_cohere_available", lambda: True)
+    monkeypatch.setenv("ZIRMETO_COHERE_MODEL", str(tmp_path / "weights.gguf"))
+    monkeypatch.setattr(cohere_model, "verify_model", lambda path, **_kwargs: checked.append(path))
+    store = ModelStore(tmp_path / "models", user_agent="CassiniTalk/test")
+    models = controller(tmp_path / "bundle", lambda: None, store=store)
+    try:
+        idle(models)
+        assert models.retry()
+        idle(models)
+        assert not checked
+        assert not models.snapshot()["cohere"]["available"]
+    finally:
+        models.close()
 
 
 def test_explicit_pinned_download_runtime_gate_remove_and_notice(fixture):

@@ -1938,6 +1938,45 @@ def test_failed_publication_releases_tail_follower_and_does_not_preempt_new_reco
             queue._close_thread.join(timeout=5.0)
 
 
+@pytest.mark.parametrize(("first", "replacement"), [("parakeet", "cohere"), ("cohere", "parakeet")])
+def test_follower_tries_the_newly_selected_model_if_original_weights_disappear(
+    tmp_path, monkeypatch, first, replacement
+):
+    root = tmp_path / "lib"
+    root.mkdir()
+    bundle = FakeBundle.create(tmp_path)
+    tracker = dict(pids=[], clients=[], planned=[], completes=[])
+
+    models = FakeSpeechModels(engine_id(first), tracker)
+
+    def missing(bundle, *, register):
+        models.select_for_test(engine_id(replacement))
+        return None
+
+    monkeypatch.setattr(models, f"start_{first}", missing)
+    queue = TranscriptionQueue(
+        lambda _: None,
+        lambda _: None,
+        bundle=bundle,
+        root=root,
+        models=models,
+        client_factory=lambda b, **kwargs: SubprocessTestClient(b, tracker=tracker, **kwargs),
+        mode=TranscriptionMode.TRANSCRIBE_WHILE_RECORDING,
+    )
+    session = RecordingSession(root, "Missing first model", source="gnome")
+    try:
+        session.add_track("microphone", None, "microphone", 16000, 1, filename="track-microphone.wav")
+        session.checkpoint()
+        assert queue.follow_recording(session.directory)
+        wait_on_queue(queue, lambda: tracker["clients"] or queue._follow_directory is None)
+        assert [client.engine for client in tracker["clients"]] == [replacement]
+        assert queue._follow_client_model == engine_id(replacement)
+    finally:
+        queue.preempt_follower(wait=True)
+        session.finish()
+        queue.close()
+
+
 def test_cold_start_model_switch_preempts_before_start_follow(tmp_path):
     lib = tmp_path / "lib"
     lib.mkdir()

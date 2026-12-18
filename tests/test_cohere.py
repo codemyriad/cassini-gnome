@@ -435,10 +435,10 @@ def test_speech_models_cohere_download_select_fallback_and_remove(remote, tmp_pa
         assert models.snapshot()["cohere"]["notice"] == "models.cohereNano.invalidFallback"
         assert not (store.root / cohere_model.MODEL_ID / cohere_model.REVISION).exists()
 
-        # Re-download, select, then Remove -> falls back to Whistle with removedFallback.
+        # A verified re-download restores the saved explicit choice.
         assert models.download(cohere_model.MODEL_ID)
         idle(models)
-        assert models.select(cohere_model.MODEL_ID)
+        assert models.choice_for_job() == cohere_model.MODEL_ID
         assert models.remove(cohere_model.MODEL_ID)
         idle(models)
         assert models.snapshot()["selected"] == "whistle"

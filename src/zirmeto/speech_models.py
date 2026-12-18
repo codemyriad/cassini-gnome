@@ -59,7 +59,11 @@ class SpeechModels:
         # weights. Both isolated workers always hash the full model before load.
         self._verified_weights = {}
         self.lock = threading.RLock()
+        # Serialize store operations, but let a verified model start while a
+        # different one downloads. Removal still waits for its own native load.
+        self._operations = threading.Lock()
         self.loading = threading.Lock()
+        self._cohere_loading = threading.Lock()
         self.cancelled = threading.Event()
         self.download_cancelled = threading.Event()
         self.cohere_download_cancelled = threading.Event()
@@ -177,7 +181,8 @@ class SpeechModels:
 
     def _operate(self, operation, target="parakeet"):
         try:
-            with self.loading:
+            loading = self._cohere_loading if target == "cohere" else self.loading
+            with self._operations, loading:
                 operation()
         except CancelledError:
             pass
@@ -327,10 +332,11 @@ class SpeechModels:
                 # Earlier versions persisted only the resolved choice. A saved
                 # Whistle choice alongside valid Parakeet weights was explicit;
                 # retain it. An absent/damaged revision was a fallback instead.
-                if self.pin is parakeet_model and self.legacy_whistle and self.preference == "auto":
+                if self.pin is parakeet_model and self.legacy_whistle:
                     with self.lock:
-                        self.preference = "whistle"
-                        self.persist_preference("whistle")
+                        if self.preference == "auto":
+                            self.preference = "whistle"
+                            self.persist_preference("whistle")
                 self._change(downloaded=True)
         if invalid:
             self._invalid()
@@ -420,7 +426,16 @@ class SpeechModels:
         with self.lock:
             if self.cancelled.is_set():
                 return
-            if self.preference == "auto" and self._cohere["available"] and self._cohere["downloaded"]:
+            # A saved explicit choice takes precedence over a stale resolved
+            # model, including after a fallback followed by a fresh download.
+            if self.preference == "whistle":
+                if self._selected != "whistle":
+                    self._choice("whistle")
+            elif (
+                self.preference in ("auto", cohere_model.MODEL_ID)
+                and self._cohere["available"]
+                and self._cohere["downloaded"]
+            ):
                 if self._selected != cohere_model.MODEL_ID:
                     self._choice(cohere_model.MODEL_ID)
                     self._change(notice=None)
@@ -428,7 +443,7 @@ class SpeechModels:
             elif (
                 self._state["available"]
                 and self._state["downloaded"]
-                and self.preference not in ("whistle", cohere_model.MODEL_ID)
+                and self.preference != cohere_model.MODEL_ID
                 and self._selected != self.pin.MODEL_ID
             ):
                 self._choice(self.pin.MODEL_ID)
@@ -496,14 +511,15 @@ class SpeechModels:
         return True
 
     def start_parakeet(self, bundle, *, register):
-        """Read choice at job start; Remove waits only until weights are loaded.
+        """Start the model the queue chose at job start.
 
-        register makes the child cancellable by the queue before start(). A
-        loaded recognizer owns its weights independently of the cache folder.
+        A new preference or automatic promotion affects the next job. Removal
+        and failed verification still prevent loading missing or bad weights.
+        register makes the child cancellable by the queue before start().
         """
         with self.loading:
             snap = self.snapshot()
-            if not snap.get("available", True) or snap["selected"] != self.pin.MODEL_ID:
+            if not snap["available"] or not snap["downloaded"]:
                 return None
             with self.store._lock(self.pin.MODEL_ID, self.pin.REVISION, self.cancelled):
                 try:
@@ -521,10 +537,10 @@ class SpeechModels:
             return client
 
     def start_cohere(self, bundle, *, register):
-        """Start the isolated Cohere Transcribe 2 Nano worker after verifying the GGUF pin."""
-        with self.loading:
-            snap = self.snapshot()
-            if not snap.get("cohere", {}).get("available") or snap["selected"] != cohere_model.MODEL_ID:
+        """Honor the same job-start choice and recheck the GGUF before loading."""
+        with self._cohere_loading:
+            snap = self.snapshot()["cohere"]
+            if not snap["available"] or not snap["downloaded"]:
                 return None
             override = cohere_model.local_override_path()
             if override is not None:

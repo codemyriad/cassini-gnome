@@ -236,6 +236,104 @@ def test_fifo_reads_model_when_job_starts_and_remove_keeps_loaded_job(
         until(lambda: not active)
 
 
+@pytest.mark.parametrize(
+    ("pause", "choice", "next_model"),
+    [
+        ("before-load", None, cohere_model.MODEL_TAG),
+        ("in-load", None, cohere_model.MODEL_TAG),
+        ("before-load", "whistle", "whistle"),
+        ("before-load", MODEL_ID, MODEL_TAG),
+        ("removed", None, cohere_model.MODEL_TAG),
+        ("damaged", None, cohere_model.MODEL_TAG),
+    ],
+)
+def test_fifo_handles_cohere_promotion_during_parakeet_start(
+    model_fixture, tmp_path, monkeypatch, pause, choice, next_model
+):
+    models, store, _, _ = model_fixture
+    downloaded(models)
+    models._change_cohere(available=True)
+    local = tmp_path / cohere_model.GGUF_FILENAME
+    local.write_bytes(b"cohere")
+    monkeypatch.setattr(cohere_model, "FILES", {local.name: (6, hashlib.sha256(b"cohere").hexdigest(), 6)})
+    monkeypatch.setenv("ZIRMETO_COHERE_MODEL", str(local))
+    downloading, publish = threading.Event(), threading.Event()
+    entered, resume = threading.Event(), threading.Event()
+
+    def install():
+        # Hold publication while the first queue job picks Parakeet. A local
+        # pinned file lets the second job exercise the real Cohere start path.
+        downloading.set()
+        durable(publish, "publish the verified Cohere model")
+        models._inspect_cohere()
+        models._promote()
+
+    def wait_for_promotion():
+        entered.set()
+        durable(resume, "resume the first job")
+
+    start = models.start_parakeet
+
+    def start_parakeet(bundle, *, register):
+        if pause != "in-load":
+            wait_for_promotion()
+        return start(bundle, register=register)
+
+    class Client:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def start(self):
+            if pause == "in-load":
+                wait_for_promotion()
+
+        def is_alive(self):
+            return True
+
+        def process_tracks(self, tracks, notify):
+            return dict(diagnostics=[])
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(models, "_download_cohere", install)
+    monkeypatch.setattr(models, "start_parakeet", start_parakeet)
+    models.client_factory = models.cohere_client_factory = Client
+    root = tmp_path / "library"
+    root.mkdir()
+    first, second = capture(root).directory, capture(root).directory
+    finished = Finished()
+    queue = TranscriptionQueue(
+        lambda _: None, finished, root=root, bundle=tmp_path, models=models, client_factory=Client
+    )
+    try:
+        assert models.download(cohere_model.MODEL_ID)
+        durable(downloading, "Cohere download began")
+        assert queue.enqueue(first)
+        durable(entered, "the current model starts independently of the download")
+        assert queue.enqueue(second)
+        if choice:
+            assert models.select(choice)
+        publish.set()
+        idle(models)
+        first_model = MODEL_TAG
+        if pause == "removed":
+            assert models.remove()
+            idle(models)
+            first_model = cohere_model.MODEL_TAG
+        elif pause == "damaged":
+            (store.root / MODEL_ID / REVISION / "weights.onnx").write_bytes(b"bad")
+            first_model = cohere_model.MODEL_TAG
+        resume.set()
+        finished.wait(2, exactly=True)
+        results = [read_metadata(d)["transcript"] for d in (first, second)]
+        assert [(tx["status"], tx["model"]) for tx in results] == [("done", first_model), ("done", next_model)]
+    finally:
+        publish.set()
+        resume.set()
+        queue.close()
+
+
 def test_quit_during_stalled_download_does_not_wait_for_network():
     # Keep the read blocked until AFTER the interpreter has exited. A joined
     # worker (including a non-daemon executor) cannot complete this ordering.
@@ -442,8 +540,11 @@ def test_verified_startup_promotes_automatic_default(model_fixture):
     [
         ("auto", MODEL_ID, cohere_model.MODEL_ID),
         ("whistle", "whistle", "whistle"),
+        ("whistle", cohere_model.MODEL_ID, "whistle"),
         (MODEL_ID, MODEL_ID, MODEL_ID),
+        (MODEL_ID, cohere_model.MODEL_ID, MODEL_ID),
         (cohere_model.MODEL_ID, cohere_model.MODEL_ID, cohere_model.MODEL_ID),
+        (cohere_model.MODEL_ID, "whistle", cohere_model.MODEL_ID),
     ],
 )
 def test_both_recognizers_ready_preserves_explicit_choices(model_fixture, monkeypatch, preference, resolved, expected):
