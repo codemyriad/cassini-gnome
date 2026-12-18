@@ -28,16 +28,24 @@ static void fill(float *p, size_t count) {
     }
 }
 
-static void matrix(ggml_type type, int k, int rows, int frames) {
+static void matrix(ggml_type type, int k, int rows, int frames, int experts = 1) {
     auto ctx = ggml_init({16u << 20, nullptr, false});
-    auto x = ggml_new_tensor_2d(ctx, type, k, rows);
-    auto y = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, k, frames);
-    std::vector<float> weights(k * rows);
+    auto x = ggml_new_tensor_3d(ctx, type, k, rows, experts);
+    auto y = experts == 1 ? ggml_new_tensor_2d(ctx, GGML_TYPE_F32, k, frames)
+                          : ggml_new_tensor_3d(ctx, GGML_TYPE_F32, k, 1, frames);
+    std::vector<float> weights(k * rows * experts);
     fill(weights.data(), weights.size());
     ggml_get_type_traits(type)->from_float_ref(weights.data(), x->data, weights.size());
     fill(static_cast<float *>(y->data), k * frames);
     std::memset(y->data, 0, k * sizeof(float));
-    auto result = ggml_mul_mat(ctx, x, y);
+    ggml_tensor *result;
+    if (experts == 1) {
+        result = ggml_mul_mat(ctx, x, y);
+    } else {
+        auto ids = ggml_new_tensor_2d(ctx, GGML_TYPE_I32, 1, frames);
+        for (int i = 0; i < frames; ++i) static_cast<int32_t *>(ids->data)[i] = i % experts;
+        result = ggml_mul_mat_id(ctx, x, y, ids);
+    }
     auto data = static_cast<float *>(result->data);
     auto graph = ggml_new_graph(ctx);
     ggml_build_forward_expand(graph, result);
@@ -112,6 +120,17 @@ int main(int argc, char **argv) {
         matrix(type, 768, 384, 65);
         matrix(type, 3072, 256, 17);
         matrix(type, 256, 128, 259);
+        if (type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K) {
+            // Partial and full frame bands, then a short final K slab and
+            // simultaneous tails in both matrix dimensions.
+            matrix(type, 512, 15, 8);
+            matrix(type, 4096, 63, 16);
+            matrix(type, 4352, 73, 15);
+            matrix(type, 512, 257, 257);
+            // Both the narrow and wide routed paths share the same packer.
+            matrix(type, 768, 67, 25, 2);
+            matrix(type, 512, 75, 43, 2);
+        }
     }
     auto conv0 = reinterpret_cast<ggml_custom_op_t>(proc("zirmeto_conv0"));
     if (conv0) {
