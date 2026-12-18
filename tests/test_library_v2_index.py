@@ -376,6 +376,34 @@ def test_portable_styles(tmp_path, case):
             assert xschema.read_styles(ext, "t2", payloads) == expected
 
 
+@pytest.mark.parametrize("opaque", ["future", False, None, [1]])
+def test_style_write_preserves_unknown_shared_namespace(opaque, tmp_path):
+    from dataclasses import replace
+
+    from zirmeto.library_v2 import xschema
+    from zirmeto.portable_writer import descriptors
+
+    extension = {xschema.NOTES_DOMAIN: opaque}
+    xschema.write_styles(extension, "t1", {"t1": "a" * 64}, {"t1": "clean"})
+    xschema.sync_notes(extension, [])
+    with pytest.raises(ValueError, match="Invalid shared notes"):
+        xschema.sync_notes(extension, [{"atMs": 1, "text": "Remember"}])
+    assert extension == {xschema.NOTES_DOMAIN: opaque}
+    assert xschema.read_styles(extension, "t1", {"t1": "a" * 64}) == {}
+    extension[xschema.DOMAIN] = {"schema": 1, "meeting": {"recordingDetails": {"writingDown": {}}}}
+    xschema.write_styles(extension, "t1", {"t1": "a" * 64}, {"t1": "clean"})
+    assert extension[xschema.NOTES_DOMAIN] == opaque
+    assert xschema.read_styles(extension, "t1", {"t1": "a" * 64}) == {"t1": "clean"}
+    capture(tmp_path)
+    (meeting,) = LibraryScanner(tmp_path).scan().meetings
+    digest = dict(channels=1, sampleCount=16000, durationMs=1000, sha256="0" * 64)
+    meeting = replace(meeting, extensions={xschema.NOTES_DOMAIN: opaque})
+    _, manifest = descriptors(meeting, digest)
+    assert manifest["x"][xschema.NOTES_DOMAIN] == opaque
+    with pytest.raises(ValueError, match="Invalid shared notes"):
+        descriptors(replace(meeting, notes=({"atMs": 1, "text": "Remember"},)), digest)
+
+
 def _style_cases(name):
     rows = json.loads((Path(__file__).parent / "ux/transcription-parity/cohere-policy-vectors.json").read_bytes())[name]
     assert rows

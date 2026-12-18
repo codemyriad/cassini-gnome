@@ -189,6 +189,8 @@ def write_styles(extension, default_id, payloads, styles):
     meeting = _object(native.get("meeting"))
     shared = _object(extension.get(NOTES_DOMAIN))
     local = "writingDown" in _object(meeting.get("recordingDetails"))
+    if not local and NOTES_DOMAIN in extension and not isinstance(extension[NOTES_DOMAIN], dict):
+        return  # Do not destroy an opaque value to add a style.
     styles = {
         key: value
         for key, value in styles.items()
@@ -281,6 +283,19 @@ def notes_domain(base, notes):
     else:
         domain.pop("notes", None)
     return domain
+
+
+def sync_notes(extension, notes):
+    """Keep unknown private values on unrelated edits. Never overwrite them with a notes object."""
+    if NOTES_DOMAIN in extension and not isinstance(extension[NOTES_DOMAIN], dict):
+        if notes:
+            raise ValueError("Invalid shared notes metadata")
+        return
+    domain = notes_domain(extension.get(NOTES_DOMAIN), notes)
+    if domain:
+        extension[NOTES_DOMAIN] = domain
+    else:
+        extension.pop(NOTES_DOMAIN, None)
 
 
 def rebuild(x, notes_owner=None, *, session_exists=True):

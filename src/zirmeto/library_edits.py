@@ -155,11 +155,7 @@ def commit_metadata(directory, current, changes, *, before_commit=None, words=No
         else previous_title
     )
     extension = manifest["x"]
-    notes = xschema.notes_domain(extension.get(xschema.NOTES_DOMAIN), updated.get("notes"))
-    if notes:
-        extension[xschema.NOTES_DOMAIN] = notes
-    else:
-        extension.pop(xschema.NOTES_DOMAIN, None)
+    xschema.sync_notes(extension, updated.get("notes"))
     manifest["meeting"]["title"] = displayed
     replacements, prefixes = {}, [edit.MANIFEST_PREFIX]
     if "startedAt" in changes:
