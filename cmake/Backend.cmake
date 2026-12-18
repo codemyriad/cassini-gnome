@@ -38,7 +38,8 @@ if(zi_modules)
   set_property(TARGET transcribe PROPERTY VERSION)
   foreach(variant haswell alderlake)
     target_sources(ggml-cpu-${variant} PRIVATE cpu/x86_64/conv0.cpp)
-    target_compile_definitions(ggml-cpu-${variant} PRIVATE ZI_CONV0)
+    target_include_directories(ggml-cpu-${variant} PRIVATE cpu/x86_64)
+    target_compile_definitions(ggml-cpu-${variant} PRIVATE ZI_CONV0 ZI_AVX2_QK)
   endforeach()
   # tinyBLAS<8> only contracts the ninth product, done explicitly with std::fma.
   set_source_files_properties(cpu/x86_64/conv0.cpp TARGET_DIRECTORY ggml-cpu-haswell
