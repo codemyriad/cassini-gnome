@@ -4,7 +4,7 @@ Chromium extension for Linux and macOS. Choose **Record WebRTC tracks** for
 separate incoming/outgoing sources, or **Record tab audio** for the tab's
 rendered mix. The extension uses the same browser code and
 [v1 protocol](../docs/browser-recording-protocol.md) as
-[Zirmeto for Mac](https://github.com/codemyriad/cassini-mac).
+[Zirmeto for Mac](https://github.com/codemyriad/zirmeto-mac).
 
 ## Record from the GNOME app
 

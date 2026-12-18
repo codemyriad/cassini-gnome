@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Zirmeto
 Upstream-Contact: Codemyriad <zirmeto@codemyriad.io>
-Source: https://github.com/codemyriad/cassini-gnome
+Source: https://github.com/codemyriad/zirmeto-gnome
 
 Files: *
 Copyright: 2026 Codemyriad OÜ
@@ -36,7 +36,7 @@ Comment: Vendored from https://github.com/codemyriad/cassini-browser-protocol.
 Files: tests/conformance/*
 Copyright: 2026 Codemyriad OÜ
 License: CC0-1.0
-Comment: Conformance vectors vendored from https://github.com/codemyriad/cassini-format
+Comment: Conformance vectors vendored from https://github.com/codemyriad/zirmeto-format
 
 Files: data/io.codemyriad.Zirmeto.metainfo.xml.in
 Copyright: 2026 Codemyriad OÜ

@@ -460,7 +460,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # L-65 (D103 §6): one line saying what the app does, zirmeto.talk, and no format link.
     assert about.get_comments() == text("about.tagline.computer")
     assert about.get_website() == "https://zirmeto.talk" and not about.get_support_url()
-    assert about.get_issue_url() == "https://github.com/codemyriad/cassini-gnome/issues"
+    assert about.get_issue_url() == "https://github.com/codemyriad/zirmeto-gnome/issues"
     about.close()
     until(lambda: empty.get_visible_dialog() is None)
     app.activate_action("record", None)

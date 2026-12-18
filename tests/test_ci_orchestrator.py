@@ -175,7 +175,7 @@ def test_actual_git_rename_keeps_old_area_coverage(tmp_path):
     areas_same, desktop_same, _ = changes.apply_push_pr_tree_skips(
         "push",
         dict.fromkeys(changes.AREAS, True),
-        repo="codemyriad/cassini-gnome",
+        repo="codemyriad/zirmeto-gnome",
         commit=merge_same,
         git=lambda cmd: subprocess.check_output(cmd, cwd=merge_repo, env=env),
         verifier=lambda _repo, sha, expected_tree: (
@@ -194,7 +194,7 @@ def test_actual_git_rename_keeps_old_area_coverage(tmp_path):
     areas_skew, desktop_skew, _ = changes.apply_push_pr_tree_skips(
         "push",
         dict.fromkeys(changes.AREAS, True),
-        repo="codemyriad/cassini-gnome",
+        repo="codemyriad/zirmeto-gnome",
         commit=merge_skew,
         git=lambda cmd: subprocess.check_output(cmd, cwd=merge_repo, env=env),
         verifier=lambda _repo, _sha, _tree: pytest.fail("Skewed merge must not query PR verifier"),
@@ -591,12 +591,12 @@ def test_push_identical_pr_tree_skips_only_verified_green_desktop_areas(tmp_path
     areas_all, desktop_all, note_all = changes.apply_push_pr_tree_skips(
         "push",
         base_areas,
-        repo="codemyriad/cassini-gnome",
+        repo="codemyriad/zirmeto-gnome",
         commit=merge_sha,
         git=stub_git,
         verifier=verify_all,
     )
-    assert seen_calls == [("codemyriad/cassini-gnome", pr_sha, same_tree)]
+    assert seen_calls == [("codemyriad/zirmeto-gnome", pr_sha, same_tree)]
     assert areas_all == {
         "source": True,
         "packages": True,
@@ -611,7 +611,7 @@ def test_push_identical_pr_tree_skips_only_verified_green_desktop_areas(tmp_path
     areas_partial, desktop_partial, _ = changes.apply_push_pr_tree_skips(
         "push",
         base_areas,
-        repo="codemyriad/cassini-gnome",
+        repo="codemyriad/zirmeto-gnome",
         commit=merge_sha,
         git=stub_git,
         verifier=lambda _r, _s, _t: frozenset({"recording", "desktop"}),
@@ -625,7 +625,7 @@ def test_push_identical_pr_tree_skips_only_verified_green_desktop_areas(tmp_path
     _, desktop_no_fp, _ = changes.apply_push_pr_tree_skips(
         "push",
         base_areas,
-        repo="codemyriad/cassini-gnome",
+        repo="codemyriad/zirmeto-gnome",
         commit=merge_sha,
         flatpak_enabled=True,
         git=stub_git,
@@ -635,7 +635,7 @@ def test_push_identical_pr_tree_skips_only_verified_green_desktop_areas(tmp_path
     _, desktop_with_fp, _ = changes.apply_push_pr_tree_skips(
         "push",
         base_areas,
-        repo="codemyriad/cassini-gnome",
+        repo="codemyriad/zirmeto-gnome",
         commit=merge_sha,
         flatpak_enabled=True,
         git=stub_git,
@@ -648,16 +648,16 @@ def test_push_identical_pr_tree_skips_only_verified_green_desktop_areas(tmp_path
         raise RuntimeError("API down")
 
     areas_err, desktop_err, note_err = changes.apply_push_pr_tree_skips(
-        "push", base_areas, repo="codemyriad/cassini-gnome", commit=merge_sha, git=stub_git, verifier=fail_verifier
+        "push", base_areas, repo="codemyriad/zirmeto-gnome", commit=merge_sha, git=stub_git, verifier=fail_verifier
     )
     assert all(areas_err.values()) and desktop_err is True and "running desktop jobs" in note_err
 
     # Non-push events, missing repo, and non-main refs never query git or verifier.
     for evt, repo_arg, ref in (
-        ("pull_request", "codemyriad/cassini-gnome", "refs/heads/main"),
-        ("schedule", "codemyriad/cassini-gnome", "refs/heads/main"),
+        ("pull_request", "codemyriad/zirmeto-gnome", "refs/heads/main"),
+        ("schedule", "codemyriad/zirmeto-gnome", "refs/heads/main"),
         ("push", "", "refs/heads/main"),
-        ("push", "codemyriad/cassini-gnome", "refs/heads/dev"),
+        ("push", "codemyriad/zirmeto-gnome", "refs/heads/dev"),
     ):
         areas_noop, desktop_noop, note_noop = changes.apply_push_pr_tree_skips(
             evt,
@@ -674,7 +674,7 @@ def test_push_identical_pr_tree_skips_only_verified_green_desktop_areas(tmp_path
         areas_skew, desktop_skew, _ = changes.apply_push_pr_tree_skips(
             "push",
             base_areas,
-            repo="codemyriad/cassini-gnome",
+            repo="codemyriad/zirmeto-gnome",
             commit=rev,
             git=stub_git,
             verifier=lambda _r, _s, _t: pytest.fail(
@@ -708,12 +708,12 @@ def test_push_identical_pr_tree_skips_only_verified_green_desktop_areas(tmp_path
         "if 'actions/workflows/ci.yml/runs' in url:\n"
         "    run = {\n"
         f"        'id': 77, 'event': 'pull_request', 'head_sha': '{pr_sha}',\n"
-        "        'head_repository': {'full_name': 'codemyriad/cassini-gnome'},\n"
+        "        'head_repository': {'full_name': 'codemyriad/zirmeto-gnome'},\n"
         "        'status': 'completed', 'conclusion': 'success',\n"
         "    }\n"
         "    if not os.environ.get('FAKE_OMIT_REF_WF'):\n"
         "        run['referenced_workflows'] = [{\n"
-        f"            'path': 'codemyriad/cassini-gnome/.github/workflows/meson-tests.yml@{pr_merge_sha}',\n"
+        f"            'path': 'codemyriad/zirmeto-gnome/.github/workflows/meson-tests.yml@{pr_merge_sha}',\n"
         "            'ref': 'refs/pull/77/merge',\n"
         f"            'sha': '{pr_merge_sha}',\n"
         "        }]\n"
@@ -728,7 +728,7 @@ def test_push_identical_pr_tree_skips_only_verified_green_desktop_areas(tmp_path
         "        {'name': 'Offline / pinned-offline-recognition', 'status': 'completed', 'conclusion': 'success'},\n"
         "        {'name': 'Desktop / GNOME 50 / installed deb', 'status': 'completed', 'conclusion': 'success'},\n"
         "    ]}))\n"
-        f"elif url == 'repos/codemyriad/cassini-gnome/commits/{pr_merge_sha}':\n"
+        f"elif url == 'repos/codemyriad/zirmeto-gnome/commits/{pr_merge_sha}':\n"
         "    if os.environ.get('FAKE_COMMIT_404'):\n"
         "        sys.stderr.write('gh: Not Found (HTTP 404)\\n')\n"
         "        raise SystemExit(1)\n"
@@ -749,7 +749,7 @@ def test_push_identical_pr_tree_skips_only_verified_green_desktop_areas(tmp_path
         sum_f = tmp_path / f"push-summary-{tag}.md"
         cli_env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
         cli_env["PATH"] = f"{bin_dir}:{cli_env.get('PATH', '')}"
-        cli_env["GITHUB_REPOSITORY"] = "codemyriad/cassini-gnome"
+        cli_env["GITHUB_REPOSITORY"] = "codemyriad/zirmeto-gnome"
         cli_env["GITHUB_REF"] = "refs/heads/main"
         cli_env["GITHUB_STEP_SUMMARY"] = str(sum_f)
         cli_env.update(extra_env)

@@ -2400,7 +2400,7 @@ class ZirmetoApplication(Adw.Application):
             developer_name="Codemyriad",
             version=self.version,
             website="https://zirmeto.talk",
-            issue_url="https://github.com/codemyriad/cassini-gnome/issues",
+            issue_url="https://github.com/codemyriad/zirmeto-gnome/issues",
             developers=["Codemyriad <zirmeto@codemyriad.io>"],
             copyright="© 2026 Codemyriad OÜ",
             license_type=Gtk.License.GPL_3_0,

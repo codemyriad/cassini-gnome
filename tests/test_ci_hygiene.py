@@ -214,8 +214,8 @@ def select_runner(
     variables,
     *,
     event_name="push",
-    head_repo="codemyriad/cassini-gnome",
-    repository="codemyriad/cassini-gnome",
+    head_repo="codemyriad/zirmeto-gnome",
+    repository="codemyriad/zirmeto-gnome",
 ):
     """Evaluate a job's runs-on expression under GitHub Actions event, repo, and vars contexts."""
     if not (runs_on.startswith("${{") and runs_on.endswith("}}")):
@@ -402,7 +402,7 @@ def test_runner_selection_falls_back_to_github_for_every_other_value_and_for_for
             ("push", None),
             ("schedule", None),
             ("workflow_dispatch", None),
-            ("pull_request", "codemyriad/cassini-gnome"),
+            ("pull_request", "codemyriad/zirmeto-gnome"),
         ):
             for setting in (
                 None,
@@ -449,7 +449,7 @@ def test_runner_selection_falls_back_to_github_for_every_other_value_and_for_for
             "repository_dispatch",
             "",
         ):
-            for candidate_head in ("codemyriad/cassini-gnome", "fork/zirmeto-gnome", None):
+            for candidate_head in ("codemyriad/zirmeto-gnome", "fork/zirmeto-gnome", None):
                 assert (
                     select_runner(value, both_enabled, event_name=prohibited_event, head_repo=candidate_head)
                     == "ubuntu-26.04"

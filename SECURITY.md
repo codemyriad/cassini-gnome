@@ -5,5 +5,5 @@ matter. The reader bounds header size, chunk counts, decompressed size and
 JSON depth, as the format specification requires.
 
 Please report suspected vulnerabilities privately through
-[GitHub security advisories](https://github.com/codemyriad/cassini-gnome/security/advisories/new)
+[GitHub security advisories](https://github.com/codemyriad/zirmeto-gnome/security/advisories/new)
 rather than in a public issue.

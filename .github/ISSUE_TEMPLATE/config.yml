@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Format questions
-    url: https://github.com/codemyriad/cassini-format/issues
+    url: https://github.com/codemyriad/zirmeto-format/issues
     about: Questions about the Zirmeto portable meeting format itself

@@ -369,7 +369,7 @@ def pages(repo, path, key):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", default="codemyriad/cassini-gnome")
+    parser.add_argument("--repo", default="codemyriad/zirmeto-gnome")
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()

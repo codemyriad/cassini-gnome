@@ -10,7 +10,7 @@ Obsoletes:      cassini-talk < 1:0
 Provides:       cassini-talk = %{version}-%{release}
 Summary:        Record meetings and read along with their transcripts
 License:        GPL-3.0-or-later AND Apache-2.0 AND MIT AND Unicode-3.0
-URL:            https://github.com/codemyriad/cassini-gnome
+URL:            https://github.com/codemyriad/zirmeto-gnome
 Source0:        %{name}-%{version}.tar.xz
 # The offline writing-down bundle, pinned with its sha256 in whistle/pins.json
 # (keep these URLs equal to it; tests/test_packaging_pins.py checks). The

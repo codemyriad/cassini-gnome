@@ -272,7 +272,7 @@ def test_gnome_manifest_diff_emits_both_modes_ignores_metadata_bytes_and_writes_
 
     args = pr_shots.parser().parse_args(
         [
-            "diff", "--layout", "gnome", "--repo", "codemyriad/cassini-gnome", "--pr", "386",
+            "diff", "--layout", "gnome", "--repo", "codemyriad/zirmeto-gnome", "--pr", "386",
             "--base-sha", "a" * 40, "--head-sha", "b" * 40,
             "--head-runner", "self-hosted,cm-hetzner", "--base-runner", "self-hosted,cm-hetzner",
             "--before-dir", str(before_dir), "--after-dir", str(after_dir), "--out", str(out_dir),
@@ -291,11 +291,11 @@ def test_gnome_manifest_diff_emits_both_modes_ignores_metadata_bytes_and_writes_
     assert "/pr-shots/" not in summary
     assert "`before/search.light.png`" in summary and "`after/search.light.png`" in summary
     assert (
-        "Download images: [pr-shots artifact (ZIP)](https://github.com/codemyriad/cassini-gnome/actions/runs/43138305541#artifacts)."
+        "Download images: [pr-shots artifact (ZIP)](https://github.com/codemyriad/zirmeto-gnome/actions/runs/43138305541#artifacts)."
         in summary
     )
     assert (
-        '<img src="https://github.com/codemyriad/cassini-gnome/raw/pr-shots/pr-386/'
+        '<img src="https://github.com/codemyriad/zirmeto-gnome/raw/pr-shots/pr-386/'
         in (out_dir / "block.md").read_text()
     )
 
@@ -326,7 +326,7 @@ def test_full_gnome_gallery_diff_artifact_validates_for_publication(tmp_path, mo
     head_sha = "b" * 40
     diff_args = pr_shots.parser().parse_args(
         [
-            "diff", "--layout", "gnome", "--repo", "codemyriad/cassini-gnome", "--pr", "386",
+            "diff", "--layout", "gnome", "--repo", "codemyriad/zirmeto-gnome", "--pr", "386",
             "--base-sha", "a" * 40, "--head-sha", head_sha,
             "--head-runner", "self-hosted,cm-hetzner", "--base-runner", "self-hosted,cm-hetzner",
             "--before-dir", str(before_dir), "--after-dir", str(after_dir), "--out", str(out_dir),
@@ -336,7 +336,7 @@ def test_full_gnome_gallery_diff_artifact_validates_for_publication(tmp_path, mo
 
     monkeypatch.setattr(pr_shots, "github", lambda _route: {"head": {"sha": head_sha, "ref": "feat/w08"}, "body": ""})
     pub_args = pr_shots.parser().parse_args(
-        ["publish", "--repo", "codemyriad/cassini-gnome", "--pr", "386", "--dir", str(out_dir), "--dry-run"]
+        ["publish", "--repo", "codemyriad/zirmeto-gnome", "--pr", "386", "--dir", str(out_dir), "--dry-run"]
     )
     pr_shots.publish(pub_args)
     rendered = capsys.readouterr().out
@@ -347,7 +347,7 @@ def test_full_gnome_gallery_diff_artifact_validates_for_publication(tmp_path, mo
     files = pr_shots.directory(out_dir, require_images=False)
     files["changes.json"] = (out_dir / "changes.json").read_bytes()
     data = json.loads(files["changes.json"])
-    needed = pr_shots.validated(data, files, "codemyriad/cassini-gnome", 386, head_sha)
+    needed = pr_shots.validated(data, files, "codemyriad/zirmeto-gnome", 386, head_sha)
     assert len(needed) == 264
 
     # Even if every single one of GNOME's 76 screen pairs changes (456 PNGs), validated() accepts it cleanly,
@@ -360,7 +360,7 @@ def test_full_gnome_gallery_diff_artifact_validates_for_publication(tmp_path, mo
     manifest_mod.write_manifest(after_dir)
     all_args = pr_shots.parser().parse_args(
         [
-            "diff", "--layout", "gnome", "--repo", "codemyriad/cassini-gnome", "--pr", "386",
+            "diff", "--layout", "gnome", "--repo", "codemyriad/zirmeto-gnome", "--pr", "386",
             "--base-sha", "a" * 40, "--head-sha", head_sha,
             "--head-runner", "self-hosted,cm-hetzner", "--base-runner", "self-hosted,cm-hetzner",
             "--before-dir", str(before_dir), "--after-dir", str(after_dir), "--out", str(all_out),
@@ -370,7 +370,7 @@ def test_full_gnome_gallery_diff_artifact_validates_for_publication(tmp_path, mo
     all_files = pr_shots.directory(all_out, require_images=False)
     all_files["changes.json"] = (all_out / "changes.json").read_bytes()
     all_data = json.loads(all_files["changes.json"])
-    assert len(pr_shots.validated(all_data, all_files, "codemyriad/cassini-gnome", 386, head_sha)) == 456
+    assert len(pr_shots.validated(all_data, all_files, "codemyriad/zirmeto-gnome", 386, head_sha)) == 456
 
     # 76 changed pairs (> 40,000 B with <details>) automatically compact <details> in block(),
     # while 44 changed pairs (< 40,000 B alone) also compact when combined with a large PR body,
@@ -389,7 +389,7 @@ def test_full_gnome_gallery_diff_artifact_validates_for_publication(tmp_path, mo
     assert "Showing the first 12 of 44 changed screens." in compacted
 
     real_args = pr_shots.parser().parse_args(
-        ["publish", "--repo", "codemyriad/cassini-gnome", "--pr", "386", "--dir", str(out_dir)]
+        ["publish", "--repo", "codemyriad/zirmeto-gnome", "--pr", "386", "--dir", str(out_dir)]
     )
     calls = []
     monkeypatch.setattr(pr_shots, "checkout_host", lambda *_a, **_k: calls.append("checkout"))
@@ -407,7 +407,7 @@ def test_full_gnome_gallery_diff_artifact_validates_for_publication(tmp_path, mo
 
     monkeypatch.setattr(pr_shots, "MAX_PUBLICATION_PNGS", 455)
     with pytest.raises(ValueError, match="Publisher limit: 455 PNG files"):
-        pr_shots.validated(all_data, all_files, "codemyriad/cassini-gnome", 386, head_sha)
+        pr_shots.validated(all_data, all_files, "codemyriad/zirmeto-gnome", 386, head_sha)
 
 
 def test_inline_slot_priority_and_variant_qualifiers():
@@ -464,7 +464,7 @@ def test_inline_slot_priority_and_variant_qualifiers():
     data = {
         "version": 1,
         "app": "gnome",
-        "repo": "codemyriad/cassini-gnome",
+        "repo": "codemyriad/zirmeto-gnome",
         "pr": 403,
         "base": {"sha": base_sha, "run_id": "1", "runner": "self-hosted", "image": "codemyriad"},
         "head": {"sha": head_sha, "run_id": "2", "runner": "self-hosted", "image": "codemyriad"},
@@ -530,7 +530,7 @@ def test_baseline_lookup_resolves_merge_parent_and_handles_missing_baseline(tmp_
                             "event": "push",
                             "head_branch": "main",
                             "head_sha": parent_sha,
-                            "head_repository": {"full_name": "codemyriad/cassini-gnome"},
+                            "head_repository": {"full_name": "codemyriad/zirmeto-gnome"},
                         }
                     ]
                 }
@@ -562,7 +562,7 @@ def test_baseline_lookup_resolves_merge_parent_and_handles_missing_baseline(tmp_
     monkeypatch.setattr(pr_shots, "command", fake_command)
     args = pr_shots.parser().parse_args(
         [
-            "diff", "--layout", "gnome", "--repo", "codemyriad/cassini-gnome", "--pr", "386",
+            "diff", "--layout", "gnome", "--repo", "codemyriad/zirmeto-gnome", "--pr", "386",
             "--base-sha", stale_base, "--head-sha", head_sha, "--head-runner", "self-hosted,cm-hetzner",
             "--after-dir", str(after_dir), "--base-workflow", "ci.yml", "--base-artifact", "ux-boards",
             "--out", str(tmp_path / "out-ok"),
@@ -581,7 +581,7 @@ def test_baseline_lookup_resolves_merge_parent_and_handles_missing_baseline(tmp_
     monkeypatch.setattr(pr_shots, "baseline", lambda _a: {})
     empty_args = pr_shots.parser().parse_args(
         [
-            "diff", "--layout", "gnome", "--repo", "codemyriad/cassini-gnome", "--pr", "386",
+            "diff", "--layout", "gnome", "--repo", "codemyriad/zirmeto-gnome", "--pr", "386",
             "--base-sha", parent_sha, "--head-sha", head_sha,
             "--after-dir", str(after_dir), "--base-workflow", "ci.yml", "--out", str(tmp_path / "out-none"),
         ]
@@ -596,7 +596,7 @@ def test_baseline_lookup_resolves_merge_parent_and_handles_missing_baseline(tmp_
             "--layout",
             "gnome",
             "--repo",
-            "codemyriad/cassini-gnome",
+            "codemyriad/zirmeto-gnome",
             "--pr",
             "386",
             "--before-dir",
