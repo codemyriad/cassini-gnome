@@ -1,3 +1,3 @@
 kind: better
 ---
-Writing down speech with Cohere Transcribe 2 Nano is faster on supported Linux computers. If you have already installed it and left model selection on automatic, new meetings now use it first. You can still choose Parakeet Ultra or Whistle in Preferences.
+Zirmeto starts writing down speech sooner with Cohere Transcribe 2 Nano and Parakeet Ultra. Automatic selection now uses Cohere first when installed, and you can still choose Parakeet Ultra or Whistle in Preferences.

@@ -4,13 +4,11 @@
 import json
 import os
 import sys
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from zirmeto.speech_threads import background_worker_priority
-from zirmeto.whistle_worker import PRIVACY, emit, onnxruntime_dir, verify_bundle, verify_onnxruntime
+from zirmeto.whistle_worker import PRIVACY, emit, loading_recognizer, speech_detector
 
 
 def block_network(event, _args):
@@ -27,38 +25,15 @@ def configure_job(model, message, prefix_store):
     model.transcript_style = style
 
 
-def _speech_detector(bundle):
-    bundle = verify_bundle(bundle)
-    runtime = onnxruntime_dir()
-    if runtime is not None:
-        sys.path.insert(0, str(verify_onnxruntime(runtime)))
-    from zirmeto.speech_pipeline import SpeechDetector
-
-    return bundle, SpeechDetector(bundle / "silero_vad.onnx")
-
-
-@contextmanager
-def _loading_model(model_path, runtime_path):
-    """Overlap GGUF verification and loading with the main thread's Silero setup."""
-    from zirmeto.cohere import CohereTranscribe
-
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="ct-load-gguf") as pool:
-        pending = pool.submit(CohereTranscribe, model_path, runtime_path)
-        try:
-            yield pending
-        except BaseException:
-            if pending.exception() is None:
-                pending.result().close()
-            raise
-
-
 def main(bundle, model_path, runtime_path):
     if any(os.environ.get(key) != value for key, value in PRIVACY.items()):
         raise RuntimeError("Speech privacy flags must be set before loading Cohere Transcribe")
     background_worker_priority()
     sys.addaudithook(block_network)
-    with _loading_model(model_path, runtime_path) as pending:
-        bundle, detector = _speech_detector(bundle)
+    from zirmeto.cohere import CohereTranscribe
+
+    with loading_recognizer(CohereTranscribe, model_path, runtime_path) as pending:
+        bundle, detector = speech_detector(bundle)
         from zirmeto.cohere_model import MODEL_TAG
         from zirmeto.diarization_audio import close_diarization_store, discard_staged_for_track
         from zirmeto.recognition_cache import cohere_identity

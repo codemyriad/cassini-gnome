@@ -17,10 +17,11 @@ ORT_DISABLE_TELEMETRY=1 PYTHONPATH=src python3 tools/cohere-final/preview.py \
 
 The x86-64 packages build the pinned [Zirmeto Inference source](../third_party/zirmeto-inference)
 and a private CPU-only transcribe.cpp bundle. The GTK process never loads a native
-speech engine. The Cohere child verifies the GGUF while the main thread in that
-child prepares Silero. It selects a CPU module at runtime. Parakeet Ultra still
-runs through sherpa-onnx. Both workers verify their own files even when the
-parent can reuse a previous integrity check.
+speech engine. The Cohere child selects a CPU module at runtime. Parakeet
+Ultra runs through sherpa-onnx. Each child loads its recognizer while the
+main thread prepares Silero. For both recognizers, the parent and worker check the
+[installed revision and weight sizes](models.md#reusing-installed-speech-models)
+without hashing all the weights again.
 
 Fetch the pinned source once, then build without network access. The build prints
 the path of the retained patched source for the alignment check below.
@@ -50,8 +51,12 @@ PYTHONPATH=/usr/share/zirmeto python3 tools/cohere-final/benchmark.py \
 ```
 
 Repeat with `--style verbatim`. Direct runs load once and time each clip with
-a warm model. With `--bundle`, each run starts a fresh child and includes model
-checks, VAD and finalization. The report separates initial parent inspection,
+a warm model. With `--bundle`, the tool first authenticates the GGUF by SHA-256
+and prepares a temporary model store under `$XDG_CACHE_HOME` (default
+`~/.cache`). It links the weights when possible and copies them otherwise.
+This setup takes place before timing. Each run then starts a fresh child and
+includes the normal installed-model checks, VAD and finalization.
+The report separates initial parent inspection,
 worker readiness and total job time. Compare output digests **within each mode
 and style** before comparing timings. Neither transcripts nor input paths appear
 in the JSON. Alternate builds on an idle machine and report the median, CPU,

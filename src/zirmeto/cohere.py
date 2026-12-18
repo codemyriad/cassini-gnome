@@ -10,6 +10,7 @@ import os
 import threading
 from pathlib import Path
 
+from . import cohere_model
 from .cohere_abi import (
     ABI_STRUCTS,
     INFERENCE_ABI_VERSION,
@@ -27,7 +28,7 @@ from .cohere_abi import (
     TranscribeWord,
     configure_inference,
 )
-from .cohere_model import SUPPORTED_LANGUAGES, resolve_gguf_path, verify_model
+from .model_download import verify_recognizer_model
 from .speech_threads import cohere_threads
 from .transcribe_runtime import is_inference_library, library_path
 
@@ -42,7 +43,7 @@ def normalize_language(language):
     if not cleaned or cleaned in ("auto", "und"):
         return None
     primary = cleaned.split("-", 1)[0]
-    return primary if primary in SUPPORTED_LANGUAGES else None
+    return primary if primary in cohere_model.SUPPORTED_LANGUAGES else None
 
 
 def _configure_api(api):
@@ -206,9 +207,9 @@ class CohereTranscribe:
     def __init__(self, model, runtime=None, *, verify=True, n_threads=None, api=None):
         if os.environ.get("ORT_DISABLE_TELEMETRY") != "1":
             raise RuntimeError("ORT_DISABLE_TELEMETRY must be 1 before loading Cohere Transcribe")
-        gguf = resolve_gguf_path(model)
+        gguf = cohere_model.resolve_gguf_path(model)
         if verify:
-            verify_model(gguf)
+            verify_recognizer_model(cohere_model, model)
         self._native = _load_native(runtime) if api is None else _LegacyTranscribe(api)
         if isinstance(self._native, _LegacyTranscribe):
             self.api = self._native.api

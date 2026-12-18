@@ -71,7 +71,7 @@ def check_manifest(model):
     return model
 
 
-def verify_model(path_or_dir, *, cancelled=None, verified_files=None):
+def verify_model(path_or_dir, *, cancelled=None):
     """Verify the pinned GGUF file without following symlinks and with TOCTOU fstat check."""
     gguf_path = resolve_gguf_path(path_or_dir)
     expected_size, expected_sha, _compressed = FILES[GGUF_FILENAME]
@@ -79,6 +79,6 @@ def verify_model(path_or_dir, *, cancelled=None, verified_files=None):
         before = os.fstat(stream.fileno())
         if before.st_size != expected_size:
             raise ValueError("Cohere Nano model size mismatch: " + GGUF_FILENAME)
-        if not matches_sha256(stream, before, expected_sha, cancelled, verified_files=verified_files):
+        if not matches_sha256(stream, before, expected_sha, cancelled):
             raise ValueError("Cohere Nano model SHA256 mismatch: " + GGUF_FILENAME)
         return ((GGUF_FILENAME, before.st_ino, before.st_size, before.st_mtime_ns),)

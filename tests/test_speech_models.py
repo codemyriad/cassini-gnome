@@ -4,6 +4,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -17,7 +18,7 @@ from test_transcription import until
 
 from zirmeto import cohere_model, parakeet_model
 from zirmeto.meeting_store import read_metadata
-from zirmeto.model_download import ModelStore
+from zirmeto.model_download import ModelStore, verify_recognizer_model
 from zirmeto.model_manifest import NOTICE, RECEIPT
 from zirmeto.parakeet_model import MODEL_ID, MODEL_TAG, REVISION
 from zirmeto.speech_models import SpeechModels
@@ -61,7 +62,8 @@ def downloaded(models):
 def installed_recognizers(tmp_path, monkeypatch):
     """Two tiny offline model revisions with real receipts and independent pins."""
     monkeypatch.delenv("ZIRMETO_COHERE_MODEL", raising=False)
-    store = ModelStore(tmp_path / "models", user_agent="CassiniTalk/test")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    store = ModelStore(user_agent="CassiniTalk/test")
     weights = {}
     for pin, name in ((parakeet_model, "weights.onnx"), (cohere_model, cohere_model.GGUF_FILENAME)):
         data, notice = pin.MODEL_ID.encode(), test_model_download.NOTICE
@@ -224,17 +226,93 @@ def test_model_loss_uses_the_resolved_model_for_this_and_the_next_job(
         models.close()
 
 
-def test_parakeet_job_rechecks_a_replaced_weight_even_with_the_same_mtime(model_fixture):
-    models, _store, remote, _persisted = model_fixture
-    downloaded(models)
-    path = models._verified() / "weights.onnx"
-    info = path.stat()
-    replacement = path.with_suffix(".tmp")
-    replacement.write_bytes(bytes(b ^ 1 for b in remote.data))
-    os.utime(replacement, ns=(info.st_atime_ns, info.st_mtime_ns))
-    replacement.replace(path)
-    models.client_factory = lambda *_a, **_k: pytest.fail("Bad weights reached native engine")
-    assert models.start_parakeet(Path("unused"), register=lambda _: pytest.fail("Registered bad engine")) is None
+@pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
+def test_installed_recognizers_do_not_rehash_weights_at_inspection_or_load(installed_recognizers, pin, monkeypatch):
+    from zirmeto import cohere, parakeet
+
+    store, weights = installed_recognizers
+    weight = weights[pin]
+    # A same-size edit before the first check would fail any fresh SHA-256.
+    weight.write_bytes(b"X" * weight.stat().st_size)
+    monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "1")
+
+    class ReachedRuntime(Exception):
+        pass
+
+    def stop_before_native_load(_path):
+        raise ReachedRuntime()
+
+    monkeypatch.setattr(cohere, "_load_native", stop_before_native_load)
+    monkeypatch.setattr(parakeet, "verify_runtime", stop_before_native_load)
+    recognizer = cohere.CohereTranscribe if pin is cohere_model else parakeet.Parakeet
+
+    class Client:
+        def __init__(self, _bundle, model, runtime, **_kwargs):
+            assert model == weight.parent
+            self.model, self.runtime = model, runtime
+
+        def start(self):
+            with pytest.raises(ReachedRuntime):
+                recognizer(self.model, self.runtime)
+
+    models = SpeechModels(
+        pin.MODEL_ID,
+        lambda _: None,
+        lambda: None,
+        store=store,
+        preference=pin.MODEL_ID,
+        cohere_available=lambda: True,
+        client_factory=Client,
+        cohere_client_factory=Client,
+    )
+    try:
+        assert models.choice_for_job() == pin.MODEL_ID
+        start = models.start_cohere if pin is cohere_model else models.start_parakeet
+        assert start(Path("unused"), register=lambda _: None) is not None
+        # The download store still verifies complete contents on reuse.
+        assert not store.installed(pin.MODEL_ID, pin.REVISION)
+    finally:
+        models.close()
+
+
+@pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
+@pytest.mark.parametrize("damage", ["pin", "missing", "truncated", "symlink", "fifo", "notice"])
+def test_worker_rechecks_managed_receipt_and_safe_files(installed_recognizers, pin, damage, tmp_path):
+    _, weights = installed_recognizers
+    weight = weights[pin]
+    directory = weight.parent
+    if damage == "pin":
+        receipt = json.loads((directory / RECEIPT).read_text())
+        receipt["files"][0]["sha256"] = "0" * 64
+        (directory / RECEIPT).write_text(json.dumps(receipt))
+    elif damage == "notice":
+        notice = directory / NOTICE
+        notice.write_bytes(b"X" * notice.stat().st_size)
+    elif damage == "truncated":
+        weight.write_bytes(weight.read_bytes()[:-1])
+    elif damage == "symlink":
+        target = weight.rename(tmp_path / "outside")
+        weight.symlink_to(target)
+    else:
+        weight.unlink()
+        if damage == "fifo":
+            os.mkfifo(weight)
+    with pytest.raises(ValueError):
+        verify_recognizer_model(pin, directory)
+
+
+@pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
+def test_worker_hashes_external_model_even_with_a_copied_receipt(installed_recognizers, pin, tmp_path):
+    _, weights = installed_recognizers
+    weight = weights[pin]
+    weight.write_bytes(b"X" * weight.stat().st_size)
+    outside = shutil.copytree(weight.parent, tmp_path / "other" / pin.MODEL_ID / pin.REVISION)
+    with pytest.raises(ValueError, match="SHA256 mismatch"):
+        verify_recognizer_model(pin, outside)
+    if pin is cohere_model:
+        # Local overrides supply a single file, even inside a managed revision.
+        with pytest.raises(ValueError, match="SHA256 mismatch"):
+            verify_recognizer_model(pin, weight)
 
 
 def test_explicit_download_verifies_then_selects_parakeet_default(model_fixture):
@@ -672,18 +750,38 @@ def test_cancel_after_atomic_publish_keeps_completed_download_visible(model_fixt
     assert not (store.root / MODEL_ID / REVISION).exists()
 
 
-def test_valid_revision_restores_about_notice_before_model_use(model_fixture):
+def test_reopening_an_installed_model_does_not_rewrite_the_about_notice(model_fixture, monkeypatch):
+    models, store, _, _ = model_fixture
+    downloaded(models)
+    notice = store.root / "NOTICE.txt"
+    assert notice.read_bytes() == test_model_download.NOTICE
+    monkeypatch.setattr("zirmeto.speech_models._write", lambda *_: pytest.fail("unnecessary notice write"))
+    assert models._verified() == store.root / MODEL_ID / REVISION
+
+
+@pytest.mark.parametrize("damage", ["missing", "stale", "symlink", "fifo"])
+def test_valid_revision_restores_about_notice_before_model_use(model_fixture, damage):
     from zirmeto.model_download import has_downloaded_models
 
     models, store, _, _ = model_fixture
     downloaded(models)
     models.close()
-    (store.root / "NOTICE.txt").unlink()
+    notice = store.root / "NOTICE.txt"
+    notice.unlink()
+    target = store.root / "keep"
+    target.write_bytes(b"untouched")
+    if damage == "stale":
+        notice.write_bytes(test_model_download.NOTICE + b"stale")
+    elif damage == "symlink":
+        notice.symlink_to(target)
+    elif damage == "fifo":
+        os.mkfifo(notice)
     second = SpeechModels(MODEL_ID, lambda _: None, lambda: None, store=store)
     try:
         idle(second)
         assert second.snapshot()["downloaded"] and has_downloaded_models(store.root)
-        assert (store.root / "NOTICE.txt").read_bytes() == test_model_download.NOTICE
+        assert not notice.is_symlink() and notice.read_bytes() == test_model_download.NOTICE
+        assert target.read_bytes() == b"untouched"
     finally:
         second.close()
 

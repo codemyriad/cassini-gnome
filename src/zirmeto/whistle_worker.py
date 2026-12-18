@@ -12,6 +12,7 @@ import sys
 import sysconfig
 import time
 import wave
+from contextlib import contextmanager
 from pathlib import Path
 
 PRIVACY = {"NEEDLE_TELEMETRY": "0", "DO_NOT_TRACK": "1", "HF_HUB_OFFLINE": "1", "ORT_DISABLE_TELEMETRY": "1"}
@@ -50,6 +51,32 @@ def verify_bundle(bundle):
     verified, identity = verify_bundle_with_identity(bundle)
     _VERIFIED_BUNDLE_IDENTITY[verified] = identity
     return verified
+
+
+@contextmanager
+def loading_recognizer(factory, model_path, runtime_path):
+    """Load a recognizer off the main worker thread while it prepares Silero."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="speech-load") as pool:
+        pending = pool.submit(factory, model_path, runtime_path)
+        try:
+            yield pending
+        except BaseException:
+            if pending.exception() is None:
+                pending.result().close()
+            raise
+
+
+def speech_detector(bundle):
+    """Set up the private Python ORT on the main thread of the speech process."""
+    bundle = verify_bundle(bundle)
+    runtime = onnxruntime_dir()
+    if runtime is not None:
+        sys.path.insert(0, str(verify_onnxruntime(runtime)))
+    from zirmeto.speech_pipeline import SpeechDetector
+
+    return bundle, SpeechDetector(bundle / "silero_vad.onnx")
 
 
 def onnxruntime_dir(config=None):

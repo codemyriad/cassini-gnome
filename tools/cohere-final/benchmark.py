@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 import time
 import wave
@@ -14,7 +15,9 @@ from pathlib import Path
 
 from zirmeto import cohere_model
 from zirmeto.cohere import CohereTranscribe
+from zirmeto.file_checks import regular_input
 from zirmeto.model_download import ModelStore, user_agent
+from zirmeto.model_manifest import NOTICE, RECEIPT
 from zirmeto.speech_models import SpeechModels
 from zirmeto.speech_threads import background_worker_priority, cohere_threads
 from zirmeto.transcribe_runtime import runtime_identity
@@ -54,10 +57,44 @@ def direct(args, report):
             report["runs"].append(rows)
 
 
+def prepare_worker_store(model, root):
+    """Authenticate the supplied weights once, outside the installed-model timing."""
+    source = cohere_model.resolve_gguf_path(model)
+    os.environ["XDG_DATA_HOME"] = str(root.resolve())
+    os.environ.pop("ZIRMETO_COHERE_MODEL", None)
+    store = ModelStore(user_agent=user_agent("benchmark", "source"))
+    directory = cohere_model.model_path(store.root)
+    directory.mkdir(parents=True)
+    target = directory / cohere_model.GGUF_FILENAME
+    size, sha, _ = cohere_model.FILES[target.name]
+    with regular_input(source) as stream:
+        if os.fstat(stream.fileno()).st_size != size:
+            raise ValueError("Unexpected benchmark model size")
+        try:
+            os.link(source, target, follow_symlinks=False)
+        except OSError:
+            # The input may be on another filesystem or mounted read-only.
+            with target.open("xb") as output:
+                shutil.copyfileobj(stream, output)
+    cohere_model.verify_model(target)
+    notice = f"{cohere_model.PIN['name']} ({cohere_model.PIN['license']}) – temporary benchmark".encode()
+    receipt = dict(
+        id=cohere_model.MODEL_ID,
+        source_sha256=cohere_model.REVISION,
+        name=cohere_model.PIN["name"],
+        license=cohere_model.PIN["license"],
+        files=[dict(path=target.name, size=size, sha256=sha)],
+        notice_size=len(notice),
+        notice_sha256=hashlib.sha256(notice).hexdigest(),
+    )
+    (store.root / "NOTICE.txt").write_bytes(notice)
+    (directory / NOTICE).write_bytes(notice)
+    (directory / RECEIPT).write_text(json.dumps(receipt))
+    return store
+
+
 def worker(args, report, root):
-    # Exercise the actual parent pin checks on an isolated store, then start a fresh
-    # verifying child per job just as the queue does. Never alter installed models.
-    os.environ["ZIRMETO_COHERE_MODEL"] = str(args.model.absolute())
+    store = prepare_worker_store(args.model, root)
     tracks = [dict(id=str(i), path=str(path.absolute()), offsetMs=0) for i, path in enumerate(args.audio)]
     start = time.monotonic()
     with closing(
@@ -65,7 +102,7 @@ def worker(args, report, root):
             cohere_model.MODEL_ID,
             lambda _: None,
             lambda: None,
-            store=ModelStore(root, user_agent=user_agent("benchmark", "source")),
+            store=store,
             parakeet_available=lambda: False,
         )
     ) as models:
@@ -118,7 +155,9 @@ def main():
         runs=[],
     )
     if args.bundle:
-        with tempfile.TemporaryDirectory() as root:
+        cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+        cache.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=cache, prefix="zirmeto-benchmark-") as root:
             worker(args, report, Path(root))
     else:
         direct(args, report)

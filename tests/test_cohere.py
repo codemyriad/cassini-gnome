@@ -4,6 +4,7 @@
 import ctypes as C
 import hashlib
 import os
+import runpy
 import threading
 from concurrent.futures import CancelledError
 from pathlib import Path
@@ -177,31 +178,17 @@ def test_cohere_model_verify_rejects_bad_size_sha_and_symlink(tmp_path, monkeypa
         cohere_model.verify_model(link)
 
 
-def test_parent_reuses_only_an_unchanged_gguf_and_worker_rechecks(tmp_path, monkeypatch):
-    from zirmeto import file_checks
-
+def test_external_gguf_still_checks_sha_and_cancellation(tmp_path, monkeypatch):
     data = b"model"
     gguf = tmp_path / cohere_model.GGUF_FILENAME
     gguf.write_bytes(data)
     sha = hashlib.sha256(data).hexdigest()
     monkeypatch.setattr(cohere_model, "FILES", {gguf.name: (len(data), sha, len(data))})
-    checks = []
-
-    def counted_digest():
-        checks.append(1)
-        return hashlib.sha256()
-
-    monkeypatch.setattr(file_checks, "hashlib", SimpleNamespace(sha256=counted_digest))
-    cache = {}
-    cohere_model.verify_model(gguf, verified_files=cache)
-    cohere_model.verify_model(gguf, verified_files=cache)
-    assert len(checks) == 1
     cohere_model.verify_model(gguf)
-    assert len(checks) == 2
     cancelled = threading.Event()
     cancelled.set()
     with pytest.raises(CancelledError):
-        cohere_model.verify_model(gguf, cancelled=cancelled, verified_files=cache)
+        cohere_model.verify_model(gguf, cancelled=cancelled)
 
     # A same-size replacement with a restored mtime still invalidates the digest.
     before = gguf.stat()
@@ -210,8 +197,33 @@ def test_parent_reuses_only_an_unchanged_gguf_and_worker_rechecks(tmp_path, monk
     os.utime(replacement, ns=(before.st_atime_ns, before.st_mtime_ns))
     replacement.replace(gguf)
     with pytest.raises(ValueError, match="SHA256 mismatch"):
-        cohere_model.verify_model(gguf, verified_files=cache)
-    assert len(checks) == 3
+        cohere_model.verify_model(gguf)
+
+
+def test_worker_benchmark_authenticates_then_uses_isolated_installation(tmp_path, monkeypatch):
+    from zirmeto.model_download import verify_recognizer_model
+
+    benchmark = runpy.run_path(str(Path(__file__).parents[1] / "tools/cohere-final/benchmark.py"))
+    gguf = tmp_path / "external.gguf"
+    gguf.write_bytes(b"model")
+    monkeypatch.setattr(
+        cohere_model, "FILES", {cohere_model.GGUF_FILENAME: (5, hashlib.sha256(b"model").hexdigest(), 5)}
+    )
+    monkeypatch.setenv("ZIRMETO_COHERE_MODEL", str(gguf))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "live"))
+    store = benchmark["prepare_worker_store"](gguf, tmp_path / "isolated")
+    assert not (tmp_path / "live").exists()
+    assert (store.root / "NOTICE.txt").stat().st_size > 0
+    assert cohere_model.local_override_path() is None
+    directory = store.pinned_directory(cohere_model)
+    assert directory == cohere_model.model_path()
+    verify_recognizer_model(cohere_model, directory)
+    store.remove(cohere_model.MODEL_ID, cohere_model.REVISION)
+    assert gguf.read_bytes() == b"model"
+
+    gguf.write_bytes(b"other")
+    with pytest.raises(ValueError, match="SHA256 mismatch"):
+        benchmark["prepare_worker_store"](gguf, tmp_path / "bad")
 
 
 def test_cohere_counts_only_physical_cores_in_the_worker_cpuset(tmp_path, monkeypatch):
@@ -424,11 +436,9 @@ def test_speech_models_cohere_download_select_fallback_and_remove(remote, tmp_pa
         assert models.snapshot()["selected"] == cohere_model.MODEL_ID
         assert models.snapshot()["cohere"]["notice"] == "models.cohereNano.nowDefault"
 
-        # Corrupting the GGUF triggers invalidFallback back to Whistle before starting worker.
+        # A truncated GGUF triggers invalidFallback before the worker starts.
         gguf = store.root / cohere_model.MODEL_ID / cohere_model.REVISION / cohere_model.GGUF_FILENAME
-        before = gguf.stat()
-        gguf.write_bytes(b"X" * before.st_size)
-        os.utime(gguf, ns=(before.st_atime_ns, before.st_mtime_ns))
+        gguf.write_bytes(remote.data[:-1])
         models.cohere_client_factory = lambda *_a, **_k: pytest.fail("Corrupt GGUF reached native worker")
         assert models.start_cohere(Path("unused"), register=lambda _: pytest.fail("Registered corrupt worker")) is None
         assert models.snapshot()["selected"] == "whistle"
@@ -628,8 +638,8 @@ def test_cohere_cache_includes_cpu_modules_and_ignores_duplicate_symlinks(tmp_pa
     assert runtime_identity(tmp_path) != first
 
 
-def test_worker_prepares_silero_during_verified_model_load(tmp_path, monkeypatch):
-    from zirmeto import cohere_worker
+def test_worker_prepares_silero_during_verified_model_load(tmp_path):
+    from zirmeto.whistle_worker import loading_recognizer
 
     detector_started = threading.Event()
     model_checked = threading.Event()
@@ -646,19 +656,20 @@ def test_worker_prepares_silero_during_verified_model_load(tmp_path, monkeypatch
         model_checked.set()
         return model
 
-    monkeypatch.setattr(cohere, "CohereTranscribe", verified_open)
-    with cohere_worker._loading_model(tmp_path / "weights", tmp_path / "runtime") as pending:
+    with loading_recognizer(verified_open, tmp_path / "weights", tmp_path / "runtime") as pending:
         assert prepare(tmp_path) == (tmp_path, detector)
         assert pending.result() is model
 
 
-def test_worker_closes_model_when_detector_load_fails(tmp_path, monkeypatch):
-    from zirmeto import cohere_worker
+def test_worker_closes_model_when_detector_load_fails(tmp_path):
+    from zirmeto.whistle_worker import loading_recognizer
 
     closed = threading.Event()
 
-    monkeypatch.setattr(cohere, "CohereTranscribe", lambda *_args: SimpleNamespace(close=closed.set))
-    with pytest.raises(ValueError, match="Detector failed"), cohere_worker._loading_model(tmp_path, tmp_path):
+    def load(*_args):
+        return SimpleNamespace(close=closed.set)
+
+    with pytest.raises(ValueError, match="Detector failed"), loading_recognizer(load, tmp_path, tmp_path):
         raise ValueError("Detector failed")
     assert closed.is_set()
 

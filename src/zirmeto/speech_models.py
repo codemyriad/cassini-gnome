@@ -7,7 +7,7 @@ from concurrent.futures import CancelledError
 
 from . import cohere_model, parakeet_model
 from .cohere_client import CohereClient
-from .model_download import IntegrityError, _write, metadata_path
+from .model_download import SMALL_LIMIT, IntegrityError, _write, metadata_path
 from .model_manifest import NOTICE
 from .parakeet_client import ParakeetClient
 from .received import regular_input
@@ -55,9 +55,6 @@ class SpeechModels:
         self.persist, self.changed = persist, changed
         self.client_factory = client_factory
         self.cohere_client_factory = cohere_client_factory
-        # Inspection and job start share this in-memory check for the same
-        # weights. Both isolated workers always hash the full model before load.
-        self._verified_weights = {}
         self.lock = threading.RLock()
         # Serialize store operations, but let a verified model start while a
         # different one downloads. Removal still waits for its own native load.
@@ -239,44 +236,36 @@ class SpeechModels:
             LOG.warning("Could not remove damaged weights for %s", pin.MODEL_ID, exc_info=True)
 
     def _verified(self):
-        # Receipt, notice, complete tree and pinned model files form one
-        # installed revision. Check each weight once, against the D16 pins.
-        if not self.store.installed(
-            self.pin.MODEL_ID,
-            self.pin.REVISION,
-            expected_files={name: (size, sha) for name, (size, sha, _compressed) in self.pin.FILES.items()},
-            cancelled=self.cancelled,
-            verified_files=self._verified_weights,
-        ):
-            raise ValueError("Installed Parakeet revision is damaged")
-        directory = self.store._directory(self.pin.MODEL_ID, self.pin.REVISION)
+        return self._installed_directory(self.pin)
+
+    def _installed_directory(self, pin):
+        directory = self.store.pinned_directory(pin, cancelled=self.cancelled)
         # About uses the local root notice. Restore it from the verified
         # revision before enabling the model, including after manual damage.
         self.store._check_directories(self.store.root)
         self.store.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         with regular_input(metadata_path(directory, NOTICE)) as source:
-            _write(self.store.root / "NOTICE.txt", source.read())
+            notice = source.read(SMALL_LIMIT + 1)
+        if not notice or len(notice) > SMALL_LIMIT:
+            raise IntegrityError("Model notice size differs")
+        # A normal startup or job only reads the notice. Avoid a file and
+        # directory fsync per recognizer unless the About copy needs repair.
+        about = self.store.root / "NOTICE.txt"
+        try:
+            with regular_input(about) as existing:
+                if existing.read(len(notice) + 1) == notice:
+                    return directory
+        except (OSError, ValueError):
+            pass
+        _write(about, notice)
         return directory
 
     def _verified_cohere(self):
         override = cohere_model.local_override_path()
         if override is not None:
-            cohere_model.verify_model(override, cancelled=self.cancelled, verified_files=self._verified_weights)
+            cohere_model.verify_model(override, cancelled=self.cancelled)
             return override
-        if not self.store.installed(
-            cohere_model.MODEL_ID,
-            cohere_model.REVISION,
-            expected_files={name: (size, sha) for name, (size, sha, _compressed) in cohere_model.FILES.items()},
-            cancelled=self.cancelled,
-            verified_files=self._verified_weights,
-        ):
-            raise ValueError("Installed Cohere Transcribe 2 Nano revision is damaged")
-        directory = self.store._directory(cohere_model.MODEL_ID, cohere_model.REVISION)
-        self.store._check_directories(self.store.root)
-        self.store.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with regular_input(metadata_path(directory, NOTICE)) as source:
-            _write(self.store.root / "NOTICE.txt", source.read())
-        return directory
+        return self._installed_directory(cohere_model)
 
     def _retire_legacy(self):
         """Retire known old-ID installs only after the replacement is verified."""
@@ -296,7 +285,7 @@ class SpeechModels:
         override = cohere_model.local_override_path()
         if override is not None:
             try:
-                cohere_model.verify_model(override, cancelled=self.cancelled, verified_files=self._verified_weights)
+                cohere_model.verify_model(override, cancelled=self.cancelled)
             except (OSError, ValueError):
                 LOG.warning("Local ZIRMETO_COHERE_MODEL failed verification", exc_info=True)
                 if self.snapshot()["selected"] == cohere_model.MODEL_ID:

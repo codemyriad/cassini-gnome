@@ -160,13 +160,14 @@ def _read_json(path):
     return json.loads(raw)
 
 
-def _verify(path, expected_size, expected_sha, event=None, *, verified_files=None):
+def _verify(path, expected_size, expected_sha, event=None, *, size_only=False):
+    check_cancelled(event)
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_size != expected_size:
             raise IntegrityError("Model file size differs: " + path.name)
-        if not matches_sha256(stream, info, expected_sha, event, verified_files=verified_files):
+        if not size_only and not matches_sha256(stream, info, expected_sha, event):
             raise IntegrityError("Model file digest differs: " + path.name)
 
 
@@ -214,7 +215,117 @@ def user_agent(version, packaging):
     return f"CassiniTalk/{version} (GNOME; Linux; {packaging})"
 
 
-class ModelStore:
+class _InstalledModels:
+    """Read the local model store without setting up a network client."""
+
+    def __init__(self, root):
+        self.root = root
+
+    def _check_directories(self, path):
+        # A previously missing component (or root itself) can become a
+        # symlink after the store has been opened.
+        if not path.is_relative_to(self.root):
+            if self.root != model_root():
+                raise ValueError("Unexpected model root")
+            path.relative_to(legacy_model_root())
+        for directory in (*reversed(path.parents), path):
+            if directory.is_symlink():
+                raise ValueError("Model storage directories must not be symbolic links")
+            if directory.exists() and not directory.is_dir():
+                raise ValueError("Model storage path is not a directory")
+
+    def _directory(self, model_id, revision):
+        path = model_directory(model_id, revision, self.root)
+        self._check_directories(path)
+        return path
+
+    def _tree_paths(self, root):
+        self._check_directories(root)
+        paths = set()
+        for directory, folders, names in os.walk(root, followlinks=False):
+            for name in folders + names:
+                path = Path(directory) / name
+                mode = path.lstat().st_mode
+                if stat.S_ISLNK(mode) or not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                    raise IntegrityError("Unchecked nonregular path or symbolic link in model")
+            paths.update(str((Path(directory) / name).relative_to(root)) for name in names)
+        return paths
+
+    def pinned_directory(self, pin, *, cancelled=None):
+        """Check the receipt against app pins before using an installed revision."""
+        from . import cohere_model, parakeet_model
+
+        final = self._directory(pin.MODEL_ID, pin.REVISION)
+        expected = {name: (size, sha) for name, (size, sha, _compressed) in pin.FILES.items()}
+        # Download already checked compressed and decoded SHA-256. Only the
+        # managed recognizers opt into trusting the installed weight sizes.
+        if not self._installed(
+            final,
+            pin.MODEL_ID,
+            pin.REVISION,
+            expected_files=expected,
+            size_only=pin is cohere_model or pin is parakeet_model,
+            cancelled=cancelled,
+        ):
+            raise ValueError(f"Installed {pin.MODEL_ID} revision is damaged")
+        return final
+
+    def _installed(
+        self, final, model_id, revision, *, model=None, expected_files=None, cancelled=None, size_only=False
+    ):
+        try:
+            receipt_path = metadata_path(final, RECEIPT)
+            notice_path = metadata_path(final, NOTICE)
+            receipt = _read_json(receipt_path)
+            if (receipt["id"], receipt["source_sha256"]) != (model_id, revision) or not receipt["files"]:
+                return False
+            records = receipt["files"]
+            paths = {relative_path(file["path"]) for file in records}
+            if len(paths) != len(records) or self._tree_paths(final) != paths | {notice_path.name, receipt_path.name}:
+                return False
+            if model is not None and sorted(records, key=lambda f: f["path"]) != sorted(
+                [
+                    dict(path=f.path, size=f.artifact.uncompressed_size, sha256=f.artifact.uncompressed_sha256)
+                    for f in model.files
+                ],
+                key=lambda f: f["path"],
+            ):
+                return False
+            if (
+                expected_files is not None
+                and {file["path"]: (file["size"], file["sha256"]) for file in records} != expected_files
+            ):
+                return False
+            for file in receipt["files"]:
+                path = relative_path(file["path"])
+                if any(
+                    parent.is_symlink()
+                    for parent in (final / path).parents
+                    if parent != final and final in parent.parents
+                ):
+                    return False
+                _verify(final / path, file["size"], digest(file["sha256"]), cancelled, size_only=size_only)
+            if not 0 < receipt["notice_size"] <= SMALL_LIMIT:
+                return False
+            _verify(notice_path, receipt["notice_size"], digest(receipt["notice_sha256"]), cancelled)
+            return True
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+
+
+def verify_recognizer_model(pin, supplied):
+    """Only the exact managed revision directory qualifies for size checks."""
+    path = Path(supplied)
+    if path != pin.model_path():
+        # Includes local GGUF file overrides and arbitrary worker CLI paths,
+        # even directories containing a copy of the receipt.
+        pin.verify_model(path)
+        return
+    if _InstalledModels(model_root()).pinned_directory(pin) != path:
+        raise ValueError("Managed model directory changed while loading")
+
+
+class ModelStore(_InstalledModels):
     def __init__(
         self, root=None, *, user_agent, origin=ORIGIN, fixture=False, disk_usage=shutil.disk_usage, timeout=10
     ):
@@ -226,24 +337,11 @@ class ModelStore:
             parsed = urlsplit(origin)
             if not fixture or parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1") or parsed.path:
                 raise ValueError("Only dist.gocassini.com or an explicit loopback test fixture is allowed")
-        self.root = Path(root or model_root()).resolve()
+        super().__init__(Path(root or model_root()).resolve())
         self.origin = origin
         self.disk_usage = disk_usage
         self.timeout = timeout
         self.opener = urllib.request.build_opener(_Redirect(origin))
-
-    def _check_directories(self, path):
-        # root was canonicalized at construction, but a previously missing
-        # component (or root itself) can subsequently become a symlink.
-        if not path.is_relative_to(self.root):
-            if self.root != model_root():
-                raise ValueError("Unexpected model root")
-            path.relative_to(legacy_model_root())
-        for directory in (*reversed(path.parents), path):
-            if directory.is_symlink():
-                raise ValueError("Model storage directories must not be symbolic links")
-            if directory.exists() and not directory.is_dir():
-                raise ValueError("Model storage path is not a directory")
 
     def _mkdir(self, path):
         self._check_directories(path)
@@ -254,11 +352,6 @@ class ModelStore:
             if current.is_symlink():
                 raise ValueError("Model storage directories must not be symbolic links")
             current.mkdir(exist_ok=True, mode=0o700)
-
-    def _directory(self, model_id, revision):
-        path = model_directory(model_id, revision, self.root)
-        self._check_directories(path)
-        return path
 
     @contextmanager
     def _lock(self, model_id, revision, event):
@@ -363,44 +456,15 @@ class ModelStore:
         needed = remaining + expanded + 2 * SMALL_LIMIT
         return SpacePlan(model.download_bytes, model.installed_bytes, remaining, needed, reserve, usage.free)
 
-    def installed(self, model_id, revision, *, model=None, expected_files=None, cancelled=None, verified_files=None):
-        final = self._directory(model_id, revision)
-        try:
-            receipt_path = metadata_path(final, RECEIPT)
-            notice_path = metadata_path(final, NOTICE)
-            receipt = _read_json(receipt_path)
-            if (receipt["id"], receipt["source_sha256"]) != (model_id, revision) or not receipt["files"]:
-                return False
-            records = receipt["files"]
-            paths = {relative_path(file["path"]) for file in records}
-            if len(paths) != len(records) or self._tree_paths(final) != paths | {notice_path.name, receipt_path.name}:
-                return False
-            if model is not None and sorted(records, key=lambda f: f["path"]) != sorted(
-                [
-                    dict(path=f.path, size=f.artifact.uncompressed_size, sha256=f.artifact.uncompressed_sha256)
-                    for f in model.files
-                ],
-                key=lambda f: f["path"],
-            ):
-                return False
-            if (
-                expected_files is not None
-                and {file["path"]: (file["size"], file["sha256"]) for file in records} != expected_files
-            ):
-                return False
-            for file in receipt["files"]:
-                path = relative_path(file["path"])
-                if any(
-                    parent.is_symlink()
-                    for parent in (final / path).parents
-                    if parent != final and final in parent.parents
-                ):
-                    return False
-                _verify(final / path, file["size"], digest(file["sha256"]), cancelled, verified_files=verified_files)
-            _verify(notice_path, receipt["notice_size"], digest(receipt["notice_sha256"]), cancelled)
-            return True
-        except (OSError, ValueError, KeyError, TypeError):
-            return False
+    def installed(self, model_id, revision, *, model=None, expected_files=None, cancelled=None):
+        return self._installed(
+            self._directory(model_id, revision),
+            model_id,
+            revision,
+            model=model,
+            expected_files=expected_files,
+            cancelled=cancelled,
+        )
 
     def download(self, model_id, revision, *, manifest=None, cancelled=None, progress=lambda *_: None):
         final = self._directory(model_id, revision)
@@ -504,18 +568,6 @@ class ModelStore:
             path = staging / relative
             if re.fullmatch(r"(?:\.decoded-[a-f0-9]{32}|\.metadata-[a-z0-9_]{8})", path.name):
                 path.unlink()
-
-    def _tree_paths(self, root):
-        self._check_directories(root)
-        paths = set()
-        for directory, folders, names in os.walk(root, followlinks=False):
-            for name in folders + names:
-                path = Path(directory) / name
-                mode = path.lstat().st_mode
-                if stat.S_ISLNK(mode) or not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
-                    raise IntegrityError("Unchecked nonregular path or symbolic link in model")
-            paths.update(str((Path(directory) / name).relative_to(root)) for name in names)
-        return paths
 
     def _resume(self, artifact, partial):
         self._check_directories(partial.parent)

@@ -128,11 +128,12 @@ def test_runtime_failure_keeps_verified_weights_and_retry_recovers(fixture, fail
 
 
 def test_damaged_weights_never_reach_worker_and_invalidate_without_nested_lock(fixture):
-    models, store, _remote = fixture
+    models, store, remote = fixture
     download(models)
     count = len(Probe.calls)
     model = store.root / nemotron_model.MODEL_ID / nemotron_model.REVISION
-    (model / "weights.onnx").write_bytes(b"damaged")
+    # Speaker models still check the digest, including same-size corruption.
+    (model / "weights.onnx").write_bytes(b"X" * len(remote.data))
     assert models.request(store.root, origin="own") is None
     assert len(Probe.calls) == count and not model.exists()
     assert not models.snapshot()["downloaded"] and not models.snapshot()["ready"]

@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""File checks shared by the model store and isolated recognition workers.
-
-Keep these imports small so the child can hash the GGUF while loading the
-speech detector, without importing the download or recording UI.
-"""
+"""File checks shared by the model store and isolated recognition workers."""
 
 import hashlib
 import mmap
@@ -29,12 +25,10 @@ def _file_id(info):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
-def matches_sha256(stream, info, expected_sha, cancelled=None, *, verified_files=None):
-    """Reuse a digest only in a parent whose worker checks the full file independently."""
+def matches_sha256(stream, info, expected_sha, cancelled=None):
+    """Check the complete file and reject changes while reading."""
     check_cancelled(cancelled)
     identity = _file_id(info)
-    if verified_files is not None and verified_files.get(expected_sha) == identity:
-        return True
     result = hashlib.sha256()
     # Use page-aligned scratch space to avoid slow unaligned copies on large
     # reads. Never map the file itself, as it can be truncated during a check.
@@ -45,8 +39,4 @@ def matches_sha256(stream, info, expected_sha, cancelled=None, *, verified_files
         while size := stream.readinto(block):
             check_cancelled(cancelled)
             result.update(block[:size])
-    if identity != _file_id(os.fstat(stream.fileno())) or result.hexdigest() != expected_sha:
-        return False
-    if verified_files is not None:
-        verified_files[expected_sha] = identity
-    return True
+    return identity == _file_id(os.fstat(stream.fileno())) and result.hexdigest() == expected_sha

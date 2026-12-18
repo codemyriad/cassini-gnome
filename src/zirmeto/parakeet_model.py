@@ -7,8 +7,8 @@ import os
 from concurrent.futures import CancelledError
 from pathlib import Path
 
+from .file_checks import regular_input
 from .model_download import model_directory
-from .received import regular_input
 
 MODEL_ID = "parakeet-ultra-0.6b-int8-v2"
 _PINS = json.loads(Path(__file__).with_name("models.json").read_text())["models"]
