@@ -4,9 +4,11 @@
 import logging
 import threading
 from concurrent.futures import CancelledError
+from contextlib import contextmanager
 
 from . import cohere_model, parakeet_model
 from .cohere_client import CohereClient
+from .file_checks import check_cancelled
 from .model_download import SMALL_LIMIT, IntegrityError, _write, metadata_path
 from .model_manifest import NOTICE
 from .parakeet_client import ParakeetClient
@@ -20,6 +22,16 @@ LOG = logging.getLogger(__name__)
 
 class _NoticeUnavailable(RuntimeError):
     """The About copy could not be restored. Keep the verified revision."""
+
+
+class _StartupCancellation:
+    """Only stop this caller's wait. Inspection and downloads have their own lifetimes."""
+
+    def __init__(self, shutdown, stopped):
+        self.shutdown, self.stopped = shutdown, stopped
+
+    def is_set(self):
+        return self.shutdown.is_set() or self.stopped()
 
 
 class SpeechModels:
@@ -109,16 +121,19 @@ class SpeechModels:
             self._launch(self._inspect, target="inspect")
             return True
 
-    def wait_inspected(self):
-        if self.cancelled.is_set():
-            raise CancelledError()
+    def startup_cancellation(self, stopped):
+        return _StartupCancellation(self.cancelled, stopped)
+
+    def wait_inspected(self, *, cancelled=None):
+        cancelled = cancelled or self.cancelled
+        check_cancelled(cancelled)
         self.start_inspection()
         while not self._inspected.wait(0.1):
-            if self.cancelled.is_set():
-                raise CancelledError()
+            check_cancelled(cancelled)
+        check_cancelled(cancelled)
 
-    def choice_for_job(self):
-        self.wait_inspected()
+    def choice_for_job(self, *, cancelled=None):
+        self.wait_inspected(cancelled=cancelled)
         return self.snapshot()["selected"]
 
     def snapshot(self):
@@ -267,10 +282,10 @@ class SpeechModels:
             raise _NoticeUnavailable("Could not restore the downloaded model notice") from error
         return directory
 
-    def _verified_cohere(self):
+    def _verified_cohere(self, *, cancelled=None):
         override = cohere_model.local_override_path()
         if override is not None:
-            cohere_model.verify_model(override, cancelled=self.cancelled)
+            cohere_model.verify_model(override, cancelled=cancelled or self.cancelled)
             return override
         return self._installed_directory(cohere_model)
 
@@ -540,18 +555,30 @@ class SpeechModels:
             self._launch(lambda: self.store.remove(self.pin.MODEL_ID, self.pin.REVISION, cancelled=self.cancelled))
         return True
 
-    def start_parakeet(self, bundle, *, register):
+    @contextmanager
+    def _starting(self, loading, cancelled):
+        """Stop can arrive before a child exists for the queue to cancel."""
+        cancelled = cancelled or self.cancelled
+        while not loading.acquire(timeout=0.05):
+            check_cancelled(cancelled)
+        try:
+            check_cancelled(cancelled)
+            yield cancelled
+        finally:
+            loading.release()
+
+    def start_parakeet(self, bundle, *, register, cancelled=None):
         """Start the model the queue chose at job start.
 
         A new preference or automatic promotion affects the next job. Removal
         and failed verification still prevent loading missing or bad weights.
         register makes the child cancellable by the queue before start().
         """
-        with self.loading:
+        with self._starting(self.loading, cancelled) as cancelled:
             snap = self.snapshot()
             if not snap["available"] or not snap["downloaded"]:
                 return None
-            with self.store._lock(self.pin.MODEL_ID, self.pin.REVISION, self.cancelled):
+            with self.store._lock(self.pin.MODEL_ID, self.pin.REVISION, cancelled):
                 try:
                     directory = self._verified()
                 except (OSError, ValueError):
@@ -566,16 +593,16 @@ class SpeechModels:
                 return None
             return client
 
-    def start_cohere(self, bundle, *, register):
+    def start_cohere(self, bundle, *, register, cancelled=None):
         """Honor the same job-start choice and recheck the GGUF before loading."""
-        with self._cohere_loading:
+        with self._starting(self._cohere_loading, cancelled) as cancelled:
             snap = self.snapshot()["cohere"]
             if not snap["available"] or not snap["downloaded"]:
                 return None
             override = cohere_model.local_override_path()
             if override is not None:
                 try:
-                    target = self._verified_cohere()
+                    target = self._verified_cohere(cancelled=cancelled)
                 except (OSError, ValueError):
                     self._invalid_cohere(remove_store=False)
                     return None
@@ -583,7 +610,7 @@ class SpeechModels:
                 register(client)
                 client.start()
                 return client
-            with self.store._lock(cohere_model.MODEL_ID, cohere_model.REVISION, self.cancelled):
+            with self.store._lock(cohere_model.MODEL_ID, cohere_model.REVISION, cancelled):
                 try:
                     directory = self._verified_cohere()
                 except (OSError, ValueError):

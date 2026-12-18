@@ -86,6 +86,43 @@ def installed_recognizers(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
+@pytest.mark.parametrize("live", [False, True])
+def test_stop_interrupts_model_lock_wait_before_child_registration(
+    installed_recognizers, pin, live, tmp_path, monkeypatch
+):
+    store, weights = installed_recognizers
+    root = tmp_path / "library"
+    root.mkdir()
+    directory = capture(root).directory
+    models = SpeechModels(
+        pin.MODEL_ID, lambda _: None, lambda: None, store=store, preference=pin.MODEL_ID, cohere_available=lambda: True
+    )
+    queue = TranscriptionQueue(lambda _: None, lambda _: None, root=root, bundle=tmp_path, models=models)
+    entered, stopped = threading.Event(), threading.Event()
+    lock = store._lock
+
+    def waiting(*args):
+        entered.set()
+        return lock(*args)
+
+    try:
+        assert models.choice_for_job() == pin.MODEL_ID
+        # Another process owns the revision lock through the entire Stop operation.
+        with lock(pin.MODEL_ID, pin.REVISION, None):
+            monkeypatch.setattr(store, "_lock", waiting)
+            submit = queue.follow_recording if live else queue.enqueue
+            assert submit(directory)
+            durable(entered, "wait for the busy model")
+            assert queue.stop(directory, stopped.set)
+            durable(stopped, "finish Stop without waiting for the revision lock")
+        assert not models.cancelled.is_set()
+        assert models.choice_for_job() == pin.MODEL_ID and weights[pin].is_file()
+    finally:
+        queue.close()
+        models.close()
+
+
+@pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
 def test_worker_uses_the_same_private_store_under_a_linked_data_home(installed_recognizers, pin, tmp_path, monkeypatch):
     store, weights = installed_recognizers
     alias = tmp_path / "data-home"
@@ -586,10 +623,10 @@ def test_fifo_handles_cohere_promotion_during_parakeet_start(
 
     start = models.start_parakeet
 
-    def start_parakeet(bundle, *, register):
+    def start_parakeet(bundle, *, register, **kwargs):
         if pause != "in-load":
             wait_for_promotion()
-        return start(bundle, register=register)
+        return start(bundle, register=register, **kwargs)
 
     class Client:
         def __init__(self, *_args, **_kwargs):

@@ -747,6 +747,11 @@ class TranscriptionQueue:
         # The offline single-engine adapters have no selection UI or snapshot.
         return hasattr(self.models, "start_cohere") and self.models.snapshot()["selected"] == cohere_model.MODEL_ID
 
+    def _startup_options(self, stopped):
+        # Offline single-engine adapters have no model store or installation waits.
+        make_event = getattr(self.models, "startup_cancellation", None)
+        return {"cancelled": make_event(stopped)} if make_event else {}
+
     def _optional_starters(self, selected):
         """Only try a replacement choice if the original weights became unavailable."""
         from .parakeet_model import MODEL_ID
@@ -1193,7 +1198,8 @@ class TranscriptionQueue:
                 while not gate.check():
                     if gate.wait(stop_event) or not self._follow_still_valid(directory, stop_event, generation):
                         return
-            selected = self.models.choice_for_job() if self.models else "whistle"
+            startup = self._startup_options(stop_event.is_set)
+            selected = self.models.choice_for_job(**startup) if self.models else "whistle"
             if not self._follow_still_valid(directory, stop_event, generation):
                 return
             expected_identity = recognition_cache_model(selected, self.bundle)
@@ -1236,7 +1242,7 @@ class TranscriptionQueue:
                         if not self._follow_still_valid(directory, stop_event, generation):
                             return
                         self._follow_client_model = model
-                    started = start(self.bundle, register=register_follow_client)
+                    started = start(self.bundle, register=register_follow_client, **startup)
                     if started is not None:
                         client = started
                         client_model = model
@@ -1856,7 +1862,8 @@ class TranscriptionQueue:
         # Select on this owner thread when the job starts, never at enqueue.
         from .parakeet_model import MODEL_ID, MODEL_TAG
 
-        selected = self.models.choice_for_job() if self.models else "whistle"
+        startup = self._startup_options(self._job_cancelled)
+        selected = self.models.choice_for_job(**startup) if self.models else "whistle"
         tx = metadata["transcript"]
         job = {key: tx[key] for key in ("replacingDefault", "previousTranscript", "previousBody") if key in tx}
 
@@ -1903,7 +1910,7 @@ class TranscriptionQueue:
                 self.client = None
             if self.client is None:
                 for model, start in self._optional_starters(selected):
-                    self.client = start(self.bundle, register=self._register_client)
+                    self.client = start(self.bundle, register=self._register_client, **startup)
                     if self.client is not None:
                         self.client_model = model
                         break
@@ -2960,15 +2967,18 @@ class TranscriptionQueue:
         if self.closed or self._any_alias_in(self._context_aliases(), self._cancelled_meetings):
             raise CancelledError()
 
-    def _check_open(self):
+    def _job_cancelled(self):
         aliases = self._context_aliases()
-        if (
+        return (
             self.closed
             or self._any_alias_in(aliases, self._cancelled_meetings)
             or self._any_alias_in(aliases, self._stopping_meetings)
             or getattr(self._context, "background", False)
-            and self.pending
-        ):
+            and bool(self.pending)
+        )
+
+    def _check_open(self):
+        if self._job_cancelled():
             raise CancelledError()
 
     def _register_client(self, client):
