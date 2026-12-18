@@ -1,4 +1,4 @@
-"""D-1557: pin the approved 16 December GNOME Pinecone artwork."""
+"""D-1557, D-1576 and D-1626: pin the approved GNOME Pinecone artwork."""
 
 import hashlib
 import re
@@ -17,7 +17,7 @@ SVG = "{http://www.w3.org/2000/svg}"
 
 def test_approved_app_icon_and_gtk_outlines():
     assert hashlib.sha256(APP_ICON.read_bytes()).hexdigest() == (
-        "26ab9a94e2f0155ca6f4e9c3ec00939b7e5140ed4017695d8e4e99485438ada3"
+        "02487f016eeb17830815fc77ad08f9a4f116d1de08be59f90241bb3480d7717e"
     )
     # D-1576: equivalent filled outlines of the approved round strokes.
     assert hashlib.sha256(ABOUT.read_bytes()).hexdigest() == (
@@ -37,6 +37,7 @@ def test_app_icon_tile_on_the_gnome_grid():
     assert any(r.get("y") == "20" and r.get("fill") == "#050302" for r in rects)
     mark = root.find(f"{SVG}g")
     assert mark is not None
+    assert mark.get("transform") == "translate(7.681 -2.034) scale(1.12638)"
     assert mark.get("stroke") == "#EEE8DD"
     assert mark.get("stroke-width") == "5.4"
     assert mark.get("stroke-linecap") == "round"
