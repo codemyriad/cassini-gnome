@@ -18,6 +18,10 @@ from .transcribe_runtime import runtime_path as transcribe_runtime_path
 LOG = logging.getLogger(__name__)
 
 
+class _NoticeUnavailable(RuntimeError):
+    """The About copy could not be restored. Keep the verified revision."""
+
+
 class SpeechModels:
     pin = parakeet_model
     invalid_notice = "models.parakeetUltra.invalidFallback"
@@ -257,7 +261,10 @@ class SpeechModels:
                     return directory
         except (OSError, ValueError):
             pass
-        _write(about, notice)
+        try:
+            _write(about, notice)
+        except OSError as error:
+            raise _NoticeUnavailable("Could not restore the downloaded model notice") from error
         return directory
 
     def _verified_cohere(self):
@@ -299,8 +306,7 @@ class SpeechModels:
             self._invalid_cohere()
             return
         if not directory.exists():
-            if self.snapshot()["selected"] == cohere_model.MODEL_ID:
-                self._invalid_cohere()
+            # An incomplete or in-flight download may be the only copy.
             return
         with self.store._lock(cohere_model.MODEL_ID, cohere_model.REVISION, self.cancelled):
             try:
@@ -314,8 +320,17 @@ class SpeechModels:
             self._invalid_cohere()
 
     def _inspect(self):
-        self._inspect_cohere()
-        self._inspect_parakeet()
+        # A busy revision lock or an unwritable About copy should not hide
+        # the other model or trigger cleanup of verified weights.
+        for inspect, change in (
+            (self._inspect_cohere, self._change_cohere),
+            (self._inspect_parakeet, self._change),
+        ):
+            try:
+                inspect()
+            except (OSError, ValueError, _NoticeUnavailable):
+                LOG.warning("Optional speech model inspection failed", exc_info=True)
+                change(error=True)
         # Resolve once both inspections (including legacy choices) have finished.
         self._promote()
 
@@ -328,8 +343,6 @@ class SpeechModels:
             self._invalid()
             return
         if not directory.exists():
-            if self.snapshot()["selected"] == self.pin.MODEL_ID:
-                self._invalid()
             return
         # Serialize inspection with a different process removing the revision.
         with self.store._lock(self.pin.MODEL_ID, self.pin.REVISION, self.cancelled):

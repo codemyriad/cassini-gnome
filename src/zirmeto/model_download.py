@@ -72,7 +72,9 @@ class InsufficientSpace(OSError):
 
 
 def model_root():
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "zirmeto/models"
+    # The caller can place XDG data on another volume. Use the same base in
+    # the parent and worker, leaving all private path components untrusted.
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")).resolve() / "zirmeto/models"
 
 
 def legacy_model_root():
@@ -337,7 +339,7 @@ class ModelStore(_InstalledModels):
             parsed = urlsplit(origin)
             if not fixture or parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1") or parsed.path:
                 raise ValueError("Only dist.gocassini.com or an explicit loopback test fixture is allowed")
-        super().__init__(Path(root or model_root()).resolve())
+        super().__init__(Path(root).resolve() if root else model_root())
         self.origin = origin
         self.disk_usage = disk_usage
         self.timeout = timeout

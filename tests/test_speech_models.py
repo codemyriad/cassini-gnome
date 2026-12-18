@@ -85,6 +85,72 @@ def installed_recognizers(tmp_path, monkeypatch):
     return store, weights
 
 
+@pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
+def test_worker_uses_the_same_private_store_under_a_linked_data_home(installed_recognizers, pin, tmp_path, monkeypatch):
+    store, weights = installed_recognizers
+    alias = tmp_path / "data-home"
+    alias.symlink_to(tmp_path / "data", target_is_directory=True)
+    monkeypatch.setenv("XDG_DATA_HOME", str(alias))
+    weight = weights[pin]
+    weight.write_bytes(b"X" * weight.stat().st_size)
+    directory = ModelStore(user_agent="CassiniTalk/test").pinned_directory(pin)
+    assert directory == store.root / pin.MODEL_ID / pin.REVISION
+    verify_recognizer_model(pin, directory)
+
+
+@pytest.mark.parametrize(("lost", "other"), [(cohere_model, parakeet_model), (parakeet_model, cohere_model)])
+def test_unreadable_revision_lock_does_not_hide_the_other_recognizer(installed_recognizers, lost, other):
+    store, weights = installed_recognizers
+    (store.root / ".locks" / (lost.MODEL_ID + "-" + lost.REVISION)).mkdir(parents=True)
+    models = SpeechModels(lost.MODEL_ID, lambda _: None, lambda: None, store=store, cohere_available=lambda: True)
+    try:
+        assert models.choice_for_job() == other.MODEL_ID
+        state = models.snapshot()
+        missing, ready = (state["cohere"], state) if lost is cohere_model else (state, state["cohere"])
+        assert missing["error"] and not missing["downloaded"]
+        assert ready["downloaded"] and not ready["error"]
+        assert all(path.is_file() for path in weights.values())
+    finally:
+        models.close()
+
+
+@pytest.mark.parametrize("pin", [cohere_model, parakeet_model])
+def test_missing_revision_keeps_resumable_download(installed_recognizers, pin):
+    store, weights = installed_recognizers
+    shutil.rmtree(weights[pin].parent)
+    partial = store.root / ".downloads" / pin.MODEL_ID / pin.REVISION / "partial"
+    partial.parent.mkdir(parents=True)
+    partial.write_bytes(b"download in progress")
+    models = SpeechModels(pin.MODEL_ID, lambda _: None, lambda: None, store=store, cohere_available=lambda: True)
+    try:
+        assert models.choice_for_job() != pin.MODEL_ID
+        assert partial.read_bytes() == b"download in progress"
+    finally:
+        models.close()
+
+
+def test_about_notice_write_failure_preserves_both_valid_revisions(installed_recognizers):
+    store, weights = installed_recognizers
+    notice = store.root / "NOTICE.txt"
+    notice.mkdir()
+    models = SpeechModels("whistle", lambda _: None, lambda: None, store=store, cohere_available=lambda: True)
+    try:
+        assert models.choice_for_job() == "whistle"
+        state = models.snapshot()
+        assert state["error"] and state["cohere"]["error"]
+        assert all(path.is_file() for path in weights.values())
+    finally:
+        models.close()
+    notice.rmdir()
+    models = SpeechModels("whistle", lambda _: None, lambda: None, store=store, cohere_available=lambda: True)
+    try:
+        assert models.choice_for_job() == cohere_model.MODEL_ID
+        assert models.snapshot()["downloaded"]
+        assert notice.read_bytes() == test_model_download.NOTICE
+    finally:
+        models.close()
+
+
 @pytest.mark.parametrize(("lost", "other"), [(cohere_model, parakeet_model), (parakeet_model, cohere_model)])
 @pytest.mark.parametrize("explicit", [False, True])
 @pytest.mark.parametrize("phase", ["startup", "remove"])
