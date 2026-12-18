@@ -348,6 +348,7 @@ def test_portable_styles(tmp_path, case):
         edit.rewrite(source, target, edit.rewrite_fields(fields, live, tags, manifest=manifest), vendor)
         edit.verify(target)
         (meeting,) = LibraryScanner(root).scan().meetings
+        _check_single_style(meeting, expected.get(default), tmp_path / f"resolved-{i}")
         with zipfile.ZipFile(export_meetings_zip([meeting], tmp_path / "exports")) as archive:
             exported = archive.extract(archive.namelist()[0], tmp_path / f"export-{i}")
         opposite = "verbatim" if expected.get(default) == "clean" else "clean"
@@ -410,6 +411,77 @@ def test_write_styles_only_in_the_current_domain(case):
     assert ext == after["x"]
 
 
+def _check_single_style(meeting, style, destination, *, check_archive=False):
+    import zipfile
+
+    from zirmeto import portable
+    from zirmeto.exporting import export_meeting
+    from zirmeto.library_v2 import edit, xschema
+    from zirmeto.zip_export import export_meetings_zip
+
+    destination.mkdir()
+    files = [export_meeting(meeting, destination, "zirmeto")]
+    if check_archive:
+        with zipfile.ZipFile(export_meetings_zip([meeting], destination)) as archive:
+            files.append(Path(archive.extract(archive.namelist()[0], destination / "archive")))
+    for path in files:
+        edit.verify(path)
+        document = portable.read_meeting(str(path))
+        assert document.default_transcript_id == "words"
+        assert xschema.embedded_style(document, "words") == style
+        x = document.manifest.get("x", {})
+        assert xschema.DOMAIN not in x
+        shared = x.get(xschema.NOTES_DOMAIN, {})
+        assert "transcriptStyles" not in shared
+        digest = portable.transcript_digest(document, "words")
+        assert shared.get("transcriptStylePayloads") == ({"words": digest} if style else None)
+        writing = shared.get("recordingDetails", {}).get("writingDown", {})
+        assert writing.get("transcriptId") == ("words" if style else None)
+        assert writing.get("transcriptStyle") == style
+        if meeting.notes:
+            assert shared["notes"] == list(meeting.notes)
+        if meeting.extensions.get(xschema.NOTES_DOMAIN, {}).get("recovery"):
+            assert shared["recovery"] == meeting.extensions[xschema.NOTES_DOMAIN]["recovery"]
+
+
+@pytest.mark.parametrize("malformed", [None, "bad", {"writingDown": "bad", "unknown": "kept"}])
+def test_unpublished_recording_exports_rebind_style_without_session_data(tmp_path, malformed):
+    from dataclasses import replace
+
+    from test_library import write_metadata
+
+    from zirmeto import cohere_model, portable
+    from zirmeto.library_v2 import xschema
+    from zirmeto.meeting_store import atomic_json
+    from zirmeto.transcription import REFERENCE
+
+    directory = capture(tmp_path).directory
+    atomic_json(
+        directory / "transcript.json",
+        dict(format=portable.WORDS_FORMAT, items=[dict(speaker="a", startMs=0, endMs=90, text="word")]),
+    )
+    write_metadata(
+        directory,
+        speakers=[dict(id="a", name=None, provenance="unnamed", colourIndex=0)],
+        transcript=dict(status="done", reference=dict(REFERENCE), model=cohere_model.MODEL_TAG),
+        recordingDetails=dict(
+            writingDown=dict(
+                wallDurationMs=200,
+                resumed=False,
+                speakerSeparation=dict(status="skipped", reason="modelsNotInstalled"),
+                transcriptStyle="clean",
+            )
+        ),
+    )
+    (meeting,) = LibraryScanner(tmp_path).scan().meetings
+    assert meeting.origin == "own" and meeting.published_file is None and meeting.transcript == "done"
+    domain = {"recordingDetails": malformed} if malformed is not None else {}
+    meeting = replace(meeting, extensions={xschema.NOTES_DOMAIN: domain})
+    _check_single_style(meeting, "clean", tmp_path / "out", check_archive=True)
+    if malformed is not None:
+        assert domain["recordingDetails"] == malformed
+
+
 def test_nextcloud_styles_reach_received_and_published_details(tmp_path):
     from zirmeto import portable
     from zirmeto.capture_details import read_details
@@ -431,7 +503,11 @@ def test_nextcloud_styles_reach_received_and_published_details(tmp_path):
     payloads = {default: portable.transcript_digest(live, default)}
     manifest = live.manifest
     manifest["x"] = {}
+    manifest["transcripts"][0]["id"] = "raw-asr"
+    payloads = {"raw-asr": payloads[default]}
+    default = "raw-asr"
     xschema.write_styles(manifest["x"], default, payloads, {default: "clean"})
+    manifest["x"][xschema.NOTES_DOMAIN]["recovery"] = {"offsetsAssumedZero": True}
     assert xschema.DOMAIN not in manifest["x"]
     with path.open("rb") as stream:
         vendor, fields = edit.comment_fields(stream)
@@ -441,7 +517,8 @@ def test_nextcloud_styles_reach_received_and_published_details(tmp_path):
         target = root / path.name
         if changed:
             manifest["x"][xschema.NOTES_DOMAIN]["transcriptStylePayloads"][default] = "0" * 64
-        edit.rewrite(path, target, edit.rewrite_fields(fields, live, {}, manifest=manifest), vendor)
+        tags = dict(CASSINI_TRANSCRIPT_IDS=default, CASSINI_TRANSCRIPT_DEFAULT=default)
+        edit.rewrite(path, target, edit.rewrite_fields(fields, live, tags, manifest=manifest), vendor)
         edit.verify(target)
         (synced,) = LibraryScanner(root).scan().meetings
         received = import_received(target, tmp_path / f"received-{changed}")
@@ -450,6 +527,46 @@ def test_nextcloud_styles_reach_received_and_published_details(tmp_path):
             assert dict(read_details(meeting).writing).get(text("settings.transcriptStyle")) == (
                 None if changed else text("settings.transcriptStyle.clean")
             )
+        _check_single_style(synced, None if changed else "clean", tmp_path / f"synced-out-{changed}")
+        folder = received.directory
+        update_metadata(
+            folder,
+            title="Edited",
+            titleSource="user",
+            speakers=[dict(id="b", name="Bob", provenance="user", colourIndex=1)],
+            speakerMerges=[{"from": "a", "into": "b"}],
+            notes=[dict(atMs=25, text="Remember")],
+        )
+        (edited,) = LibraryScanner(folder.parent).scan().meetings
+        assert edited.words[0].speaker == "b"
+        _check_single_style(edited, None if changed else "clean", tmp_path / f"merged-{changed}", check_archive=True)
+        if changed:
+            continue
+        # A local replacement supersedes even a valid style on the copied source.
+        from zirmeto import cohere_model
+        from zirmeto.meeting_store import atomic_json
+        from zirmeto.transcription import REFERENCE
+
+        atomic_json(
+            folder / "transcript.json",
+            dict(format=portable.WORDS_FORMAT, items=[dict(speaker="b", startMs=0, endMs=90, text="new")]),
+        )
+        for style in ("verbatim", None):
+            writing = dict(
+                wallDurationMs=200, resumed=False, speakerSeparation=dict(status="skipped", reason="modelsNotInstalled")
+            )
+            if style:
+                writing["transcriptStyle"] = style
+            update_metadata(
+                folder,
+                transcript=dict(
+                    status="done", reference=dict(REFERENCE), model=cohere_model.MODEL_TAG if style else "whistle"
+                ),
+                recordingDetails=dict(writingDown=writing),
+            )
+            (local,) = LibraryScanner(folder.parent).scan().meetings
+            assert local.words[0].text == "new"
+            _check_single_style(local, style, tmp_path / f"local-{style}", check_archive=True)
 
 
 def test_native_word_replacement_commits_matching_bindings_and_clears_unsupported_style(tmp_path):

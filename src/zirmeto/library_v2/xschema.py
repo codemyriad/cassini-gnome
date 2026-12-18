@@ -157,6 +157,32 @@ def embedded_style(embedded, selected_id):
     return _embedded_styles(embedded).get(selected_id)
 
 
+def selected_style(meeting):
+    """Details and resolved exports must follow the actual source of these words."""
+    metadata = _object(meeting.metadata)
+    reference = _object(_object(metadata.get("transcript")).get("reference"))
+    if getattr(meeting, "published_file", None) or (
+        meeting.origin == "received"
+        and (reference.get("kind") == "embedded" or getattr(meeting, "embedded_transcript", False))
+    ):
+        value = getattr(meeting, "embedded_style", None)
+    else:
+        value = _writing(metadata).get("transcriptStyle")
+    return value if value in ("clean", "verbatim") else None
+
+
+def resolved_share_styles(domain, digest, style):
+    """A share has one new body, no Library identity and no surviving alternate IDs."""
+    if style:
+        # A foreign file may contain malformed optional facts. Replace only
+        # the unusable containers needed to record this verified style.
+        if not isinstance(details := domain.get("recordingDetails"), dict):
+            details = domain["recordingDetails"] = {}
+        if not isinstance(details.get("writingDown"), dict):
+            details["writingDown"] = {}
+    write_styles({NOTES_DOMAIN: domain}, "words", {"words": digest}, {"words": style})
+
+
 def write_styles(extension, default_id, payloads, styles):
     """Write onto a staged copy. A Received session alone supplies no native run facts."""
     native = _library(extension)

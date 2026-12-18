@@ -370,7 +370,7 @@ class PublishedIndex:
                 embedded_transcript=embedded_transcript,
                 embedded_style=(
                     xschema.embedded_style(embedded, embedded.default_transcript_id)
-                    if audio.trusted and transcript == "done" and embedded.is_readable
+                    if audio.trusted and (transcript == "done" or words) and embedded.is_readable
                     else None
                 ),
                 plain_audio=origin != "Recording" and embedded.state == portable.State.PLAIN_AUDIO,

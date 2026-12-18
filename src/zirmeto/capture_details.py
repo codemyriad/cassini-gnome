@@ -17,6 +17,7 @@ from fractions import Fraction
 from . import ux_formats as fmt
 from .i18n import plural_category
 from .library_files import regular
+from .library_v2.xschema import selected_style
 from .recording_session import METADATA_LIMIT, strict_json
 from .refusals import read as read_refusals
 from .session_events import read_events
@@ -692,15 +693,7 @@ def read_details(meeting):
     listed = writing_facts.get("silentTracks")
     silent_tracks = frozenset(i for i in listed if isinstance(i, str)) if isinstance(listed, list) else frozenset()
     language = LANGUAGES.get(language.lower().replace("_", "-").split("-", 1)[0], UNKNOWN)
-    style = writing_facts.get("transcriptStyle")
-    if getattr(meeting, "published_file", None) or (
-        meeting.transcript == "done"
-        and meeting.origin == "received"
-        and (
-            (stored.get("reference") or {}).get("kind") == "embedded" or getattr(meeting, "embedded_transcript", False)
-        )
-    ):
-        style = getattr(meeting, "embedded_style", None)
+    style = selected_style(meeting) if meeting.transcript == "done" else None
     style_rows = ()
     if style in ("clean", "verbatim"):
         style_rows = ((text("settings.transcriptStyle"), text(f"settings.transcriptStyle.{style}")),)
