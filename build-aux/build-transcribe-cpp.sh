@@ -35,7 +35,8 @@ else
   git -C "$WORK_DIR/src" checkout "$PIN_COMMIT"
 fi
 INFERENCE="$ROOT/third_party/zirmeto-inference"
-for file in "$ROOT/build-aux/transcribe-auto-cjk.patch" "$INFERENCE"/patches/{transcribe-cpu-pool,cpu,x86_64}.patch; do
+for file in "$ROOT/build-aux/transcribe-auto-cjk.patch" \
+            "$INFERENCE"/patches/{transcribe-cpu-pool,cpu-encoder-cancel,cpu,x86_64}.patch; do
   patch --batch --fuzz=0 -p1 -d "$WORK_DIR/src" < "$file"
 done
 

@@ -29,6 +29,18 @@ logical CPU budget after leaving two logical CPUs free. The worker respects
 process affinity and the cgroup CPU quota. If the physical topology is
 unavailable, it keeps the original four-thread ceiling.
 
+On AVX2 CPUs with FMA, the Haswell and Alder Lake modules process 16 frames
+together for Q4_K and Q5_K matrix products. Baseline x86-64, Sandy Bridge
+and AVX-512 modules keep their own kernels. The package check exercises
+matrix tails and loads the baseline module separately.
+
+Stop can interrupt a job waiting for model inspection or another process's
+revision lock before a worker exists. It leaves downloads and other jobs
+alone. If inspection or worker startup finds invalid weights, it removes
+them under the same lock so it cannot delete a concurrent repair.
+Already-running jobs still cancel their isolated worker. A request to
+finish processing a recording can still drain the live worker.
+
 Fetch the pinned source once, then build without network access. The build prints
 the path of the retained patched source for the alignment check below.
 
@@ -63,10 +75,35 @@ and prepares a temporary model store under `$XDG_CACHE_HOME` (default
 This setup takes place before timing. Each run then starts a fresh child and
 includes the normal installed-model checks, VAD and finalization.
 The report separates initial parent inspection,
-worker readiness and total job time. Compare output digests **within each mode
+worker readiness and total job time. Direct runs report `cpuMs` summed across
+the process's threads for each decode. The worker's `workerCpuMs` includes
+startup and teardown, measured after the child exits. Its elapsed `ms` ends
+at result delivery. Compare output digests **within each mode
 and style** before comparing timings. Neither transcripts nor input paths appear
 in the JSON. Alternate builds on an idle machine and report the median, CPU,
 thread count and total audio duration.
+
+### AVX2 measurements
+
+The comparison used an eight-core Ryzen 7 5800H with eight threads in both
+builds, the Linux app's C interface and Nano Q4_K_M. The rows show median
+time over six pairs, rotating the order of the builds. The timer covered
+transcription and word extraction for 60 clips totaling 656.78 seconds.
+It excluded model startup. CPU time is the sum across threads.
+
+| Style | Elapsed at `b6ab698` | Elapsed at `7c5a8f5` | CPU at `b6ab698` | CPU at `7c5a8f5` |
+| --- | ---: | ---: | ---: | ---: |
+| Clean | 17.332 s | 15.224 s | 132.910 s | 116.004 s |
+| Verbatim | 17.777 s | 15.741 s | 136.307 s | 120.076 s |
+
+The new build was faster in all 12 pairs. All 720 clip comparisons matched
+on text, language, words and timestamps. Inputs included short prefixes,
+noise, silence, multilingual speech and six test clips per language from
+[Google FLEURS](https://huggingface.co/datasets/google/fleurs)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The FLEURS
+clips are the first six regular WAV files in each of the `en_us`, `es_419`,
+`fr_fr`, `it_it` and `pt_br` test archives at revision
+`70bb2e84b976b7e960aa89f1c648e09c59f894dd`.
 
 ## Automatic mixed-script alignment
 
