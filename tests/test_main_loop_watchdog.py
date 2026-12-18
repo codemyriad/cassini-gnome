@@ -192,55 +192,44 @@ from gi.repository import GLib
 from zirmeto import main_loop_watchdog
 
 loop = GLib.MainLoop()
-lock = threading.Condition()
 now = 0.0
-checks_after_jump = 0
+main_loop_watchdog.time = SimpleNamespace(monotonic=lambda: now)
+poll = threading.Semaphore(0)
+waiting = threading.Semaphore(0)
+checked = []
 
-def monotonic():
-    global checks_after_jump
-    with lock:
-        if now >= 9.3:
-            checks_after_jump += 1
-            lock.notify_all()
-        return now
-
-main_loop_watchdog.time = SimpleNamespace(monotonic=monotonic)
+class ScheduledPoll(threading.Event):
+    def wait(self, timeout):
+        # Entering the wait proves the watchdog has sampled its initial
+        # clock or finished the previous check. Only GLib starts a poll.
+        waiting.release()
+        return not poll.acquire(timeout=5) or self.is_set()
 
 class Watchdog(main_loop_watchdog.MainLoopWatchdog):
-    beats = 0
-
     def _beat(self):
         global now
-        self.beats += 1
-        if self.beats == 1:
-            keep = super()._beat()
-            # Simulate a 9.3 s process-wide pause before the next watchdog check:
-            # the watchdog wakes up once, skips the scheduling-gap check, and the
-            # next _beat refreshes the heartbeat cleanly.
-            with lock:
-                now = 9.35
-                ok = lock.wait_for(lambda: checks_after_jump >= 1, 5)
-            assert ok, "watchdog did not observe the simulated process pause"
-            return keep
         keep = super()._beat()
-        if self.beats == 2:
-            with lock:
-                now = 9.36
-            GLib.idle_add(lambda: (
-                lock.acquire(),
-                lock.wait_for(lambda: checks_after_jump >= 3, 5),
-                lock.release(),
-                loop.quit(),
-                GLib.SOURCE_REMOVE,
-            )[-1])
+        # The first poll wakes after a simulated process pause. Let the
+        # next real heartbeat refresh the stamp before the second poll.
+        # Two independent 50 ms timers cannot guarantee this ordering.
+        now = 9.35 if not checked else 9.36
+        poll.release()
+        checked.append(waiting.acquire(timeout=5))
+        if not checked[-1] or len(checked) == 2:
+            loop.quit()
         return keep
 
 logging.basicConfig(level=logging.WARNING)
-watchdog = Watchdog()
+watchdog = Watchdog(armed=False)
+watchdog._stopped = ScheduledPoll()
+watchdog.arm()
 try:
+    assert waiting.acquire(timeout=5), "watchdog did not start polling"
     loop.run()
+    assert checked == [True, True], "watchdog did not check both heartbeats"
 finally:
     watchdog.close()
+    poll.release()
     watchdog._thread.join(2)
     assert not watchdog._thread.is_alive()
 """
