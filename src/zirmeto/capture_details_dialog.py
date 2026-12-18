@@ -97,7 +97,7 @@ class RecordingDetailsDialog(Adw.Dialog):
         if self.report is not None:
             # The shape includes the width class, so the next load rebuilds the cards; do it now.
             report, self.report = self.report, None
-            self._loaded(self._current().directory, report, self._last_error)
+            self._loaded(self.meeting, report, self._last_error)
 
     def _closed(self, *_):
         self.closed = True
@@ -127,7 +127,7 @@ class RecordingDetailsDialog(Adw.Dialog):
                 result, error = None, text("details.readFailed")
             dialog = reference()
             if dialog is not None and not dialog.closed:
-                GLib.idle_add(dialog._loaded, meeting.directory, result, error)
+                GLib.idle_add(dialog._loaded, meeting, result, error)
 
         # No application hold, GTK IO, subprocess or non-daemon worker that can
         # keep Quit alive. At most one bounded read is outstanding per dialog.
@@ -206,11 +206,13 @@ class RecordingDetailsDialog(Adw.Dialog):
         self._bindings[key] = widget
         return widget
 
-    def _loaded(self, directory, report, error):
+    def _loaded(self, meeting, report, error):
         self.busy = False
         if self.closed:
             return False
-        if directory != self._current().directory:
+        # A new default can be published in the same session while the worker is reading.
+        current = self._current()
+        if meeting.directory != current.directory or meeting.published_key != current.published_key:
             self.refresh()
             return False
         if report == self.report and error == self._last_error:

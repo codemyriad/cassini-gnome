@@ -36,9 +36,12 @@ span never claims that browser audio was missing.
 If a saved counter lacks a valid sample rate, its frame count is shown without
 inventing a duration.
 
-Writing-down model and language come from saved metadata; language codes use a
-human name. During capture those rows say **After the recording**. Recognised
-names come from the Library's resolved speaker model. New successful jobs record
+Writing-down model and language come from saved metadata. Language codes use a
+human name. For published recordings the Library scanner reads the language from
+the verified default transcript. Only a first write-down in progress uses the
+working copy. During a replacement, details keep the saved language until the
+new default is published. During capture those rows say **After the recording**.
+Recognised names come from the Library's resolved speaker model. New successful jobs record
 wall duration, whether they resumed, the actual speech-segment count when known,
 and explicit separation facts. Old cached speaker turns alone do not establish
 those facts; older meetings keep **Not recorded for this meeting** for them.
@@ -87,10 +90,12 @@ the existing labels and only change differing values; the body is rebuilt only
 when its visible structure changes, such as a new capture span or extra note.
 This keeps focus, text selection and scrolling stable during recording ticks.
 
-All reads run on a bounded, single-flight daemon worker, outside GTK. JSON reads
-are limited to 1 MiB per file; the transcript reads only a 64 KiB top-level header,
-stopping before the words array. Oversized or unsafe metadata leaves a visible note.
-Legacy transcripts whose language follows the word array leave that fact unknown.
+Dialog reads run on a bounded, single-flight daemon worker, outside GTK. JSON reads
+are limited to 1 MiB per file. A sidecar transcript read stops before the words
+array or at 64 KiB. Legacy sidecars whose language follows the word array leave
+that fact unknown. Refreshing a published transcript's language needs only a
+file identity check. If the file changed, the dialog omits the language until the
+scanner verifies the new file. Oversized or unsafe metadata leaves a visible note.
 Files are opened as nonblocking regular files without following symlinks. The
 dialog never writes files, imports an engine or reads the saved-voice store.
 Externally opened folders stay bound to their actual location, even if the Library

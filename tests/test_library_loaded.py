@@ -20,6 +20,36 @@ def meeting(directory, title, instant):
     return Meeting(id=directory.name, directory=directory, title=title, started_at_ms=instant, duration_ms=1000)
 
 
+def test_details_reloads_if_the_published_file_changed_during_the_read(tmp_path, monkeypatch):
+    from queue import Queue
+
+    from zirmeto import capture_details_dialog as details
+
+    current = replace(meeting(tmp_path / "Recording-a", "Title", 1000), published_key=(1,))
+    callbacks = Queue()
+    monkeypatch.setattr(details, "GLib", SimpleNamespace(idle_add=lambda *args: callbacks.put(args)))
+    monkeypatch.setattr(details, "read_details", lambda _: "report from the previous file")
+
+    class Dialog:
+        busy = closed = refreshed = False
+        report = None
+        copy_button = SimpleNamespace(set_sensitive=lambda _: pytest.fail("Stale report reached Copy details"))
+        _loaded = details.RecordingDetailsDialog._loaded
+
+        def _current(self):
+            return current
+
+        def refresh(self):
+            self.refreshed = True
+
+    dialog = Dialog()
+    details.RecordingDetailsDialog.refresh(dialog)
+    loaded, *args = callbacks.get(timeout=5)
+    current = replace(current, published_key=(2,))
+    loaded(*args)
+    assert dialog.refreshed and dialog.report is None
+
+
 @pytest.mark.parametrize("already_scanned", [True, False])
 def test_fresh_open_updates_raw_cache_without_discarding_other_library_facts(tmp_path, already_scanned):
     old = meeting(tmp_path / "Recording-a", "Old editable title", 1000)

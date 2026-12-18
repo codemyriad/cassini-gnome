@@ -996,6 +996,182 @@ def _partial_retry(directory):
     )
 
 
+def _publish_language(directory, language, *, empty=False):
+    from zirmeto.meeting_store import transcript_snapshot
+    from zirmeto.transcript_publish import TranscriptPublisher
+    from zirmeto.transcription import REFERENCE, update_progress_metadata
+
+    publisher = TranscriptPublisher(directory)
+    speakers = {}
+    if not empty:
+        publisher.add([dict(startMs=0, endMs=70, text="word")], "a", 0, language)
+        speakers["a"] = dict(id="a", name=None, provenance="unnamed", colourIndex=0)
+    publisher.final_language(language)
+    assert publisher.flush(force=True, complete=True)
+    update_progress_metadata(
+        directory,
+        speakers,
+        transcript=dict(status="done", reference=REFERENCE, model="whistle"),
+        transcript_body=transcript_snapshot(directory),
+    )
+
+
+def _check_language(meeting, expected):
+    from zirmeto.capture_details import UNKNOWN, read_details
+    from zirmeto.strings import text
+
+    report = read_details(meeting)
+    label = text("details.writing.language")
+    assert dict(report.writing_plain).get(label) == expected
+    if report.writing or expected:
+        assert f"{label}: {expected or UNKNOWN}" in report.plain_text().splitlines()
+
+
+def test_published_language_follows_the_first_job_then_the_file_without_redecoding(tmp_path, monkeypatch):
+    from zirmeto import portable
+    from zirmeto.meeting_store import atomic_json, update_metadata
+    from zirmeto.transcription import REFERENCE
+
+    sid, directory = simple_session(tmp_path, 0.1)
+    finalize.finalize(tmp_path, sid)
+    scanner = LibraryScanner(tmp_path)
+    atomic_json(directory / "transcript.json", dict(_empty_body(), language="en"))
+    for status in ("queued", "running"):
+        update_metadata(directory, transient=True, transcript=dict(status=status, reference=REFERENCE))
+        _check_language(scanner.scan().meetings[0], "English")
+    _publish_language(directory, "fr-CA")
+    (saved,) = scanner.scan().meetings
+    assert saved.words
+    _check_language(saved, "French")
+    atomic_json(directory / "transcript.json", dict(_empty_body(), language="de"))
+    _check_language(scanner.scan().meetings[0], "French")
+    shutil.rmtree(directory)
+    (pruned,) = LibraryScanner(tmp_path).scan().meetings
+    assert not pruned.tracks and pruned.words == saved.words
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("A details refresh must not read the Ogg header or inflate a transcript")
+
+    monkeypatch.setattr(portable, "read_header", unexpected)
+    monkeypatch.setattr(portable, "load_body", unexpected)
+    for _ in range(2):
+        _check_language(pruned, "French")
+    assert not directory.exists()
+
+
+@pytest.mark.parametrize("outcome", ["cancel", "failed-cleanup"])
+def test_empty_published_language_survives_an_abandoned_replacement(tmp_path, monkeypatch, outcome):
+    sid, directory = simple_session(tmp_path, 0.1)
+    finalize.finalize(tmp_path, sid)
+    _publish_language(directory, "fr", empty=True)
+    scanner = LibraryScanner(tmp_path)
+    (saved,) = scanner.scan().meetings
+    assert saved.no_speech
+    _check_language(saved, "French")
+    sidecar = directory / "transcript.json"
+    with closing(_retry_queue(tmp_path)) as queue:
+        assert queue._mark_queued(directory, False)
+        _partial_retry(directory)
+        (running,) = scanner.scan().meetings
+        assert running.transcript == "running"
+        assert json.loads(sidecar.read_bytes())["language"] == "en"
+        _check_language(running, "French")
+        if outcome == "cancel":
+            queue._finish_stop(directory, {directory}, lambda: None)
+        else:
+            unlink = Path.unlink
+
+            def deny(path, **kwargs):
+                if path == sidecar:
+                    raise OSError("Unlink denied")
+                return unlink(path, **kwargs)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(Path, "unlink", deny)
+                queue._failed(directory, OSError())
+    assert sidecar.exists() == (outcome == "failed-cleanup")
+    (restored,) = LibraryScanner(tmp_path).scan().meetings
+    assert restored.no_speech
+    _check_language(restored, "French")
+
+
+@pytest.mark.parametrize(
+    "case", ["valid", "nested", "invalid-type", "invalid-tag", "wrong-count", "wrong-digest", "ambiguous"]
+)
+def test_published_language_only_uses_the_verified_default_body(tmp_path, case):
+    from zirmeto import portable
+    from zirmeto.library_v2 import edit
+    from zirmeto.portable_writer import WORDS_MIME, chunk_set
+
+    path = _empty_versions(tmp_path, "native-bound")
+    live = portable.read_meeting(str(path))
+    manifest = live.manifest
+    first, selected = manifest["transcripts"]
+    first["default"] = False
+    selected.update(default=True, language="es")
+    # Keep a stale manifest hint and an unrelated nested language. The actual
+    # language follows the items array and must come from the verified body.
+    body = dict(_empty_body(), other=dict(language="de"))
+    body.pop("language")
+    if case != "nested":
+        body["language"] = ["fr"] if case == "invalid-type" else "fr"
+    if case == "invalid-tag":
+        body["language"] = "fr-\nPRIVATE"
+    if case == "wrong-count":
+        body["wordCount"] = 4
+    prefix = selected["payloadRef"]["prefix"]
+    tags, selected["payloadRef"] = chunk_set(prefix, body, WORDS_MIME)
+    if case == "wrong-digest":
+        selected["payloadRef"]["sha256"] = "0" * 64
+    if case == "ambiguous":
+        # The same id on two different payloads would resolve to the first
+        # entry, even though only the second is flagged as the default.
+        first["id"] = selected["id"]
+        first["payloadRef"], selected["payloadRef"] = selected["payloadRef"], first["payloadRef"]
+    with path.open("rb") as stream:
+        vendor, fields = edit.comment_fields(stream)
+    fields = edit.rewrite_fields(fields, live, tags, chunk_prefixes=(edit.MANIFEST_PREFIX, prefix), manifest=manifest)
+    stage = path.with_suffix(".stage")
+    edit.rewrite(path, stage, fields, vendor)
+    stage.replace(path)
+    (meeting,) = LibraryScanner(path.parent).scan().meetings
+    assert meeting.transcript == ("damaged" if case == "wrong-digest" else "done")
+    _check_language(meeting, "French" if case == "valid" else None)
+
+
+def test_published_language_is_bound_to_the_scanned_file(tmp_path):
+    import os
+
+    sid, directory = simple_session(tmp_path, 0.1)
+    finalize.finalize(tmp_path, sid)
+    _publish_language(directory, "fr")
+    scanner = LibraryScanner(tmp_path)
+    (old,) = scanner.scan().meetings
+    _check_language(old, "French")
+    _publish_language(directory, "en")
+    _check_language(old, None)
+    (current,) = scanner.scan().meetings
+    _check_language(current, "English")
+    path = current.published_file
+    target = path.rename(tmp_path / "outside")
+    path.symlink_to(target)
+    _check_language(current, None)
+    path.unlink()
+    target.rename(path)
+    (current,) = scanner.scan().meetings
+    _check_language(current, "English")
+    # Damage the audio in place while preserving the inode, length and mtime.
+    info = path.stat()
+    data = path.read_bytes()
+    path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+    _check_language(current, None)
+    rows = scanner.scan().meetings
+    assert next(row for row in rows if row.published_file == path).transcript == "damaged"
+    for row in rows:
+        _check_language(row, None)
+
+
 @pytest.mark.parametrize("outcome", ["cancel", "failure"])
 @pytest.mark.parametrize("kind", ["received", "native-bound", "adopted-done"])
 def test_abandoned_retry_does_not_replace_empty_words_language_speakers_or_versions(tmp_path, outcome, kind):

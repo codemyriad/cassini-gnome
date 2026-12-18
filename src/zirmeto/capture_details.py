@@ -16,7 +16,7 @@ from fractions import Fraction
 
 from . import ux_formats as fmt
 from .i18n import plural_category
-from .library_files import regular
+from .library_files import key, regular
 from .library_v2.xschema import selected_style
 from .recording_session import METADATA_LIMIT, strict_json
 from .refusals import read as read_refusals
@@ -296,6 +296,26 @@ def _language(fd, notes):
     except (OSError, ValueError, RecursionError):
         notes.append(text("details.metadata.languageReadFailed"))
     return ""
+
+
+def _report_language(meeting, stored, fd, notes):
+    if getattr(meeting, "published_missing", False):
+        return ""
+    reference = stored.get("reference")
+    sidecar = fd is not None and (not stored or isinstance(reference, dict) and reference.get("kind") == "sidecar")
+    if meeting.published_file is not None:
+        # The scanner already verified the audio and decoded the default body.
+        # A refresh must neither re-inflate it nor reuse a superseded edition.
+        try:
+            if meeting.transcript == "damaged" or key(meeting.published_file.lstat()) != meeting.published_key:
+                return ""
+        except OSError:
+            return ""
+        # A replacement writes a scratch sidecar that can outlive the job.
+        first_job = stored.get("status") in ("queued", "running") and stored.get("replacingDefault") is not True
+        if not (first_job and sidecar):
+            return meeting.published_language or ""
+    return _language(fd, notes) if sidecar else ""
 
 
 @dataclass(frozen=True)
@@ -613,10 +633,12 @@ def read_details(meeting):
     try:
         fd = os.open(meeting.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
-        # A standalone Nextcloud recording can have verified word metadata
+        # A published or standalone file can have verified word metadata
         # without either a session directory or a desktop capture record.
         if capture_record is None and not (
-            meeting.transcript == "done" and getattr(meeting, "embedded_style", None) in ("clean", "verbatim")
+            getattr(meeting, "published_language", None) is not None
+            or meeting.transcript == "done"
+            and getattr(meeting, "embedded_style", None) in ("clean", "verbatim")
         ):
             return Report(
                 meeting.title,
@@ -643,10 +665,7 @@ def read_details(meeting):
                 for key in ("tracks", "events", "problemKind", "refusals")
                 if key in capture_record
             }
-        # A failed replacement can leave an unrelated working snapshot here.
-        reference = stored.get("reference")
-        sidecar = not stored or isinstance(reference, dict) and reference.get("kind") == "sidecar"
-        language = _language(fd, notes) if fd is not None and meeting.published_file is None and sidecar else ""
+        language = _report_language(meeting, stored, fd, notes)
         raw_tracks = session.get("tracks", [])
         raw_tracks = [t for t in raw_tracks[:64] if isinstance(t, dict)] if isinstance(raw_tracks, list) else []
         if not any(event["type"] in ("othersSource", "selection") for event in read_events(session.get("events"))):

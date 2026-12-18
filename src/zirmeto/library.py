@@ -231,6 +231,8 @@ class Meeting(MeetingState):
     capture_refusals: tuple[dict, ...] = ()
     audio_file: Path | None = None
     published_file: Path | None = None
+    published_key: tuple | None = None
+    published_language: str | None = None
     published_missing: bool = False
     publication_notice: str | None = None
     recording_offset_minutes: int | None = None

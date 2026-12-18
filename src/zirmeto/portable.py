@@ -705,7 +705,33 @@ def load_words(meeting: Meeting, transcript_id: str) -> list[Word]:
 
     Items stay in file order: speaker-turn order, never sorted by time.
     """
-    items = load_body(meeting, transcript_id).get("items")
+    return _word_items(meeting, load_body(meeting, transcript_id).get("items"))
+
+
+def load_words_and_language(meeting: Meeting, transcript_id: str) -> tuple[list[Word], str | None]:
+    """Return file-order words and the language recorded in the same verified body."""
+    body = load_body(meeting, transcript_id)
+    items = body.get("items")
+    words = _word_items(meeting, items)
+    language = body.get("language")
+    count = body.get("wordCount", len(words))
+    # Older bodies may omit the count. Keep their usual word decoding, but
+    # don't attribute a language to an ambiguous id or inconsistent body.
+    if (
+        items is not None
+        and body.get("format") == WORDS_FORMAT
+        and type(count) is int
+        and count == len(words)
+        and isinstance(language, str)
+        and len(language) <= 40
+        and re.fullmatch(r"[a-zA-Z]{2,3}(?:[-_][a-zA-Z0-9]{1,8})*", language)
+        and sum(entry.id == transcript_id for entry in meeting.transcripts) == 1
+    ):
+        return words, language
+    return words, None
+
+
+def _word_items(meeting: Meeting, items: Any) -> list[Word]:
     if items is None:
         return []
     if not isinstance(items, list):
