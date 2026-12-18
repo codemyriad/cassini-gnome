@@ -4,6 +4,8 @@ Shared C11 interface and CPU kernels for offline Cohere Transcribe 2 Nano
 Q4_K_M on GNOME (Linux x86-64) and Android (arm64-v8a). The apps own downloads,
 integrity checks, SpeechGate, recording, transcript layout and their respective
 Python and JNI bindings. Both retain their sherpa-onnx engines for Parakeet.
+The Mac and iOS apps share the CPU decoder and Arm kernels through their
+pinned transcribe.cpp builds and keep their existing Metal integration.
 
 ## Build with an existing library
 
@@ -81,7 +83,7 @@ styles, text-only output, every timed word, in-flight cancellation and reuse.
 The tests never download weights. The apps also run `tests/x86_64.cpp`
 and `tests/arm64.c` with synthetic tensors to check the packaged CPU paths.
 
-## Updating the apps
+## Updating the GNOME and Android apps
 
 The two application repositories carry the same source revision as a
 squashed Git subtree at `third_party/zirmeto-inference`. This keeps release
@@ -94,3 +96,38 @@ git subtree pull --prefix=third_party/zirmeto-inference ../zirmeto-inference mai
 
 Rebuild both apps, run the CPU checks, and compare the same clips against
 the previous version before shipping a new revision.
+
+## Updating the Apple apps
+
+The Apple apps verify and apply patches before compiling each runtime slice.
+Export the same CMake rules, C sources and kernel checks used by Android to
+that format. The exporter also refreshes the decoder patch. It preserves
+other patches, including the apps' alignment patch. From this checkout run
+
+```sh
+python3 tools/export_apple.py ../cassini-mac ../cassini-ios
+python3 tools/export_apple.py --check ../cassini-mac ../cassini-ios
+```
+
+Arm dot-product instructions are confined to a separate object. Linux on
+Android reports support through HWCAP, and the Apple builds check
+`hw.optional.arm.FEAT_DotProd`. A failed probe keeps the original code.
+The specialized functions handle one row at a time, so ggml builds using
+two-row I8MM kernels retain those kernels.
+
+On Apple Silicon, set `SRC` to the freshly patched transcribe.cpp tree and
+run the same synthetic CPU checks as Android. Use a separate test build
+because it counts packed matrix calls. Release builds omit the counters.
+
+```sh
+cmake -S "$SRC" -B build/apple-check -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 -DGGML_NATIVE=OFF \
+  -DTRANSCRIBE_BUILD_SHARED=OFF -DTRANSCRIBE_METAL=ON \
+  -DTRANSCRIBE_USE_OPENMP=OFF -DZI_KERNEL_TESTS=ON
+cmake --build build/apple-check --target check-cohere-kernels --parallel 4
+build/apple-check/check-cohere-kernels
+```
+
+Benchmark CPU and Metal independently with the same warm-up and input order.
+Compare language, transcript and timed words against the baseline for that
+backend. The CPU optimizations do not change the Metal kernels.
