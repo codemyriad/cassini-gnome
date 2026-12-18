@@ -13,7 +13,6 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from concurrent.futures import CancelledError
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,6 +20,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from . import zstd_stream
+from .file_checks import check_cancelled, matches_sha256
 from .model_manifest import (
     NOTICE,
     OLD_NOTICE,
@@ -123,11 +123,6 @@ def has_downloaded_models(root=None):
     return False
 
 
-def _cancelled(event):
-    if event is not None and event.is_set():
-        raise CancelledError()
-
-
 def _sync_directory(path):
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -165,19 +160,14 @@ def _read_json(path):
     return json.loads(raw)
 
 
-def _verify(path, expected_size, expected_sha, event=None):
+def _verify(path, expected_size, expected_sha, event=None, *, verified_files=None):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_size != expected_size:
             raise IntegrityError("Model file size differs: " + path.name)
-        result = hashlib.sha256()
-        while block := stream.read(BLOCK):
-            _cancelled(event)
-            result.update(block)
-        after = os.fstat(stream.fileno())
-    if (info.st_size, info.st_mtime_ns) != (after.st_size, after.st_mtime_ns) or result.hexdigest() != expected_sha:
-        raise IntegrityError("Model file digest differs: " + path.name)
+        if not matches_sha256(stream, info, expected_sha, event, verified_files=verified_files):
+            raise IntegrityError("Model file digest differs: " + path.name)
 
 
 def _publish(stage, final):
@@ -279,7 +269,7 @@ class ModelStore:
         try:
             deadline = time.monotonic() + 30
             while True:
-                _cancelled(event)
+                check_cancelled(event)
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     break
@@ -303,7 +293,7 @@ class ModelStore:
         return response
 
     def _small(self, name, event):
-        _cancelled(event)
+        check_cancelled(event)
         with self._open(self.origin + "/" + name) as response:
             if response.status != 200:
                 raise ValueError("Unexpected model metadata status")
@@ -313,7 +303,7 @@ class ModelStore:
             result = bytearray()
             expected = int(length) if length is not None else None
             while expected is None or len(result) < expected:
-                _cancelled(event)
+                check_cancelled(event)
                 block = response.read1(BLOCK)
                 if not block:
                     break
@@ -373,7 +363,7 @@ class ModelStore:
         needed = remaining + expanded + 2 * SMALL_LIMIT
         return SpacePlan(model.download_bytes, model.installed_bytes, remaining, needed, reserve, usage.free)
 
-    def installed(self, model_id, revision, *, model=None, expected_files=None, cancelled=None):
+    def installed(self, model_id, revision, *, model=None, expected_files=None, cancelled=None, verified_files=None):
         final = self._directory(model_id, revision)
         try:
             receipt_path = metadata_path(final, RECEIPT)
@@ -406,7 +396,7 @@ class ModelStore:
                     if parent != final and final in parent.parents
                 ):
                     return False
-                _verify(final / path, file["size"], digest(file["sha256"]), cancelled)
+                _verify(final / path, file["size"], digest(file["sha256"]), cancelled, verified_files=verified_files)
             _verify(notice_path, receipt["notice_size"], digest(receipt["notice_sha256"]), cancelled)
             return True
         except (OSError, ValueError, KeyError, TypeError):
@@ -440,7 +430,7 @@ class ModelStore:
             self._mkdir(files)
             records = []
             for file in model.files:
-                _cancelled(cancelled)
+                check_cancelled(cancelled)
                 target = files / file.path
                 artifact = file.artifact
                 self._check_directories(target.parent)
@@ -495,7 +485,7 @@ class ModelStore:
                     notice_sha256=hashlib.sha256(notice).hexdigest(),
                 ),
             )
-            _cancelled(cancelled)
+            check_cancelled(cancelled)
             self._mkdir(final.parent)
             expected_paths = {record["path"] for record in records} | {NOTICE, RECEIPT}
             if self._tree_paths(files) != expected_paths:
@@ -503,7 +493,7 @@ class ModelStore:
             # About links to a local copy, never a network request on opening it.
             self._check_directories(self.root)
             _write(self.root / "NOTICE.txt", notice)
-            _cancelled(cancelled)
+            check_cancelled(cancelled)
             _publish(files, final)
             shutil.rmtree(staging)
             progress("installed", model.id, model.download_bytes, model.download_bytes)
@@ -551,7 +541,7 @@ class ModelStore:
     def _download_file(self, artifact, partial, event, progress):
         metadata = partial.with_suffix(".json")
         for _attempt in range(2):
-            _cancelled(event)
+            check_cancelled(event)
             offset, etag = self._resume(artifact, partial)
             if offset == artifact.size:
                 return
@@ -607,7 +597,7 @@ class ModelStore:
                     count = offset
                     try:
                         while count < artifact.size:
-                            _cancelled(event)
+                            check_cancelled(event)
                             block = response.read1(BLOCK)
                             if not block:
                                 break
@@ -627,7 +617,7 @@ class ModelStore:
     def remove(self, model_id, revision, *, cancelled=None):
         final = self._directory(model_id, revision)
         with self._lock(model_id, revision, cancelled):
-            _cancelled(cancelled)
+            check_cancelled(cancelled)
             partial = self.root / ".downloads" / model_id / revision
             # Check every cleanup ancestor before removing the installed copy.
             # rmtree refuses a final symlink, but follows symlinked parents.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""D-1287/D-1288 Cohere Transcribe 2 Nano Q4_K_M adapter via transcribe.cpp C API.
+"""Cohere Transcribe 2 Nano Q4_K_M via the shared Zirmeto inference library.
 
 Import only in the isolated speech child process, never in GTK.
 """
@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .cohere_abi import (
     ABI_STRUCTS,
+    INFERENCE_ABI_VERSION,
     PARTIAL_RESULT_STATUSES,
     TRANSCRIBE_BACKEND_CPU,
     TRANSCRIBE_OK,
@@ -19,14 +20,16 @@ from .cohere_abi import (
     TRANSCRIBE_TIMESTAMPS_WORD,
     TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN,
     TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM,
+    InferenceWord,
     TranscribeModelLoadParams,
     TranscribeRunParams,
     TranscribeSessionParams,
     TranscribeWord,
+    configure_inference,
 )
 from .cohere_model import SUPPORTED_LANGUAGES, resolve_gguf_path, verify_model
 from .speech_threads import cohere_threads
-from .transcribe_runtime import library_path
+from .transcribe_runtime import is_inference_library, library_path
 
 LOG = logging.getLogger(__name__)
 
@@ -47,6 +50,7 @@ def _configure_api(api):
         "transcribe_version": ([], C.c_char_p),
         "transcribe_version_commit": ([], C.c_char_p),
         "transcribe_status_string": ([C.c_int], C.c_char_p),
+        "transcribe_init_backends_default": ([], C.c_int),
         "transcribe_abi_struct_size": ([C.c_int], C.c_size_t),
         "transcribe_model_load_params_init": ([C.POINTER(TranscribeModelLoadParams)], None),
         "transcribe_model_load_file": (
@@ -92,15 +96,109 @@ def _check_abi_sizes(api):
             )
 
 
-def _status_text(api, status):
-    raw = api.transcribe_status_string(int(status))
+def _status_text(native, status):
+    raw = native.message(int(status))
     if isinstance(raw, bytes):
         return raw.decode("utf-8", errors="replace")
     return str(raw) if raw is not None else f"status {status}"
 
 
+class _Inference:
+    """Only zirmeto-inference receives this library's opaque session handle."""
+
+    def __init__(self, api):
+        abi = api.zi_abi_version()
+        if abi != INFERENCE_ABI_VERSION:
+            raise RuntimeError(f"zirmeto-inference ABI mismatch: expected {INFERENCE_ABI_VERSION}, got {abi}")
+        self.version = api.zi_backend_version()
+        self.commit = api.zi_backend_commit()
+        self.message = api.zi_message
+        self.open = api.zi_open_cohere
+        self.run = api.zi_run_ex
+        self.full_text = api.zi_full_text
+        self.detected_language = api.zi_detected_language
+        self.word_count = api.zi_word_count
+        self._get_word = api.zi_get_word
+        self.close = api.zi_close
+
+    def word(self, session, index):
+        row = InferenceWord()
+        st = self._get_word(session, index, C.byref(row))
+        if st != TRANSCRIBE_OK:
+            raise RuntimeError(f"Cohere Transcribe failed reading word {index}: {_status_text(self, st)}")
+        return row.text, row.start_ms, row.end_ms
+
+
+class _LegacyTranscribe:
+    """An explicitly selected standalone transcribe.cpp or a pre-inference bundle."""
+
+    def __init__(self, api):
+        self.api = api
+        self.version = api.transcribe_version()
+        self.commit = api.transcribe_version_commit()
+        self.message = api.transcribe_status_string
+        self.full_text = api.transcribe_full_text
+        self.detected_language = getattr(api, "transcribe_detected_language", None)
+        self.word_count = api.transcribe_n_words
+
+    def open(self, path, threads, out):
+        self._model = C.c_void_p()
+        load = TranscribeModelLoadParams()
+        self.api.transcribe_model_load_params_init(C.byref(load))
+        load.backend = TRANSCRIBE_BACKEND_CPU
+        load.no_mmap = False
+        st = int(self.api.transcribe_model_load_file(path, C.byref(load), C.byref(self._model)))
+        if st != TRANSCRIBE_OK or not self._model.value:
+            raise RuntimeError(f"Could not load Cohere Transcribe model: {_status_text(self, st)}")
+        params = TranscribeSessionParams()
+        self.api.transcribe_session_params_init(C.byref(params))
+        params.n_threads = threads
+        return self.api.transcribe_session_init(self._model, C.byref(params), out)
+
+    def run(self, session, pcm, samples, language, verbatim, timestamps):
+        params = TranscribeRunParams()
+        self.api.transcribe_run_params_init(C.byref(params))
+        params.timestamps = TRANSCRIBE_TIMESTAMPS_WORD if timestamps else TRANSCRIBE_TIMESTAMPS_NONE
+        params.language = language
+        params.transcript_style = (
+            TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM if verbatim else TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN
+        )
+        return self.api.transcribe_run(session, pcm, samples, C.byref(params))
+
+    def word(self, session, index):
+        row = TranscribeWord()
+        self.api.transcribe_word_init(C.byref(row))
+        st = self.api.transcribe_get_word(session, index, C.byref(row))
+        if st != TRANSCRIBE_OK:
+            raise RuntimeError(f"Cohere Transcribe failed reading word {index}: {_status_text(self, st)}")
+        return row.text, row.t0_ms, row.t1_ms
+
+    def close(self, session):
+        if session.value:
+            self.api.transcribe_session_free(session)
+        self.api.transcribe_model_free(self._model)
+
+
+def _load_native(runtime):
+    lib_file = library_path(runtime)
+    if not lib_file.is_file():
+        raise RuntimeError(f"Cohere Transcribe runtime not found: {lib_file}")
+    # RTLD_LOCAL avoids symbol clashes with ONNX Runtime / Whistle in the same process.
+    api = C.CDLL(str(lib_file.absolute()), mode=C.RTLD_LOCAL)
+    if is_inference_library(lib_file):
+        configure_inference(api)
+        return _Inference(api)
+    _configure_api(api)
+    _check_abi_sizes(api)
+    native = _LegacyTranscribe(api)
+    status = api.transcribe_init_backends_default()
+    if status != TRANSCRIBE_OK:
+        raise RuntimeError(f"Could not initialize Cohere CPU backend: {_status_text(native, status)}")
+    return native
+
+
 class CohereTranscribe:
-    """Cohere Transcribe 2 Nano Q4_K_M recognizer backed by libtranscribe.so (transcribe.cpp 0.6.0)."""
+    """One reusable recognizer owned by the speech worker."""
 
     initial_realtime_factor = 0.1
     transcript_style = "clean"
@@ -111,48 +209,28 @@ class CohereTranscribe:
         gguf = resolve_gguf_path(model)
         if verify:
             verify_model(gguf)
-        if api is None:
-            lib_file = library_path(runtime)
-            if not lib_file.is_file():
-                raise RuntimeError(f"Cohere Transcribe runtime not found: {lib_file}")
-            # RTLD_LOCAL avoids symbol clashes with ONNX Runtime / Whistle in the same process.
-            self.api = C.CDLL(str(lib_file), mode=C.RTLD_LOCAL)
-            _configure_api(self.api)
-            _check_abi_sizes(self.api)
-        else:
-            self.api = api
-        raw_version = self.api.transcribe_version()
-        self.auto_cjk = self.api.transcribe_version_commit().endswith(b"+zirmeto-cjk1")
+        self._native = _load_native(runtime) if api is None else _LegacyTranscribe(api)
+        if isinstance(self._native, _LegacyTranscribe):
+            self.api = self._native.api
+        raw_version = self._native.version
+        self.auto_cjk = (self._native.commit or b"").endswith(b"+zirmeto-cjk1")
         self.version = (
             raw_version.decode("utf-8", errors="replace")
             if isinstance(raw_version, bytes)
             else str(raw_version or "0.6.0")
         )
-        # D-1287: ggml spin-wait barriers regress ~4.5x when oversubscribing physical cores.
-        self.n_threads = max(1, min(4, int(n_threads))) if n_threads is not None else cohere_threads()
+        # A caller can request a smaller pool. Keep the topology and quota
+        # limits even for explicit requests (ggml uses spin-wait barriers).
+        self.n_threads = cohere_threads()
+        if n_threads is not None:
+            self.n_threads = max(1, min(self.n_threads, int(n_threads)))
         self._run_lock = threading.Lock()
-        self._model = C.c_void_p()
         self._session = C.c_void_p()
-
-        load_params = TranscribeModelLoadParams()
-        self.api.transcribe_model_load_params_init(C.byref(load_params))
-        load_params.backend = TRANSCRIBE_BACKEND_CPU
-        load_params.no_mmap = False
         encoded_path = os.fsencode(Path(gguf).resolve(strict=verify))
-        st = int(self.api.transcribe_model_load_file(encoded_path, C.byref(load_params), C.byref(self._model)))
-        if st != TRANSCRIBE_OK or not self._model.value:
-            self._model = C.c_void_p()
-            raise RuntimeError(f"Could not load Cohere Transcribe model: {_status_text(self.api, st)}")
-
-        session_params = TranscribeSessionParams()
-        self.api.transcribe_session_params_init(C.byref(session_params))
-        session_params.n_threads = self.n_threads
-        st = int(self.api.transcribe_session_init(self._model, C.byref(session_params), C.byref(self._session)))
+        st = int(self._native.open(encoded_path, self.n_threads, C.byref(self._session)))
         if st != TRANSCRIBE_OK or not self._session.value:
-            self.api.transcribe_model_free(self._model)
-            self._model = C.c_void_p()
-            self._session = C.c_void_p()
-            raise RuntimeError(f"Could not initialize Cohere Transcribe session: {_status_text(self.api, st)}")
+            self._native.close(self._session)
+            raise RuntimeError(f"Could not initialize Cohere Transcribe session: {_status_text(self._native, st)}")
 
     def transcribe(self, samples, *, language=None, word_timestamps=True):
         import numpy as np
@@ -169,33 +247,28 @@ class CohereTranscribe:
         with self._run_lock:
             if not self._session.value:
                 raise RuntimeError("Cohere Transcribe session is closed")
-            run_params = TranscribeRunParams()
-            self.api.transcribe_run_params_init(C.byref(run_params))
-            run_params.timestamps = TRANSCRIBE_TIMESTAMPS_WORD if word_timestamps else TRANSCRIBE_TIMESTAMPS_NONE
-            run_params.language = lang_bytes
-            run_params.transcript_style = {
-                "clean": TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN,
-                "verbatim": TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM,
-            }[self.transcript_style]
-
+            verbatim = {"clean": False, "verbatim": True}[self.transcript_style]
+            native = self._native
             st = int(
-                self.api.transcribe_run(
+                native.run(
                     self._session,
                     values.ctypes.data_as(C.POINTER(C.c_float)),
                     len(values),
-                    C.byref(run_params),
+                    lang_bytes,
+                    verbatim,
+                    bool(word_timestamps),
                 )
             )
             if st in PARTIAL_RESULT_STATUSES:
-                LOG.warning("Cohere Transcribe returned partial transcript (%s)", _status_text(self.api, st))
+                LOG.warning("Cohere Transcribe returned partial transcript (%s)", _status_text(native, st))
             elif st != TRANSCRIBE_OK:
-                raise RuntimeError(f"Cohere Transcribe failed: {_status_text(self.api, st)}")
+                raise RuntimeError(f"Cohere Transcribe failed: {_status_text(native, st)}")
 
-            raw_text = self.api.transcribe_full_text(self._session)
+            raw_text = native.full_text(self._session)
             full_text = raw_text.decode("utf-8", errors="replace").strip() if raw_text else ""
 
             detected = None
-            detect_fn = getattr(self.api, "transcribe_detected_language", None)
+            detect_fn = native.detected_language
             if detect_fn is not None:
                 raw_lang = detect_fn(self._session)
                 if raw_lang:
@@ -204,25 +277,19 @@ class CohereTranscribe:
 
             words = []
             if word_timestamps:
-                n_words = int(self.api.transcribe_n_words(self._session))
+                n_words = int(native.word_count(self._session))
                 if not 0 <= n_words <= 1_000_000:
                     raise ValueError(f"Cohere Transcribe returned invalid word count: {n_words}")
                 for index in range(n_words):
-                    word_row = TranscribeWord()
-                    self.api.transcribe_word_init(C.byref(word_row))
-                    wst = int(self.api.transcribe_get_word(self._session, index, C.byref(word_row)))
-                    if wst != TRANSCRIBE_OK:
-                        raise RuntimeError(
-                            f"Cohere Transcribe failed reading word {index}: {_status_text(self.api, wst)}"
-                        )
-                    if not word_row.text:
+                    text, start_ms, end_ms = native.word(self._session, index)
+                    if not text:
                         continue
                     # Copy session-owned C string immediately before next run.
-                    token_text = word_row.text.decode("utf-8", errors="replace").strip()
+                    token_text = text.decode("utf-8", errors="replace").strip()
                     if not token_text:
                         continue
-                    start_ms = max(0, int(word_row.t0_ms))
-                    end_ms = max(start_ms, int(word_row.t1_ms))
+                    start_ms = max(0, start_ms)
+                    end_ms = max(start_ms, end_ms)
                     words.append(dict(start=start_ms / 1000.0, end=end_ms / 1000.0, word=token_text))
 
             return dict(text=full_text, language=resolved_language, words=words)
@@ -230,8 +297,5 @@ class CohereTranscribe:
     def close(self):
         with self._run_lock:
             if self._session.value:
-                self.api.transcribe_session_free(self._session)
+                self._native.close(self._session)
                 self._session = C.c_void_p()
-            if self._model.value:
-                self.api.transcribe_model_free(self._model)
-                self._model = C.c_void_p()

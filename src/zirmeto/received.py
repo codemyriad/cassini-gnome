@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 import shutil
-import stat
 import tempfile
 import threading
 import time
@@ -17,6 +16,7 @@ from uuid import uuid4
 from . import import_types, portable
 from .audio_import import decode_to_opus
 from .export_audio import check_cancel
+from .file_checks import regular_input
 from .library import LibraryScanner, library_root
 from .library_location import resolve_for_write
 from .library_schema import valid
@@ -72,14 +72,6 @@ def sha256_file(path, cancel=None):
         if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
             raise ValueError("Recording changed while being imported")
     return digest.hexdigest()
-
-
-def regular_input(path):
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-        os.close(descriptor)
-        raise ValueError("Recording is not a regular file")
-    return os.fdopen(descriptor, "rb")
 
 
 def import_received(path, root=None, *, cancel=None):

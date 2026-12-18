@@ -15,7 +15,7 @@ from durable import Finished, durable, idle
 from test_library import capture
 from test_transcription import until
 
-from zirmeto import parakeet_model
+from zirmeto import cohere_model, parakeet_model
 from zirmeto.meeting_store import read_metadata
 from zirmeto.model_download import ModelStore
 from zirmeto.parakeet_model import MODEL_ID, MODEL_TAG, REVISION
@@ -54,6 +54,19 @@ def downloaded(models):
     assert models.download()
     idle(models)
     assert models.snapshot()["downloaded"] and not models.snapshot()["error"]
+
+
+def test_parakeet_job_rechecks_a_replaced_weight_even_with_the_same_mtime(model_fixture):
+    models, _store, remote, _persisted = model_fixture
+    downloaded(models)
+    path = models._verified() / "weights.onnx"
+    info = path.stat()
+    replacement = path.with_suffix(".tmp")
+    replacement.write_bytes(bytes(b ^ 1 for b in remote.data))
+    os.utime(replacement, ns=(info.st_atime_ns, info.st_mtime_ns))
+    replacement.replace(path)
+    models.client_factory = lambda *_a, **_k: pytest.fail("Bad weights reached native engine")
+    assert models.start_parakeet(Path("unused"), register=lambda _: pytest.fail("Registered bad engine")) is None
 
 
 def test_explicit_download_verifies_then_selects_parakeet_default(model_fixture):
@@ -419,6 +432,36 @@ def test_verified_startup_promotes_automatic_default(model_fixture):
         assert second.choice_for_job() == MODEL_ID
         assert persisted == [MODEL_ID]
         assert second.snapshot()["notice"] == "models.parakeetUltra.nowDefault"
+        assert len(remote.requests) == before
+    finally:
+        second.close()
+
+
+@pytest.mark.parametrize(
+    ("preference", "resolved", "expected"),
+    [
+        ("auto", MODEL_ID, cohere_model.MODEL_ID),
+        ("whistle", "whistle", "whistle"),
+        (MODEL_ID, MODEL_ID, MODEL_ID),
+        (cohere_model.MODEL_ID, cohere_model.MODEL_ID, cohere_model.MODEL_ID),
+    ],
+)
+def test_both_recognizers_ready_preserves_explicit_choices(model_fixture, monkeypatch, preference, resolved, expected):
+    models, store, remote, _ = model_fixture
+    downloaded(models)
+    before = len(remote.requests)
+    local = store.root.parent / cohere_model.GGUF_FILENAME
+    local.write_bytes(b"cohere")
+    monkeypatch.setattr(cohere_model, "FILES", {local.name: (6, hashlib.sha256(b"cohere").hexdigest(), 6)})
+    monkeypatch.setenv("ZIRMETO_COHERE_MODEL", str(local))
+    second = SpeechModels(
+        resolved, lambda _: None, lambda: None, store=store, preference=preference, cohere_available=lambda: True
+    )
+    try:
+        idle(second)
+        assert second.choice_for_job() == expected
+        assert second.select(MODEL_ID)
+        assert second.choice_for_job() == MODEL_ID
         assert len(remote.requests) == before
     finally:
         second.close()

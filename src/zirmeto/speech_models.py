@@ -55,6 +55,9 @@ class SpeechModels:
         self.persist, self.changed = persist, changed
         self.client_factory = client_factory
         self.cohere_client_factory = cohere_client_factory
+        # Inspection and job start share this in-memory check for the same
+        # weights. Both isolated workers always hash the full model before load.
+        self._verified_weights = {}
         self.lock = threading.RLock()
         self.loading = threading.Lock()
         self.cancelled = threading.Event()
@@ -217,6 +220,7 @@ class SpeechModels:
             self.pin.REVISION,
             expected_files={name: (size, sha) for name, (size, sha, _compressed) in self.pin.FILES.items()},
             cancelled=self.cancelled,
+            verified_files=self._verified_weights,
         ):
             raise ValueError("Installed Parakeet revision is damaged")
         directory = self.store._directory(self.pin.MODEL_ID, self.pin.REVISION)
@@ -231,13 +235,14 @@ class SpeechModels:
     def _verified_cohere(self):
         override = cohere_model.local_override_path()
         if override is not None:
-            cohere_model.verify_model(override, cancelled=self.cancelled)
+            cohere_model.verify_model(override, cancelled=self.cancelled, verified_files=self._verified_weights)
             return override
         if not self.store.installed(
             cohere_model.MODEL_ID,
             cohere_model.REVISION,
             expected_files={name: (size, sha) for name, (size, sha, _compressed) in cohere_model.FILES.items()},
             cancelled=self.cancelled,
+            verified_files=self._verified_weights,
         ):
             raise ValueError("Installed Cohere Transcribe 2 Nano revision is damaged")
         directory = self.store._directory(cohere_model.MODEL_ID, cohere_model.REVISION)
@@ -265,7 +270,7 @@ class SpeechModels:
         override = cohere_model.local_override_path()
         if override is not None:
             try:
-                cohere_model.verify_model(override, cancelled=self.cancelled)
+                cohere_model.verify_model(override, cancelled=self.cancelled, verified_files=self._verified_weights)
             except (OSError, ValueError):
                 LOG.warning("Local ZIRMETO_COHERE_MODEL failed verification", exc_info=True)
                 if self.snapshot()["selected"] == cohere_model.MODEL_ID:
@@ -295,6 +300,11 @@ class SpeechModels:
 
     def _inspect(self):
         self._inspect_cohere()
+        self._inspect_parakeet()
+        # Resolve once both inspections (including legacy choices) have finished.
+        self._promote()
+
+    def _inspect_parakeet(self):
         if not self._state["available"]:
             return
         try:
@@ -322,7 +332,6 @@ class SpeechModels:
                         self.preference = "whistle"
                         self.persist_preference("whistle")
                 self._change(downloaded=True)
-                self._promote()
         if invalid:
             self._invalid()
         else:
@@ -373,7 +382,6 @@ class SpeechModels:
             raise
         # ModelStore verified the exact manifest and notice before the atomic
         # publish. There is no second cancellable pass after publication.
-        # D78: verified publication makes Parakeet the automatic default.
         self._change(downloaded=True, percent=100)
         self._promote()
         self._retire_legacy()
@@ -403,20 +411,28 @@ class SpeechModels:
             if self.store._directory(cohere_model.MODEL_ID, cohere_model.REVISION).exists():
                 self._invalid_cohere()
             raise
-        # D-1287/D-1288: Cohere Nano is an optional selectable model; Parakeet Ultra remains recommended default.
         self._change_cohere(downloaded=True, local_override=False, percent=100)
+        self._promote()
 
     def _promote(self):
-        if self.pin is parakeet_model:
-            with self.lock:
-                if (
-                    not self.cancelled.is_set()
-                    and self._state["available"]
-                    and self.preference not in ("whistle", cohere_model.MODEL_ID)
-                    and self._selected != self.pin.MODEL_ID
-                ):
-                    self._choice(self.pin.MODEL_ID)
-                    self._change(notice="models.parakeetUltra.nowDefault")
+        if self.pin is not parakeet_model:
+            return
+        with self.lock:
+            if self.cancelled.is_set():
+                return
+            if self.preference == "auto" and self._cohere["available"] and self._cohere["downloaded"]:
+                if self._selected != cohere_model.MODEL_ID:
+                    self._choice(cohere_model.MODEL_ID)
+                    self._change(notice=None)
+                    self._change_cohere(notice="models.cohereNano.nowDefault")
+            elif (
+                self._state["available"]
+                and self._state["downloaded"]
+                and self.preference not in ("whistle", cohere_model.MODEL_ID)
+                and self._selected != self.pin.MODEL_ID
+            ):
+                self._choice(self.pin.MODEL_ID)
+                self._change(notice="models.parakeetUltra.nowDefault")
 
     def _refresh_eligibility(self):
         if self.pin is not parakeet_model:
