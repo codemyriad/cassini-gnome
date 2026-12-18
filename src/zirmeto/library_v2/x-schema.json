@@ -41,6 +41,11 @@
    "maximum": 9007199254740991,
    "description": "meeting.json revision. Bumped together with meeting.json by every journaled operation; the higher revision wins in reconciliation (S-12 §3, §7)."
   },
+  "transcriptStylePayloads": {
+   "type": "object",
+   "description": "D127. Exact manifest words id to payloadRef.sha256 for every known style including a single default. A mismatched or missing binding makes that version's style unspecified.",
+   "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  },
   "transcriptStyles": {
    "type": "object",
    "description": "D127. Known decoder styles by exact manifest transcript id, including the default when known. For the default, meeting.recordingDetails.writingDown.transcriptStyle takes precedence even when absent. Other ids without entries have unspecified style.",

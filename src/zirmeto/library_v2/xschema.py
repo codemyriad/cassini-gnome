@@ -9,6 +9,7 @@ keywords fail closed, as in library_schema.
 """
 
 import json
+import re
 from copy import deepcopy
 from pathlib import Path
 
@@ -99,38 +100,142 @@ def valid(value, schema=SCHEMA):
     return True
 
 
-def transcript_style(x, default_id, selected_id):
-    """D127: a stale map must never supply a missing default style."""
-    if selected_id == default_id:
-        value = x.get("meeting", {}).get("recordingDetails", {}).get("writingDown", {}).get("transcriptStyle")
-    else:
-        value = x.get("transcriptStyles", {}).get(selected_id)
-    return value if value in ("clean", "verbatim") else None
+def _object(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _library(extension):
+    value = _object(extension.get(DOMAIN))
+    return value if type(value.get("schema")) is int and value["schema"] == 1 else {}
+
+
+def _writing(container):
+    return _object(_object(container.get("recordingDetails")).get("writingDown"))
+
+
+def read_styles(extension, default_id, payloads):
+    """Resolve all D127 styles before changing the default or the words."""
+    native = _library(extension)
+    meeting = _object(native.get("meeting"))
+    shared = _object(extension.get(NOTES_DOMAIN))
+    portable = "writingDown" not in _object(meeting.get("recordingDetails")) and "transcriptStylePayloads" in shared
+    domain = shared if portable else native
+    writing = _writing(shared if portable else meeting)
+    versions = _object(domain.get("transcriptStyles"))
+    bindings = _object(domain.get("transcriptStylePayloads"))
+    bound = "transcriptStylePayloads" in domain or "transcriptId" in writing
+    result = {}
+    for key, digest in payloads.items():
+        if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+            continue
+        if bound and bindings.get(key) != digest:
+            continue
+        if key == default_id:
+            if bound and writing.get("transcriptId") != key:
+                continue
+            value = writing.get("transcriptStyle")  # never fall back to a stale map
+        else:
+            value = versions.get(key)
+        if value in ("clean", "verbatim"):
+            result[key] = value
+    return result
+
+
+def _embedded_styles(embedded):
+    extension = _object((embedded.manifest or {}).get("x"))
+    if DOMAIN in extension and not valid(extension[DOMAIN]):
+        # A broken native record cannot authorize a fallback to stale
+        # shared facts. A future schema is entirely opaque.
+        if "writingDown" in _object(_object(_library(extension).get("meeting")).get("recordingDetails")):
+            return {}
+        extension = {NOTES_DOMAIN: extension.get(NOTES_DOMAIN)}
+    payloads = {entry.id: entry.payload_ref.get("sha256") for entry in embedded.transcripts}
+    return read_styles(extension, embedded.default_transcript_id, payloads)
 
 
 def embedded_style(embedded, selected_id):
-    extension = (embedded.manifest or {}).get("x")
-    x = extension.get(DOMAIN) if isinstance(extension, dict) else None
-    if isinstance(x, dict) and valid(x):
-        return transcript_style(x, embedded.default_transcript_id, selected_id)
-    return None
+    return _embedded_styles(embedded).get(selected_id)
 
 
-def sync_styles(x, ids, default_id, *, new_default=None):
-    """Reconcile the default and prune deleted versions before staging the manifest."""
-    styles = {key: style for key in ids if (style := transcript_style(x, default_id, key))}
-    if new_default is not None and new_default != default_id:
-        # Received files can lack run facts. A style alone is not a valid run.
-        writing = x["meeting"].get("recordingDetails", {}).get("writingDown")
-        if writing is not None:
-            if new_default in styles:
-                writing["transcriptStyle"] = styles[new_default]
-            else:
-                writing.pop("transcriptStyle", None)
-    if len(ids) > 1 and styles:
-        x["transcriptStyles"] = styles
+def selected_style(meeting):
+    """Details and resolved exports must follow the actual source of these words."""
+    metadata = _object(meeting.metadata)
+    reference = _object(_object(metadata.get("transcript")).get("reference"))
+    if getattr(meeting, "published_file", None) or (
+        meeting.origin == "received"
+        and (reference.get("kind") == "embedded" or getattr(meeting, "embedded_transcript", False))
+    ):
+        value = getattr(meeting, "embedded_style", None)
     else:
-        x.pop("transcriptStyles", None)
+        value = _writing(metadata).get("transcriptStyle")
+    return value if value in ("clean", "verbatim") else None
+
+
+def resolved_share_styles(domain, digest, style):
+    """A share has one new body, no Library identity and no surviving alternate IDs."""
+    if style:
+        # A foreign file may contain malformed optional facts. Replace only
+        # the unusable containers needed to record this verified style.
+        if not isinstance(details := domain.get("recordingDetails"), dict):
+            details = domain["recordingDetails"] = {}
+        if not isinstance(details.get("writingDown"), dict):
+            details["writingDown"] = {}
+    write_styles({NOTES_DOMAIN: domain}, "words", {"words": digest}, {"words": style})
+
+
+def write_styles(extension, default_id, payloads, styles):
+    """Write onto a staged copy. A Received session alone supplies no native run facts."""
+    native = _library(extension)
+    meeting = _object(native.get("meeting"))
+    shared = _object(extension.get(NOTES_DOMAIN))
+    local = "writingDown" in _object(meeting.get("recordingDetails"))
+    styles = {
+        key: value
+        for key, value in styles.items()
+        if isinstance(payloads.get(key), str)
+        and re.fullmatch("[0-9a-f]{64}", payloads[key])
+        and value in ("clean", "verbatim")
+    }
+    for domain, container in ((native, meeting), (shared, shared)):
+        domain.pop("transcriptStyles", None)
+        domain.pop("transcriptStylePayloads", None)
+        writing = _writing(container)
+        if "transcriptStyle" in writing or "transcriptId" in writing:
+            writing.pop("transcriptStyle", None)
+            writing.pop("transcriptId", None)
+            if not writing:
+                del container["recordingDetails"]["writingDown"]
+                if not container["recordingDetails"]:
+                    del container["recordingDetails"]
+    if styles:
+        domain, container = (native, meeting) if local else (shared, shared)
+        domain["transcriptStylePayloads"] = {key: payloads[key] for key in styles}
+        if len(payloads) > 1:
+            domain["transcriptStyles"] = styles
+        if default_id in styles:
+            details = container.setdefault("recordingDetails", {})
+            if not isinstance(details, dict) or not isinstance(writing := details.setdefault("writingDown", {}), dict):
+                raise ValueError("Invalid writing metadata")
+            writing.update(transcriptId=default_id, transcriptStyle=styles[default_id])
+    if shared:
+        extension[NOTES_DOMAIN] = shared
+    elif extension.get(NOTES_DOMAIN) == {}:
+        del extension[NOTES_DOMAIN]
+
+
+def sync_styles(live, manifest, updated, changes, *, new_words=False):
+    """Use only the completed attempt for new words and keep the sidecar in the same commit."""
+    styles = _embedded_styles(live)
+    default = live.default_transcript_id
+    if new_words:
+        styles.pop(default, None)
+        if style := _writing(changes).get("transcriptStyle"):
+            styles[default] = style
+    payloads = {entry["id"]: entry["payloadRef"]["sha256"] for entry in manifest["transcripts"]}
+    write_styles(manifest["x"], default, payloads, styles)
+    details = manifest["x"][DOMAIN]["meeting"].get("recordingDetails")
+    if details is not None and updated.get("recordingDetails") != details:
+        changes["recordingDetails"] = updated["recordingDetails"] = details
 
 
 def private_data(meeting, *, origin, automatic_title, tracks=None, base=None):

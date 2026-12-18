@@ -368,6 +368,11 @@ class PublishedIndex:
                 audio_file=path,
                 published_file=path,
                 embedded_transcript=embedded_transcript,
+                embedded_style=(
+                    xschema.embedded_style(embedded, embedded.default_transcript_id)
+                    if audio.trusted and (transcript == "done" or words) and embedded.is_readable
+                    else None
+                ),
                 plain_audio=origin != "Recording" and embedded.state == portable.State.PLAIN_AUDIO,
                 recording_offset_minutes=working.recording_offset_minutes if working else None,
                 recognition_cache_kept=working.recognition_cache_kept if working else False,

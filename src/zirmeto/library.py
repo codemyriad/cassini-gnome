@@ -863,7 +863,7 @@ class LibraryScanner:
         title = next((t.strip() for t in title_values if isinstance(t, str) and t.strip()), None)
         reference = (metadata.get("transcript") or {}).get("reference") or {}
         style = None
-        if embedded and trusted and reference.get("kind") == "embedded" and transcript == "done":
+        if embedded and trusted and reference.get("kind") == "embedded" and (transcript == "done" or words):
             from .library_v2.xschema import embedded_style
 
             style = embedded_style(embedded, reference.get("transcriptId", embedded.default_transcript_id))

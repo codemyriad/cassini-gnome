@@ -226,7 +226,7 @@ def commit_metadata(directory, current, changes, *, before_commit=None, words=No
     if not library_schema.valid(updated):
         raise ValueError("Invalid speaker labels")
     extension[xschema.DOMAIN] = xschema.private_data(updated, origin=origin, automatic_title=automatic, base=ours)
-    xschema.sync_styles(extension[xschema.DOMAIN], [entry.id for entry in live.transcripts], live.default_transcript_id)
+    xschema.sync_styles(live, manifest, updated, changes, new_words=words is not None)
     if not xschema.valid(extension[xschema.DOMAIN]):
         raise ValueError("Invalid private Library metadata")
     manifest["speakers"] = list(entries.values())

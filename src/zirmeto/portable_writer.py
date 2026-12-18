@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 from . import portable
 from .export_audio import check_cancel
+from .library_v2 import xschema
 from .meeting_time import absolute, utc, wall_clock
 from .transcript import normalize_quote_items
 
@@ -171,11 +172,8 @@ def descriptors(
     # document. Do not export our understood UUID ownership/Undo history
     # without the original words it describes. Foreign/future x stays opaque.
     ours = extension.get("codemyriad.io")
-    if isinstance(ours, dict) and ours.get("schema") == 1:
-        from .library_v2.xschema import valid
-
-        if valid(ours):
-            extension.pop("codemyriad.io")
+    if isinstance(ours, dict) and ours.get("schema") == 1 and xschema.valid(ours):
+        extension.pop("codemyriad.io")
     domain = extension.get("gocassini.com")
     domain = domain if isinstance(domain, dict) else {}
     # D19: only a track with samples is placed at an assumed 0 (Mac's MeetingFileExporter, finalize).
@@ -188,6 +186,8 @@ def descriptors(
         domain["notes"] = deepcopy(list(meeting.notes))
     else:
         domain.pop("notes", None)
+    style = xschema.selected_style(meeting) if export_words or meeting.transcript == "done" else None
+    xschema.resolved_share_styles(domain, reference["sha256"], style)
     if domain:
         extension["gocassini.com"] = domain
     else:
