@@ -41,7 +41,7 @@ gated quotes, consecutive turns and whitespace/override rules follow D6.
 
 `scan(changed_directories={...})` updates just those folders; omitted means a root
 rescan. Parsed JSON, sidecar/embedded words, Opus headers/digests, WAV headers and
-unchanged derived rows are cached by device/inode/size/mtime_ns. The scanner lock
+unchanged derived rows are cached by device/inode/size/mtime_ns/ctime_ns. The scanner lock
 serializes cache access. No cache is authoritative or written into the Library.
 A cold scan still checks each received file's integrity, as R3 requires; this is
 worker I/O, not UI-thread work.

@@ -15,7 +15,8 @@ def basename(name):
 
 
 def key(info):
-    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+    # A sync client can replace bytes in place and restore the old mtime.
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 @contextmanager

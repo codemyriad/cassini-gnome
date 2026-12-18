@@ -13,9 +13,10 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 
 from . import portable
-from .library_files import FileCache
+from .library_files import FileCache, key
 from .library_v2 import journal, xschema
 from .meeting_state import MeetingError
+from .portable_context import embedded_notes, embedded_result
 from .strings import text
 
 
@@ -26,6 +27,8 @@ class RootAudio:
     trusted: bool
     sha256: str | None
     size: int
+    file_key: tuple
+    language: str | None
     words: tuple = ()
     words_damaged: bool = False
     ours: dict | None = None
@@ -42,16 +45,19 @@ def root_audio(stream, info):
         with suppress(ValueError):
             digest = portable.compute_audio_digest(stream)["sha256"]
     trusted = trusted and digest is not None
-    words, damaged = (), False
+    words, damaged, language = (), False, None
     if trusted and embedded.is_readable:
         try:
-            words = tuple(portable.load_words(embedded, embedded.default_transcript_id))
+            decoded, language = portable.load_words_and_language(embedded, embedded.default_transcript_id)
+            words = tuple(decoded)
         except ValueError:
             damaged = True
     extension = (embedded.manifest or {}).get("x", {})
     ours = extension.get(xschema.DOMAIN) if isinstance(extension, dict) else None
     ours = ours if trusted and isinstance(ours, dict) and xschema.valid(ours) else None
-    return RootAudio(embedded, duration, trusted, digest, size, words, damaged, ours)
+    return RootAudio(
+        embedded, duration, trusted, digest, size, key(info), language, words=words, words_damaged=damaged, ours=ours
+    )
 
 
 class PublishedIndex:
@@ -244,12 +250,14 @@ class PublishedIndex:
             key = "file/" + identifier
         identity = origin, identifier
         if not known and audio.trusted:
-            from .portable_context import embedded_notes
-
             metadata["notes"] = list(embedded_notes(embedded))
+        style = None
+        if audio.trusted and not audio.words_damaged and embedded.is_readable:
+            selected = embedded.default_transcript_id
+            _, style = embedded_result(embedded, selected, {selected: audio.words})
         transcript = metadata.get("transcript", {}).get("status")
         if transcript is None:
-            transcript = "done" if audio.words else "none"
+            transcript = "done" if audio.words or style is not None else "none"
         if (
             audio.words_damaged
             or not audio.trusted
@@ -257,6 +265,9 @@ class PublishedIndex:
             and embedded.state != portable.State.PLAIN_AUDIO
         ):
             transcript = "damaged"
+        # Keep the committed language with its words while a replacement is running.
+        published_key = audio.file_key if transcript != "damaged" else None
+        language = audio.language if transcript == "done" or audio.words else None
         # S-12 Q9: transient status may run ahead; Q14 keeps the file's default
         # words authoritative. Live working-copy display is pending R54.
         local_revision = working.metadata.get("revision") if working else None
@@ -293,7 +304,7 @@ class PublishedIndex:
         reference = (metadata.get("transcript") or {}).get("reference") or {}
         embedded_transcript = bool(
             origin != "Recording"
-            and words
+            and (words or style is not None)
             and transcript in ("done", "queued", "running")
             and audio.trusted
             and embedded.is_readable
@@ -367,12 +378,10 @@ class PublishedIndex:
                 interrupted_at_ms=working.interrupted_at_ms if working else None,
                 audio_file=path,
                 published_file=path,
+                published_key=published_key,
+                published_language=language,
                 embedded_transcript=embedded_transcript,
-                embedded_style=(
-                    xschema.embedded_style(embedded, embedded.default_transcript_id)
-                    if audio.trusted and (transcript == "done" or words) and embedded.is_readable
-                    else None
-                ),
+                embedded_style=style if transcript == "done" or words else None,
                 plain_audio=origin != "Recording" and embedded.state == portable.State.PLAIN_AUDIO,
                 recording_offset_minutes=working.recording_offset_minutes if working else None,
                 recognition_cache_kept=working.recognition_cache_kept if working else False,

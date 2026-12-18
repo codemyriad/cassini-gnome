@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/codemyriad/cassini-ux",
-  "commit": "e4808a183ad8fa726d0002183a73678c8fe73a67",
+  "commit": "21df6fe4fbe51fd1e718fc25a6cf46d52ca98c12",
   "paths": {
     "format-vectors.json": "tests/ux/format-vectors.json",
     "states-vectors.json": "tests/ux/states-vectors.json",
@@ -259,9 +259,9 @@
     "library-vectors/round-trip/marked-moments-passthrough.opus": "6ece9879e708b87e1141b298eba8bebab421562c2245531b570b40dd9bfabb04",
     "library-vectors/round-trip/marked-moments-passthrough.expected.json": "d1d6a0efb0dc251ab7cf0b3354bd1c6d3b21ed6b4fe95cef586930465048d1d6",
     "library-vectors/round-trip/mark-moment.json": "74a2237998afa0715f4f605c015446add7f82950afad2b35524eb8c70acb5a98",
-    "transcription-parity/README.md": "abf7d841933adc65c60d0c6f550902366ab3f555851cf540d2bd18a9aaefb487",
-    "transcription-parity/SHA256SUMS": "fbc4b195357f711c906c2492374b2cdefeae998412e3be1d947567c9ac12b9a9",
-    "transcription-parity/cohere-policy-vectors.json": "74a84cdb7316821822e6ff072215b8e6f2a2984fabebb62d5a31d66f4df5b3be",
+    "transcription-parity/README.md": "6b4729cd25375df7fa80288b4f08718c6f5659f56f8c474b926347f8c3886fea",
+    "transcription-parity/SHA256SUMS": "fe4286cd55a7df6cb719f8f560ffe6ec6a7bff81da78897d060d8d743744859f",
+    "transcription-parity/cohere-policy-vectors.json": "7259b7e127cc6c45d50b96dd8d59b87c5b1ec0a9f2cf1ddde9240e3c97d311b6",
     "transcription-parity/formatting-and-language-vectors.json": "8f68e0c0e322766819ae12351e5e8b28bbd64fb6f525271bda0038f5c04977f3",
     "transcription-parity/parakeet-policy-vectors.json": "97f4e8e9b361f4903ef50ccd5b18e613dc51500cfff63dbe29563eac00da0516",
     "transcription-parity/vad-and-silence-vectors.json": "6cb73d6d4d06d0fe72800aef5f8c9b1e957e71c84c624e21f69764bf89ce5e6b",

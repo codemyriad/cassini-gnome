@@ -602,6 +602,587 @@
       }
     }
   ],
+  "emptyResultCases": [
+    {
+      "id": "no-evidence",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {},
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "same-body-default",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        }
+      },
+      "expected": {
+        "state": "completedNoSpeech",
+        "style": "clean"
+      }
+    },
+    {
+      "id": "same-body-alternate",
+      "defaultId": "t1",
+      "selectedId": "t2",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        }
+      },
+      "expected": {
+        "state": "completedNoSpeech",
+        "style": "verbatim"
+      }
+    },
+    {
+      "id": "sibling-only",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "gocassini.com": {
+          "transcriptStyles": {
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "obsolete-binding",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "wrong-id",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t2",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "native-bound",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcript": {
+              "status": "done"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        }
+      },
+      "expected": {
+        "state": "completedNoSpeech",
+        "style": "clean"
+      }
+    },
+    {
+      "id": "native-unbound",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcript": {
+              "status": "done"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          }
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "native-unbound-shadows-shared",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        },
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcript": {
+              "status": "done"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          }
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "future-library",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        },
+        "codemyriad.io": {
+          "schema": 2,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcript": {
+              "status": "done"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "adopted-done",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        },
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "transcript": {
+              "status": "done"
+            }
+          }
+        }
+      },
+      "expected": {
+        "state": "completedNoSpeech",
+        "style": "clean"
+      }
+    },
+    {
+      "id": "adopted-failed",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        },
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "transcript": {
+              "status": "failed"
+            }
+          }
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "missing-status",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "gocassini.com": {
+          "recordingDetails": {
+            "writingDown": {
+              "transcriptId": "t1",
+              "transcriptStyle": "clean"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        },
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {}
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "native-none",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcript": {
+              "status": "none"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "native-queued",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcript": {
+              "status": "queued"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "native-running",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcript": {
+              "status": "running"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    },
+    {
+      "id": "native-failed",
+      "defaultId": "t1",
+      "selectedId": "t1",
+      "payloads": {
+        "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+        "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+      },
+      "x": {
+        "codemyriad.io": {
+          "schema": 1,
+          "meeting": {
+            "recordingDetails": {
+              "writingDown": {
+                "transcriptId": "t1",
+                "transcriptStyle": "clean"
+              }
+            },
+            "transcript": {
+              "status": "failed"
+            }
+          },
+          "transcriptStyles": {
+            "t1": "clean",
+            "t2": "verbatim"
+          },
+          "transcriptStylePayloads": {
+            "t1": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618",
+            "t2": "71bfabcc2ac84fc5b94bd00dc3b66736526c4201eba7673e4c0d5b0838a65618"
+          }
+        }
+      },
+      "expected": {
+        "state": "none"
+      }
+    }
+  ],
   "portableWriteCases": [
     {
       "id": "first-rename",

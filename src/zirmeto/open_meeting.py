@@ -8,7 +8,7 @@ from uuid import NAMESPACE_URL, uuid5
 from . import portable
 from .library import LibraryScanner, Meeting, _date, _opus, _speakers, library_root, turn_gaps
 from .meeting_text import reading_turns, speaker_turns
-from .portable_context import embedded_notes, empty_word_transcripts
+from .portable_context import embedded_notes, embedded_result
 
 
 def load_open_meeting(path, root=None, *, scanner=None, capture_activity=None):
@@ -33,33 +33,18 @@ def load_open_meeting(path, root=None, *, scanner=None, capture_activity=None):
             raise ValueError("Recording folder cannot be read")
     with path.open("rb") as stream:
         embedded, duration, trusted, _, audio_size = _opus(stream, path.stat())
-    try:
-        words = (
-            tuple(portable.load_words(embedded, embedded.default_transcript_id))
-            if trusted and embedded.is_readable
-            else ()
-        )
-    except ValueError:
-        words = ()
-    state = "damaged"
-    if (
-        embedded.state == portable.State.PLAIN_AUDIO
-        or trusted
-        and embedded.is_readable
-        and empty_word_transcripts(embedded)
-    ):
-        state = "none"
-    elif trusted and embedded.is_readable:
+    words, style = (), None
+    state = "none" if embedded.state == portable.State.PLAIN_AUDIO else "damaged"
+    if trusted and embedded.is_readable:
+        selected = embedded.default_transcript_id
         try:
-            portable.load_words(embedded, embedded.default_transcript_id)
-            state = "done"
+            words = tuple(portable.load_words(embedded, selected))
         except ValueError:
             pass
+        else:
+            state, style = embedded_result(embedded, selected, {selected: words})
     extensions = embedded.manifest.get("x") if embedded.manifest else None
     extensions = extensions if isinstance(extensions, dict) else {}
-    from .library_v2.xschema import embedded_style
-
-    style = embedded_style(embedded, embedded.default_transcript_id) if state == "done" else None
     gaps = turn_gaps((), {}, extensions)
     return Meeting(
         id=str(uuid5(NAMESPACE_URL, path.as_uri())),
@@ -71,7 +56,7 @@ def load_open_meeting(path, root=None, *, scanner=None, capture_activity=None):
         duration_ms=duration,
         origin="received",
         transcript=state,
-        embedded_transcript=state == "done" and bool(words) and embedded.is_readable,
+        embedded_transcript=state == "done" and (bool(words) or style is not None),
         audio_file=path,
         audio_size_bytes=audio_size,
         plain_audio=embedded.state == portable.State.PLAIN_AUDIO,

@@ -69,12 +69,21 @@ verified audio. Header continuation and a header page shared with audio are
 handled without changing packet bytes. Work is streamed in bounded pages; no
 expanded intermediate recording is written to /tmp or anywhere else.
 
-D12: a non-complete transcript exports one empty words body and no speech-to-text
-provenance/readable transcript. Import/Open classifies all-empty word bodies,
-including null items, as none and keeps Write it down available. An empty default
-with a non-empty alternative does not count as all-empty. D13 notes use only
-x["gocassini.com"].notes in their stored order; other private domains and unknown
-owned-domain members survive a rewrite. Saved voices are not read or exported.
+Under D12 an incomplete transcript exports one empty words body without
+speech-to-text provenance. Open and Import treat all-empty word bodies,
+including null items, as pending unless D127 verifies the selected version's
+Clean or Verbatim style against its exact ID and payload digest. A Library
+record also requires schema 1 and transcript status `done`. An empty default
+with a non-empty alternative does not count as all-empty.
+
+An untouched older Received import can recover that verified empty result in
+memory. Its first metadata edit saves the recovered reference. If a replacement
+is stopped or fails, the saved result and any concurrent edits remain available.
+The next retry starts without the abandoned words.
+
+D13 notes use only x["gocassini.com"].notes in their stored order. Other private
+domains and unknown owned-domain members survive a rewrite. Saved voices are
+not read or exported.
 
 Tests pin the shared Markdown/choice files, the format's CC0 pure reader and
 manifest schema at 867f68c. They validate actual encoded audio, stereo averaging,
