@@ -4,13 +4,11 @@
 Widget building and the preview index are covered with a real ListView in tests/ui/moments.py.
 """
 
-import gc
-import time
-
 import pytest
 
 gi = pytest.importorskip("gi")
 gi.require_version("Gtk", "4.0")
+from zirmeto import moments_card  # noqa: E402
 from zirmeto.moments_card import MomentsModel, changed_span  # noqa: E402
 
 
@@ -71,33 +69,33 @@ def test_removing_or_adding_one_moment_changes_one_position():
     assert changes == [(5_000, 1, 0), (5_000, 0, 1)], "an unchanged list must not announce anything"
 
 
-def test_replacing_scales_linearly_with_the_moment_count():
-    """BUG-CLASSES #1/#17: thread CPU time, 2N against N, never wall clock.
+@pytest.mark.parametrize("count", [10_000, 20_000])
+def test_replacing_scales_linearly_with_the_moment_count(monkeypatch, count):
+    """BUG-CLASSES #1/#17: bound both key construction and the splice search by input size."""
+    moment_key = moments_card.moment_key
+    builds = comparisons = 0
 
-    The cyclic GC is paused while measuring: each replace allocates a key per moment, and a
-    gen-2 collection walks the whole test process's heap, a cost unrelated to N that would land
-    in one run but not the other. Best of three absorbs scheduler and cache noise.
-    """
+    class CountedKey:
+        def __init__(self, moment):
+            nonlocal builds
+            builds += 1
+            self.key = moment_key(moment)
 
-    def once(count):
-        items = moments_of(count)
-        model = MomentsModel()
-        model.replace(items)
-        gc.collect()
-        was_enabled = gc.isenabled()
-        gc.disable()
-        try:
-            started = time.thread_time()
-            for removed in range(1, 21):
-                model.replace(items[:-removed])
-            return time.thread_time() - started
-        finally:
-            if was_enabled:
-                gc.enable()
+        def __eq__(self, other):
+            nonlocal comparisons
+            comparisons += 1
+            return self.key == other.key
 
-    def cost(count):
-        return min(once(count) for _ in range(3))
-
-    small, large = cost(10_000), cost(20_000)
-    assert large < 0.5, f"20 removals over 20k moments took {large:.3f}s of CPU"
-    assert large < 3 * small + 0.02, f"not linear: {small:.3f}s → {large:.3f}s"
+    monkeypatch.setattr(moments_card, "moment_key", CountedKey)
+    items = moments_of(count)
+    model = MomentsModel()
+    model.replace(items)
+    for _ in range(20):
+        middle = len(items) // 2
+        items = items[:middle] + items[middle + 1 :]
+        builds = comparisons = 0
+        assert model.replace(items) == (middle, 1, 0)
+        # One key per remaining moment. The prefix and suffix cover the new
+        # list once, plus one failed comparison at the deletion.
+        assert 0 < builds <= len(items)
+        assert 0 < comparisons <= len(items) + 1
