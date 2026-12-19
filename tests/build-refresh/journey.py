@@ -96,6 +96,33 @@ def action(name):
     )
 
 
+def quit_and_wait():
+    # Keep dispatching the private desktop services while GTK shuts down.
+    # Watch before Activate so even a quit before its reply is observed.
+    loop = GLib.MainLoop()
+    vanished = False
+
+    def on_vanished(_connection, _name):
+        nonlocal vanished
+        vanished = True
+        loop.quit()
+
+    watch = Gio.bus_watch_name_on_connection(bus, APPID, Gio.BusNameWatcherFlags.NONE, None, on_vanished)
+    # E1: allow for a loaded package runner, but fail a stuck shutdown.
+    deadline = GLib.timeout_source_new_seconds(30)
+    deadline.set_callback(lambda _data: loop.quit())
+    started = GLib.get_monotonic_time()
+    try:
+        action("quit")
+        deadline.attach()
+        loop.run()
+        assert vanished, f"Timed out waiting for {APPID} to release its D-Bus name after quit"
+        print(f"Final quit: D-Bus name released after {(GLib.get_monotonic_time() - started) / 1000:.0f} ms")
+    finally:
+        deadline.destroy()
+        Gio.bus_unwatch_name(watch)
+
+
 def starts():
     return re.findall(r"build=([a-f0-9]{64}) start=([a-f0-9]{32}) pid=(\d+)", log_path.read_text())
 
@@ -397,5 +424,4 @@ except Exception:
     raise
 finally:
     if owner():
-        action("quit")
-        until(lambda: not owner(), "clean final quit", timeout=5)
+        quit_and_wait()
