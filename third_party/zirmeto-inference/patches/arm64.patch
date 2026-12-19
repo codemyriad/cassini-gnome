@@ -35,7 +35,7 @@ index 4df806c..305f3ed 100644
 diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
 --- a/ggml/src/ggml-cpu/ggml-cpu.c
 +++ b/ggml/src/ggml-cpu/ggml-cpu.c
-@@ -215,7 +215,18 @@ typedef pthread_t ggml_thread_t;
+@@ -215,7 +215,25 @@ typedef pthread_t ggml_thread_t;
  #include <TargetConditionals.h>
  #endif
 
@@ -47,6 +47,13 @@ diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
 +extern __typeof__(ggml_vec_dot_q4_K_q8_K) zirmeto_q4_K_dotprod;
 +extern __typeof__(ggml_vec_dot_q5_K_q8_K) zirmeto_q5_K_dotprod;
 +extern bool zirmeto_qk_matmul(const struct ggml_compute_params * params, struct ggml_tensor * dst);
++static __typeof__(&zirmeto_qk_matmul) zi_qk_kernel;
++#ifdef ZIRMETO_ARM_I8MM
++extern __typeof__(zirmeto_qk_matmul) zirmeto_qk_i8mm;
++#ifdef ZIRMETO_QK_PARITY
++int zi_i8mm_calls;
++#endif
++#endif
 +static struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
 +#else
  static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
@@ -54,16 +61,21 @@ diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
      [GGML_TYPE_F32] = {
          .from_float               = (ggml_from_float_t) ggml_cpu_fp32_to_fp32,
          .vec_dot                  = (ggml_vec_dot_t) ggml_vec_dot_f32,
-@@ -1335,6 +1346,17 @@ void ggml_compute_forward_mul_mat(
+@@ -1335,6 +1353,22 @@ void ggml_compute_forward_mul_mat(
          return;
      }
 
 +#ifdef ZIRMETO_ARM_DOTPROD
-+    // Never enter a +dotprod translation unit on a baseline arm64 CPU.
-+    if (type_traits_cpu[GGML_TYPE_Q4_K].vec_dot == zirmeto_q4_K_dotprod &&
-+        zirmeto_qk_matmul(params, dst)) {
++    // Keep single-token decode and unrelated products out of the packing kernel.
++    if (src1->ne[1] >= 4 && (src0->type == GGML_TYPE_Q4_K || src0->type == GGML_TYPE_Q5_K) &&
++        zi_qk_kernel && zi_qk_kernel(params, dst)) {
 +#ifdef ZIRMETO_QK_PARITY
-+        if (params->ith == 0) __atomic_fetch_add(&zi_qk_calls, 1, __ATOMIC_RELAXED);
++        if (params->ith == 0) {
++            __atomic_fetch_add(&zi_qk_calls, 1, __ATOMIC_RELAXED);
++#ifdef ZIRMETO_ARM_I8MM
++            if (zi_qk_kernel == zirmeto_qk_i8mm) __atomic_fetch_add(&zi_i8mm_calls, 1, __ATOMIC_RELAXED);
++#endif
++        }
 +#endif
 +        return;
 +    }
@@ -72,7 +84,7 @@ diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
      // If tiled is supported, it will execute the full op here and we return
      if (ggml_compute_forward_mul_mat_tiled(params, dst)) {
          return;
-@@ -3955,6 +3977,16 @@ void ggml_cpu_init(void) {
+@@ -3955,6 +3989,22 @@ void ggml_cpu_init(void) {
      static bool is_first_call = true;
 
      if (is_first_call) {
@@ -84,6 +96,12 @@ diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
 +            type_traits_cpu[GGML_TYPE_Q5_K].nrows == 1 && zirmeto_has_dotprod()) {
 +            type_traits_cpu[GGML_TYPE_Q4_K].vec_dot = zirmeto_q4_K_dotprod;
 +            type_traits_cpu[GGML_TYPE_Q5_K].vec_dot = zirmeto_q5_K_dotprod;
++            zi_qk_kernel = zirmeto_qk_matmul;
++#ifdef ZIRMETO_ARM_I8MM
++            if (getauxval(AT_HWCAP2) & HWCAP2_I8MM) {
++                zi_qk_kernel = zirmeto_qk_i8mm;
++            }
++#endif
 +        }
 +#endif
          // initialize GELU, Quick GELU, SILU and EXP F32 tables
