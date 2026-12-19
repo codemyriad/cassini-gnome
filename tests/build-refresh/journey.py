@@ -33,7 +33,7 @@ activation_log = (OUT / "activations.log").open("w", buffering=1)
 report = dict(initial=initial["buildId"], version=initial["version"], fixturePackagesAreTestOnly=True)
 
 
-def until(check, label, timeout=20):
+def until(check, label, timeout=20, *, interval_ms=10):
     loop = GLib.MainLoop()
     result, failures, last = [], [], []
 
@@ -57,7 +57,7 @@ def until(check, label, timeout=20):
         loop.quit()
         return False
 
-    tick = GLib.timeout_add(10, observe)
+    tick = GLib.timeout_add(interval_ms, observe)
     limit = GLib.timeout_add(max(1, int(timeout * 1000)), expired)
     loop.run()
     for source in (tick, limit):
@@ -94,6 +94,33 @@ def action(name):
         2000,
         None,
     )
+
+
+def quit_and_wait():
+    # Keep dispatching the private desktop services while GTK shuts down.
+    # Watch before Activate so even a quit before its reply is observed.
+    loop = GLib.MainLoop()
+    vanished = False
+
+    def on_vanished(_connection, _name):
+        nonlocal vanished
+        vanished = True
+        loop.quit()
+
+    watch = Gio.bus_watch_name_on_connection(bus, APPID, Gio.BusNameWatcherFlags.NONE, None, on_vanished)
+    # E1: allow for a loaded package runner, but fail a stuck shutdown.
+    deadline = GLib.timeout_source_new_seconds(30)
+    deadline.set_callback(lambda *_args: loop.quit())
+    started = GLib.get_monotonic_time()
+    try:
+        action("quit")
+        deadline.attach()
+        loop.run()
+        assert vanished, f"Timed out waiting for {APPID} to release its D-Bus name after quit"
+        print(f"Final quit: D-Bus name released after {(GLib.get_monotonic_time() - started) / 1000:.0f} ms")
+    finally:
+        deadline.destroy()
+        Gio.bus_unwatch_name(watch)
 
 
 def starts():
@@ -378,6 +405,19 @@ try:
     assert all(json.loads(p.read_text())["path"].startswith(str(devel)) for p in paths)
     report["develPreservesRelease"] = True
     report["explicitSetupCanOwnRegistration"] = True
+    # The browser service checks its installation independently (D-1406).
+    # Quit needs its stop-all acknowledgement even when idle. Let the app
+    # reconnect to N2 before quitting so the old service cannot exit mid-call.
+    sys.path.insert(0, str(DATA))
+    from zirmeto import browser_wire
+
+    def broker_updated():
+        with browser_wire.connect(timeout=1) as connection, connection.makefile("rwb") as stream:
+            browser_wire.send_packet(stream, dict(role="app", action="status"))
+            status = browser_wire.read_packet(stream)
+            return status and status["identity"]["buildId"] == second["buildId"]
+
+    until(broker_updated, "browser service running the second upgrade", timeout=30, interval_ms=250)
     assert not re.search(r"Gtk-(WARNING|CRITICAL)", log_path.read_text())
     (OUT / "upgrade.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
@@ -397,5 +437,4 @@ except Exception:
     raise
 finally:
     if owner():
-        action("quit")
-        until(lambda: not owner(), "clean final quit", timeout=5)
+        quit_and_wait()
