@@ -838,12 +838,21 @@ def run_recorder(source, *, stop_after_level=False):
 
 def test_recorder_keeps_every_chunk_until_end_of_stream(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    recorder, done, levels = run_recorder(
+    recorder, done, _ = run_recorder(
         "audiotestsrc num-buffers=10 samplesperbuffer=1600 wave=sine volume=0.2 ! audio/x-raw,rate=16000"
     )
-    assert done == [True] and levels
+    assert done == [True]
     assert len(recorder.samples) == 16000  # EOS never overtakes the last chunk.
     assert not recorder.listening and list(tmp_path.iterdir()) == []
+
+
+def test_recorder_reports_a_level_while_listening():
+    recorder, done, levels = run_recorder(
+        "audiotestsrc is-live=true samplesperbuffer=1600 wave=sine volume=0.2 ! audio/x-raw,rate=16000",
+        stop_after_level=True,
+    )
+    assert levels and -60 < levels[0] < 0  # Inside the enrolment meter's range.
+    assert done == [True] and 0 < len(recorder.samples) < MAX_ENROL_MS * RATE // 1000
 
 
 def test_recorder_stops_itself_at_the_take_bound():
