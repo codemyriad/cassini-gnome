@@ -801,7 +801,7 @@ def test_voice_sample_take_bound_fits_the_child_budget():
 # The microphone take (audiotestsrc stands in for pulsesrc).
 
 
-def run_recorder(source, *, stop_after_level=False):
+def recorder_dependencies():
     gi = pytest.importorskip("gi")
     try:
         gi.require_version("Gst", "1.0")
@@ -812,13 +812,20 @@ def run_recorder(source, *, stop_after_level=False):
     Gst.init(None)
     if Gst.ElementFactory.find("audiotestsrc") is None or Gst.ElementFactory.find("appsink") is None:
         pytest.skip("audiotestsrc/appsink are unavailable")
+    return GLib, Gst
+
+
+def run_recorder(source, *, stop_after_level=False):
+    GLib, _ = recorder_dependencies()
     from zirmeto.phrase_recorder import PhraseRecorder
 
     recorder = PhraseRecorder(source)
     done, levels = [], []
+    levels_at_finish = []
     loop = GLib.MainLoop()
 
     def finished(_recorder, ok):
+        levels_at_finish.extend(levels)
         done.append(ok)
         loop.quit()
 
@@ -833,15 +840,33 @@ def run_recorder(source, *, stop_after_level=False):
     guard = GLib.timeout_add_seconds(20, loop.quit)  # Hang guard only; nothing asserts elapsed time.
     loop.run()
     GLib.source_remove(guard) if done else None
-    return recorder, done, levels
+    return recorder, done, levels_at_finish
 
 
 def test_recorder_keeps_every_chunk_until_end_of_stream(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    recorder, done, _ = run_recorder(
-        "audiotestsrc num-buffers=10 samplesperbuffer=1600 wave=sine volume=0.2 ! audio/x-raw,rate=16000"
-    )
+    GLib, Gst = recorder_dependencies()
+    # Simulate a busy main loop. Dispatch bus messages but leave all
+    # normal idles (including meter updates) queued until EOS.
+    gate = GLib.idle_source_new()
+    gate.set_priority(GLib.PRIORITY_DEFAULT_IDLE - 1)
+    gate.set_callback(lambda *_: GLib.SOURCE_CONTINUE)
+    add_watch = Gst.Bus.add_signal_watch
+
+    def watch(bus):
+        bus.connect("message::eos", lambda *_: gate.destroy())
+        add_watch(bus)
+
+    monkeypatch.setattr(Gst.Bus, "add_signal_watch", watch)
+    gate.attach(None)
+    try:
+        recorder, done, levels = run_recorder(
+            "audiotestsrc num-buffers=10 samplesperbuffer=1600 wave=sine volume=0.2 ! audio/x-raw,rate=16000"
+        )
+    finally:
+        gate.destroy()
     assert done == [True]
+    assert len(levels) == 10
     assert len(recorder.samples) == 16000  # EOS never overtakes the last chunk.
     assert not recorder.listening and list(tmp_path.iterdir()) == []
 
