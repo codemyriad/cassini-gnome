@@ -100,7 +100,9 @@ class PhraseRecorder(GObject.Object):
             bus = pipeline.get_bus()
             bus.add_signal_watch()  # Dispatched on the GTK main context.
             bus.connect("message::error", lambda *_: self._end(False))
-            bus.connect("message::eos", lambda *_: self._end(True))
+            # The bus watch outranks idle callbacks. Queue the stop behind the
+            # levels already posted by the streaming thread before EOS.
+            bus.connect("message::eos", lambda *_: GLib.idle_add(self.stop))
             ok = pipeline.set_state(Gst.State.PLAYING) != Gst.StateChangeReturn.FAILURE
         except Exception:  # A worker that dies here would leave the dialog listening forever.
             LOG.exception("Could not open the voice sample microphone")
